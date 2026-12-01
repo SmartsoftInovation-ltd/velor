@@ -5,7 +5,7 @@ node_modules/
 .early.coverage
 
 
-.env*
+# .env*
 # test artefacts
 coverage/
 reports/
