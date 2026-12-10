@@ -20,6 +20,7 @@ import { LuFileDown } from "react-icons/lu";
 import ReportDateField from "../../form/ReportDateField";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface LowStockRow {
@@ -99,6 +100,9 @@ const COLUMN_DEFS = [
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
 
+// Purchase-price columns, hidden without the "Allow to Buy price" option
+const BUY_KEYS: readonly ColumnKey[] = ["buyRate"];
+
 // Text columns read left-aligned; every other column holds a number and is
 // right-aligned so digits line up by place value. Size sits with the numbers
 // in the printed sheet, so it is right-aligned like them.
@@ -151,9 +155,14 @@ const LowStockReport = () => {
   const printAllCtl = useReportPrintAll(previewOpen, { sheetRef: printRef, thermalRef });
   const { printAll } = printAllCtl;
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+  const [columnPrefs, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     Object.fromEntries(COLUMN_DEFS.map((c) => [c.key, true])) as Record<ColumnKey, boolean>,
   );
+  const {
+    visible: visibleColumns,
+    columnDefs: drawerColumns,
+    canSeeBuyPrice,
+  } = useBuyPriceColumns(columnPrefs, COLUMN_DEFS, BUY_KEYS);
 
   // Typing in the search box shouldn't fire a request per keystroke.
   useEffect(() => {
@@ -895,10 +904,12 @@ const LowStockReport = () => {
                       {formatGroupQty(row.stock, row.groupUnitQuantity, row.groupUnit, row.unit)}
                     </span>
                   </div>
-                  <div className="th-row">
-                    <span className="th-label">Buy Rate × Stock</span>
-                    <span className="th-value">৳{money(row.buyRate)} × {row.stock ?? 0}</span>
-                  </div>
+                  {canSeeBuyPrice && (
+                    <div className="th-row">
+                      <span className="th-label">Buy Rate × Stock</span>
+                      <span className="th-value">৳{money(row.buyRate)} × {row.stock ?? 0}</span>
+                    </div>
+                  )}
                   <div className="th-row">
                     <span className="th-label">W.S / Retail</span>
                     <span className="th-value">৳{money(row.wsPrice)} / ৳{money(row.retailPrice)}</span>
@@ -926,10 +937,12 @@ const LowStockReport = () => {
                     <span>Total Stock</span>
                     <span>{totals.totalStock}</span>
                   </div>
-                  <div className="th-summary-row">
-                    <span>Buy Rate</span>
-                    <span>৳{money(totals.totalBuyRate)}</span>
-                  </div>
+                  {canSeeBuyPrice && (
+                    <div className="th-summary-row">
+                      <span>Buy Rate</span>
+                      <span>৳{money(totals.totalBuyRate)}</span>
+                    </div>
+                  )}
                   <div className="th-summary-row th-grand">
                     <span>Alert Qty</span>
                     <span>{totals.totalAlertQty}</span>
@@ -1107,7 +1120,7 @@ const LowStockReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

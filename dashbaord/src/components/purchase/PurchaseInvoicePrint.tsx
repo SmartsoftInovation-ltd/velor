@@ -4,6 +4,7 @@ import moment from "moment";
 import { IoIosPrint, IoIosArrowBack } from "react-icons/io";
 import axiosSecure from "../../hooks/useAxiosSecure";
 import Button from "../ui/button/Button";
+import { useAuth } from "../../context/AuthContext";
 
 // ---------- Types ----------
 interface SupplierRef {
@@ -81,9 +82,17 @@ const getSupplierName = (supplierId: SupplierRef | null) => {
   return supplierId.supplierName || supplierId.name || "—";
 };
 
+// Payment Summary grid: six tiles, or four once Subtotal and Payable (buy
+// prices) are hidden. Literal class names so Tailwind picks them up.
+const SUMMARY_GRID_COLS = {
+  full: "grid-cols-3 sm:grid-cols-6",
+  noBuyPrice: "grid-cols-2 sm:grid-cols-4",
+};
+
 const PurchaseInvoicePrint = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { canSeeBuyPrice } = useAuth();
 
   const {
     data: purchase,
@@ -307,12 +316,16 @@ const PurchaseInvoicePrint = () => {
                   <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 print:py-1 text-center">
                     Qty
                   </th>
-                  <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 print:py-1 text-right">
-                    Buy Price
-                  </th>
-                  <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 print:py-1 text-right">
-                    Total
-                  </th>
+                  {canSeeBuyPrice && (
+                    <>
+                      <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 print:py-1 text-right">
+                        Buy Price
+                      </th>
+                      <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 print:py-1 text-right">
+                        Total
+                      </th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -345,12 +358,16 @@ const PurchaseInvoicePrint = () => {
                       <td className="px-3 py-2.5 print:py-1 text-center text-xs text-gray-600 border-b border-gray-100">
                         {item.quantity || 0}
                       </td>
-                      <td className="px-3 py-2.5 print:py-1 text-right text-xs text-gray-600 border-b border-gray-100">
-                        ৳{(item.purchasePrice || 0).toLocaleString()}
-                      </td>
-                      <td className="px-3 py-2.5 print:py-1 text-right text-xs font-bold text-gray-800 border-b border-gray-100">
-                        ৳{amount.toLocaleString()}
-                      </td>
+                      {canSeeBuyPrice && (
+                        <>
+                          <td className="px-3 py-2.5 print:py-1 text-right text-xs text-gray-600 border-b border-gray-100">
+                            ৳{(item.purchasePrice || 0).toLocaleString()}
+                          </td>
+                          <td className="px-3 py-2.5 print:py-1 text-right text-xs font-bold text-gray-800 border-b border-gray-100">
+                            ৳{amount.toLocaleString()}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   );
                 })}
@@ -364,15 +381,17 @@ const PurchaseInvoicePrint = () => {
                   Payment Summary
                 </p>
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 p-4 print:p-2 print:gap-2">
-                <div className="px-4 py-4 print:py-2 rounded-md bg-gray-50">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1">
-                    Subtotal
-                  </p>
-                  <p className="text-sm font-bold text-gray-800">
-                    ৳{(purchase.subTotal || 0).toLocaleString()}
-                  </p>
-                </div>
+              <div className={`grid ${canSeeBuyPrice ? SUMMARY_GRID_COLS.full : SUMMARY_GRID_COLS.noBuyPrice} gap-3 p-4 print:p-2 print:gap-2`}>
+                {canSeeBuyPrice && (
+                  <div className="px-4 py-4 print:py-2 rounded-md bg-gray-50">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1">
+                      Subtotal
+                    </p>
+                    <p className="text-sm font-bold text-gray-800">
+                      ৳{(purchase.subTotal || 0).toLocaleString()}
+                    </p>
+                  </div>
+                )}
                 <div className="px-4 py-4 print:py-2 rounded-md bg-gray-50">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1">
                     Commission
@@ -389,14 +408,16 @@ const PurchaseInvoicePrint = () => {
                     ৳{(purchase.shipping || 0).toLocaleString()}
                   </p>
                 </div>
-                <div className="px-4 py-4 print:py-2 rounded-md bg-blue-50">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-blue-500 mb-1">
-                    Payable
-                  </p>
-                  <p className="text-sm font-bold text-blue-600">
-                    ৳{(purchase.payable || 0).toLocaleString()}
-                  </p>
-                </div>
+                {canSeeBuyPrice && (
+                  <div className="px-4 py-4 print:py-2 rounded-md bg-blue-50">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-blue-500 mb-1">
+                      Payable
+                    </p>
+                    <p className="text-sm font-bold text-blue-600">
+                      ৳{(purchase.payable || 0).toLocaleString()}
+                    </p>
+                  </div>
+                )}
                 <div className="px-4 py-4 print:py-2 rounded-md bg-gray-50">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1">
                     Paid

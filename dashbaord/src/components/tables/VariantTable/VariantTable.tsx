@@ -19,6 +19,7 @@ import axiosSecure from "../../../hooks/useAxiosSecure";
 import { MdDelete, MdOutlineQrCodeScanner } from "react-icons/md";
 import { FaEdit, FaSearch, FaTimes, FaEye, FaToggleOn, FaToggleOff, FaUserCircle } from "react-icons/fa";
 import { usePermission } from "../../../hooks/usePermission";
+import { useAuth } from "../../../context/AuthContext";
 import useIsMobile from "../../../hooks/useIsMobile";
 import MobileCardList from "../../common/MobileCardList";
 import MobileCardRow from "../../common/MobileCardRow";
@@ -107,6 +108,8 @@ const COLUMN_WIDTHS = [
 ];
 // Below this the columns would be too narrow to read; the table scrolls instead
 const TABLE_MIN_WIDTH = 1000;
+// Index of Purchase Price in COLUMN_WIDTHS; dropped without the buy-price permission
+const PURCHASE_PRICE_COL = 8;
 
 // Every row is one line high: the virtualizer places rows by a fixed height, so
 // a value that wrapped onto a second line made the list jump while scrolling.
@@ -122,6 +125,11 @@ const VariantTable = () => {
   const canEdit   = usePermission("variant", "edit");
   const canDelete = usePermission("variant", "delete");
   const canToggle = usePermission("variant", "toggle");
+  const { canSeeBuyPrice } = useAuth();
+  const columnWidths = canSeeBuyPrice
+    ? COLUMN_WIDTHS
+    : COLUMN_WIDTHS.filter((_, i) => i !== PURCHASE_PRICE_COL);
+  const columnCount = columnWidths.length;
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedVariantSlug, setSelectedVariantSlug] = useState<string | null>(null);
@@ -421,7 +429,9 @@ const VariantTable = () => {
                 {(variant.color ? (Array.isArray(variant.color) ? variant.color.join(", ") : variant.color) : "-")}
               </MobileCardRow>
               <MobileCardRow label="Retail Price">{variant.retailPrice || "N/A"}</MobileCardRow>
-              <MobileCardRow label="Purchase Price">{variant.purchasePrice}</MobileCardRow>
+              {canSeeBuyPrice && (
+                <MobileCardRow label="Purchase Price">{variant.purchasePrice}</MobileCardRow>
+              )}
               <div className="flex items-center justify-end gap-2 pt-3 mt-2 border-t border-gray-100 dark:border-white/[0.05]">
                 <Link to={`/variant-view/${variant.slug}`}>
                   <Button size="sm" variant="outline" className="max-md:size-11 size-10 p-0 !rounded border-none transition-all active:scale-90 !bg-gray-100 !text-gray-600 hover:!bg-gray-200 hover:!text-gray-900 dark:!bg-white/5 dark:!text-gray-400 dark:hover:!bg-white/10"
@@ -474,7 +484,7 @@ const VariantTable = () => {
             {/* w-full matters: browsers ignore table-fixed while the width is auto */}
             <Table className="w-full table-fixed" style={{ minWidth: TABLE_MIN_WIDTH }}>
               <colgroup>
-                {COLUMN_WIDTHS.map((width, i) => (
+                {columnWidths.map((width, i) => (
                   <col key={i} style={{ width }} />
                 ))}
               </colgroup>
@@ -488,7 +498,9 @@ const VariantTable = () => {
                   <TableCell isHeader className={HEADER} title="SKU">SKU</TableCell>
                   <TableCell isHeader className={HEADER} title="Size">Size</TableCell>
                   <TableCell isHeader className={HEADER} title="Color">Color</TableCell>
-                  <TableCell isHeader className={HEADER} title="Purchase Price">Cost</TableCell>
+                  {canSeeBuyPrice && (
+                    <TableCell isHeader className={HEADER} title="Purchase Price">Cost</TableCell>
+                  )}
                   <TableCell isHeader className={HEADER} title="Retail Price">Retail</TableCell>
                   <TableCell isHeader className={HEADER} title="WS Price">WS Price</TableCell>
                   <TableCell isHeader className={HEADER} title="Status">Status</TableCell>
@@ -504,7 +516,7 @@ const VariantTable = () => {
               >
                 {rawVariants.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={13} className="p-0 border-none">
+                    <TableCell colSpan={columnCount} className="p-0 border-none">
                       <div className="absolute inset-0 flex flex-col items-center justify-center p-10 text-center bg-white dark:bg-gray-900 rounded-b-xl">
                         <div className="size-20 rounded-full bg-gray-50 dark:bg-gray-800/50 flex items-center justify-center mb-6 animate-in zoom-in duration-300">
                           <FaSearch className="size-8 text-gray-300 dark:text-gray-600" />
@@ -548,7 +560,7 @@ const VariantTable = () => {
                   <>
                     {paddingTop > 0 && (
                       <TableRow>
-                        <TableCell colSpan={13} style={{ height: paddingTop }}>{null}</TableCell>
+                        <TableCell colSpan={columnCount} style={{ height: paddingTop }}>{null}</TableCell>
                       </TableRow>
                     )}
                     {virtualRows.map((virtualRow) => {
@@ -599,7 +611,9 @@ const VariantTable = () => {
                               <span className="min-w-0 truncate">{listText(variant.color) || "-"}</span>
                             </Badge>
                           </TableCell>
-                          <TableCell className={CELL}>{variant.purchasePrice}</TableCell>
+                          {canSeeBuyPrice && (
+                            <TableCell className={CELL}>{variant.purchasePrice}</TableCell>
+                          )}
                           <TableCell className={CELL}>{variant.retailPrice || "N/A"}</TableCell>
                           <TableCell className={CELL}>{variant.wholesalePrice}</TableCell>
                           <TableCell className={CELL}>
@@ -667,7 +681,7 @@ const VariantTable = () => {
                     })}
                     {paddingBottom > 0 && (
                       <TableRow>
-                        <TableCell colSpan={13} style={{ height: paddingBottom }}>{null}</TableCell>
+                        <TableCell colSpan={columnCount} style={{ height: paddingBottom }}>{null}</TableCell>
                       </TableRow>
                     )}
                   </>

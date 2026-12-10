@@ -720,10 +720,17 @@ export default function CreateWholeSalesForm({
                 return;
             }
 
-            const exactMatch =
-                results.find(
-                    (p: any) => p.barCode === query || p.sku === query || p.qrCode === query,
-                ) || results[0];
+            const codeMatch = results.find(
+                (p: any) => p.barCode === query || p.sku === query || p.qrCode === query,
+            );
+            // Digits that only start some barcodes: show those items to pick from,
+            // never load a near match on Enter or a scan
+            if (!codeMatch && /^\d+$/.test(query)) {
+                setSearchResults(results);
+                setShowDropdown(true);
+                return;
+            }
+            const exactMatch = codeMatch || results[0];
 
             selectProduct(exactMatch);
 
@@ -755,7 +762,9 @@ export default function CreateWholeSalesForm({
             }
         }
 
-        if (searchResults.length > 0) {
+        // Digits with no exact code match are only the start of a barcode:
+        // the scan path lists the items rather than loading the first one
+        if (searchResults.length > 0 && !/^\d+$/.test(searchQuery.trim())) {
             selectProduct(searchResults[0]);
             return;
         }

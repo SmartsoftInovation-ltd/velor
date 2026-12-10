@@ -584,6 +584,13 @@ exports.getMe = asynchandeler(async (req, res) => {
       ? { ...tenantSummary(tenant), limits: tenant.limits, storefrontUrl: await storefrontOrigin().catch(() => null) }
       : null,
     effectivePermissions,
+    // Options from the user and their active roles, e.g. "Allow to Buy price"
+    effectiveOptions: [
+      ...new Set([
+        ...(user.Options || []),
+        ...(user.roles || []).filter((role) => role.isActive !== false).flatMap((role) => role.Options || []),
+      ]),
+    ],
     features: tenant ? await getFeatures(tenant._id) : null,
     isOwner: (user.roles || []).some((role) => ["owner", "superadmin"].includes(role.slug)),
   });

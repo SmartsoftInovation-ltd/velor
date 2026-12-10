@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import PermissionOptionsCard from "../../components/rolepermission/PermissionOptionsCard";
 import ComponentCard from "../../components/common/ComponentCard";
 import PageBreadcrumb from "../../components/common/PageBreadCrumb";
 import PageMeta from "../../components/common/PageMeta";
@@ -328,7 +329,6 @@ const GroupHeader = ({ group, allChecked, someChecked, onToggleAll }: GroupHeade
 };
 
 
-const OPTIONS = ["Allow to Buy price"];
 
 // ---------- Main Page ----------
 const CreateUserPermission = () => {
@@ -704,24 +704,7 @@ const CreateUserPermission = () => {
         </div>
 
         {/* ── Additional Options ── */}
-        <ComponentCard title="Additional Options">
-          <div className="flex flex-wrap gap-3 px-1">
-            {OPTIONS.map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => setOptions((prev) => prev.includes(opt) ? prev.filter((x) => x !== opt) : [...prev, opt])}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-semibold transition-all duration-150 active:scale-95
-                  ${options.includes(opt)
-                    ? "bg-accent-500 text-white border-transparent shadow-sm shadow-accent-500/30"
-                    : "bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-accent-400"}`}
-              >
-                {options.includes(opt) && <FaCheckSquare className="size-3.5" />}
-                {opt}
-              </button>
-            ))}
-          </div>
-        </ComponentCard>
+        <PermissionOptionsCard selected={options} onChange={setOptions} />
 
 
 

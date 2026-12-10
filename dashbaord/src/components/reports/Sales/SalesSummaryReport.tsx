@@ -15,6 +15,7 @@ import { LuFileDown } from "react-icons/lu";
 import ReportDateField from "../../form/ReportDateField";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface SalesRow {
@@ -171,6 +172,12 @@ const COLUMN_DEFS = [
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
 
+// Purchase-price columns, hidden from a user without "Allow to Buy price".
+const BUY_KEYS: ColumnKey[] = ["avgBuyPrice"];
+
+// Summary tile row width; the buy tile drops out when buy price is hidden.
+const TILE_GRID_LG: Record<5 | 6, string> = { 5: "lg:grid-cols-5", 6: "lg:grid-cols-6" };
+
 // Text columns read left-aligned; every other column holds a number and is
 // right-aligned so digits line up by place value.
 const TEXT_COLUMNS: ColumnKey[] = ["productName", "barcode", "color", "size"];
@@ -206,8 +213,13 @@ const SalesSummaryReport = () => {
   // Preview, Print and PDF cover every row, not just this page
   const printAllCtl = useReportPrintAll(previewOpen, { sheetRef: printRef, thermalRef });
   const { printAll } = printAllCtl;
-  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+  const [columnPrefs, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     Object.fromEntries(COLUMN_DEFS.map((c) => [c.key, true])) as Record<ColumnKey, boolean>,
+  );
+  const { visible: visibleColumns, columnDefs: drawerColumns, canSeeBuyPrice } = useBuyPriceColumns(
+    columnPrefs,
+    COLUMN_DEFS,
+    BUY_KEYS,
   );
 
   const applyPreset = (preset: DatePreset) => {
@@ -627,10 +639,10 @@ const SalesSummaryReport = () => {
 
             {/* Summary tiles */}
             {totals && (
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 print:hidden">
+              <div className={`mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 ${TILE_GRID_LG[canSeeBuyPrice ? 6 : 5]} print:hidden`}>
                 {[
                   { label: "Sales Total", value: summary?.salesTotal ?? 0 },
-                  { label: "Buy Value", value: totals.totalBuyValue },
+                  ...(canSeeBuyPrice ? [{ label: "Buy Value", value: totals.totalBuyValue }] : []),
                   {
                     // All three deductions in one tile — the strip is a fixed
                     // six-slot glance row, and the table below breaks the
@@ -1037,7 +1049,7 @@ const SalesSummaryReport = () => {
             <span className="w-4 shrink-0">SL</span>
             <span className="flex-1">PRODUCT</span>
             <span className="w-5 shrink-0 text-right">QTY</span>
-            <span className="w-10 shrink-0 text-right">AVG BUY PRICE</span>
+            {canSeeBuyPrice && <span className="w-10 shrink-0 text-right">AVG BUY PRICE</span>}
             <span className="w-10 shrink-0 text-right">SALES PRICE</span>
             <span className="w-12 shrink-0 text-right">TOTAL SALES</span>
           </div>
@@ -1048,7 +1060,7 @@ const SalesSummaryReport = () => {
                 <span className="w-4 shrink-0">{idx + 1}</span>
                 <span className="flex-1 break-words font-bold">{row.productName || "—"}</span>
                 <span className="w-5 shrink-0 text-right">{row.qty}</span>
-                <span className="w-10 shrink-0 text-right">{money(row.avgBuyPrice)}</span>
+                {canSeeBuyPrice && <span className="w-10 shrink-0 text-right">{money(row.avgBuyPrice)}</span>}
                 <span className="w-10 shrink-0 text-right">{money(row.salesPrice)}</span>
                 <span className="w-12 shrink-0 text-right font-bold">{money(row.salesTotal)}</span>
               </div>
@@ -1316,7 +1328,7 @@ const SalesSummaryReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

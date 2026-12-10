@@ -14,6 +14,7 @@ import { TbBox } from "react-icons/tb";
 import { LuFileDown } from "react-icons/lu";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface StockRow {
@@ -94,6 +95,9 @@ const COLUMN_DEFS = [
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
 
+// Purchase-price columns, hidden without the "Allow to Buy price" option
+const BUY_KEYS: readonly ColumnKey[] = ["buyRate", "stockValue"];
+
 // Text columns read left-aligned; every other column holds a number and is
 // right-aligned so digits line up by place value. Size sits with the numbers
 // in the printed sheet, so it is right-aligned like them.
@@ -145,9 +149,14 @@ const StockReport = () => {
   const printAllCtl = useReportPrintAll(previewOpen, { sheetRef: printRef, thermalRef });
   const { printAll } = printAllCtl;
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+  const [columnPrefs, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     Object.fromEntries(COLUMN_DEFS.map((c) => [c.key, true])) as Record<ColumnKey, boolean>,
   );
+  const {
+    visible: visibleColumns,
+    columnDefs: drawerColumns,
+    canSeeBuyPrice,
+  } = useBuyPriceColumns(columnPrefs, COLUMN_DEFS, BUY_KEYS);
 
   // Typing in the search box shouldn't fire a request per keystroke.
   useEffect(() => {
@@ -513,12 +522,18 @@ const StockReport = () => {
 
             {/* Summary tiles */}
             {totals && (
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 print:hidden">
+              <div
+                className={`mt-4 grid grid-cols-2 gap-3 ${canSeeBuyPrice ? "sm:grid-cols-4" : "sm:grid-cols-2"} print:hidden`}
+              >
                 {[
                   { label: "Items", value: totals.count, isCount: true },
                   { label: "Total Stock", value: totals.totalStock, isCount: true },
-                  { label: "Buy Rate", value: totals.totalBuyRate },
-                  { label: "Stock Value", value: totals.totalStockValue },
+                  ...(canSeeBuyPrice
+                    ? [
+                        { label: "Buy Rate", value: totals.totalBuyRate },
+                        { label: "Stock Value", value: totals.totalStockValue },
+                      ]
+                    : []),
                 ].map((s) => (
                   <div key={s.label} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-center dark:border-gray-700 dark:bg-gray-800">
                     <p className="text-xs text-gray-500 dark:text-gray-400">{s.label}</p>
@@ -873,18 +888,22 @@ const StockReport = () => {
                       {formatGroupQty(row.stock, row.groupUnitQuantity, row.groupUnit, row.unit)}
                     </span>
                   </div>
-                  <div className="th-row">
-                    <span className="th-label">Buy Rate × Stock</span>
-                    <span className="th-value">৳{money(row.buyRate)} × {row.stock ?? 0}</span>
-                  </div>
+                  {canSeeBuyPrice && (
+                    <div className="th-row">
+                      <span className="th-label">Buy Rate × Stock</span>
+                      <span className="th-value">৳{money(row.buyRate)} × {row.stock ?? 0}</span>
+                    </div>
+                  )}
                   <div className="th-row">
                     <span className="th-label">W.S / Retail</span>
                     <span className="th-value">৳{money(row.wsPrice)} / ৳{money(row.retailPrice)}</span>
                   </div>
-                  <div className="th-row">
-                    <span className="th-label">Stock Value</span>
-                    <span className="th-value">৳{money(row.stockValue)}</span>
-                  </div>
+                  {canSeeBuyPrice && (
+                    <div className="th-row">
+                      <span className="th-label">Stock Value</span>
+                      <span className="th-value">৳{money(row.stockValue)}</span>
+                    </div>
+                  )}
                 </div>
               ))}
 
@@ -898,14 +917,18 @@ const StockReport = () => {
                     <span>Total Stock</span>
                     <span>{totals.totalStock}</span>
                   </div>
-                  <div className="th-summary-row">
-                    <span>Buy Rate</span>
-                    <span>৳{money(totals.totalBuyRate)}</span>
-                  </div>
-                  <div className="th-summary-row th-grand">
-                    <span>Stock Value</span>
-                    <span>৳{money(totals.totalStockValue)}</span>
-                  </div>
+                  {canSeeBuyPrice && (
+                    <>
+                      <div className="th-summary-row">
+                        <span>Buy Rate</span>
+                        <span>৳{money(totals.totalBuyRate)}</span>
+                      </div>
+                      <div className="th-summary-row th-grand">
+                        <span>Stock Value</span>
+                        <span>৳{money(totals.totalStockValue)}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -1058,7 +1081,7 @@ const StockReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

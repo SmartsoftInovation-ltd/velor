@@ -305,6 +305,7 @@ const PurchaseReturnForm = () => {
     const query = val.trim();
     if (!query) return;
 
+    let listInstead = false;
     setIsScanning(true);
     try {
       const { data } = await axiosSecure.get(
@@ -318,9 +319,14 @@ const PurchaseReturnForm = () => {
         return;
       }
 
-      const exactMatch =
-        results.find((p) => p.barCode === query || p.sku === query) ||
-        results[0];
+      const codeMatch = results.find((p) => p.barCode === query || p.sku === query);
+      // Digits that only start some barcodes: show those items to pick from,
+      // never add a near match on Enter or a scan
+      if (!codeMatch && /^\d+$/.test(query)) {
+        listInstead = true;
+        return;
+      }
+      const exactMatch = codeMatch || results[0];
 
       addProduct(exactMatch);
 
@@ -333,7 +339,7 @@ const PurchaseReturnForm = () => {
       showApiError(error, "Barcode lookup failed. Please try again.");
     } finally {
       setIsScanning(false);
-      setShowProductDrop(false);
+      setShowProductDrop(listInstead);
       focusProductSearch();
     }
   };

@@ -170,6 +170,15 @@ describe("per-tenant RBAC", () => {
         .send({ permissions: [{ permissionId: perms.Product._id, actions: ["view"] }] }).expect(200);
     });
 
+    it("saves the role's additional options with its permissions", async () => {
+      const res = await request(app.server).put(`/api/v1/role/${roles.salesmen.slug}/permissions`).set(auth(ownerToken))
+        .send({ permissions: [{ permissionId: perms.Product._id, actions: ["view"] }], Options: ["Allow to Buy price"] }).expect(200);
+      expect(res.body.data.Options).toEqual(["Allow to Buy price"]);
+
+      const read = await request(app.server).get(`/api/v1/role/${roles.salesmen.slug}/permissions`).set(auth(ownerToken)).expect(200);
+      expect(read.body.data.Options).toEqual(["Allow to Buy price"]);
+    });
+
     it("only the owner may change roles that manage users or roles", async () => {
       await grantRole(roles.manager, [["Create User", ["view"]]]);
       await request(app.server).put(`/api/v1/updaterole/${roles.manager.slug}`).set(auth(roleEditorToken)).send({ name: "Store Manager" }).expect(403);

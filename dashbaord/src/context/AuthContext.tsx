@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { BUY_PRICE_OPTION } from "../config/permissionOptions";
 import { useQueryClient } from "@tanstack/react-query";
 import axiosSecure from "../hooks/useAxiosSecure";
 import { clearTenantStorage, clearWorkspace } from "../lib/session";
@@ -51,6 +52,8 @@ export interface AuthUser {
   // Multi-tenant API (older API versions omit these)
   tenant?: TenantSummary | null;
   effectivePermissions?: Record<string, string[]>;
+  /** Options from the user and their active roles (older APIs: use `Options`) */
+  effectiveOptions?: string[];
   features?: Features | null;
   isOwner?: boolean;
 }
@@ -66,6 +69,8 @@ interface AuthContextType {
   isSuperAdmin: boolean;
   isLoading: boolean;
   can: (module: string, action: string) => boolean;
+  /** Purchase (buy) price is shown: the owner always, others with the "Allow to Buy price" option */
+  canSeeBuyPrice: boolean;
   refreshAuth: () => Promise<void>;
   clearAuth: () => void;
   /** Replace integration flags after settings change (no session reload) */
@@ -134,6 +139,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return permissionMap[module.toLowerCase()]?.has(action) ?? false;
   }, [isOwner, permissionMap]);
 
+  const canSeeBuyPrice =
+    isOwner || (user?.effectiveOptions ?? user?.Options ?? []).includes(BUY_PRICE_OPTION);
+
   const refreshAuth = useCallback(async () => {
     setIsLoading(true);
     // A new session must never see the previous session's cached server data
@@ -166,6 +174,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         isSuperAdmin: isOwner,
         isLoading,
         can,
+        canSeeBuyPrice,
         refreshAuth,
         clearAuth,
         updateFeatures,

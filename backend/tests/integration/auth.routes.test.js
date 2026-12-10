@@ -315,6 +315,21 @@ describe("staff auth routes (/api/v1/auth)", () => {
       expect(res.body.data.isOwner).toBe(true);
       expectNoSecrets(res.body);
     });
+
+    it("returns the options granted to the user and to their active roles", async () => {
+      const staff = await createUserIn(tenant, { Options: ["Allow to Buy price"] });
+      const plain = await createUserIn(tenant);
+      await runForTenant(tenant._id, () =>
+        Role.updateOne({ _id: plain.roles[0] }, { $set: { Options: ["Allow to Buy price"] } }),
+      );
+      const none = await createUserIn(tenant);
+
+      const options = async (user) =>
+        (await client(tokenFor(user)).get("/auth/getme").expect(200)).body.data.effectiveOptions;
+      expect(await options(staff)).toEqual(["Allow to Buy price"]);
+      expect(await options(plain)).toEqual(["Allow to Buy price"]);
+      expect(await options(none)).toEqual([]);
+    });
   });
 
   // ------------------------------------------------------------------ user administration

@@ -14,6 +14,7 @@ import { LuFileDown } from "react-icons/lu";
 import ReportDateField from "../../form/ReportDateField";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface ProductRow {
@@ -157,6 +158,12 @@ const COLUMN_DEFS = [
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
 
+// Purchase-price columns, hidden from a user without "Allow to Buy price".
+const BUY_KEYS: ColumnKey[] = ["buyPrice", "buyStockValue"];
+
+// Summary tile row width; the buy tile drops out when buy price is hidden.
+const TILE_GRID_SM: Record<3 | 4, string> = { 3: "sm:grid-cols-3", 4: "sm:grid-cols-4" };
+
 // Product details the row shows as text; a missing one reads "N/A".
 const DETAIL_COLUMNS = ["productName", "barcode", "color", "size"] as const;
 type DetailKey = (typeof DETAIL_COLUMNS)[number];
@@ -228,11 +235,18 @@ const PushSalesProductReport = () => {
   const printAllCtl = useReportPrintAll(previewOpen, { sheetRef: printRef, thermalRef });
   const { printAll } = printAllCtl;
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+  const [columnPrefs, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     Object.fromEntries(
       COLUMN_DEFS.map((c) => [c.key, !HIDDEN_BY_DEFAULT.includes(c.key)]),
     ) as Record<ColumnKey, boolean>,
   );
+  const { visible: visibleColumns, columnDefs: drawerColumns, canSeeBuyPrice } = useBuyPriceColumns(
+    columnPrefs,
+    COLUMN_DEFS,
+    BUY_KEYS,
+  );
+  // The 80mm slip lists every number column; drop the buy-price ones when not allowed.
+  const thermalNumberColumns = NUMBER_COLUMNS.filter((k) => canSeeBuyPrice || !BUY_KEYS.includes(k));
 
   const applyPreset = (preset: DatePreset) => {
     setDatePreset(preset);
@@ -496,11 +510,11 @@ const PushSalesProductReport = () => {
 
             {/* Summary tiles */}
             {totals && (
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 print:hidden">
+              <div className={`mt-4 grid grid-cols-2 gap-3 ${TILE_GRID_SM[canSeeBuyPrice ? 4 : 3]} print:hidden`}>
                 {([
                   { label: "Products", value: totals.count, isCount: true },
                   { label: "Stock Qty", value: totals.totalStockQty, isCount: true },
-                  { label: "Buy Stock Value", value: totals.totalBuyStockValue },
+                  ...(canSeeBuyPrice ? [{ label: "Buy Stock Value", value: totals.totalBuyStockValue }] : []),
                   { label: "Profit Value", value: totals.totalProfitValue, isProfit: true },
                 ] as { label: string; value: number; isProfit?: boolean; isCount?: boolean }[]).map((s) => (
                   <div key={s.label} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-center dark:border-gray-700 dark:bg-gray-800">
@@ -784,7 +798,7 @@ const PushSalesProductReport = () => {
                 <span className="th-label">Barcode</span>
                 <span className="th-value">{row.barcode || NA}</span>
               </div>
-              {NUMBER_COLUMNS.map((k) => (
+              {thermalNumberColumns.map((k) => (
                 <div key={k} className="th-row">
                   <span className="th-label">{COLUMN_DEFS.find((c) => c.key === k)?.label}</span>
                   <span className="th-value">{isQty(k) ? "" : "৳"}{cell(k, row[k])}</span>
@@ -795,7 +809,7 @@ const PushSalesProductReport = () => {
 
           {totals && (
             <div className="th-summary">
-              {NUMBER_COLUMNS.map((k) => (
+              {thermalNumberColumns.map((k) => (
                 <div key={k} className={`th-summary-row ${k === "profitValue" ? "th-grand" : ""}`}>
                   <span>{COLUMN_DEFS.find((c) => c.key === k)?.label}</span>
                   <span>{isQty(k) ? "" : "৳"}{cell(k, totals[TOTAL_FIELD[k]])}</span>
@@ -920,7 +934,7 @@ const PushSalesProductReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

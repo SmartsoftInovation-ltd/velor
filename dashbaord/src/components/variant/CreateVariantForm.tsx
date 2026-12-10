@@ -1220,15 +1220,15 @@ const CreateVariantForm = ({
                   else barcodeInputRefs.current.delete(formIndex);
                 }}
                 type="text"
+                inputMode="numeric"
                 value={formData.formData.barCode || ""}
                 placeholder="Scan barcode or type manually…"
                 autoComplete="off"
                 className="pl-9"
                 onChange={(e) => {
-                  const value = e.target.value;
-                  handleInputChange(formIndex, "barCode", value);
-                  // A variant's SKU is numbers only, whatever its barcode holds
-                  const digits = value.replace(/\D/g, "");
+                  // Barcodes are digits only: anything else typed or pasted is dropped
+                  const digits = e.target.value.replace(/\D/g, "");
+                  handleInputChange(formIndex, "barCode", digits);
                   if (digits.length >= 6) handleInputChange(formIndex, "sku", digits.slice(-6));
                 }}
                 onKeyDown={(e) => {

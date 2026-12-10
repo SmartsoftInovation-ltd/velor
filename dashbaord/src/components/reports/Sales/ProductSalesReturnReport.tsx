@@ -14,6 +14,7 @@ import { LuFileDown } from "react-icons/lu";
 import ReportDateField from "../../form/ReportDateField";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface ReturnRow {
@@ -141,6 +142,9 @@ const COLUMN_DEFS = [
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
 
+// Purchase-price columns, hidden from a user without the "Allow to Buy price" option.
+const BUY_KEYS: ColumnKey[] = ["buyPrice"];
+
 // Product details the row shows as text; a missing one reads "N/A".
 const DETAIL_COLUMNS = ["productName", "barcode", "color", "size"] as const;
 type DetailKey = (typeof DETAIL_COLUMNS)[number];
@@ -214,8 +218,13 @@ const ProductSalesReturnReport = () => {
   const printAllCtl = useReportPrintAll(previewOpen, { sheetRef: printRef, thermalRef });
   const { printAll } = printAllCtl;
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+  const [columnPrefs, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     Object.fromEntries(COLUMN_DEFS.map((c) => [c.key, true])) as Record<ColumnKey, boolean>,
+  );
+  const { visible: visibleColumns, columnDefs: drawerColumns } = useBuyPriceColumns(
+    columnPrefs,
+    COLUMN_DEFS,
+    BUY_KEYS,
   );
 
   const applyPreset = (preset: DatePreset) => {
@@ -795,7 +804,7 @@ const ProductSalesReturnReport = () => {
                 <span className="th-label">Barcode</span>
                 <span className="th-value">{row.barcode || NA}</span>
               </div>
-              {NUMBER_COLUMNS.map((k) => (
+              {NUMBER_COLUMNS.filter((k) => visibleColumns[k]).map((k) => (
                 <div key={k} className="th-row">
                   <span className="th-label">{COLUMN_DEFS.find((c) => c.key === k)?.label}</span>
                   <span className="th-value">{k === "qty" ? "" : "৳"}{cell(k, row[k])}</span>
@@ -806,7 +815,7 @@ const ProductSalesReturnReport = () => {
 
           {totals && (
             <div className="th-summary">
-              {NUMBER_COLUMNS.map((k) => (
+              {NUMBER_COLUMNS.filter((k) => visibleColumns[k]).map((k) => (
                 <div key={k} className={`th-summary-row ${k === "total" ? "th-grand" : ""}`}>
                   <span>{COLUMN_DEFS.find((c) => c.key === k)?.label}</span>
                   <span>{k === "qty" ? "" : "৳"}{cell(k, totals[TOTAL_FIELD[k]])}</span>
@@ -915,7 +924,7 @@ const ProductSalesReturnReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

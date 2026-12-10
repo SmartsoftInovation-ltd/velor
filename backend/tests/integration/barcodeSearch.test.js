@@ -42,8 +42,8 @@ describe("barcode search finds an item whatever its barcode looks like", () => {
     }
   });
 
-  // Any barcode a seller has is accepted: no rule on its length or its characters
-  it.each(["7", "1234567890123456789012345678901234567890", "AB-12/x"])("a variant can be saved with the barcode %s and found by it", async (barCode) => {
+  // Barcodes are digits only, of any length
+  it.each(["7", "1234567890123456789012345678901234567890"])("a variant can be saved with the barcode %s and found by it", async (barCode) => {
     const variantName = `Any ${barCode}`;
     await as()
       .post("/variant")
@@ -54,6 +54,13 @@ describe("barcode search finds an item whatever its barcode looks like", () => {
     expect(found(scan, barCode)).toBe(true);
     const typed = await as().get("/product/search-product").query({ name: barCode, barCode, sku: barCode }).expect(200);
     expect(found(typed, barCode)).toBe(true);
+  });
+
+  it.each(["AB-12/x", "12 34", "8801234567890A"])("a barcode with anything but digits (%s) is refused", async (barCode) => {
+    await as()
+      .post("/variant")
+      .send({ variants: [{ product: product._id.toString(), variantName: `Bad ${barCode}`, barCode, purchasePrice: 10, retailPrice: 20, size: "S", color: "Blue", unit: "Piece" }] })
+      .expect(400);
   });
 
   it("two variants still cannot share a barcode", async () => {
@@ -99,15 +106,18 @@ describe("barcode search finds an item whatever its barcode looks like", () => {
     });
   });
 
-  // Reports and stock pages list what starts with what was typed so far. The sale
-  // forms do not: a scan with no exact match must never pick a similar item.
-  const TYPED_SO_FAR = ROUTES.filter(([name]) => !name.includes("get-sales-products"));
-
-  describe.each(TYPED_SO_FAR)("%s, part typed", (_name, request, expected) => {
+  // Every search box lists what starts with the digits typed so far. The sale
+  // forms add an item on a scan only when its code matches exactly.
+  describe.each(ROUTES)("%s, part typed", (_name, request, expected) => {
     it("finds a long barcode from its first digits", async () => {
       const res = await request("88012345");
       expect(res.status).toBe(200);
       expect(found(res, expected ?? "8801234567890")).toBe(true);
     });
+  });
+
+  it("lists an exact barcode before the ones it is the start of", async () => {
+    const res = await as().get("/sales/get-sales-products").query({ q: "54868" }).expect(200);
+    expect(res.body.data.map((r) => r.barCode).slice(0, 2)).toEqual(["54868", "548681"]);
   });
 });

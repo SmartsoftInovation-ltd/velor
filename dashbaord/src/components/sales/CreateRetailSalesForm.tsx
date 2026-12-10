@@ -698,6 +698,7 @@ export default function CreateRetailSalesForm({
     const query = val.trim();
     if (!query) return;
 
+    let listInstead = false;
     setIsScanning(true);
     try {
       const res = await axiosSecure.get(`/sales/get-sales-products?q=${encodeURIComponent(query)}`);
@@ -712,11 +713,17 @@ export default function CreateRetailSalesForm({
 
       // Prefer an exact barcode/SKU match over a fuzzy one so a duplicate
       // partial match never gets added instead of the scanned item.
-      const exactMatch =
-        results.find(
-          (p: any) =>
-            p.barCode === query || p.sku === query || p.qrCode === query,
-        ) || results[0];
+      const codeMatch = results.find(
+        (p: any) => p.barCode === query || p.sku === query || p.qrCode === query,
+      );
+      // Digits that only start some barcodes: show those items to pick from,
+      // never add a near match on Enter or a scan
+      if (!codeMatch && /^\d+$/.test(query)) {
+        listInstead = true;
+        setSearchResults(results);
+        return;
+      }
+      const exactMatch = codeMatch || results[0];
 
       selectProduct(exactMatch);
 
@@ -729,8 +736,10 @@ export default function CreateRetailSalesForm({
       showApiError(error, "Barcode lookup failed. Please try again.");
     } finally {
       setIsScanning(false);
-      setSearchQuery("");
-      setShowDropdown(false);
+      if (!listInstead) {
+        setSearchQuery("");
+        setShowDropdown(false);
+      } else setShowDropdown(true);
       focusSearchInput();
     }
   };

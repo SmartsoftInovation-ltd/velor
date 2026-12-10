@@ -16,6 +16,7 @@ import { LuFileDown } from "react-icons/lu";
 import ReportDateField from "../../form/ReportDateField";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface PurchaseReturnSummaryRow {
@@ -132,6 +133,9 @@ const COLUMN_DEFS = [
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
 
+// Purchase-price columns, hidden from a user without the "Allow to Buy price" option.
+const BUY_KEYS: readonly ColumnKey[] = ["avgBuyRate", "total"];
+
 // Text columns read left-aligned; every other column holds a number and is
 // right-aligned so digits line up by place value. Size sits with the numbers
 // in the printed sheet, so it is right-aligned like them.
@@ -164,9 +168,14 @@ const PurchaseReturnSummaryReport = () => {
   const printAllCtl = useReportPrintAll(previewOpen, { sheetRef: printRef, thermalRef });
   const { printAll } = printAllCtl;
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+  const [columnPrefs, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     Object.fromEntries(COLUMN_DEFS.map((c) => [c.key, true])) as Record<ColumnKey, boolean>,
   );
+  const {
+    visible: visibleColumns,
+    columnDefs: drawerColumns,
+    canSeeBuyPrice,
+  } = useBuyPriceColumns(columnPrefs, COLUMN_DEFS, BUY_KEYS);
 
   const applyPreset = (preset: DatePreset) => {
     setDatePreset(preset);
@@ -532,20 +541,22 @@ const PurchaseReturnSummaryReport = () => {
 
             {/* Summary tiles */}
             {totals && (
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 print:hidden">
+              <div className={`mt-4 grid grid-cols-2 gap-3 ${canSeeBuyPrice ? "sm:grid-cols-4" : ""} print:hidden`}>
                 {[
                   { label: "Products", value: totals.count, isCount: true },
                   { label: "Total Qty", value: totals.totalQty, isCount: true },
-                  { label: "Avg Buy Rate", value: totals.totalAvgBuyRate },
-                  { label: "Return Total", value: totals.totalAmount, danger: true },
-                ].map((s) => (
-                  <div key={s.label} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-center dark:border-gray-700 dark:bg-gray-800">
-                    <p className="text-xs text-gray-500 dark:text-gray-400">{s.label}</p>
-                    <p className={`mt-0.5 text-base font-bold ${s.danger ? "text-red-600 dark:text-red-400" : "text-gray-800 dark:text-gray-100"}`}>
-                      {s.isCount ? s.value : `৳${money(s.value)}`}
-                    </p>
-                  </div>
-                ))}
+                  { label: "Avg Buy Rate", value: totals.totalAvgBuyRate, buy: true },
+                  { label: "Return Total", value: totals.totalAmount, danger: true, buy: true },
+                ]
+                  .filter((s) => canSeeBuyPrice || !s.buy)
+                  .map((s) => (
+                    <div key={s.label} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-center dark:border-gray-700 dark:bg-gray-800">
+                      <p className="text-xs text-gray-500 dark:text-gray-400">{s.label}</p>
+                      <p className={`mt-0.5 text-base font-bold ${s.danger ? "text-red-600 dark:text-red-400" : "text-gray-800 dark:text-gray-100"}`}>
+                        {s.isCount ? s.value : `৳${money(s.value)}`}
+                      </p>
+                    </div>
+                  ))}
               </div>
             )}
 
@@ -813,14 +824,18 @@ const PurchaseReturnSummaryReport = () => {
                     </span>
                     <span className="th-label">{row.returnCount} return(s)</span>
                   </div>
-                  <div className="th-row">
-                    <span className="th-label">Avg Buy Rate × Qty</span>
-                    <span className="th-value">৳{money(row.avgBuyRate)} × {row.qty ?? 0}</span>
-                  </div>
-                  <div className="th-row">
-                    <span className="th-label">Total</span>
-                    <span className="th-value">৳{money(row.total)}</span>
-                  </div>
+                  {canSeeBuyPrice && (
+                    <div className="th-row">
+                      <span className="th-label">Avg Buy Rate × Qty</span>
+                      <span className="th-value">৳{money(row.avgBuyRate)} × {row.qty ?? 0}</span>
+                    </div>
+                  )}
+                  {canSeeBuyPrice && (
+                    <div className="th-row">
+                      <span className="th-label">Total</span>
+                      <span className="th-value">৳{money(row.total)}</span>
+                    </div>
+                  )}
                 </div>
               ))}
 
@@ -834,14 +849,18 @@ const PurchaseReturnSummaryReport = () => {
                     <span>Total Qty</span>
                     <span>{totals.totalQty}</span>
                   </div>
-                  <div className="th-summary-row">
-                    <span>Avg Buy Rate</span>
-                    <span>৳{money(totals.totalAvgBuyRate)}</span>
-                  </div>
-                  <div className="th-summary-row th-grand">
-                    <span>Return Total</span>
-                    <span>৳{money(totals.totalAmount)}</span>
-                  </div>
+                  {canSeeBuyPrice && (
+                    <div className="th-summary-row">
+                      <span>Avg Buy Rate</span>
+                      <span>৳{money(totals.totalAvgBuyRate)}</span>
+                    </div>
+                  )}
+                  {canSeeBuyPrice && (
+                    <div className="th-summary-row th-grand">
+                      <span>Return Total</span>
+                      <span>৳{money(totals.totalAmount)}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1014,7 +1033,7 @@ const PurchaseReturnSummaryReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

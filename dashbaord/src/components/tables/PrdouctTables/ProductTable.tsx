@@ -18,6 +18,7 @@ import axiosSecure from "../../../hooks/useAxiosSecure";
 import { MdDelete, MdOutlineQrCodeScanner } from "react-icons/md";
 import { FaEdit, FaEye, FaToggleOn, FaToggleOff, FaUserCircle, FaSearch, FaTimes, FaBoxes } from "react-icons/fa";
 import { usePermission } from "../../../hooks/usePermission";
+import { useAuth } from "../../../context/AuthContext";
 import useIsMobile from "../../../hooks/useIsMobile";
 import MobileCardList from "../../common/MobileCardList";
 import MobileCardRow from "../../common/MobileCardRow";
@@ -115,6 +116,8 @@ const COLUMN_WIDTHS = [
 ];
 // Below this the columns would be too narrow to read; the table scrolls instead
 const TABLE_MIN_WIDTH = 1400;
+// Index of Buy Rate in COLUMN_WIDTHS; dropped without the buy-price permission
+const BUY_RATE_COL = 8;
 
 // Every row is one line high so the measured rows stay uniform; long values
 // are cut with an ellipsis and shown in full on hover.
@@ -136,6 +139,11 @@ export default function ProductTable({
   const canEdit   = usePermission("product", "edit");
   const canDelete = usePermission("product", "delete");
   const canToggle = usePermission("product", "toggle");
+  const { canSeeBuyPrice } = useAuth();
+  const columnWidths = canSeeBuyPrice
+    ? COLUMN_WIDTHS
+    : COLUMN_WIDTHS.filter((_, i) => i !== BUY_RATE_COL);
+  const columnCount = columnWidths.length;
   const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
@@ -352,7 +360,9 @@ export default function ProductTable({
               <MobileCardRow label="SKU">{product.variantType === "multipleVariant" ? "N/A" : (product.sku || "N/A")}</MobileCardRow>
               <MobileCardRow label="Brand">{product.brand?.name || "N/A"}</MobileCardRow>
               <MobileCardRow label="Retail Price">{renderCellValue(product, "retailPrice")}</MobileCardRow>
-              <MobileCardRow label="Buy Rate">{renderCellValue(product, "purchasePrice")}</MobileCardRow>
+              {canSeeBuyPrice && (
+                <MobileCardRow label="Buy Rate">{renderCellValue(product, "purchasePrice")}</MobileCardRow>
+              )}
               <div className="flex items-center justify-end gap-2 pt-3 mt-2 border-t border-gray-100 dark:border-white/[0.05]">
                 <Link to={`/product-view/${product.slug}`}>
                   <Button size="sm" variant="outline" className="max-md:size-11 size-10 p-0 !rounded border-none transition-all active:scale-90 !bg-gray-100 !text-gray-600 hover:!bg-gray-200 hover:!text-gray-900 dark:!bg-white/5 dark:!text-gray-400 dark:hover:!bg-white/10"
@@ -405,7 +415,7 @@ export default function ProductTable({
           {/* w-full matters: browsers ignore table-fixed while the width is auto */}
           <Table className="w-full table-fixed" style={{ minWidth: TABLE_MIN_WIDTH }}>
             <colgroup>
-              {COLUMN_WIDTHS.map((width, i) => (
+              {columnWidths.map((width, i) => (
                 <col key={i} style={{ width }} />
               ))}
             </colgroup>
@@ -419,7 +429,9 @@ export default function ProductTable({
                 <TableCell isHeader className={HEADER} title="Category">Category</TableCell>
                 <TableCell isHeader className={HEADER} title="SubCategory">SubCategory</TableCell>
                 <TableCell isHeader className={HEADER} title="Brand">Brand</TableCell>
-                <TableCell isHeader className={HEADER} title="Buy Rate">Buy Rate</TableCell>
+                {canSeeBuyPrice && (
+                  <TableCell isHeader className={HEADER} title="Buy Rate">Buy Rate</TableCell>
+                )}
                 <TableCell isHeader className={HEADER} title="Retail Price">Retail Price</TableCell>
                 <TableCell isHeader className={HEADER} title="WH Price">WH Price</TableCell>
                 <TableCell isHeader className={HEADER} title="Status">Status</TableCell>
@@ -435,7 +447,7 @@ export default function ProductTable({
             >
               {products.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={13} className="p-0 border-none">
+                  <TableCell colSpan={columnCount} className="p-0 border-none">
                     <div className="absolute inset-0 flex flex-col items-center justify-center p-10 text-center bg-white dark:bg-gray-900 rounded-b-xl">
                       <div className="size-20 rounded-full bg-gray-50 dark:bg-gray-800/50 flex items-center justify-center mb-6 animate-in zoom-in duration-300">
                         <FaSearch className="size-8 text-gray-300 dark:text-gray-600" />
@@ -479,7 +491,7 @@ export default function ProductTable({
                 <>
                   {paddingTop > 0 && (
                     <TableRow>
-                      <TableCell colSpan={13} style={{ height: paddingTop }}>{null}</TableCell>
+                      <TableCell colSpan={columnCount} style={{ height: paddingTop }}>{null}</TableCell>
                     </TableRow>
                   )}
                   {virtualRows.map((virtualRow) => {
@@ -529,7 +541,9 @@ export default function ProductTable({
                         <TableCell className={CELL} title={product.category?.name || undefined}>{product.category?.name || "N/A"}</TableCell>
                         <TableCell className={CELL} title={product.subcategory?.name || undefined}>{product.subcategory?.name || "N/A"}</TableCell>
                         <TableCell className={CELL} title={product.brand?.name || undefined}>{product.brand?.name || "N/A"}</TableCell>
-                        <TableCell className={CELL}>{renderCellValue(product, "purchasePrice")}</TableCell>
+                        {canSeeBuyPrice && (
+                          <TableCell className={CELL}>{renderCellValue(product, "purchasePrice")}</TableCell>
+                        )}
                         <TableCell className={CELL}>{renderCellValue(product, "retailPrice")}</TableCell>
                         <TableCell className={CELL}>{renderCellValue(product, "wholesalePrice")}</TableCell>
                         <TableCell className={CELL}>
@@ -599,7 +613,7 @@ export default function ProductTable({
                   })}
                   {paddingBottom > 0 && (
                     <TableRow>
-                      <TableCell colSpan={13} style={{ height: paddingBottom }}>{null}</TableCell>
+                      <TableCell colSpan={columnCount} style={{ height: paddingBottom }}>{null}</TableCell>
                     </TableRow>
                   )}
                 </>

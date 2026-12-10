@@ -565,7 +565,9 @@ const CreateProductForm = () => {
       "wholesaleProfitMarginPercentage", "wholesaleProfitMarginAmount"
     ];
     if (name === "barCode") {
-      setFormData(p => ({ ...p, barCode: value, sku: value.trim().slice(-6) }));
+      // Barcodes are digits only: anything else typed or pasted is dropped
+      const digits = value.replace(/\D/g, "");
+      setFormData(p => ({ ...p, barCode: digits, sku: digits.slice(-6) }));
       return;
     }
 
@@ -732,6 +734,7 @@ const CreateProductForm = () => {
                     <Input
                       ref={barcodeInputRef}
                       name="barCode"
+                      inputMode="numeric"
                       value={formData.barCode}
                       onChange={handleInputChange}
                       onKeyDown={(e) => {

@@ -71,7 +71,7 @@ exports.getRolePermissions = asynchandeler(async (req, res) => {
 
 // PUT /role/:slug/permissions — replaces role's full permission set
 exports.assignPermissionsToRole = asynchandeler(async (req, res) => {
-  const { permissions } = req.body; // [{ permissionId, actions: ["view","add",...] }]
+  const { permissions, Options } = req.body; // [{ permissionId, actions: ["view","add",...] }]
   const role = await findRoleForEdit(req);
   await rbac.assertCanGrantPermissions(req.user, permissions || []);
   if (!rbac.isOwner(req.user)) {
@@ -92,6 +92,7 @@ exports.assignPermissionsToRole = asynchandeler(async (req, res) => {
   }
 
   role.permissions = rolePermissions;
+  if (Array.isArray(Options)) role.Options = Options.filter((o) => typeof o === "string");
   await role.save();
   await bumpNsVersion(NS);
 
