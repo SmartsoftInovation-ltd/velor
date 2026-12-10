@@ -35,8 +35,8 @@ export function ChatButton({ channels }: { channels: ChatChannel[] }) {
 
   return (
     <div className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-3 sm:right-6 sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))]">
-      {/* Up to nine options: on a short screen the column scrolls instead of
-          running off the top. The padding leaves room for the hover zoom. */}
+      {/* On a short screen the column scrolls instead of running off the top.
+          The padding leaves room for the hover zoom. */}
       <ul
         id="chat-options"
         inert={!open}

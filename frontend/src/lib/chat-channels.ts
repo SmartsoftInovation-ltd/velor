@@ -58,3 +58,13 @@ export function chatChannels(store: Store | null): ChatChannel[] {
 
   return channels;
 }
+
+// The corner chat button offers only these, in this order; the other links
+// (social pages, map) stay in the footer and the contact page
+const CHAT_BUTTON_ORDER: ChatChannel["id"][] = ["whatsapp", "call", "messenger"];
+
+/** The channels the corner chat button shows: WhatsApp, Call and Messenger */
+export function chatButtonChannels(store: Store | null): ChatChannel[] {
+  const channels = chatChannels(store);
+  return CHAT_BUTTON_ORDER.flatMap((id) => channels.filter((channel) => channel.id === id));
+}

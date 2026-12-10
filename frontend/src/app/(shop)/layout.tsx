@@ -3,7 +3,7 @@ import { ShopStorageProvider } from "@/components/cart/shop-storage-provider";
 import { ChatButton } from "@/components/home/chat-button";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
-import { chatChannels } from "@/lib/chat-channels";
+import { chatButtonChannels } from "@/lib/chat-channels";
 import { getStore, storeHostFrom } from "@/lib/store-api";
 
 /**
@@ -16,8 +16,8 @@ import { getStore, storeHostFrom } from "@/lib/store-api";
  */
 export default async function ShopLayout({ children }: LayoutProps<"/">) {
   const store = await getStore(storeHostFrom(await headers()));
-  // Site Information's chat and social links; no button until one is filled in
-  const channels = chatChannels(store);
+  // WhatsApp, Call and Messenger from Site Information; no button until one is filled in
+  const channels = chatButtonChannels(store);
 
   return (
     <ShopStorageProvider tenantId={store?.id ?? ""}>
