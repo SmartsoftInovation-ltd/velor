@@ -34,7 +34,7 @@ error code on an edge case).
 | High     | BUG-043 | ~~A checkout that sells out half-way loses stock~~ **Fixed**                                     | `integration/commerce.routes.test.js`    |
 | High     | BUG-044 | ~~A coupon's usage limit is not enforced under concurrency~~ **Fixed**                           | `integration/commerce.routes.test.js`    |
 | High     | BUG-045 | Staff "create order" always fails                                                                | `integration/commerce.routes.test.js`    |
-| High     | BUG-047 | Order status changes have no transition rules                                                    | `integration/commerce.routes.test.js`    |
+| High     | BUG-047 | ~~Order status changes have no transition rules~~ **Fixed**                                      | `integration/commerce.routes.test.js`    |
 | High     | BUG-048 | SSLCommerz IPN never checks the paid amount                                                      | `integration/commerce.routes.test.js`    |
 | High     | BUG-052 | ~~Deleting a customer payment does not restore the due~~ **Fixed**                               | `integration/customer.routes.test.js`    |
 | High     | BUG-058 | ~~A money transfer never moves money~~ **Fixed**                                                 | `integration/finance.routes.test.js`     |
@@ -645,13 +645,17 @@ error code on an edge case).
 - **Tests:** `tests/integration/commerce.routes.test.js` "[BUG-046]".
 - **Fixed:** only "Cancelled" puts the stock back; "Delivered" leaves it as is.
 
-### BUG-047 — Order status changes have no transition rules (High)
+### ~~BUG-047 — Order status changes have no transition rules (High)~~
 
 - **Where:** `updateOrder` / `deleteOrder`.
 - **Problem:** any status can follow any other, and side effects repeat:
   sending "Cancelled" twice restocks twice; deleting a cancelled order
   restocks a third time; "Cancelled" → "Pending" never takes the stock again.
 - **Tests:** `tests/integration/commerce.routes.test.js` "[BUG-047]" (2 cases).
+- **Fixed:** only the move into or out of "Cancelled" touches stock and
+  `totalSales` (`restoreStock` / `retakeStock` in `onlinePayment.service.js`,
+  variant xor product as checkout took it); bringing an order back refuses
+  with 409 if the stock is gone; deleting a cancelled order gives nothing back.
 
 ### BUG-048 — SSLCommerz IPN never checks the paid amount (High)
 

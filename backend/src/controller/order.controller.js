@@ -10,7 +10,7 @@ const { apiResponse } = require("../utils/apiResponse");
 const { asynchandeler } = require("../lib/asyncHandeler");
 const { customError } = require("../lib/CustomError");
 const { v4: uuidv4 } = require("uuid");
-const { startPayment } = require("../service/onlinePayment.service");
+const { startPayment, restoreStock, retakeStock } = require("../service/onlinePayment.service");
 const { getGeneralConfig } = require("../integrations/config");
 const cartModel = require("../models/cart.model");
 const Variant = require("../models/variant.model");
@@ -518,39 +518,23 @@ exports.updateOrder = asynchandeler(async (req, res) => {
     throw new customError("Order not found", statusCodes.NOT_FOUND);
   }
 
-  // A cancelled order's goods go back on the shelf. A delivered order's goods
-  // left with the customer, so its stock stays as it is.
-  if (orderStatus === "Cancelled") {
-    const stockUpdatePromises = [];
-
-    for (const item of singleOrder.items) {
-      // Product stock update
-      if (item.product) {
-        stockUpdatePromises.push(
-          Product.updateOne(
-            { _id: item.product._id },
-            { $inc: { stock: item.quantity, totalSales: -item.quantity } },
-            { new: true },
-          ),
-        );
-      }
-
-      // Variant stock update
-      if (item.variant) {
-        stockUpdatePromises.push(
-          Variant.updateOne(
-            { _id: item.variant._id },
-            {
-              $inc: { stockVariant: item.quantity, totalSales: -item.quantity },
-            },
-            { new: true },
-          ),
-        );
-      }
+  // A cancelled order's goods go back on the shelf and stop counting as sold
+  // (totalSales); a delivered order's goods left with the customer, so its
+  // stock stays as it is. Only the move into or out of "Cancelled" touches
+  // stock, so cancelling twice gives nothing back twice, and an order brought
+  // back from "Cancelled" takes its stock again (refused if it is gone).
+  // A line takes stock from its variant when it has one, otherwise its product,
+  // the same as checkout took it.
+  const wasCancelled = singleOrder.orderStatus === "Cancelled";
+  if (orderStatus === "Cancelled" && !wasCancelled) {
+    await restoreStock(singleOrder.items);
+  } else if (orderStatus && orderStatus !== "Cancelled" && wasCancelled) {
+    if (!(await retakeStock(singleOrder.items))) {
+      throw new customError(
+        "Not enough stock left to bring this order back",
+        statusCodes.CONFLICT,
+      );
     }
-
-    // Run all updates together
-    await Promise.all(stockUpdatePromises);
   }
 
   // Update order fields
@@ -653,31 +637,10 @@ exports.deleteOrder = asynchandeler(async (req, res) => {
     throw new customError("Order not found", statusCodes.NOT_FOUND);
   }
 
-  // Rollback stock
-  const stockUpdatePromises = [];
-  for (const item of singleOrder.items) {
-    // Product stock update
-    if (item.product) {
-      stockUpdatePromises.push(
-        Product.updateOne(
-          { _id: item.product._id },
-          { $inc: { stock: item.quantity, totalSales: -item.quantity } },
-          { new: true },
-        ),
-      );
-    }
-    // Variant stock update
-    if (item.variant) {
-      stockUpdatePromises.push(
-        Variant.updateOne(
-          { _id: item.variant._id },
-          { $inc: { stockVariant: item.quantity, totalSales: -item.quantity } },
-          { new: true },
-        ),
-      );
-    }
+  // Rollback stock, unless cancelling the order already gave it back
+  if (singleOrder.orderStatus !== "Cancelled") {
+    await restoreStock(singleOrder.items);
   }
-  await Promise.all(stockUpdatePromises);
   // Rollback coupon usage
   if (singleOrder.coupon) {
     await Coupon.updateOne(

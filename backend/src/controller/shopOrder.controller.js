@@ -17,7 +17,7 @@ const { emitToTenant } = require("../socket/socket");
 const { getTenantId } = require("../tenancy/context");
 const { WEBSITE_SOURCE } = require("../models/orderSource.model");
 const { claimCouponUse, releaseCouponUse } = require("../utils/coupon.util");
-const { startPayment } = require("../service/onlinePayment.service");
+const { startPayment, refreshCatalogue } = require("../service/onlinePayment.service");
 const { MIN_AMOUNT, MAX_AMOUNT } = require("../integrations/sslcommerz");
 
 /**
@@ -84,7 +84,7 @@ const priceCart = async (cart) => {
       }
 
       const unitPrice =
-        priceFor({ productId: variant.product?._id, variantId: variant._id, retailPrice: variant.retailPrice }) ??
+        priceFor({ productId: variant.product?._id, variantId: variant._id, retailPrice: variant.retailPrice, discountId: variant.discount }) ??
         variant.retailPrice;
       items.push({
         variant,
@@ -107,7 +107,7 @@ const priceCart = async (cart) => {
       throw new customError(`${product.name} is out of stock`, statusCodes.BAD_REQUEST);
     }
 
-    const unitPrice = priceFor({ productId: product._id, retailPrice: product.retailPrice }) ?? product.retailPrice;
+    const unitPrice = priceFor({ productId: product._id, retailPrice: product.retailPrice, discountId: product.discount }) ?? product.retailPrice;
     items.push({
       product,
       quantity,
@@ -403,6 +403,8 @@ exports.createOrder = asynchandeler(async (req, res) => {
   }
 
   await Cart.deleteOne({ _id: cart._id });
+  // Stock and units sold moved: the storefront shows them on the next visit
+  await refreshCatalogue();
 
   // Reaches this store's dashboard only; the room name carries the tenant id
   emitToTenant(getTenantId(), "orderPlaced", { invoiceId: order.invoiceId, finalAmount });

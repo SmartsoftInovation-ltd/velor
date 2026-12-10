@@ -54,9 +54,24 @@ export async function getProduct(tenantHost: string, slug: string): Promise<Prod
   }
 }
 
-/** The store has no reviews yet; the tab shows its empty state. */
-export async function getReviews(): Promise<Review[]> {
-  return [];
+type ApiReview = { _id: string; author: string; rating: number; title: string; body: string; createdAt: string };
+
+/** A product's published reviews, newest first (GET /shop/products/:slug/reviews). None on failure. */
+export async function getReviews(tenantHost: string, slug: string): Promise<Review[]> {
+  if (!tenantHost) return [];
+  try {
+    const data = await apiFetch<{ reviews: ApiReview[] }>(tenantHost, `/shop/products/${encodeURIComponent(slug)}/reviews`);
+    return data.reviews.map((r) => ({
+      id: r._id,
+      author: r.author,
+      rating: r.rating,
+      date: r.createdAt.slice(0, 10),
+      title: r.title,
+      body: r.body,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 /** Up to four other products from the same category. */

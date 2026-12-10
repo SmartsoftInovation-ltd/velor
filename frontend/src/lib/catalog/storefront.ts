@@ -20,7 +20,7 @@ export type ApiVariant = {
   size: string;
   color: string;
   price: number;
-  /** Retail price while a flash sale puts this option on sale, else null */
+  /** Retail price while a flash sale or a discount puts this option on sale, else null */
   compareAtPrice: number | null;
   stock: number;
   image: string;
@@ -38,7 +38,7 @@ export type ApiProduct = {
   gallery: string[];
   price: number;
   maxPrice: number;
-  /** Retail price struck through on the card while a flash sale runs, else null */
+  /** Retail price struck through on the card while a flash sale or a discount lowers the price, else null */
   compareAtPrice: number | null;
   stock: number;
   sizes: string[];
@@ -46,6 +46,8 @@ export type ApiProduct = {
   variants: ApiVariant[];
   sku: string;
   rating: number;
+  /** Published reviews behind `rating` */
+  reviewCount: number;
   sold: number;
   specifications: string;
   warrantyInformation: string;
@@ -73,7 +75,7 @@ export function toCatalogProduct(p: ApiProduct): CatalogProduct {
     price: p.price,
     compareAtPrice: p.compareAtPrice ?? undefined,
     rating: p.rating,
-    reviews: "",
+    reviews: p.reviewCount ? String(p.reviewCount) : "",
     stock: stockState(p.stock),
     stockCount: p.stock,
     // A featured variant opens the product page on that option

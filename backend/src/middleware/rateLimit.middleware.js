@@ -295,8 +295,36 @@ const contactLimiter = [
   }),
 ];
 
+// Storefront footer Subscribe box. Like the contact form, calls arrive from the
+// shop's server, so the caps are per store: a few tries per address, and a
+// ceiling for the whole store so a script cannot fill the list.
+const subscribeLimiter = [
+  rateLimit({
+    store: newStore(),
+    windowMs: 60 * 60 * 1000,
+    limit: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    statusCode: statusCodes.TOO_MANY_REQUESTS,
+    keyGenerator: (req) =>
+      `subscribe-email:${contactStore(req)}:${String(req.body?.email || "").trim().toLowerCase().slice(0, 254) || "-"}`,
+    handler: tooMany("Too many attempts for this email. Please try again in an hour."),
+  }),
+  rateLimit({
+    store: newStore(),
+    windowMs: 60 * 60 * 1000,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    statusCode: statusCodes.TOO_MANY_REQUESTS,
+    keyGenerator: (req) => `subscribe-store:${contactStore(req)}`,
+    handler: tooMany("We are receiving a lot of sign-ups right now. Please try again later."),
+  }),
+];
+
 module.exports = {
   contactLimiter,
+  subscribeLimiter,
   trackOrderLimiter,
   couponLimiter,
   searchLimiter,

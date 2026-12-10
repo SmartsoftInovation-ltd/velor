@@ -6,10 +6,12 @@ const shopOrderController = require("../../controller/shopOrder.controller");
 const shopCatalogController = require("../../controller/shopCatalog.controller");
 const shopCartController = require("../../controller/shopCart.controller");
 const shopTrackController = require("../../controller/shopTrack.controller");
+const shopReviewController = require("../../controller/shopReview.controller");
 const contactMessageController = require("../../controller/contactMessage.controller");
+const newsletterController = require("../../controller/newsletter.controller");
 const { guestOrAuth } = require("../../middleware/guestOrAuth");
 const { singleFileUpload } = require("../../middleware/multer.middleware");
-const { contactLimiter, trackOrderLimiter, loginLimiter, registerLimiter, couponLimiter, passwordResetLimiter, shopResetSubmitLimiter } = require("../../middleware/rateLimit.middleware");
+const { contactLimiter, subscribeLimiter, trackOrderLimiter, loginLimiter, registerLimiter, couponLimiter, passwordResetLimiter, shopResetSubmitLimiter } = require("../../middleware/rateLimit.middleware");
 
 /**
  * Storefront customer accounts.
@@ -30,10 +32,15 @@ _.get("/products", shopCatalogController.products);
 _.get("/limited-offers", shopCatalogController.limitedOffers);
 _.get("/flash-sale", shopCatalogController.flashSale);
 _.get("/products/:slug", shopCatalogController.product);
+// Product page Reviews tab; posting needs a signed-in shopper, one review each
+_.get("/products/:slug/reviews", shopReviewController.list);
+_.post("/products/:slug/reviews", shopperGuard, shopReviewController.create);
 // Order tracking for anyone holding the invoice number and checkout phone
 _.post("/track", trackOrderLimiter, shopTrackController.track);
 // The Contact page form; staff read these under Website Settings → Contact Messages
 _.post("/contact", contactLimiter, contactMessageController.create);
+// The footer Subscribe box; one row per email per store
+_.post("/subscribe", subscribeLimiter, newsletterController.subscribe);
 _.post("/auth/register", registerLimiter, shopController.register);
 _.post("/auth/login", loginLimiter, shopController.login);
 _.post("/auth/refresh", shopController.refresh);

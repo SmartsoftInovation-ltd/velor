@@ -13,6 +13,7 @@ const { getGeneralConfig } = require("../integrations/config");
 const { emitToTenant } = require("../socket/socket");
 const { getTenantId } = require("../tenancy/context");
 const OrderSource = require("../models/orderSource.model");
+const { refreshCatalogue } = require("../service/onlinePayment.service");
 
 /**
  * Counter orders: a staff member taking an order over the phone or in person.
@@ -226,6 +227,8 @@ exports.createPosOrder = asynchandeler(async (req, res) => {
     throw error;
   }
 
+  // Stock and units sold moved: the storefront shows them on the next visit
+  await refreshCatalogue();
   emitToTenant(getTenantId(), "orderPlaced", { invoiceId: order.invoiceId, finalAmount });
 
   return apiResponse.sendSuccess(res, statusCodes.CREATED, "Order placed", {

@@ -52,10 +52,12 @@ export function SpecificationPanel({ product }: { product: ProductDetail }) {
 }
 
 export function ReviewsPanel({
+  slug,
   reviews,
   rating,
   count,
 }: {
+  slug: string;
   reviews: Review[];
   rating: number;
   count: string;
@@ -64,7 +66,7 @@ export function ReviewsPanel({
     return (
       <div className="space-y-6">
         <p className="text-body text-text-secondary">No reviews yet. Be the first to review this product.</p>
-        <ReviewForm />
+        <ReviewForm slug={slug} />
       </div>
     );
   }
@@ -79,7 +81,7 @@ export function ReviewsPanel({
         </div>
       </div>
 
-      <ReviewForm />
+      <ReviewForm slug={slug} />
 
       <ul className="divide-y divide-border-subtle">
         {reviews.map((review) => (

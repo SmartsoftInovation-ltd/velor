@@ -56,17 +56,17 @@ const readLines = (body) => {
  */
 const resolveLine = async ({ productId, variantId }, priceFor) => {
   if (variantId) {
-    const variant = await Variant.findById(variantId).select("product retailPrice stockVariant isActive").lean();
+    const variant = await Variant.findById(variantId).select("product retailPrice stockVariant isActive discount").lean();
     if (!variant || variant.isActive === false || String(variant.product) !== productId) return { reason: "unavailable" };
     const stock = variant.stockVariant ?? 0;
-    const price = priceFor({ productId: variant.product, variantId: variant._id, retailPrice: variant.retailPrice }) ?? variant.retailPrice ?? 0;
+    const price = priceFor({ productId: variant.product, variantId: variant._id, retailPrice: variant.retailPrice, discountId: variant.discount }) ?? variant.retailPrice ?? 0;
     return stock < 1 ? { reason: "out_of_stock" } : { price, stock };
   }
 
-  const product = await Product.findById(productId).select("retailPrice stock isActive").lean();
+  const product = await Product.findById(productId).select("retailPrice stock isActive discount").lean();
   if (!product || product.isActive === false) return { reason: "unavailable" };
   const stock = product.stock ?? 0;
-  const price = priceFor({ productId: product._id, retailPrice: product.retailPrice }) ?? product.retailPrice ?? 0;
+  const price = priceFor({ productId: product._id, retailPrice: product.retailPrice, discountId: product.discount }) ?? product.retailPrice ?? 0;
   return stock < 1 ? { reason: "out_of_stock" } : { price, stock };
 };
 

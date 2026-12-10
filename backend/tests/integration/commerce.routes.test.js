@@ -355,15 +355,15 @@ describe("commerce: coupons, cart, checkout, orders, payments", () => {
       expect((await productNow()).stock).toBe(10);
     });
 
-    // BUG-047: there is no transition guard: re-sending a status repeats its side effect
-    test.failing("cancelling an already-cancelled order does not restock a second time [BUG-047]", async () => {
+    // BUG-047 (fixed): only the move into or out of "Cancelled" touches stock
+    test("cancelling an already-cancelled order does not restock a second time [BUG-047]", async () => {
       const order = await seedOrder();
       await staff().put(`/order/order-update/${order._id}`).send({ orderStatus: "Cancelled" }).expect(200);
       await staff().put(`/order/order-update/${order._id}`).send({ orderStatus: "Cancelled" });
       expect((await productNow()).stock).toBe(12);
     });
 
-    test.failing("deleting a cancelled order does not restock again [BUG-047]", async () => {
+    test("deleting a cancelled order does not restock again [BUG-047]", async () => {
       const order = await seedOrder();
       await staff().put(`/order/order-update/${order._id}`).send({ orderStatus: "Cancelled" }).expect(200);
       await staff().delete(`/order/order-delete/${order._id}`).expect(200);

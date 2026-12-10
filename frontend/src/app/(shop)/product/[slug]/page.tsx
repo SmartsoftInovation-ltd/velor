@@ -61,7 +61,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
   if (!product) notFound();
 
   const [reviews, related] = await Promise.all([
-    getReviews(),
+    getReviews(storeHostFrom(await headers()), product.id),
     getRelatedProducts(storeHostFrom(await headers()), product),
   ]);
 
@@ -114,9 +114,10 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
             },
             {
               id: "reviews",
-              label: `Reviews (${reviews.length})`,
+              label: `Reviews (${product.reviews || reviews.length})`,
               panel: (
                 <ReviewsPanel
+                  slug={product.id}
                   reviews={reviews}
                   rating={product.rating}
                   count={product.reviews}

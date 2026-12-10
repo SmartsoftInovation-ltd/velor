@@ -55,7 +55,22 @@ const toVariant = (v) => ({
   price: v.retailPrice ?? 0,
   stock: v.stockVariant ?? 0,
   image: url(v.thumbnail) || urls(v.image)[0] || "",
+  // Read by withSale to price it, never sent to the shop
+  discount: v.discount ?? null,
 });
+
+/**
+ * Units sold, for "best sellers". A counter sale counts in posSold and a web
+ * order in totalSales (taken at checkout, given back when the order is
+ * cancelled or deleted). A product with variants is sold through them, so its
+ * own counters stay 0 (or double up a variant line): it sums its variants,
+ * inactive ones included since their units were still sold.
+ */
+const unitsSold = (doc) => Math.max(0, (doc?.posSold ?? 0) + (doc?.totalSales ?? 0));
+const soldOf = (p) =>
+  p.variantType === "multipleVariant"
+    ? (p.variant || []).reduce((sum, v) => sum + unitsSold(v), 0)
+    : unitsSold(p);
 
 const toStorefront = (p) => {
   const variants = p.variantType === "multipleVariant"
@@ -82,18 +97,21 @@ const toStorefront = (p) => {
     variants,
     sku: p.sku || "",
     rating: p.rating ?? 0,
-    sold: (p.posSold ?? 0) + (p.webSold ?? 0),
+    reviewCount: p.reviewCount ?? 0,
+    sold: soldOf(p),
     specifications: p.specifications || "",
     warrantyInformation: p.warrantyInformation || "",
     shippingInformation: p.shippingInformation || "",
     createdAt: p.createdAt,
+    discount: p.discount ?? null,
   };
 };
 
 const PRODUCT_FIELDS =
   "slug name description brand category subcategory variant variantType thumbnail image size color " +
-  "stock retailPrice sku rating posSold webSold specifications warrantyInformation shippingInformation createdAt sizeChart";
-const VARIANT_FIELDS = "slug variantName sku size color stockVariant retailPrice thumbnail image isActive sizeChart";
+  "stock retailPrice sku rating reviewCount posSold totalSales specifications warrantyInformation shippingInformation createdAt sizeChart discount";
+const VARIANT_FIELDS =
+  "slug variantName sku size color stockVariant retailPrice thumbnail image isActive sizeChart posSold totalSales discount";
 
 const findProducts = (filter) =>
   Product.find({ ...filter, isActive: { $ne: false } })
@@ -104,18 +122,19 @@ const findProducts = (filter) =>
     .lean();
 
 /**
- * Puts a running flash sale's prices on storefront products. Done per
- * response, after the cache, so a sale starts and ends on the minute. An item
- * on sale keeps its retail price as `compareAtPrice`.
+ * Puts a running flash sale's and the applicable catalogue discounts' prices
+ * on storefront products. Done per response, after the cache, so a sale or a
+ * discount starts, ends or is switched off on the next request. An item on
+ * sale keeps its retail price as `compareAtPrice`.
  */
 const withSale = (products, priceFor) =>
-  products.map((p) => {
+  products.map(({ discount, ...p }) => {
     if (!p.variants.length) {
-      const sale = priceFor({ productId: p._id, retailPrice: p.price });
+      const sale = priceFor({ productId: p._id, retailPrice: p.price, discountId: discount });
       return sale === null ? { ...p, compareAtPrice: null } : { ...p, price: sale, maxPrice: sale, compareAtPrice: p.price };
     }
-    const variants = p.variants.map((v) => {
-      const sale = priceFor({ productId: p._id, variantId: v._id, retailPrice: v.price });
+    const variants = p.variants.map(({ discount: variantDiscount, ...v }) => {
+      const sale = priceFor({ productId: p._id, variantId: v._id, retailPrice: v.price, discountId: variantDiscount });
       return sale === null ? { ...v, compareAtPrice: null } : { ...v, price: sale, compareAtPrice: v.price };
     });
     // The card shows the cheapest option, struck through when that option is on sale

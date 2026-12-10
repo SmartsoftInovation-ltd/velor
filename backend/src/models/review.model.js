@@ -25,6 +25,9 @@ const reviewSchema = new mongoose.Schema(
       min: 1,
       max: 5,
     },
+    // The name the shopper chose to show; their account name when left blank
+    authorName: { type: String, trim: true, maxlength: 60 },
+    title: { type: String, trim: true, maxlength: 120 },
     comment: {
       type: String,
       required: false,
@@ -33,6 +36,10 @@ const reviewSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+// One review per shopper per product: posting again edits theirs
+reviewSchema.index({ product: 1, reviewer: 1 }, { unique: true });
+reviewSchema.index({ product: 1, createdAt: -1 });
 
 reviewSchema.plugin(tenantPlugin);
 const Review = mongoose.models.Review || mongoose.model("Review", reviewSchema);

@@ -94,6 +94,8 @@ const productSchema = new mongoose.Schema(
     tag: [{ type: String, trim: true, lowercase: true }],
     manufactureCountry: { type: String, trim: true },
     rating: { type: Number, default: 0, min: 0, max: 5 },
+    // Kept in step with Review by shopReview.controller, so cards need no join
+    reviewCount: { type: Number, default: 0, min: 0 },
     warrantyInformation: { type: String, default: "No warranty info" },
     shippingInformation: {
       type: String,
