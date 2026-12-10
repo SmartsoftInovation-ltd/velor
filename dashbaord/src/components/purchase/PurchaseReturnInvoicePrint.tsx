@@ -4,6 +4,7 @@ import moment from "moment";
 import { IoIosPrint, IoIosArrowBack } from "react-icons/io";
 import axiosSecure from "../../hooks/useAxiosSecure";
 import Button from "../ui/button/Button";
+import { useAuth } from "../../context/AuthContext";
 
 // ---------- Types ----------
 interface SupplierRef {
@@ -60,6 +61,8 @@ const getItemBarcode = (item: ReturnProduct) => item.product?.barCode || item.va
 
 const PurchaseReturnInvoicePrint = () => {
   const { id } = useParams<{ id: string }>();
+  // Buy price and the amounts built on it need the "Allow to Buy price" option (owner always)
+  const { canSeeBuyPrice } = useAuth();
   const navigate = useNavigate();
 
   const { data: purchaseReturn, isLoading, isError } = useQuery<PurchaseReturn>({
@@ -229,8 +232,12 @@ const PurchaseReturnInvoicePrint = () => {
                   <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 text-center">Color</th>
                   <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 text-center">Size</th>
                   <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 text-center">Qty</th>
-                  <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 text-right">Buy Price</th>
-                  <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 text-right">Total</th>
+                  {canSeeBuyPrice && (
+                    <>
+                      <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 text-right">Buy Price</th>
+                      <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 text-right">Total</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -250,12 +257,16 @@ const PurchaseReturnInvoicePrint = () => {
                     <td className="px-3 py-2.5 text-center text-xs text-gray-600 border-b border-gray-100">
                       {item.quantity}
                     </td>
-                    <td className="px-3 py-2.5 text-right text-xs text-gray-600 border-b border-gray-100">
-                      ৳{(item.purchasePrice || 0).toLocaleString()}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-xs font-bold text-gray-800 border-b border-gray-100">
-                      ৳{(item.subtotal || 0).toLocaleString()}
-                    </td>
+                    {canSeeBuyPrice && (
+                      <>
+                        <td className="px-3 py-2.5 text-right text-xs text-gray-600 border-b border-gray-100">
+                          ৳{(item.purchasePrice || 0).toLocaleString()}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-xs font-bold text-gray-800 border-b border-gray-100">
+                          ৳{(item.subtotal || 0).toLocaleString()}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -267,7 +278,7 @@ const PurchaseReturnInvoicePrint = () => {
               <div className="px-4 py-3 border-b border-gray-100">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Return Summary</p>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4">
+              <div className={`grid grid-cols-2 gap-3 p-4 ${canSeeBuyPrice ? "sm:grid-cols-3" : ""}`}>
                 <div className="px-4 py-4 rounded-xl bg-gray-50">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1">Items</p>
                   <p className="text-sm font-bold text-gray-800">{purchaseReturn.products?.length || 0}</p>
@@ -278,14 +289,16 @@ const PurchaseReturnInvoicePrint = () => {
                     {moment(purchaseReturn.returnDate).format("DD MMM YYYY")}
                   </p>
                 </div>
-                <div className="px-4 py-4 rounded-xl bg-orange-50">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-orange-500 mb-1">
-                    Total Return Amount
-                  </p>
-                  <p className="text-sm font-bold text-orange-600">
-                    ৳{(purchaseReturn.totalReturnAmount || 0).toLocaleString()}
-                  </p>
-                </div>
+                {canSeeBuyPrice && (
+                  <div className="px-4 py-4 rounded-xl bg-orange-50">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-orange-500 mb-1">
+                      Total Return Amount
+                    </p>
+                    <p className="text-sm font-bold text-orange-600">
+                      ৳{(purchaseReturn.totalReturnAmount || 0).toLocaleString()}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 

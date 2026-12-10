@@ -51,9 +51,9 @@ const REPORT_GROUPS: { label: string; modules: string[] }[] = [
   {
     label: "Customer Report",
     modules: [
-      "Customer Sales Invoice Report", "Customer Sales Product Report", "Customer Sales Summary Report",
-      "Customer Payment Report", "Customer Balance Summary Report", "Customer Ledger Report", "Customer Due List Report",
-      "Customer Invoice Profit Report", "Top Customer Report",
+      "Customer Sales Invoice Report", "Customer Invoice Profit Report", "Top Customer Report",
+      "Customer Sales Product Report", "Customer Sales Summary Report", "Customer Payment Report",
+      "Customer Balance Summary Report", "Customer Ledger Report", "Customer Due List Report",
     ],
   },
   {
@@ -73,8 +73,10 @@ const REPORT_GROUPS: { label: string; modules: string[] }[] = [
   {
     label: "Accounts Report",
     modules: [
-      "Transaction Report", "Transaction Summary", "All Transaction Summary", "Accounts Ledger", "Account Day Transaction", "Cash Ledger", "Transaction Account Wise",
+      "Transaction Report", "Transaction Summary", "All Transaction Summary", "Accounts Ledger", "Account Day Transaction",
       "Account Transaction Summary", "Account Balance", "Fund Handover",
+      // Not cards on the hub: last
+      "Cash Ledger", "Transaction Account Wise",
     ],
   },
   { label: "Employee Report", modules: ["Employee List Report", "Employee Payment Report"] },
@@ -85,6 +87,7 @@ const REPORT_MODULES = new Set([
   "Barcode Print",
 ]);
 
+// In the order the boxes sit on the dashboard page (InteractiveDashboard.tsx)
 const DASHBOARD_MODULES = [
   "Dashboard",
   "Dashboard Total Invoices",
@@ -92,26 +95,26 @@ const DASHBOARD_MODULES = [
   "Dashboard Total Transaction",
   "Dashboard Accounts Balance",
   "Dashboard Inventory Items",
-  "Dashboard Customer",
-  "Dashboard Supplier",
   "Dashboard Employee",
+  "Dashboard Supplier",
+  "Dashboard Supplier Payment",
+  "Dashboard Customer",
+  "Dashboard Customer Due Payment",
   "Dashboard Purchase Items",
   "Dashboard Sold Items",
   "Dashboard Inventory Value",
   "Dashboard Stock Cost Value",
   "Dashboard Total Products",
-  "Dashboard Supplier Payment",
-  "Dashboard Customer Due Payment",
   "Dashboard Revenue Trend",
-  "Dashboard Sales By Type",
-  "Dashboard Accounts Balance List",
   "Dashboard Recent Sales",
+  "Dashboard Sales By Type",
   "Dashboard Top Selling Products",
   "Dashboard Inflow Transactions",
   "Dashboard Outflow Transactions",
   "Dashboard Day Cash Summary",
-  "Dashboard Payment Status",
+  "Dashboard Accounts Balance List",
   "Dashboard Low Stock Alert",
+  "Dashboard Payment Status",
 ];
 
 const DASHBOARD_MODULE_SET = new Set(DASHBOARD_MODULES);
@@ -180,9 +183,9 @@ export const MODULE_GROUPS: ModuleGroup[] = [
   { section: "Website Management", label: "Courier & Merchant", icon: TbBrandBootstrap, color: "from-indigo-500 to-blue-700", modules: ["Courier Merchant", "Courier Delivery", "Courier Return"] },
   {
     section: "Website Management", label: "Website Settings", icon: TbSettings, color: "from-teal-400 to-cyan-600",
-    modules: ["Site Information", "Outlet Information", "Create Banner", "Discount Banner", "Size Chart", "Delivery Charge"],
+    // Limited Offer is a link inside Website Settings on the sidebar
+    modules: ["Site Information", "Outlet Information", "Create Banner", "Discount Banner", "Limited Offer", "Size Chart", "Delivery Charge"],
   },
-  { section: "Website Management", label: "Limited Offer", icon: TbRosetteDiscount, color: "from-rose-400 to-pink-600", modules: ["Limited Offer"] },
   { section: "Website Management", label: "Flash Sale", icon: TbRosetteDiscount, color: "from-amber-400 to-orange-600", modules: ["Flash Sale"] },
 
   // Profile

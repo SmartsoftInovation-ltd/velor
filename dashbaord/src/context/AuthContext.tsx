@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { BUY_PRICE_OPTION } from "../config/permissionOptions";
+import { BUY_PRICE_OPTION, SALE_PROFIT_OPTION } from "../config/permissionOptions";
 import { useQueryClient } from "@tanstack/react-query";
 import axiosSecure from "../hooks/useAxiosSecure";
 import { clearTenantStorage, clearWorkspace } from "../lib/session";
@@ -71,6 +71,8 @@ interface AuthContextType {
   can: (module: string, action: string) => boolean;
   /** Purchase (buy) price is shown: the owner always, others with the "Allow to Buy price" option */
   canSeeBuyPrice: boolean;
+  /** Total Sale box profit is shown: the owner always, others with the "Allow to Total Sale Profit" option */
+  canSeeSaleProfit: boolean;
   refreshAuth: () => Promise<void>;
   clearAuth: () => void;
   /** Replace integration flags after settings change (no session reload) */
@@ -141,6 +143,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const canSeeBuyPrice =
     isOwner || (user?.effectiveOptions ?? user?.Options ?? []).includes(BUY_PRICE_OPTION);
+  const canSeeSaleProfit =
+    isOwner || (user?.effectiveOptions ?? user?.Options ?? []).includes(SALE_PROFIT_OPTION);
 
   const refreshAuth = useCallback(async () => {
     setIsLoading(true);
@@ -175,6 +179,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         isLoading,
         can,
         canSeeBuyPrice,
+        canSeeSaleProfit,
         refreshAuth,
         clearAuth,
         updateFeatures,

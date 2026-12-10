@@ -213,7 +213,7 @@ const fillDailySeries = (series: DailyPoint[], days: number): DailyPoint[] => {
 };
 
 export default function InteractiveDashboard() {
-  const { can, isSuperAdmin, isLoading: isAuthLoading } = useAuth();
+  const { can, isSuperAdmin, canSeeSaleProfit, isLoading: isAuthLoading } = useAuth();
   const [range, setRange] = useState<DashboardRange>("today");
   const [topMonths, setTopMonths] = useState<TopSellingMonths>(1);
   const { data: topSelling, isLoading: isTopSellingLoading } =
@@ -542,14 +542,20 @@ export default function InteractiveDashboard() {
                 stats={[
                   { label: "Receive", value: formatCurrency(salesSummary?.received ?? 0), color: "success" },
                   { label: "Due", value: formatCurrency(salesSummary?.due ?? 0), color: "error" },
+                  // Profit needs the "Allow to Total Sale Profit" option; the API
+                  // leaves it out without it.
                   // Exact formatter: profit carries 2 decimals from the API, and
                   // formatCurrency would drop them (1137.50 -> "1,137.5").
-                  { label: "Profit", value: formatCurrencyExact(salesSummary?.profit ?? 0) },
+                  ...(canSeeSaleProfit
+                    ? [{ label: "Profit", value: formatCurrencyExact(salesSummary?.profit ?? 0) }]
+                    : []),
                 ]}
                 progressSegments={[
                   { label: "Receive", value: salesSummary?.received ?? 0, color: "success" },
                   { label: "Due", value: salesSummary?.due ?? 0, color: "error" },
-                  { label: "Profit", value: Math.max(salesSummary?.profit ?? 0, 0), color: "default" },
+                  ...(canSeeSaleProfit
+                    ? [{ label: "Profit", value: Math.max(salesSummary?.profit ?? 0, 0), color: "default" as const }]
+                    : []),
                 ]}
               />
             )}

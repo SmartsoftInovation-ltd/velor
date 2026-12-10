@@ -9,6 +9,9 @@ vi.mock("../../../hooks/useAxiosSecure", () => ({ default: { get: (...a: unknown
 // The card layout: the desktop table is virtualized and draws no rows in jsdom
 vi.mock("../../../hooks/useIsMobile", () => ({ default: () => true }));
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
+// Buy Rate shows only with the "Allow to Buy price" option
+const auth = vi.hoisted(() => ({ canSeeBuyPrice: true as boolean }));
+vi.mock("../../../context/AuthContext", () => ({ useAuth: () => auth }));
 
 const variantHit = {
   _id: "v1",
@@ -48,6 +51,7 @@ const search = (text: string) =>
 
 describe("ViewAllStockList search", () => {
   beforeEach(() => {
+    auth.canSeeBuyPrice = true;
     get.mockReset();
     get.mockImplementation(respondLikeApi);
   });
@@ -66,5 +70,20 @@ describe("ViewAllStockList search", () => {
 
     await screen.findAllByText("Polo Shirt");
     await waitFor(() => expect(screen.getAllByText("77012")).toHaveLength(1));
+  });
+
+  it("shows Buy Rate only with the Allow to Buy price option", async () => {
+    render(<ViewAllStockList />);
+    await search("77012");
+    await screen.findByText("Polo Shirt");
+    expect(screen.getByText("Buy Rate")).toBeTruthy();
+  });
+
+  it("hides Buy Rate without the option", async () => {
+    auth.canSeeBuyPrice = false;
+    render(<ViewAllStockList />);
+    await search("77012");
+    await screen.findByText("Polo Shirt");
+    expect(screen.queryByText("Buy Rate")).toBeNull();
   });
 });

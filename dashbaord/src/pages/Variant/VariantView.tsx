@@ -11,6 +11,7 @@ import Loader from "../../components/common/Loader";
 import Button from "../../components/ui/button/Button";
 import { Modal } from "../../components/ui/modal";
 import { showApiError } from "../../utils/apiError";
+import { useAuth } from "../../context/AuthContext";
 
 const CARD = "rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900";
 const SECONDARY_BUTTON =
@@ -78,6 +79,8 @@ const RecordLink = ({ name, to }: { name?: string; to: string; }) => {
 
 const VariantView = () => {
   const { slug } = useParams();
+  // Buy price needs the "Allow to Buy price" option (owner always)
+  const { canSeeBuyPrice } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -247,7 +250,7 @@ const VariantView = () => {
                 }
               />
               <Stat label="Alert at" value={alertAt} />
-              <Stat label="Buy price" value={money(variant.purchasePrice)} />
+              {canSeeBuyPrice && <Stat label="Buy price" value={money(variant.purchasePrice)} />}
               <Stat label="Retail price" value={money(variant.retailPrice)} emphasis />
               <Stat label="Wholesale price" value={money(variant.wholesalePrice)} />
             </dl>

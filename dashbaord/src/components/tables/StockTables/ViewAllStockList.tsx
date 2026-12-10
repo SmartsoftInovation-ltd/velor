@@ -9,6 +9,7 @@ import MobileCardList from "../../common/MobileCardList";
 import InfiniteScrollTrigger from "../../common/InfiniteScrollTrigger";
 import MobileCardRow from "../../common/MobileCardRow";
 import { showApiError } from "../../../utils/apiError";
+import { useAuth } from "../../../context/AuthContext";
 
 // ---------- Types ----------
 
@@ -248,6 +249,9 @@ const ROW_H = 50;
 
 const ViewAllStockList = () => {
   const isMobile = useIsMobile();
+  // Buy Rate needs the "Allow to Buy price" option (owner always)
+  const { canSeeBuyPrice } = useAuth();
+  const cols = canSeeBuyPrice ? COLS : COLS.filter((c) => c.label !== "Buy Rate");
   // product rows
   const [rows, setRows]             = useState<StockRow[]>([]);
   const [page, setPage]             = useState(1);
@@ -639,7 +643,7 @@ const ViewAllStockList = () => {
                 </div>
                 <MobileCardRow label="Subcategory">{row.subcategory}</MobileCardRow>
                 <MobileCardRow label="Size / Color">{row.size} / {row.color}</MobileCardRow>
-                <MobileCardRow label="Buy Rate">{row.buyRate}</MobileCardRow>
+                {canSeeBuyPrice && <MobileCardRow label="Buy Rate">{row.buyRate}</MobileCardRow>}
                 <MobileCardRow label="Retail Price">{row.retailPrice}</MobileCardRow>
                 <MobileCardRow label="W.S Price">{row.wsPrice}</MobileCardRow>
                 <MobileCardRow label="Unit">{row.unit}</MobileCardRow>
@@ -656,11 +660,11 @@ const ViewAllStockList = () => {
         <div ref={headerRef} className="overflow-x-auto border-b border-gray-200 dark:border-white/[0.08]" style={{ scrollbarGutter: "stable" }}>
           <table className="w-full min-w-[1170px] border-collapse" style={{ tableLayout: "fixed" }}>
             <colgroup>
-              {COLS.map((c) => <col key={c.label} style={{ width: c.width }} />)}
+              {cols.map((c) => <col key={c.label} style={{ width: c.width }} />)}
             </colgroup>
             <thead className="bg-gray-50/95 dark:bg-gray-800/95">
               <tr>
-                {COLS.map((c) => (
+                {cols.map((c) => (
                   <th
                     key={c.label}
                     className="px-3 py-4 text-[11px] font-bold uppercase tracking-widest text-gray-800 dark:text-gray-200 text-center border-x border-gray-100 dark:border-gray-800 first:border-l-0 last:border-r-0"
@@ -699,11 +703,11 @@ const ViewAllStockList = () => {
           ) : (
             <table className="w-full min-w-[1170px] border-collapse" style={{ tableLayout: "fixed" }}>
               <colgroup>
-                {COLS.map((c) => <col key={c.label} style={{ width: c.width }} />)}
+                {cols.map((c) => <col key={c.label} style={{ width: c.width }} />)}
               </colgroup>
               <tbody>
                 {paddingTop > 0 && (
-                  <tr><td colSpan={COLS.length} style={{ height: paddingTop, padding: 0 }} /></tr>
+                  <tr><td colSpan={cols.length} style={{ height: paddingTop, padding: 0 }} /></tr>
                 )}
 
                 {virtualItems.map((vi) => {
@@ -740,9 +744,11 @@ const ViewAllStockList = () => {
                           <span className="text-gray-400 text-[12px]">-</span>
                         )}
                       </td>
-                      <td className="px-3 text-center text-[13px] font-bold text-gray-900 dark:text-gray-100 border-x border-gray-100 dark:border-gray-800 truncate" title={String(row.buyRate)}>
-                        {row.buyRate}
-                      </td>
+                      {canSeeBuyPrice && (
+                        <td className="px-3 text-center text-[13px] font-bold text-gray-900 dark:text-gray-100 border-x border-gray-100 dark:border-gray-800 truncate" title={String(row.buyRate)}>
+                          {row.buyRate}
+                        </td>
+                      )}
                       <td className="px-3 text-center text-[13px] font-bold text-gray-900 dark:text-gray-100 border-x border-gray-100 dark:border-gray-800 truncate" title={String(row.retailPrice)}>
                         {row.retailPrice}
                       </td>
@@ -773,7 +779,7 @@ const ViewAllStockList = () => {
                 })}
 
                 {paddingBottom > 0 && (
-                  <tr><td colSpan={COLS.length} style={{ height: paddingBottom, padding: 0 }} /></tr>
+                  <tr><td colSpan={cols.length} style={{ height: paddingBottom, padding: 0 }} /></tr>
                 )}
               </tbody>
             </table>

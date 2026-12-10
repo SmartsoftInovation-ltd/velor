@@ -14,6 +14,7 @@ import { TbBox } from "react-icons/tb";
 import { LuFileDown } from "react-icons/lu";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface SizeColorRow {
@@ -82,6 +83,8 @@ const COLUMN_DEFS = [
 ] as const;
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
+// Hidden without the "Allow to Buy price" option (owner always)
+const BUY_KEYS: readonly ColumnKey[] = ["buyRate"];
 
 // Text columns read left-aligned; every other column holds a number and is
 // right-aligned so digits line up by place value. Size sits with the numbers
@@ -115,9 +118,14 @@ const SizeColorStockReport = () => {
   const printAllCtl = useReportPrintAll(previewOpen, { sheetRef: printRef, thermalRef });
   const { printAll } = printAllCtl;
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+  const [columnPrefs, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     Object.fromEntries(COLUMN_DEFS.map((c) => [c.key, true])) as Record<ColumnKey, boolean>,
   );
+  const {
+    visible: visibleColumns,
+    columnDefs: drawerColumns,
+    canSeeBuyPrice,
+  } = useBuyPriceColumns(columnPrefs, COLUMN_DEFS, BUY_KEYS);
 
   // Typing in the search box shouldn't fire a request per keystroke.
   useEffect(() => {
@@ -490,12 +498,12 @@ const SizeColorStockReport = () => {
 
             {/* Summary tiles */}
             {totals && (
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 print:hidden">
+              <div className={`mt-4 grid grid-cols-2 gap-3 ${canSeeBuyPrice ? "sm:grid-cols-4" : "sm:grid-cols-3"} print:hidden`}>
                 {[
                   { label: "Rows", value: totals.count, isCount: true },
                   { label: "Sizes", value: sizeColumns.length, isCount: true },
                   { label: "Total Stock", value: totals.totalStock, isCount: true },
-                  { label: "Total Value", value: totals.totalValue },
+                  ...(canSeeBuyPrice ? [{ label: "Total Value", value: totals.totalValue }] : []),
                 ].map((s) => (
                   <div key={s.label} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-center dark:border-gray-700 dark:bg-gray-800">
                     <p className="text-xs text-gray-500 dark:text-gray-400">{s.label}</p>
@@ -538,22 +546,24 @@ const SizeColorStockReport = () => {
                       <th className="whitespace-nowrap border-b border-gray-200 px-3 py-3 text-right text-xs font-semibold uppercase text-gray-700 dark:border-gray-700 dark:text-gray-300">
                         Total
                       </th>
-                      <th className="whitespace-nowrap border-b border-gray-200 px-3 py-3 text-right text-xs font-semibold uppercase text-gray-700 dark:border-gray-700 dark:text-gray-300">
-                        Value
-                      </th>
+                      {canSeeBuyPrice && (
+                        <th className="whitespace-nowrap border-b border-gray-200 px-3 py-3 text-right text-xs font-semibold uppercase text-gray-700 dark:border-gray-700 dark:text-gray-300">
+                          Value
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
                     {isLoading ? (
                       <tr>
-                        <td colSpan={visibleCols.length + visibleSizeCols.length + 3} className="py-16 text-center">
+                        <td colSpan={visibleCols.length + visibleSizeCols.length + (canSeeBuyPrice ? 3 : 2)} className="py-16 text-center">
                           <div className="mx-auto size-8 animate-spin rounded-full border-4 border-brand-500/20 border-t-brand-500" />
                         </td>
                       </tr>
                     ) : isError ? (
                       <tr>
                         <td
-                          colSpan={visibleCols.length + visibleSizeCols.length + 3}
+                          colSpan={visibleCols.length + visibleSizeCols.length + (canSeeBuyPrice ? 3 : 2)}
                           className="py-16 text-center text-sm font-medium text-red-500"
                         >
                           Failed to load report.
@@ -562,7 +572,7 @@ const SizeColorStockReport = () => {
                     ) : rows.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={visibleCols.length + visibleSizeCols.length + 3}
+                          colSpan={visibleCols.length + visibleSizeCols.length + (canSeeBuyPrice ? 3 : 2)}
                           className="py-16 text-center text-gray-500 dark:text-gray-400"
                         >
                           No data found
@@ -618,9 +628,11 @@ const SizeColorStockReport = () => {
                           <td className="px-3 py-2.5 text-right text-xs font-medium text-gray-800 dark:text-gray-100">
                             {row.total ?? 0}
                           </td>
-                          <td className="px-3 py-2.5 text-right text-xs font-medium text-gray-800 dark:text-gray-100">
-                            {money(row.value)}
-                          </td>
+                          {canSeeBuyPrice && (
+                            <td className="px-3 py-2.5 text-right text-xs font-medium text-gray-800 dark:text-gray-100">
+                              {money(row.value)}
+                            </td>
+                          )}
                         </tr>
                       ))
                     )}
@@ -655,9 +667,11 @@ const SizeColorStockReport = () => {
                         <td className="px-3 py-3 text-right text-xs text-gray-800 dark:text-gray-100">
                           {totals.totalStock}
                         </td>
-                        <td className="px-3 py-3 text-right text-xs text-gray-800 dark:text-gray-100">
-                          {money(totals.totalValue)}
-                        </td>
+                        {canSeeBuyPrice && (
+                          <td className="px-3 py-3 text-right text-xs text-gray-800 dark:text-gray-100">
+                            {money(totals.totalValue)}
+                          </td>
+                        )}
                       </tr>
                     </tfoot>
                   )}
@@ -859,14 +873,18 @@ const SizeColorStockReport = () => {
                         <span className="th-value">{row.sizeStock[z]}</span>
                       </div>
                     ))}
-                  <div className="th-row">
-                    <span className="th-label">Buy Rate × Stock</span>
-                    <span className="th-value">৳{money(row.buyRate)} × {row.total ?? 0}</span>
-                  </div>
-                  <div className="th-row">
-                    <span className="th-label">Value</span>
-                    <span className="th-value">৳{money(row.value)}</span>
-                  </div>
+                  {canSeeBuyPrice && (
+                    <div className="th-row">
+                      <span className="th-label">Buy Rate × Stock</span>
+                      <span className="th-value">৳{money(row.buyRate)} × {row.total ?? 0}</span>
+                    </div>
+                  )}
+                  {canSeeBuyPrice && (
+                    <div className="th-row">
+                      <span className="th-label">Value</span>
+                      <span className="th-value">৳{money(row.value)}</span>
+                    </div>
+                  )}
                 </div>
               ))}
 
@@ -880,14 +898,18 @@ const SizeColorStockReport = () => {
                     <span>Total Stock</span>
                     <span>{totals.totalStock}</span>
                   </div>
-                  <div className="th-summary-row">
-                    <span>Buy Rate</span>
-                    <span>৳{money(totals.totalBuyRate)}</span>
-                  </div>
-                  <div className="th-summary-row th-grand">
-                    <span>Total Value</span>
-                    <span>৳{money(totals.totalValue)}</span>
-                  </div>
+                  {canSeeBuyPrice && (
+                    <div className="th-summary-row">
+                      <span>Buy Rate</span>
+                      <span>৳{money(totals.totalBuyRate)}</span>
+                    </div>
+                  )}
+                  {canSeeBuyPrice && (
+                    <div className="th-summary-row th-grand">
+                      <span>Total Value</span>
+                      <span>৳{money(totals.totalValue)}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1040,7 +1062,7 @@ const SizeColorStockReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

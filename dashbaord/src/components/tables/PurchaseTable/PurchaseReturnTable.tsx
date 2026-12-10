@@ -14,6 +14,7 @@ import useIsMobile from "../../../hooks/useIsMobile";
 import MobileCardList from "../../common/MobileCardList";
 import MobileCardRow from "../../common/MobileCardRow";
 import { showApiError } from "../../../utils/apiError";
+import { useAuth } from "../../../context/AuthContext";
 
 // ---------- Types ----------
 interface ReturnProduct {
@@ -37,6 +38,9 @@ interface PurchaseReturn {
 
 const PurchaseReturnTable = () => {
   const queryClient = useQueryClient();
+  // Returned goods are valued at buy price: amounts need the "Allow to Buy
+  // price" option (owner always)
+  const { canSeeBuyPrice } = useAuth();
   const parentRef = useRef<HTMLDivElement>(null);
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -140,7 +144,7 @@ const PurchaseReturnTable = () => {
     { label: "Total Amount", w: "flex-1" },
     { label: "Remarks", w: "flex-1" },
     { label: "Actions", w: "w-40 shrink-0" },
-  ];
+  ].filter((c) => canSeeBuyPrice || c.label !== "Total Amount");
 
   return (
     <div className="w-full space-y-4">
@@ -218,9 +222,11 @@ const PurchaseReturnTable = () => {
                     {pr.supplier?.supplierName ?? "—"}
                   </p>
                 </div>
-                <span className="text-base font-bold text-orange-600 dark:text-orange-400 tabular-nums shrink-0">
-                  ৳{fmt(pr.totalReturnAmount)}
-                </span>
+                {canSeeBuyPrice && (
+                  <span className="text-base font-bold text-orange-600 dark:text-orange-400 tabular-nums shrink-0">
+                    ৳{fmt(pr.totalReturnAmount)}
+                  </span>
+                )}
               </div>
               <MobileCardRow label="Return Date">{moment(pr.returnDate).format("DD MMM YYYY")}</MobileCardRow>
               <MobileCardRow label="Items">{pr.products.length}</MobileCardRow>
@@ -366,12 +372,16 @@ const PurchaseReturnTable = () => {
                                   <span className="text-xs text-gray-400">[{variantName}]</span>
                                 )}
                                 <span className="text-xs text-gray-400 tabular-nums">×{item.quantity}</span>
-                                <span className="text-sm font-semibold text-gray-600 dark:text-gray-300 tabular-nums">
-                                  ৳{fmt(item.subtotal)}
-                                </span>
-                                <span className="text-xs text-gray-400 tabular-nums">
-                                  @ ৳{fmt(item.purchasePrice)}
-                                </span>
+                                {canSeeBuyPrice && (
+                                  <>
+                                    <span className="text-sm font-semibold text-gray-600 dark:text-gray-300 tabular-nums">
+                                      ৳{fmt(item.subtotal)}
+                                    </span>
+                                    <span className="text-xs text-gray-400 tabular-nums">
+                                      @ ৳{fmt(item.purchasePrice)}
+                                    </span>
+                                  </>
+                                )}
                               </div>
                               {(barCode || (size && size !== "N/A") || (color && color !== "N/A")) && (
                                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -398,11 +408,13 @@ const PurchaseReturnTable = () => {
                       </div>
 
                       {/* Total */}
-                      <div className="flex-1 min-w-0 px-2">
-                        <span className="text-base font-bold text-orange-600 dark:text-orange-400 tabular-nums">
-                          ৳{fmt(pr.totalReturnAmount)}
-                        </span>
-                      </div>
+                      {canSeeBuyPrice && (
+                        <div className="flex-1 min-w-0 px-2">
+                          <span className="text-base font-bold text-orange-600 dark:text-orange-400 tabular-nums">
+                            ৳{fmt(pr.totalReturnAmount)}
+                          </span>
+                        </div>
+                      )}
 
                       {/* Remarks */}
                       <div className="flex-1 min-w-0 px-2">

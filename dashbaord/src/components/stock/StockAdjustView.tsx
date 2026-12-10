@@ -6,6 +6,7 @@ import PageMeta from "../common/PageMeta";
 import PageBreadcrumb from "../common/PageBreadCrumb";
 import axiosSecure from "../../hooks/useAxiosSecure";
 import { showApiError } from "../../utils/apiError";
+import { useAuth } from "../../context/AuthContext";
 
 // ---------- Types ----------
 
@@ -83,6 +84,8 @@ const Card = ({
 // ---------- Page ----------
 
 const StockAdjustView = () => {
+  // Buy Rate needs the "Allow to Buy price" option (owner always)
+  const { canSeeBuyPrice } = useAuth();
   const { id }   = useParams<{ id: string }>();
   const navigate = useNavigate();
 
@@ -285,9 +288,11 @@ const StockAdjustView = () => {
             </Card>
 
             <Card title="Pricing" icon={<MdInventory size={15} />}>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className={`grid grid-cols-1 gap-4 ${canSeeBuyPrice ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
                 {[
-                  { label: "Buy Rate",     value: fmt(buyRate), color: "bg-gray-50 dark:bg-white/[0.03]" },
+                  ...(canSeeBuyPrice
+                    ? [{ label: "Buy Rate", value: fmt(buyRate), color: "bg-gray-50 dark:bg-white/[0.03]" }]
+                    : []),
                   { label: "Retail Price", value: fmt(retail),  color: "bg-green-50 dark:bg-green-500/10" },
                   { label: "Wholesale",    value: fmt(ws),      color: "bg-blue-50 dark:bg-blue-500/10" },
                 ].map(({ label, value, color }) => (

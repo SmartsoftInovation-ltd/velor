@@ -16,6 +16,7 @@ import useIsMobile from "../../../hooks/useIsMobile";
 import MobileCardList from "../../common/MobileCardList";
 import MobileCardRow from "../../common/MobileCardRow";
 import { showApiError } from "../../../utils/apiError";
+import { useAuth } from "../../../context/AuthContext";
 
 // ---------- Tooltip ----------
 const Tooltip = ({
@@ -116,9 +117,9 @@ const COLS = [
 ];
 
 // ---------- Skeleton ----------
-const SkeletonRow = () => (
+const SkeletonRow = ({ cols }: { cols: typeof COLS }) => (
   <div className="flex items-center px-4 py-4 border-b border-gray-100 dark:border-white/5 animate-pulse">
-    {COLS.map((col, i) => (
+    {cols.map((col, i) => (
       <div key={i} className={`${col.w} px-2`}>
         <div className="h-4 bg-gray-100 dark:bg-gray-800 rounded-lg w-3/4" />
       </div>
@@ -129,6 +130,9 @@ const SkeletonRow = () => (
 // ---------- Component ----------
 const PurchaseTable = () => {
   const queryClient = useQueryClient();
+  // Sub Total is the purchase at buy price: needs the "Allow to Buy price" option (owner always)
+  const { canSeeBuyPrice } = useAuth();
+  const cols = canSeeBuyPrice ? COLS : COLS.filter((c) => c.label !== "Sub Total");
   const canEdit = usePermission("purchase", "edit");
   const canDelete = usePermission("purchase", "delete");
   const [selectedPurchase, setSelectedPurchase] = useState<string | null>(null);
@@ -291,7 +295,7 @@ const PurchaseTable = () => {
             {/* Skeleton header */}
             <div className="bg-gray-50/95 dark:bg-gray-800/95 border-b border-gray-200 dark:border-white/5">
               <div className="flex items-center px-4 py-3">
-                {COLS.map((col) => (
+                {cols.map((col) => (
                   <div
                     key={col.label}
                     title={col.label}
@@ -303,7 +307,7 @@ const PurchaseTable = () => {
               </div>
             </div>
             {Array.from({ length: 8 }).map((_, i) => (
-              <SkeletonRow key={i} />
+              <SkeletonRow key={i} cols={cols} />
             ))}
           </div>
         )}
@@ -344,7 +348,9 @@ const PurchaseTable = () => {
                   </MobileCardRow>
                   <MobileCardRow label="Supplier">{getSupplierName(purchase.supplierId)}</MobileCardRow>
                   <MobileCardRow label="Items">{purchase.allproduct?.length || 0}</MobileCardRow>
-                  <MobileCardRow label="Sub Total">৳{purchase.subTotal?.toLocaleString() || 0}</MobileCardRow>
+                  {canSeeBuyPrice && (
+                    <MobileCardRow label="Sub Total">৳{purchase.subTotal?.toLocaleString() || 0}</MobileCardRow>
+                  )}
                   <MobileCardRow label="Paid">৳{purchase.paid?.toLocaleString() || 0}</MobileCardRow>
                   <div className="flex items-center justify-end gap-2 pt-3 mt-2 border-t border-gray-100 dark:border-white/[0.05]">
                     <Link to={`/purchase-view/${purchase._id}`}>
@@ -405,7 +411,7 @@ const PurchaseTable = () => {
             {/* Header — outside the scroll container so it stays fixed */}
             <div className="bg-gray-50/95 dark:bg-gray-800/95 border-b border-gray-200 dark:border-white/5 backdrop-blur-md">
               <div className="flex items-center px-4 py-3">
-                {COLS.map((col) => (
+                {cols.map((col) => (
                   <div
                     key={col.label}
                     title={col.label}
@@ -508,11 +514,13 @@ const PurchaseTable = () => {
                             {purchase.allproduct?.length || 0}
                           </span>
                         </div>
-                        <div className="flex-1 min-w-0 px-2">
-                          <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                            ৳{purchase.subTotal?.toLocaleString() || 0}
-                          </span>
-                        </div>
+                        {canSeeBuyPrice && (
+                          <div className="flex-1 min-w-0 px-2">
+                            <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                              ৳{purchase.subTotal?.toLocaleString() || 0}
+                            </span>
+                          </div>
+                        )}
                         <div className="flex-1 min-w-0 px-2">
                           <span className="text-sm font-semibold text-green-600 dark:text-green-400">
                             ৳{purchase.paid?.toLocaleString() || 0}

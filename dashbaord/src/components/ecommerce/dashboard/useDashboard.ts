@@ -248,7 +248,8 @@ export interface DashboardSalesSummary {
   total: number;
   received: number;
   due: number;
-  profit: number;
+  /** Left out when the user lacks the "Allow to Total Sale Profit" option */
+  profit?: number;
   orders: number;
 }
 

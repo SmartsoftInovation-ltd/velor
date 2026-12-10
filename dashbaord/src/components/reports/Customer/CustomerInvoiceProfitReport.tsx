@@ -15,6 +15,7 @@ import { LuFileDown } from "react-icons/lu";
 import ReportDateField from "../../form/ReportDateField";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface ProfitRow {
@@ -144,6 +145,8 @@ const COLUMN_DEFS = [
 ] as const;
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
+// Hidden without the "Allow to Buy price" option (owner always)
+const BUY_KEYS: readonly ColumnKey[] = ["buyPrice"];
 
 // Text columns read left-aligned; every other column holds a number and is
 // right-aligned so digits line up by place value.
@@ -197,9 +200,14 @@ const CustomerInvoiceProfitReport = () => {
   const printAllCtl = useReportPrintAll(previewOpen, { sheetRef: printRef, thermalRef });
   const { printAll } = printAllCtl;
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+  const [columnPrefs, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     Object.fromEntries(COLUMN_DEFS.map((c) => [c.key, true])) as Record<ColumnKey, boolean>,
   );
+  const {
+    visible: visibleColumns,
+    columnDefs: drawerColumns,
+    canSeeBuyPrice,
+  } = useBuyPriceColumns(columnPrefs, COLUMN_DEFS, BUY_KEYS);
 
   const applyPreset = (preset: DatePreset) => {
     setDatePreset(preset);
@@ -504,9 +512,9 @@ const CustomerInvoiceProfitReport = () => {
 
             {/* Summary tiles */}
             {totals && (
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 print:hidden">
+              <div className={`mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 ${canSeeBuyPrice ? "lg:grid-cols-5" : "lg:grid-cols-4"} print:hidden`}>
                 {([
-                  { label: "Buy Price", value: totals.totalBuyPrice },
+                  ...(canSeeBuyPrice ? [{ label: "Buy Price", value: totals.totalBuyPrice }] : []),
                   { label: "Sales Total", value: totals.totalSales },
                   { label: "Discount", value: totals.totalDiscount },
                   { label: "Profit", value: totals.totalProfit, isProfit: true },
@@ -785,10 +793,12 @@ const CustomerInvoiceProfitReport = () => {
               <div className="th-row">
                 <span className="th-label">{row.customerName || "Walk-in"}{row.customerPhone ? ` · ${row.customerPhone}` : ""}</span>
               </div>
-              <div className="th-row">
-                <span className="th-label">Buy Price</span>
-                <span className="th-value">৳{money(row.buyPrice)}</span>
-              </div>
+              {canSeeBuyPrice && (
+                <div className="th-row">
+                  <span className="th-label">Buy Price</span>
+                  <span className="th-value">৳{money(row.buyPrice)}</span>
+                </div>
+              )}
               <div className="th-row">
                 <span className="th-label">Sales Total</span>
                 <span className="th-value">৳{money(row.salesTotal)}</span>
@@ -808,10 +818,12 @@ const CustomerInvoiceProfitReport = () => {
 
           {totals && (
             <div className="th-summary">
-              <div className="th-summary-row">
-                <span>Buy Price</span>
-                <span>৳{money(totals.totalBuyPrice)}</span>
-              </div>
+              {canSeeBuyPrice && (
+                <div className="th-summary-row">
+                  <span>Buy Price</span>
+                  <span>৳{money(totals.totalBuyPrice)}</span>
+                </div>
+              )}
               <div className="th-summary-row">
                 <span>Sales Total</span>
                 <span>৳{money(totals.totalSales)}</span>
@@ -962,7 +974,7 @@ const CustomerInvoiceProfitReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

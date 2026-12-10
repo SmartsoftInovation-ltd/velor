@@ -22,6 +22,7 @@ const stockAdjustModel = require("../models/stockadjust.model");
 const purchaseReturnModel = require("../models/purchaseReturn.model");
 const salesReturnModel = require("../models/salesReturn.model");
 const { saleProfitStages } = require("../utils/saleProfit.util");
+const { hasOption, PERMISSION_OPTIONS } = require("../middleware/checkPermission.middleware");
 
 const NS = "dashboard";
 const CACHE_TTL = 2 * 60; // 2 minutes — dashboard tolerates slight staleness
@@ -742,6 +743,15 @@ exports.getInvoiceStats = asynchandeler(async (req, res) => {
   });
 });
 
+// The Total Sale box's Profit figure needs the "Allow to Total Sale Profit"
+// option. The cache holds the full figures, shared by every user of the store,
+// so profit is taken out per request, after the cache.
+const salesFor = (user, sales) => {
+  if (hasOption(user, PERMISSION_OPTIONS.SALE_PROFIT)) return sales;
+  const { profit, ...rest } = sales;
+  return rest;
+};
+
 // @desc  Total Sale box — total sale amount, received, due, gross profit — range-filtered
 exports.getSalesSummary = asynchandeler(async (req, res) => {
   const { start, end, key } = resolveRange(
@@ -755,6 +765,7 @@ exports.getSalesSummary = asynchandeler(async (req, res) => {
   if (cached) {
     return apiResponse.sendSuccess(res, statusCodes.OK, "Sales summary fetched", {
       ...cached,
+      sales: salesFor(req.user, cached.sales),
       fromCache: true,
     });
   }
@@ -815,6 +826,7 @@ exports.getSalesSummary = asynchandeler(async (req, res) => {
 
   return apiResponse.sendSuccess(res, statusCodes.OK, "Sales summary fetched", {
     ...payload,
+    sales: salesFor(req.user, payload.sales),
     fromCache: false,
   });
 });

@@ -24,6 +24,7 @@
     "backfill:customer-initial-due": "node src/seeder/backfillCustomerInitialDue.js",
     "backfill:supplier-initial-due": "node src/seeder/backfillSupplierInitialDue.js",
     "seed:customer-report-permissions": "node src/seeder/grantCustomerReportPermissions.js",
+    "seed:admin-sale-profit": "node src/seeder/grantSaleProfitOption.js",
     "backfill:purchase-payment-status": "node src/seeder/backfillPurchasePaymentStatus.js",
     "socket": "node src/socket/client.js",
     "superAdmin": "node src/seeder/addSuperAdminSeeder.js",

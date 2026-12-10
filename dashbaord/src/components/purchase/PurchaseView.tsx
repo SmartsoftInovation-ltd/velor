@@ -6,6 +6,7 @@ import PageMeta from "../common/PageMeta";
 import PageBreadcrumb from "../common/PageBreadCrumb";
 import { FaEdit, FaSync } from "react-icons/fa";
 import Button from "../ui/button/Button";
+import { useAuth } from "../../context/AuthContext";
 
 // ---------- Types ----------
 interface SupplierRef {
@@ -133,6 +134,9 @@ const InfoCard = ({ label, value }: { label: string; value: React.ReactNode }) =
 // ---------- Component ----------
 const PurchaseView = () => {
   const { id } = useParams<{ id: string }>();
+  // Buy price, line totals, sub total and payable need the "Allow to Buy
+  // price" option (owner always), as on the purchase invoice print
+  const { canSeeBuyPrice } = useAuth();
   const navigate = useNavigate();
 
   const {
@@ -305,7 +309,9 @@ const PurchaseView = () => {
             <table className="w-full min-w-200">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/20">
-                  {["#", "Image", "Product / Variant", "Barcode", "SKU", "Size", "Color", "Qty", "Buy Price", "Retail", "Total"].map((h) => (
+                  {["#", "Image", "Product / Variant", "Barcode", "SKU", "Size", "Color", "Qty", "Buy Price", "Retail", "Total"]
+                    .filter((h) => canSeeBuyPrice || (h !== "Buy Price" && h !== "Total"))
+                    .map((h) => (
                     <th
                       key={h}
                       className="px-4 py-3 text-[10px] font-black text-gray-400 uppercase tracking-widest text-center"
@@ -377,15 +383,19 @@ const PurchaseView = () => {
                       <td className="px-4 py-4 text-center text-sm font-bold text-gray-700 dark:text-gray-300">
                         {item.quantity}
                       </td>
-                      <td className="px-4 py-4 text-center text-sm font-semibold text-gray-700 dark:text-gray-300">
-                        ৳{item.purchasePrice?.toLocaleString()}
-                      </td>
+                      {canSeeBuyPrice && (
+                        <td className="px-4 py-4 text-center text-sm font-semibold text-gray-700 dark:text-gray-300">
+                          ৳{item.purchasePrice?.toLocaleString()}
+                        </td>
+                      )}
                       <td className="px-4 py-4 text-center text-sm font-semibold text-gray-500 dark:text-gray-400">
                         ৳{item.retailPrice?.toLocaleString()}
                       </td>
-                      <td className="px-4 py-4 text-center text-sm font-black text-gray-800 dark:text-white">
-                        ৳{total.toLocaleString()}
-                      </td>
+                      {canSeeBuyPrice && (
+                        <td className="px-4 py-4 text-center text-sm font-black text-gray-800 dark:text-white">
+                          ৳{total.toLocaleString()}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -403,10 +413,12 @@ const PurchaseView = () => {
           </div>
           <div className="p-6">
             <div className="max-w-sm ml-auto space-y-3">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500 dark:text-gray-400">Sub Total</span>
-                <span className="font-semibold text-gray-800 dark:text-white">৳{purchase.subTotal?.toLocaleString()}</span>
-              </div>
+              {canSeeBuyPrice && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500 dark:text-gray-400">Sub Total</span>
+                  <span className="font-semibold text-gray-800 dark:text-white">৳{purchase.subTotal?.toLocaleString()}</span>
+                </div>
+              )}
               {purchase.commission > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500 dark:text-gray-400">Commission</span>
@@ -419,10 +431,12 @@ const PurchaseView = () => {
                   <span className="font-semibold text-gray-800 dark:text-white">৳{purchase.shipping?.toLocaleString()}</span>
                 </div>
               )}
-              <div className="flex justify-between text-sm border-t border-gray-100 dark:border-gray-800 pt-3">
-                <span className="font-bold text-gray-700 dark:text-gray-200">Payable</span>
-                <span className="font-black text-gray-900 dark:text-white text-base">৳{purchase.payable?.toLocaleString()}</span>
-              </div>
+              {canSeeBuyPrice && (
+                <div className="flex justify-between text-sm border-t border-gray-100 dark:border-gray-800 pt-3">
+                  <span className="font-bold text-gray-700 dark:text-gray-200">Payable</span>
+                  <span className="font-black text-gray-900 dark:text-white text-base">৳{purchase.payable?.toLocaleString()}</span>
+                </div>
+              )}
               <div className="flex justify-between text-sm">
                 <span className="text-gray-500 dark:text-gray-400">Paid</span>
                 <span className="font-bold text-green-600 dark:text-green-400">৳{purchase.paid?.toLocaleString()}</span>
