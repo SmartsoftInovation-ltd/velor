@@ -1,3 +1,5 @@
+const { isStaff: isStaffAccount } = require("./accountType.util");
+
 /**
  * Strips the figures a shop keeps for itself from product data on its way to an
  * anonymous visitor.
@@ -58,7 +60,8 @@ const stripOne = (doc) => {
  * shopper's included, so being signed in is not enough: staff are the users
  * holding a role, the same test that decides a token's audience.
  */
-const isStaff = (req) => Boolean(req?.user?.roles?.length);
+// Staff see cost prices; decided by the account type, not by roles alone
+const isStaff = (req) => isStaffAccount(req?.user);
 
 const forAudience = (req, data) => {
   if (isStaff(req)) return data;

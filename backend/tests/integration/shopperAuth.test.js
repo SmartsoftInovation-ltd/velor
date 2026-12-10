@@ -487,6 +487,38 @@ describe("storefront shopper accounts", () => {
         .expect(401);
     });
 
+    // The account decides as well as the token: a shopper token from before tokens
+    // carried an audience (read as "staff"), or one claiming "staff", still fails
+    it("refuses a website account on the dashboard whatever its token claims", async () => {
+      const shopper = await runForTenant(velor.tenant._id, () => User.findOne({ email: SHOPPER.email }).lean());
+      const claims = { sub: String(shopper._id), tid: String(velor.tenant._id), tv: shopper.tokenVersion ?? 0 };
+      const sign = (extra) => jwt.sign({ ...claims, ...extra }, STAFF_ENV.ACCESS_TOKEN_SECRET, { expiresIn: "1d" });
+
+      for (const token of [sign({}), sign({ aud: "staff" })]) {
+        await request(app.server).get("/api/v1/auth/getme").set({ "x-tenant": "velor", ...bearer(token) }).expect(401);
+        await request(app.server).get("/api/v1/order/allorders").set({ ...VELOR, ...bearer(token) }).expect(401);
+      }
+    });
+
+    it("refuses a dashboard account on the website whatever its token claims", async () => {
+      const token = jwt.sign(
+        { sub: String(velor.user._id), tid: String(velor.tenant._id), tv: 0, aud: "shopper" },
+        STAFF_ENV.ACCESS_TOKEN_SECRET,
+        { expiresIn: "1d" },
+      );
+      await request(app.server).get("/api/v1/shop/me").set({ ...VELOR, ...bearer(token) }).expect(401);
+    });
+
+    it("keeps a website account out of the dashboard even after a role is given to it", async () => {
+      const role = (await runForTenant(velor.tenant._id, () => User.findById(velor.user._id).lean())).roles[0];
+      await runForTenant(velor.tenant._id, () => User.updateOne({ email: SHOPPER.email }, { $set: { roles: [role] } }));
+
+      await request(app.server)
+        .post("/api/v1/auth/login")
+        .send({ workspace: "velor", email: SHOPPER.email, password: SHOPPER.password })
+        .expect(400);
+    });
+
     it("refuses a shopper token used against another store's domain", async () => {
       await request(app.server)
         .get("/api/v1/shop/me")
