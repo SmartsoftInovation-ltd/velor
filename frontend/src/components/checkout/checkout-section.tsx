@@ -2,45 +2,46 @@ import type { ReactNode } from "react";
 
 export { Field } from "@/components/ui/field";
 
-/**
- * The card every checkout block sits in. A numbered heading keeps the visual
- * order of the form readable at a glance without turning each block into a
- * separate route.
- */
-export function CheckoutSection({
-  step,
+/** One of the checkout's four cards: billing, payment and delivery, the bag, the summary. */
+export function CheckoutCard({
   title,
-  description,
+  action,
+  children,
+  className = "",
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={`rounded-xl border border-border-subtle bg-bg-surface p-5 shadow-xs sm:p-6 ${className}`}>
+      <div className="mb-5 flex items-center justify-between gap-4">
+        <h2 className="text-h3 font-semibold tracking-tight text-text-primary">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A bordered block inside a card, e.g. "Payment Method" in Payment & Delivery. */
+export function CheckoutPanel({
+  title,
   action,
   children,
 }: {
-  step: number;
   title: string;
-  description?: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-border-subtle bg-bg-surface p-5 shadow-xs sm:p-6">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-3">
-          <span
-            aria-hidden="true"
-            className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-bg-sunken text-micro font-semibold tabular text-text-secondary"
-          >
-            {step}
-          </span>
-          <div className="min-w-0 space-y-1">
-            <h2 className="text-body font-semibold text-text-primary">{title}</h2>
-            {description ? (
-              <p className="text-caption text-text-secondary">{description}</p>
-            ) : null}
-          </div>
-        </div>
+    <div className="rounded-lg border border-border-subtle p-4">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h3 className="text-small font-semibold text-text-primary">{title}</h3>
         {action}
       </div>
-
       {children}
-    </section>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { CheckoutSection } from "@/components/checkout/checkout-section";
+import { CheckoutPanel } from "@/components/checkout/checkout-section";
 import { ShieldCheckIcon } from "@/components/ui/icons";
 import type { PaymentMethod } from "@/lib/checkout";
 
@@ -22,10 +22,8 @@ export function PaymentMethods({
   onSelect: (method: PaymentMethod) => void;
 }) {
   return (
-    <CheckoutSection
-      step={4}
-      title="Payment"
-      description="Online payments are handled by SSLCommerz."
+    <CheckoutPanel
+      title="Payment Method"
       action={
         <span className="flex shrink-0 items-center gap-1.5 text-caption text-text-tertiary">
           <ShieldCheckIcon className="size-4" />
@@ -59,6 +57,7 @@ export function PaymentMethods({
           ))}
         </div>
       </fieldset>
-    </CheckoutSection>
+      <p className="mt-3 text-caption text-text-tertiary">Online payments are handled by SSLCommerz.</p>
+    </CheckoutPanel>
   );
 }

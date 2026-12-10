@@ -6,10 +6,13 @@ export function Field({
   htmlFor,
   hint,
   action,
+  required = false,
   className,
   children,
 }: {
   label: string;
+  /** Marks the label with a red asterisk; the input still carries `required` itself */
+  required?: boolean;
   htmlFor: string;
   hint?: string;
   /** Sits opposite the label — a "Forgot password?" link, say. */
@@ -25,6 +28,11 @@ export function Field({
           className="block text-caption font-medium text-text-secondary"
         >
           {label}
+          {required ? (
+            <span aria-hidden="true" className="ml-0.5 text-danger-text">
+              *
+            </span>
+          ) : null}
         </label>
         {action}
       </div>

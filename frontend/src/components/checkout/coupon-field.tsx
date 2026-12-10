@@ -46,31 +46,35 @@ export function CouponField({ applied, onApply, onRemove, disabled = false }: Pr
     });
 
   return (
-    <div>
-      <label htmlFor="checkout-coupon" className="mb-1.5 block text-caption font-medium text-text-secondary">
+    <div className="space-y-2.5">
+      <label htmlFor="checkout-coupon" className="sr-only">
         Coupon code
       </label>
-      <div className="flex gap-2">
-        <Input
-          id="checkout-coupon"
-          value={code}
-          maxLength={40}
-          autoComplete="off"
-          placeholder="SAVE10"
-          aria-invalid={Boolean(error)}
-          onChange={(event) => setCode(event.target.value.toUpperCase())}
-          onKeyDown={(event) => {
-            // Enter applies the coupon instead of submitting the whole order
-            if (event.key === "Enter") {
-              event.preventDefault();
-              if (code.trim()) apply();
-            }
-          }}
-        />
-        <Button variant="secondary" onClick={apply} disabled={disabled || pending || !code.trim()}>
-          {pending ? "Checking…" : "Apply"}
-        </Button>
-      </div>
+      <Input
+        id="checkout-coupon"
+        value={code}
+        maxLength={40}
+        autoComplete="off"
+        placeholder="Enter coupon code (e.g. SUMMER20)"
+        aria-invalid={Boolean(error)}
+        className="rounded-full px-4"
+        onChange={(event) => setCode(event.target.value.toUpperCase())}
+        onKeyDown={(event) => {
+          // Enter applies the coupon instead of submitting the whole order
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (code.trim()) apply();
+          }
+        }}
+      />
+      <Button
+        fullWidth
+        onClick={apply}
+        disabled={disabled || pending || !code.trim()}
+        className="rounded-full bg-bg-inverse! text-text-inverse! shadow-none! hover:opacity-90"
+      >
+        {pending ? "Checking…" : "Apply Coupon"}
+      </Button>
       <FieldError message={error} />
     </div>
   );
