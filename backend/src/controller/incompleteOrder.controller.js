@@ -1,0 +1,91 @@
+const mongoose = require("mongoose");
+const IncompleteOrder = require("../models/incompleteOrder.model");
+const { customError } = require("../lib/CustomError");
+const { asynchandeler } = require("../lib/asyncHandeler");
+const { apiResponse } = require("../utils/apiResponse");
+const { statusCodes } = require("../constant/constant");
+const { emitToTenant } = require("../socket/socket");
+const { getTenantId } = require("../tenancy/context");
+const { refreshCatalogue } = require("../service/onlinePayment.service");
+const { commitOrder, priceCart, findDelivery } = require("./shopOrder.controller");
+
+// A checkout shows here once the shopper has stopped typing for this long
+const QUIET_MS = 60 * 1000;
+
+const findIncomplete = async (id) => {
+  const row = mongoose.isValidObjectId(id) ? await IncompleteOrder.findById(id) : null;
+  if (!row) throw new customError("Incomplete order not found", statusCodes.NOT_FOUND);
+  return row;
+};
+
+/**
+ * Checkouts shoppers started on the website and left without ordering, newest
+ * first. One still being typed in (changed in the last minute) is not listed yet.
+ */
+exports.list = asynchandeler(async (req, res) => {
+  const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit)) || 50));
+  const filter = { updatedAt: { $lte: new Date(Date.now() - QUIET_MS) } };
+
+  const [items, total] = await Promise.all([
+    IncompleteOrder.find(filter)
+      .sort({ updatedAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate("deliveryCharge", "name")
+      .lean(),
+    IncompleteOrder.countDocuments(filter),
+  ]);
+
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Incomplete orders", {
+    items: items.map((row) => ({ ...row, orderStatus: "Incomplete" })),
+    total,
+    page,
+    hasMore: page * limit < total,
+  });
+});
+
+exports.remove = asynchandeler(async (req, res) => {
+  const row = await findIncomplete(req.params.id);
+  await row.deleteOne();
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Incomplete order deleted", { _id: row._id });
+});
+
+/**
+ * Turns an incomplete order into a real one: Pending, cash on delivery, priced
+ * at today's prices, with its stock taken and an invoice written the same way a
+ * website checkout does. Refused if an item is no longer available or in stock.
+ */
+exports.convert = asynchandeler(async (req, res) => {
+  const row = await findIncomplete(req.params.id);
+  if (!row.items.length) throw new customError("This order has no items", statusCodes.BAD_REQUEST);
+
+  const { items, subtotal, totalQuantity } = await priceCart({
+    items: row.items.map(({ product, variant, quantity }) => ({ product, variant, quantity })),
+  });
+  // A delivery option the shop has since removed is left off rather than blocking the order
+  const delivery = row.deliveryCharge ? await findDelivery(String(row.deliveryCharge)).catch(() => null) : null;
+  const shippingInfo = Object.fromEntries(
+    Object.entries(row.shippingInfo?.toObject?.() ?? row.shippingInfo ?? {}).filter(([, value]) => value),
+  );
+
+  const { order, finalAmount } = await commitOrder({
+    userId: row.user,
+    guestId: row.user ? null : row.guestId,
+    items,
+    shippingInfo,
+    subtotal,
+    totalQuantity,
+    delivery,
+    paymentMethod: "cod",
+    storefrontHost: row.storefrontHost,
+  });
+
+  await row.deleteOne();
+  await refreshCatalogue();
+  emitToTenant(getTenantId(), "orderPlaced", { invoiceId: order.invoiceId, finalAmount });
+
+  return apiResponse.sendSuccess(res, statusCodes.CREATED, "Order created", {
+    order: { _id: order._id, invoiceId: order.invoiceId, orderStatus: order.orderStatus, finalAmount },
+  });
+});

@@ -1,397 +1,276 @@
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "../../ui/table";
-import Input from "../../form/input/InputField";
-import Button from "../../ui/button/Button";
-import Badge from "../../ui/badge/Badge";
-import axiosSecure from "../../../hooks/useAxiosSecure";
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-// import { Link } from "react-router";
 import moment from "moment";
+import { FaSearch } from "react-icons/fa";
+import { FiCheckCircle } from "react-icons/fi";
 import { MdDelete } from "react-icons/md";
-import { FaEdit } from "react-icons/fa";
-import OrderStatus from "./OrderStatus";
-import ShippingInfo from "./ShippingInfo";
-import { initSocket } from "../../../socket/socket";
-import { Modal } from "../../ui/modal";
-import EditShippingInfoModal from "./EditShippingInfoModal";
+import axiosSecure from "../../../hooks/useAxiosSecure";
+import { useAuth } from "../../../context/AuthContext";
 import { showApiError } from "../../../utils/apiError";
-import OrdersEmptyState from "./OrdersEmptyState";
+import useIsMobile from "../../../hooks/useIsMobile";
+import Button from "../../ui/button/Button";
+import { Modal } from "../../ui/modal";
+import Tooltip from "../../common/Tooltip";
+import MobileCardList from "../../common/MobileCardList";
+import MobileCardRow from "../../common/MobileCardRow";
 
-interface Order {
-  createdAt: string;
-  totalAmount: string;
-  items: any;
-  _id: any;
-  guestId?: string | null;
-  shippingInfo: any;
-  invoiceId: string;
-  finalAmount: number;
-  discountAmount: number;
-  deliveryCharge: {
-    deliveryCharge: number;
-  };
-  orderStatus:
-    | "Pending"
-    | "Hold"
-    | "Confirmed"
-    | "Packaging"
-    | "Courier"
-    | "Shipped"
-    | "Delivered"
-    | "Cancelled";
+interface IncompleteLine {
+  name: string;
+  optionLabel: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
 }
-export default function IncompleteOrderTable() {
-  const [orders, setOrders] = useState([]);
-  // Hold the empty state back until the first answer, so it never flashes
-  const [loading, setLoading] = useState(true);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const tableData: Order[] = (orders ?? []).filter(
-    (order: any) => order.orderType === "incomplete"
+
+interface IncompleteOrder {
+  _id: string;
+  items: IncompleteLine[];
+  shippingInfo: { fullName?: string; phone: string; email?: string; address?: string; city?: string };
+  deliveryCharge?: { name?: string } | null;
+  deliveryAmount: number;
+  subtotal: number;
+  finalAmount: number;
+  totalQuantity: number;
+  updatedAt: string;
+}
+
+const QUERY_KEY = ["incomplete-orders"];
+const taka = (amount: number) => `৳${(amount ?? 0).toLocaleString()}`;
+const ACTION = "size-10 p-0 !rounded border-none transition-all active:scale-90";
+const CONVERT = `${ACTION} !bg-accent-50 !text-accent-600 hover:!bg-accent-100 dark:!bg-accent-500/15 dark:!text-accent-400 dark:hover:!bg-accent-500/25`;
+const DELETE = `${ACTION} !bg-error-50 !text-error-600 hover:!bg-error-100 dark:!bg-error-500/15 dark:!text-error-400 dark:hover:!bg-error-500/25`;
+
+const StatusPill = () => (
+  <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-50 px-2.5 py-1 text-xs font-semibold text-warning-700 ring-1 ring-inset ring-warning-200 dark:bg-warning-500/15 dark:text-warning-400 dark:ring-warning-500/30">
+    <span className="size-1.5 rounded-full bg-warning-500" />
+    Incomplete
+  </span>
+);
+
+const DateTime = ({ value }: { value: string }) =>
+  moment(value).isValid() ? (
+    <span className="leading-tight">
+      <span className="block text-sm text-gray-800 dark:text-white/90">{moment(value).format("DD MMM YYYY")}</span>
+      <span className="block text-[11px] text-gray-400 dark:text-gray-500">{moment(value).format("hh:mm:ss A")}</span>
+    </span>
+  ) : (
+    <span>—</span>
   );
-  const fetchOrders = async () => {
-    try {
-      const { data } = await axiosSecure.get(`/order/allorders`);
-      setOrders(data.data);
-    } catch (error) {
-      showApiError(error, "Error fetching orders");
-    } finally {
-      setLoading(false);
-    }
-  };
-  useEffect(() => {
-    fetchOrders();
-    const socket = initSocket();
-    //@ts-ignore
-    socket.on("connect", () => {
-      toast.success("Connected to server");
-    });
 
-    // listen for new orders
-    socket.on("orderPlaced", (data: any) => {
-      toast.success(data.message || "New order received!");
-      //@ts-ignore
-      setOrders((prev) => [data.order, ...prev]);
-    });
+const itemsText = (row: IncompleteOrder) =>
+  row.items.map((line) => `${line.name}${line.optionLabel && line.optionLabel !== line.name ? ` (${line.optionLabel})` : ""} × ${line.quantity}`).join(", ");
 
-    // cleanup
-    return () => {
-      socket.off("orderPlaced");
-    };
-  }, []);
-  console.log(orders);
+/**
+ * Checkouts shoppers started on the website and left without ordering. Each
+ * appears a minute after the shopper stopped typing. Converting one creates a
+ * Pending, cash-on-delivery order and takes its stock; placing the order on the
+ * website removes it from here by itself.
+ */
+export default function IncompleteOrderTable() {
+  const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
+  const { can } = useAuth();
+  const canConvert = can("incomplete-order", "edit");
+  const canDelete = can("incomplete-order", "delete");
+  const [search, setSearch] = useState("");
+  const [pending, setPending] = useState<{ row: IncompleteOrder; action: "convert" | "delete" } | null>(null);
 
-  const handleDeleteModal = (id: string) => {
-    setSelectedOrderId(id);
-    setShowDeleteModal(true);
-  };
-  const closeModal = () => {
-    setShowDeleteModal(false);
-  };
-  const handleDelete = async () => {
-    // Guard against a second click while the first request is still running.
-    if (isDeleting) return;
+  const { data, isLoading } = useQuery({
+    queryKey: QUERY_KEY,
+    queryFn: async () => {
+      const { data } = await axiosSecure.get("/order/incomplete-orders", { params: { limit: 100 } });
+      return (data?.data?.items ?? []) as IncompleteOrder[];
+    },
+    // A shopper who left a minute ago shows up without a reload
+    refetchInterval: 60 * 1000,
+  });
 
-    setIsDeleting(true);
-    try {
-      await axiosSecure.delete(`/order/delete-Order/${selectedOrderId}`);
-      toast.success("Order deleted successfully.");
+  const rows = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return data ?? [];
+    return (data ?? []).filter((row) =>
+      [row.shippingInfo.fullName, row.shippingInfo.phone, row.shippingInfo.city, row.shippingInfo.address]
+        .some((value) => value?.toLowerCase().includes(term)),
+    );
+  }, [data, search]);
 
-      fetchOrders();
-    } catch (error) {
-      console.error("Error deleting order:", error);
-      showApiError(error, "Failed to delete the order. Please try again.");
-    } finally {
-      setIsDeleting(false);
-      setShowDeleteModal(false);
-      setSelectedOrderId(null);
-    }
-  };
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const act = useMutation({
+    mutationFn: ({ row, action }: { row: IncompleteOrder; action: "convert" | "delete" }) =>
+      action === "convert"
+        ? axiosSecure.post(`/order/incomplete-orders/${row._id}/convert`)
+        : axiosSecure.delete(`/order/incomplete-orders/${row._id}`),
+    onSuccess: (res, { action }) => {
+      toast.success(
+        action === "convert"
+          ? `Order ${res.data?.data?.order?.invoiceId ?? ""} created as Pending`
+          : "Incomplete order deleted",
+      );
+      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      if (action === "convert") queryClient.invalidateQueries({ queryKey: ["orders"] });
+    },
+    onError: (error, { action }) =>
+      showApiError(error, action === "convert" ? "Could not create the order" : "Could not delete it"),
+    onSettled: () => setPending(null),
+  });
 
-  const handleEditModal = (order: Order) => {
-    setSelectedOrder(order);
-    setShowEditModal(true);
-  };
+  const actions = (row: IncompleteOrder) => (
+    <>
+      {canConvert && (
+        <Tooltip text="Convert to order">
+          <Button size="sm" className={CONVERT} aria-label="Convert to order" onClick={() => setPending({ row, action: "convert" })}>
+            <FiCheckCircle className="size-4" />
+          </Button>
+        </Tooltip>
+      )}
+      {canDelete && (
+        <Tooltip text="Delete">
+          <Button size="sm" className={DELETE} aria-label="Delete incomplete order" onClick={() => setPending({ row, action: "delete" })}>
+            <MdDelete className="size-5" />
+          </Button>
+        </Tooltip>
+      )}
+    </>
+  );
+
+  const customer = (row: IncompleteOrder) => (
+    <span className="min-w-0">
+      <span className="block truncate font-semibold text-gray-800 dark:text-white/90">{row.shippingInfo.fullName || "—"}</span>
+      <a href={`tel:${row.shippingInfo.phone}`} className="block text-xs font-medium text-accent-600 hover:underline dark:text-accent-400">
+        {row.shippingInfo.phone}
+      </a>
+    </span>
+  );
 
   return (
-    <div>
-      <div className="w-full max-w-[700px]">
-        <Input placeholder="Search by Order Name" className="mb-5" />
+    <div className="space-y-4">
+      <div className="group relative w-full max-w-md">
+        <FaSearch className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-gray-400 group-focus-within:text-accent-500" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by name, phone or address"
+          className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-4 text-sm text-gray-800 outline-none focus:border-accent-500 focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+        />
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
-        <div className="max-w-full overflow-x-auto">
-          <Table>
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
-              <TableRow className="uppercase text-center">
-                <TableCell
-                  isHeader
-                  className="px-5 py-3 font-medium text-gray-500 text-center text-theme-xs dark:text-gray-400"
-                >
-                  Invoice ID
-                </TableCell>
-                <TableCell
-                  isHeader
-                  className="px-5 py-3 font-medium text-gray-500 text-center text-theme-xs dark:text-gray-400"
-                >
-                  Customer Info
-                </TableCell>
-                <TableCell
-                  isHeader
-                  className="px-5 py-3 font-medium text-gray-500 text-center text-theme-xs dark:text-gray-400"
-                >
-                  Products
-                </TableCell>
-                <TableCell
-                  isHeader
-                  className="px-5 py-3 font-medium text-gray-500 text-center text-theme-xs dark:text-gray-400"
-                >
-                  Total
-                </TableCell>
-                <TableCell
-                  isHeader
-                  className="px-5 py-3 font-medium text-gray-500 text-center text-theme-xs dark:text-gray-400"
-                >
-                  Customer Type
-                </TableCell>
-                <TableCell
-                  isHeader
-                  className="px-5 py-3 font-medium text-gray-500 text-center text-theme-xs dark:text-gray-400"
-                >
-                  Status
-                </TableCell>
-                <TableCell
-                  isHeader
-                  className="px-5 py-3 font-medium text-gray-500 text-center text-theme-xs dark:text-gray-400"
-                >
-                  Actions
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-
-            <TableBody className="divide-y-2 divide-gray-200 dark:divide-white/[0.05]">
-              {tableData.length > 0 ? (
-                tableData.map((order, index) => (
-                  <TableRow key={order._id} className="dark:text-gray-400 text-center hover:bg-gray-50 dark:hover:bg-white/[0.02] transition-colors">
-                    <TableCell className="px-4 py-3 text-theme-sm">
-                      <div className="space-y-1">
-                        <p>
-                          {order.invoiceId ? (
-                            <span className="rounded-md bg-accent-50 px-2 py-0.5 font-mono text-xs font-semibold text-accent-700 dark:bg-accent-500/15 dark:text-accent-400">{order.invoiceId}</span>
-                          ) : (
-                            <span className="font-medium text-gray-500 dark:text-gray-400">#{index + 1}</span>
-                          )}
-                        </p>
-                        <p className="text-gray-600">
-                          {moment(order?.createdAt).format("YYYY-MM-DD")}
-                        </p>
-                        <p className="text-gray-600">
-                          {moment(order?.createdAt).format("HH:mm")}
-                        </p>
-                        <p className="text-sm text-gray-500 italic">
-                          {moment(order?.createdAt).fromNow()}
-                        </p>
-                      </div>
-                    </TableCell>
-                    <TableCell className="px-4 py-3 text-theme-sm">
-                      <ShippingInfo order={order} />
-                    </TableCell>
-                    <TableCell className="px-4 py-3 text-theme-sm">
-                      {order?.items && order.items.length > 0 ? (
-                        order.items.map((item: any, index: number) => (
-                          <div
-                            key={item._id}
-                            className={`${
-                              index !== order.items.length - 1
-                                ? "border-b-2"
-                                : ""
-                            } py-2`}
-                          >
-                            <div className="flex gap-2">
-                              {item?.product?.image?.length > 0 &&
-                                item.product.image.map(
-                                  (img: string, idx: number) => (
-                                    <img
-                                      key={idx}
-                                      src={img}
-                                      alt={
-                                        item?.product?.name || `Product-${idx}`
-                                      }
-                                      className="w-10 h-10 object-cover rounded m-auto"
-                                    />
-                                  )
-                                )}
-
-                              {/* Variant image */}
-                              {item?.variant?.image && (
-                                <img
-                                  src={item.variant.image}
-                                  alt={item.variant.variantName}
-                                  className="w-10 h-10 object-cover rounded m-auto"
-                                />
-                              )}
-                            </div>
-                            <p>
-                              <span className="font-semibold">Name</span>:{" "}
-                              {item?.product?.name || ""}
-                              {item?.variant?.variantName || ""}
-                            </p>
-                            <p>
-                              <span className="font-semibold">Color</span>:{" "}
-                              {item?.color || "N/A"}
-                            </p>
-                            <p>
-                              <span className="font-semibold">Size</span>:{" "}
-                              {item?.size || "N/A"}
-                            </p>
-
-                            <p>
-                              {item.orderType === "singlevariant" ? (
-                                <>
-                                  <span className="font-semibold">Price: </span>
-                                  {item.quantity} * {item.retailPrice} ={" "}
-                                  {item.totalPrice}
-                                </>
-                              ) : (
-                                <>
-                                  <span className="font-semibold">Price: </span>
-                                  {item.quantity} * {item.retailPrice} ={" "}
-                                  {item.totalPrice}
-                                </>
-                              )}
-                            </p>
-                            <p>
-                              <span className="font-semibold">SKU</span>:{" "}
-                              {item?.orderType === "singlevariant"
-                                ? item?.product?.sku || ""
-                                : item?.variant?.sku || ""}
-                            </p>
-                          </div>
-                        ))
-                      ) : (
-                        <p className="text-gray-500 italic">No items found.</p>
-                      )}
-                    </TableCell>
-                    <TableCell className="px-4 py-3 text-theme-sm text-center">
-                      <div className="space-y-1">
-                        <p>
-                          <span className="font-semibold">Total:</span> ৳
-                          {order?.totalAmount || 0}
-                        </p>
-                        <p>
-                          <span className="font-semibold">Discount:</span> -৳
-                          {order?.discountAmount || 0}
-                        </p>
-                        <p>
-                          <span className="font-semibold">Delivery:</span> +৳
-                          {order?.deliveryCharge?.deliveryCharge || 0}
-                        </p>
-                        <p className="font-bold border-t pt-1">
-                          <span className="font-semibold">Final:</span> ৳
-                          {order?.finalAmount || 0}
-                        </p>
-                      </div>
-                    </TableCell>
-                    <TableCell className="px-4 py-3 text-theme-sm text-center">
-                      <Badge color={order.guestId ? "orange" : "info"}>
-                        {order.guestId ? "Guest" : "User"}
-                      </Badge>
-                    </TableCell>
-
-                    <TableCell className="px-4 py-3 text-theme-sm">
-                      <OrderStatus order={order} />
-                    </TableCell>
-                    <TableCell className="px-4 py-3 text-theme-sm text-center">
-                      <div className="flex items-center justify-center gap-2">
-                        <Button
-                          onClick={() => handleEditModal(order)}
-                          size="sm"
-                          aria-label="Edit shipping info"
-                          className="size-10 p-0 !rounded border-none transition-all active:scale-90 !bg-warning-50 !text-warning-600 hover:!bg-warning-100 hover:!text-warning-700 dark:!bg-warning-500/15 dark:!text-warning-400 dark:hover:!bg-warning-500/25"
-                        >
-                          <FaEdit className="size-4" />
-                        </Button>
-                        <Button
-                          onClick={() => handleDeleteModal(order._id)}
-                          size="sm"
-                          aria-label="Delete order"
-                          className="size-10 p-0 !rounded border-none transition-all active:scale-90 !bg-error-50 !text-error-600 hover:!bg-error-100 dark:!bg-error-500/15 dark:!text-error-400 dark:hover:!bg-error-500/25"
-                        >
-                          <MdDelete className="size-5" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={7} className="px-0 py-0">
-                    {loading ? (
-                      <div className="flex min-h-[220px] items-center justify-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                        <span className="size-4 animate-spin rounded-full border-2 border-accent-500/30 border-t-accent-500" />
-                        Loading incomplete orders…
-                      </div>
-                    ) : (
-                      <OrdersEmptyState
-                        filtered={false}
-                        title="No incomplete orders"
-                        hint="Checkouts a shopper starts but does not finish will show up here."
-                      />
-                    )}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
-      <Modal isOpen={showDeleteModal} onClose={closeModal}>
-        <div className="p-8">
-          <div className="flex items-center justify-center size-16 bg-red-50 dark:bg-red-500/10 rounded-full mb-5 mx-auto">
-            <MdDelete className="size-8 text-red-600" />
-          </div>
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white text-center">Delete Order?</h2>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400 text-center leading-relaxed">
-            Are you sure you want to <span className="font-semibold text-red-500">delete</span> this order? This action cannot be undone.
-          </p>
-          <div className="flex gap-3 mt-7">
-            <Button onClick={closeModal} variant="outline" className="flex-1 rounded-xl py-2.5 text-sm">
-              Cancel
-            </Button>
-            <Button
-              onClick={handleDelete}
-              disabled={isDeleting}
-              className="flex-1 !bg-error-500 hover:!bg-error-600 !text-white !rounded-xl py-2.5 text-sm font-semibold border-none active:scale-95 shadow-lg transition-all disabled:active:scale-100"
-            >
-              {isDeleting ? (
-                <span className="flex items-center justify-center gap-2">
-                  <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  Deleting...
+      {isLoading ? (
+        <div className="h-48 animate-pulse rounded-xl bg-gray-50 dark:bg-white/[0.02]" />
+      ) : isMobile ? (
+        <MobileCardList
+          items={rows}
+          getKey={(row) => row._id}
+          emptyMessage="No incomplete orders."
+          renderCard={(row, index) => (
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-3 border-b border-gray-100 pb-2 dark:border-white/5">
+                <span className="rounded-md bg-accent-50 px-2 py-0.5 font-mono text-xs font-semibold text-accent-700 dark:bg-accent-500/15 dark:text-accent-400">
+                  #{index + 1}
                 </span>
+                <StatusPill />
+              </div>
+              <MobileCardRow label="Customer">{customer(row)}</MobileCardRow>
+              <MobileCardRow label="Date">
+                <DateTime value={row.updatedAt} />
+              </MobileCardRow>
+              <MobileCardRow label="Address">{[row.shippingInfo.address, row.shippingInfo.city].filter(Boolean).join(", ") || "—"}</MobileCardRow>
+              <MobileCardRow label="Items">{itemsText(row)}</MobileCardRow>
+              <MobileCardRow label="Total">
+                <span className="font-bold text-gray-800 dark:text-white/90">{taka(row.finalAmount)}</span>
+              </MobileCardRow>
+              <div className="mt-2 flex items-center justify-end gap-2 border-t border-gray-100 pt-3 dark:border-white/5">{actions(row)}</div>
+            </div>
+          )}
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-white/[0.05]">
+          <table className="w-full min-w-[960px] text-sm">
+            <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:bg-white/[0.03] dark:text-gray-400">
+              <tr>
+                <th className="px-4 py-3">Serial ID</th>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Customer</th>
+                <th className="px-4 py-3">Address</th>
+                <th className="px-4 py-3">Items</th>
+                <th className="px-4 py-3 text-right">Total</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-12 text-center text-gray-500 dark:text-gray-400">
+                    No incomplete orders.
+                  </td>
+                </tr>
               ) : (
-                "Yes, Delete"
+                rows.map((row, index) => (
+                  <tr key={row._id} className="align-top hover:bg-gray-50/60 dark:hover:bg-white/[0.02]">
+                    <td className="px-4 py-3">
+                      <span className="rounded-md bg-accent-50 px-2 py-0.5 font-mono text-xs font-semibold text-accent-700 dark:bg-accent-500/15 dark:text-accent-400">
+                        #{index + 1}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3"><DateTime value={row.updatedAt} /></td>
+                    <td className="max-w-[180px] px-4 py-3">{customer(row)}</td>
+                    <td className="max-w-[220px] px-4 py-3 text-gray-600 dark:text-gray-300">
+                      {[row.shippingInfo.address, row.shippingInfo.city].filter(Boolean).join(", ") || "—"}
+                    </td>
+                    <td className="max-w-[260px] px-4 py-3 text-gray-600 dark:text-gray-300">
+                      <span className="line-clamp-2" title={itemsText(row)}>{itemsText(row)}</span>
+                      <span className="text-xs text-gray-400">{row.totalQuantity} item{row.totalQuantity === 1 ? "" : "s"}</span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <span className="block font-bold tabular-nums text-gray-800 dark:text-white/90">{taka(row.finalAmount)}</span>
+                      {row.deliveryAmount > 0 && (
+                        <span className="text-xs text-gray-400">incl. {taka(row.deliveryAmount)} delivery</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-center"><StatusPill /></td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-center gap-2">{actions(row)}</div>
+                    </td>
+                  </tr>
+                ))
               )}
-            </Button>
-          </div>
+            </tbody>
+          </table>
         </div>
-      </Modal>
+      )}
 
-      <EditShippingInfoModal
-        isOpen={showEditModal}
-        onClose={() => setShowEditModal(false)}
-        orderId={selectedOrder?._id || null}
-        shippingInfo={selectedOrder?.shippingInfo}
-        fetchOrders={fetchOrders}
-      />
+      <Modal isOpen={Boolean(pending)} onClose={() => !act.isPending && setPending(null)} className="max-w-md p-6">
+        {pending && (
+          <div className="space-y-4">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+              {pending.action === "convert" ? "Convert to order?" : "Delete incomplete order?"}
+            </h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              {pending.action === "convert"
+                ? `A Pending, cash-on-delivery order is created for ${pending.row.shippingInfo.fullName || pending.row.shippingInfo.phone} at today's prices, and its stock is taken.`
+                : "This removes the record. It cannot be undone."}
+            </p>
+            <div className="flex gap-3">
+              <Button
+                onClick={() => setPending(null)}
+                disabled={act.isPending}
+                className="flex-1 rounded-xl !bg-gray-100 py-2.5 text-sm font-semibold !text-gray-700 hover:!bg-gray-200 dark:!bg-white/5 dark:!text-gray-300"
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={() => act.mutate(pending)}
+                disabled={act.isPending}
+                className={`flex-1 rounded-xl py-2.5 text-sm font-semibold !text-white ${
+                  pending.action === "convert" ? "!bg-accent-500 hover:!bg-accent-600" : "!bg-error-500 hover:!bg-error-600"
+                }`}
+              >
+                {act.isPending ? "Working…" : pending.action === "convert" ? "Create order" : "Yes, Delete"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { BillingForm } from "@/components/checkout/billing-form";
 import { CheckoutCart } from "@/components/checkout/checkout-cart";
 import { CheckoutCard, CheckoutPanel } from "@/components/checkout/checkout-section";
@@ -13,6 +13,7 @@ import { PaymentMethods } from "@/components/checkout/payment-methods";
 import { useCart, useHydrated } from "@/components/cart/use-cart";
 import { useShopStorage } from "@/components/cart/shop-storage-provider";
 import { placeOrderAction, previewCouponAction, type PlaceOrderResult } from "@/lib/actions/checkout";
+import { useIncompleteOrder } from "@/components/checkout/use-incomplete-order";
 import { guestIdFor } from "@/lib/cart/persisted-list";
 import type { DeliveryOption, PaymentMethod } from "@/lib/checkout";
 import { draftFromForm, readDraft, saveDraft } from "@/lib/checkout-draft";
@@ -52,6 +53,16 @@ function CheckoutFormBody({ deliveryOptions }: Props) {
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [result, setResult] = useState<PlaceOrderResult>({});
   const [pending, startTransition] = useTransition();
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const keepIncomplete = useIncompleteOrder({
+    formRef,
+    lines,
+    deliveryId,
+    placed: Boolean(result.invoiceId),
+    ready,
+    guestId: guestIdFor(tenantId),
+  });
 
   // An expired draft still holds someone's address: remove it, not just ignore it
   useEffect(() => {
@@ -114,7 +125,11 @@ function CheckoutFormBody({ deliveryOptions }: Props) {
   return (
     <form
       onSubmit={submit}
-      onChange={(event) => saveDraft(checkoutDraft, draftFromForm(new FormData(event.currentTarget)))}
+      ref={formRef}
+      onChange={(event) => {
+        saveDraft(checkoutDraft, draftFromForm(new FormData(event.currentTarget)));
+        keepIncomplete();
+      }}
       noValidate
       className="grid gap-6 lg:grid-cols-2">
       <BillingForm errors={errors} draft={draft} />

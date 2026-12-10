@@ -3694,6 +3694,51 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/order/incomplete-orders":
+    get:
+      operationId: "get__order_incomplete_orders"
+      tags: ["order"]
+      security: [{ staffBearer: [] }]
+      x-permission: "incomplete-order:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/order/incomplete-orders/{id}":
+    delete:
+      operationId: "delete__order_incomplete_orders_id_"
+      tags: ["order"]
+      security: [{ staffBearer: [] }]
+      x-permission: "incomplete-order:delete"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/order/incomplete-orders/{id}/convert":
+    post:
+      operationId: "post__order_incomplete_orders_id_convert"
+      tags: ["order"]
+      security: [{ staffBearer: [] }]
+      x-permission: "incomplete-order:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      responses:
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   "/order/order-delete/{id}":
     delete:
       operationId: "delete__order_order_delete_id_"
@@ -6500,6 +6545,22 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shop/order/incomplete":
+    post:
+      operationId: "post__shop_order_incomplete"
+      tags: ["shop"]
+      security: []
+      x-rate-limit: ["incompleteLimiter"]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { shippingInfo: { type: object }, deliveryChargeId: { type: string } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   "/shop/orders":
     get:
       operationId: "get__shop_orders"
@@ -6589,6 +6650,33 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shop/products/{slug}/reviews":
+    get:
+      operationId: "get__shop_products_slug_reviews"
+      tags: ["shop"]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "slug", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: "post__shop_products_slug_reviews"
+      tags: ["shop"]
+      security: [{ shopperBearer: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "slug", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { rating: { type: integer }, title: { type: string }, comment: { type: string } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   "/shop/promo-banner":
     get:

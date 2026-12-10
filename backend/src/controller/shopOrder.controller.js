@@ -8,6 +8,7 @@ const { currentPricing } = require("../service/flashSale.service");
 const Coupon = require("../models/coupon.model");
 const DeliveryCharge = require("../models/delivery.model");
 const Invoice = require("../models/invoice.model");
+const IncompleteOrder = require("../models/incompleteOrder.model");
 const { customError } = require("../lib/CustomError");
 const { asynchandeler } = require("../lib/asyncHandeler");
 const { apiResponse } = require("../utils/apiResponse");
@@ -263,42 +264,28 @@ exports.previewCoupon = asynchandeler(async (req, res) => {
   });
 });
 
-exports.createOrder = asynchandeler(async (req, res) => {
-  requireStore();
-
-  const { paymentMethod, couponCode, deliveryChargeId } = req.body;
-  const shippingInfo = cleanShipping(req.body.shippingInfo);
-  const { userId, guestId, query } = findCart(req);
-
-  if (!shippingInfo.fullName || !shippingInfo.phone || !shippingInfo.address) {
-    throw new customError("Name, phone and address are required", statusCodes.BAD_REQUEST);
-  }
-  if (!["cod", "sslcommerz"].includes(paymentMethod)) {
-    throw new customError("Choose a valid payment method", statusCodes.BAD_REQUEST);
-  }
-
-  const cart = await query;
-  if (!cart?.items?.length) {
-    throw new customError("Your cart is empty", statusCodes.BAD_REQUEST);
-  }
-
-  const { items, subtotal, totalQuantity } = await priceCart(cart);
-  const { coupon, discountAmount } = await applyCoupon(couponCode, subtotal, items);
-
-  // The id names which delivery option was chosen; the price attached to it is
-  // read from the database, never from the request.
-  const delivery = await findDelivery(deliveryChargeId);
+/**
+ * Writes a priced order: claims the coupon, creates the order and its invoice,
+ * takes the stock and, for online payment, opens the gateway. If any step fails
+ * nothing sticks: stock goes back, the order is removed, the coupon is released.
+ * Shared by the storefront checkout and the dashboard's "convert" of an
+ * incomplete order, so both take stock and write invoices the same way.
+ */
+const commitOrder = async ({
+  userId = null,
+  guestId = null,
+  items,
+  shippingInfo,
+  subtotal,
+  totalQuantity,
+  discountAmount = 0,
+  coupon = null,
+  delivery = null,
+  paymentMethod,
+  storefrontHost = null,
+}) => {
   const deliveryAmount = delivery?.deliveryCharge ?? 0;
-
   const finalAmount = money(subtotal - discountAmount + deliveryAmount);
-
-  // The gateway only takes amounts in this range
-  if (paymentMethod === "sslcommerz" && (finalAmount < MIN_AMOUNT || finalAmount > MAX_AMOUNT)) {
-    throw new customError(
-      `Online payment is available for orders from ৳${MIN_AMOUNT} to ৳${MAX_AMOUNT}`,
-      statusCodes.BAD_REQUEST,
-    );
-  }
 
   const general = await getGeneralConfig();
   const invoiceId = `${general.invoicePrefix}-${uuidv4().slice(0, 8).toUpperCase()}`;
@@ -338,7 +325,7 @@ exports.createOrder = asynchandeler(async (req, res) => {
       orderFrom: WEBSITE_SOURCE,
       // Waits in the dashboard's notification bell until staff open it
       staffSeen: false,
-      storefrontHost: req.tenantHost ?? null,
+      storefrontHost,
     });
 
     /**
@@ -402,6 +389,63 @@ exports.createOrder = asynchandeler(async (req, res) => {
     throw error;
   }
 
+
+  return { order, gatewayUrl, finalAmount, deliveryAmount };
+};
+
+exports.createOrder = asynchandeler(async (req, res) => {
+  requireStore();
+
+  const { paymentMethod, couponCode, deliveryChargeId } = req.body;
+  const shippingInfo = cleanShipping(req.body.shippingInfo);
+  const { userId, guestId, query } = findCart(req);
+
+  if (!shippingInfo.fullName || !shippingInfo.phone || !shippingInfo.address) {
+    throw new customError("Name, phone and address are required", statusCodes.BAD_REQUEST);
+  }
+  if (!["cod", "sslcommerz"].includes(paymentMethod)) {
+    throw new customError("Choose a valid payment method", statusCodes.BAD_REQUEST);
+  }
+
+  const cart = await query;
+  if (!cart?.items?.length) {
+    throw new customError("Your cart is empty", statusCodes.BAD_REQUEST);
+  }
+
+  const { items, subtotal, totalQuantity } = await priceCart(cart);
+  const { coupon, discountAmount } = await applyCoupon(couponCode, subtotal, items);
+
+  // The id names which delivery option was chosen; the price attached to it is
+  // read from the database, never from the request.
+  const delivery = await findDelivery(deliveryChargeId);
+  const deliveryAmount = delivery?.deliveryCharge ?? 0;
+
+  const finalAmount = money(subtotal - discountAmount + deliveryAmount);
+
+  // The gateway only takes amounts in this range
+  if (paymentMethod === "sslcommerz" && (finalAmount < MIN_AMOUNT || finalAmount > MAX_AMOUNT)) {
+    throw new customError(
+      `Online payment is available for orders from ৳${MIN_AMOUNT} to ৳${MAX_AMOUNT}`,
+      statusCodes.BAD_REQUEST,
+    );
+  }
+
+  const { order, gatewayUrl } = await commitOrder({
+    userId,
+    guestId,
+    items,
+    shippingInfo,
+    subtotal,
+    totalQuantity,
+    discountAmount,
+    coupon,
+    delivery,
+    paymentMethod,
+    storefrontHost: req.tenantHost ?? null,
+  });
+
+  // The checkout this order completes is no longer incomplete
+  if (userId || guestId) await IncompleteOrder.deleteMany(userId ? { user: userId } : { guestId });
   await Cart.deleteOne({ _id: cart._id });
   // Stock and units sold moved: the storefront shows them on the next visit
   await refreshCatalogue();
@@ -426,6 +470,99 @@ exports.createOrder = asynchandeler(async (req, res) => {
   });
 });
 
+// A phone number as typed: digits, with spaces, dashes or a leading +
+const PHONE = /^\+?[\d\s-]{6,20}$/;
+
+/**
+ * The bag as it stands, for an incomplete order. Unlike priceCart it never
+ * refuses: a sold-out or removed item is simply left out, because nothing is
+ * being sold yet. Prices are what the shop advertises now.
+ */
+const snapshotLines = async (cart) => {
+  const { priceFor } = await currentPricing();
+  const lines = [];
+  for (const item of cart.items) {
+    const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
+    if (item.variant) {
+      const variant = await Variant.findById(item.variant).populate("product", "name").lean();
+      if (!variant) continue;
+      const unitPrice =
+        priceFor({ productId: variant.product?._id, variantId: variant._id, retailPrice: variant.retailPrice, discountId: variant.discount }) ??
+        variant.retailPrice ?? 0;
+      lines.push({
+        product: variant.product?._id ?? null,
+        variant: variant._id,
+        name: variant.product?.name || variant.variantName || "",
+        optionLabel: variant.variantName || "",
+        quantity,
+        unitPrice,
+        totalPrice: money(unitPrice * quantity),
+      });
+      continue;
+    }
+    const product = await Product.findById(item.product).select("name retailPrice discount").lean();
+    if (!product) continue;
+    const unitPrice = priceFor({ productId: product._id, retailPrice: product.retailPrice, discountId: product.discount }) ?? product.retailPrice ?? 0;
+    lines.push({ product: product._id, variant: null, name: product.name || "", optionLabel: "", quantity, unitPrice, totalPrice: money(unitPrice * quantity) });
+  }
+  return lines;
+};
+
+/**
+ * Saves the checkout a shopper is filling in as an incomplete order, so the
+ * shop can follow up if they leave without ordering. Called by the checkout
+ * page while they type; needs a phone number. Each call replaces the shopper's
+ * previous one, and placing the order removes it.
+ */
+exports.saveIncomplete = asynchandeler(async (req, res) => {
+  requireStore();
+  const shippingInfo = cleanShipping(req.body?.shippingInfo);
+  if (!shippingInfo.phone || !PHONE.test(shippingInfo.phone)) {
+    throw new customError("A phone number is required", statusCodes.BAD_REQUEST);
+  }
+
+  const { userId, guestId, query } = findCart(req);
+  if (!userId && !guestId) throw new customError("Your cart is empty", statusCodes.BAD_REQUEST);
+  const cart = await query;
+  const items = cart?.items?.length ? await snapshotLines(cart) : [];
+  if (!items.length) {
+    return apiResponse.sendSuccess(res, statusCodes.OK, "Nothing to save", { saved: false });
+  }
+
+  // An unknown option is left out rather than refused: nothing is charged here
+  const { deliveryChargeId } = req.body ?? {};
+  const delivery = mongoose.isValidObjectId(deliveryChargeId) ? await DeliveryCharge.findById(deliveryChargeId).lean() : null;
+  const subtotal = money(items.reduce((sum, line) => sum + line.totalPrice, 0));
+  const deliveryAmount = delivery?.deliveryCharge ?? 0;
+
+  await IncompleteOrder.findOneAndUpdate(
+    userId ? { user: userId } : { guestId },
+    {
+      $set: {
+        user: userId,
+        guestId,
+        items,
+        shippingInfo: {
+          fullName: shippingInfo.fullName ?? "",
+          phone: shippingInfo.phone,
+          email: shippingInfo.email ?? "",
+          address: shippingInfo.address ?? "",
+          city: shippingInfo.city ?? "",
+        },
+        deliveryCharge: delivery?._id ?? null,
+        deliveryAmount,
+        subtotal,
+        finalAmount: money(subtotal + deliveryAmount),
+        totalQuantity: items.reduce((sum, line) => sum + line.quantity, 0),
+        storefrontHost: req.tenantHost ?? null,
+      },
+    },
+    { upsert: true, setDefaultsOnInsert: true },
+  );
+
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Saved", { saved: true });
+});
+
 /**
  * Order tracking for a customer who has the invoice number.
  *
@@ -443,3 +580,7 @@ exports.trackOrder = asynchandeler(async (req, res) => {
 
   return apiResponse.sendSuccess(res, statusCodes.OK, "Order status", { order });
 });
+
+exports.commitOrder = commitOrder;
+exports.priceCart = priceCart;
+exports.findDelivery = findDelivery;

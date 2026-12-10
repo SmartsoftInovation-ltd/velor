@@ -11,7 +11,7 @@ const contactMessageController = require("../../controller/contactMessage.contro
 const newsletterController = require("../../controller/newsletter.controller");
 const { guestOrAuth } = require("../../middleware/guestOrAuth");
 const { singleFileUpload } = require("../../middleware/multer.middleware");
-const { contactLimiter, subscribeLimiter, trackOrderLimiter, loginLimiter, registerLimiter, couponLimiter, passwordResetLimiter, shopResetSubmitLimiter } = require("../../middleware/rateLimit.middleware");
+const { incompleteLimiter, contactLimiter, subscribeLimiter, trackOrderLimiter, loginLimiter, registerLimiter, couponLimiter, passwordResetLimiter, shopResetSubmitLimiter } = require("../../middleware/rateLimit.middleware");
 
 /**
  * Storefront customer accounts.
@@ -63,6 +63,8 @@ _.put("/cart", guestOrAuth, shopCartController.replaceCart);
 _.get("/delivery-options", shopOrderController.deliveryOptions);
 _.post("/coupon/preview", guestOrAuth, couponLimiter, shopOrderController.previewCoupon);
 _.post("/order", guestOrAuth, shopOrderController.createOrder);
+// The checkout as typed so far, kept as an incomplete order until it is placed
+_.post("/order/incomplete", guestOrAuth, incompleteLimiter, shopOrderController.saveIncomplete);
 _.get("/track/:invoiceId", shopOrderController.trackOrder);
 
 module.exports = _;

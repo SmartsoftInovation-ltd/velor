@@ -242,6 +242,19 @@ const couponLimiter = rateLimit({
   handler: tooMany("Too many coupon attempts. Please try again in 15 minutes."),
 });
 
+// The checkout page saves what is typed as an incomplete order, a few times a
+// minute at most while a shopper types; this only stops a script hammering it
+const incompleteLimiter = rateLimit({
+  store: newStore(),
+  windowMs: 10 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: statusCodes.TOO_MANY_REQUESTS,
+  keyGenerator: (req) => `incomplete:${req.user?._id || req.guestId || clientIp(req)}`,
+  handler: tooMany("Too many requests. Please wait a moment."),
+});
+
 // Public order tracking, failed lookups only: a shopper checking their own
 // parcel never burns quota. The storefront calls from its own server, so the
 // IP is shared by every shopper; the limits are therefore per looked-up key,
@@ -324,6 +337,7 @@ const subscribeLimiter = [
 
 module.exports = {
   contactLimiter,
+  incompleteLimiter,
   subscribeLimiter,
   trackOrderLimiter,
   couponLimiter,
