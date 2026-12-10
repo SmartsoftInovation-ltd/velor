@@ -66,7 +66,7 @@ function ReviewFields({
         <legend className="text-small font-medium text-text-secondary">
           Your rating
         </legend>
-        <div className="flex items-center gap-1" onMouseLeave={() => setHovered(0)}>
+        <div className="-ml-2 flex flex-wrap items-center" onMouseLeave={() => setHovered(0)}>
           {STARS.map((value) => (
             <button
               key={value}
@@ -75,7 +75,7 @@ function ReviewFields({
               onMouseEnter={() => setHovered(value)}
               aria-label={`${value} star${value > 1 ? "s" : ""}`}
               aria-pressed={rating === value}
-              className="rounded-xs p-0.5 transition-transform duration-150 hover:scale-110"
+              className="flex size-10 items-center justify-center rounded-md transition-transform duration-150 hover:scale-110"
             >
               <svg
                 viewBox="0 0 24 24"

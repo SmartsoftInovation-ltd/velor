@@ -406,7 +406,7 @@ const SalesInvoicePrint = () => {
       `}</style>
 
       {/* Toolbar — hidden on print */}
-      <div className="max-w-3xl mx-auto px-6 mb-4 flex items-center justify-between print:hidden">
+      <div className="max-w-3xl mx-auto px-0 sm:px-6 mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
         <button
           onClick={() => navigate(-1)}
           className="flex items-center gap-2 px-4 py-2 rounded-lg bg-white hover:bg-gray-100 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-100 text-xs font-bold shadow transition-colors"
@@ -445,11 +445,12 @@ const SalesInvoicePrint = () => {
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto px-6">
+      {/* The sheet keeps its desktop width (so the image/PDF taken from it looks the same on any device) and scrolls sideways on a phone */}
+      <div className="max-w-3xl mx-auto px-0 sm:px-6 overflow-x-auto print:overflow-visible">
         <div
           id="printable-invoice"
           ref={invoiceRef}
-          className="bg-white text-black px-8 py-7 shadow-lg print:shadow-none print:px-0"
+          className="min-w-[720px] bg-white text-black px-8 py-7 shadow-lg print:min-w-0 print:shadow-none print:px-0"
         >
           {/* Header — skipped entirely on pre-printed letterhead */}
           {!settings.letterhead && settings.showCompanyHeader && (
@@ -819,7 +820,7 @@ const SalesInvoicePrint = () => {
       {/* Settings modal */}
       {showSettings && (
         <div
-          className="fixed inset-0 z-9999 flex items-center justify-center bg-black/50 print:hidden"
+          className="fixed inset-0 z-[100020] flex items-center justify-center bg-black/50 print:hidden"
           onClick={() => setShowSettings(false)}
         >
           <div

@@ -254,6 +254,9 @@ export default function UserTable({
         />
       ) : (
       <div className="rounded-2xl border border-gray-200 dark:border-white/[0.05] bg-white dark:bg-white/[0.03] overflow-hidden shadow-theme-sm">
+        {/* Header and rows share one sideways scroller and a min width so the columns stay readable on a tablet */}
+        <div className="overflow-x-auto">
+        <div className="min-w-[980px]">
         {/* Sticky Header */}
         <div
           className="grid *:min-w-0 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-white/[0.05]"
@@ -428,6 +431,8 @@ export default function UserTable({
               })}
             </div>
           )}
+        </div>
+        </div>
         </div>
       </div>
       )}

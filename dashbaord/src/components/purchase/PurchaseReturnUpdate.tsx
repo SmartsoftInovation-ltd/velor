@@ -422,7 +422,7 @@ const PurchaseReturnUpdate = () => {
                       }
                       placeholder="Search by name, ID or phone…"
                       autoComplete="off"
-                      className={`w-full pl-9 pr-8 py-2.5 text-sm rounded-xl border ${
+                      className={`w-full pl-9 pr-8 py-2.5 text-base md:text-sm rounded-xl border ${
                         errors.supplier
                           ? "border-red-400"
                           : selectedSupplier
@@ -523,7 +523,7 @@ const PurchaseReturnUpdate = () => {
                       placeholder="Optional notes…"
                       value={remarks}
                       onChange={(e) => setRemarks(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all placeholder:text-gray-400 resize-y"
+                      className="w-full px-3.5 py-2.5 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all placeholder:text-gray-400 resize-y"
                     />
                   </div>
                 </div>
@@ -598,7 +598,7 @@ const PurchaseReturnUpdate = () => {
                     }
                     placeholder="Add more products to return…"
                     autoComplete="off"
-                    className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white placeholder:text-gray-400 outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all duration-200"
+                    className="w-full pl-10 pr-10 py-2.5 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white placeholder:text-gray-400 outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all duration-200"
                   />
                   {productSearching ? (
                     <FaSpinner className="absolute right-3.5 top-1/2 -translate-y-1/2 text-accent-500 size-3.5 animate-spin" />
@@ -779,7 +779,7 @@ const PurchaseReturnUpdate = () => {
                                 onChange={(e) =>
                                   updateQuantity(item.id, e.target.value)
                                 }
-                                className={`w-20 text-center text-xs font-semibold h-8 rounded-lg border px-2 outline-none focus:ring-2 transition-all tabular-nums ${
+                                className={`w-20 text-center text-base md:text-xs font-semibold h-8 rounded-lg border px-2 outline-none focus:ring-2 transition-all tabular-nums ${
                                   isOverStock
                                     ? "border-red-400 focus:ring-red-400/20 bg-red-50 dark:bg-red-500/10 text-red-600"
                                     : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-white focus:ring-accent-500/20 focus:border-accent-500"

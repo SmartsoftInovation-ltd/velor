@@ -85,7 +85,7 @@ const SupplierList = () => {
         className="mb-3"
         hideTitle
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={() => navigate(-1)}
               size="sm"

@@ -75,7 +75,7 @@ const ReportDateField = ({ label, value, min, max, placeholder = "Select date", 
           readOnly
           defaultValue={value}
           placeholder={placeholder}
-          className="min-w-0 flex-1 cursor-pointer bg-transparent text-xs text-gray-700 outline-none placeholder:text-gray-400 dark:text-gray-200"
+          className="min-w-0 flex-1 cursor-pointer bg-transparent text-base md:text-xs text-gray-700 outline-none placeholder:text-gray-400 dark:text-gray-200"
         />
         <button
           type="button"

@@ -32,7 +32,7 @@ export default function FaqPage() {
 
       <div className="grid gap-8 lg:grid-cols-[14rem_1fr] lg:gap-12">
         <nav aria-label="FAQ topics" className="hidden lg:block">
-          <ul className="sticky top-32 space-y-1">
+          <ul className="sticky top-[calc(var(--header-h)+1rem)] space-y-1">
             {FAQ.map((group) => (
               <li key={group.title}>
                 <a
@@ -48,7 +48,7 @@ export default function FaqPage() {
 
         <div className="min-w-0 space-y-10">
           {FAQ.map((group) => (
-            <section key={group.title} id={slug(group.title)} className="scroll-mt-32">
+            <section key={group.title} id={slug(group.title)} className="scroll-mt-[calc(var(--header-h)+1rem)]">
               <h2 className="mb-4 text-h3 font-semibold tracking-tight text-text-primary">{group.title}</h2>
               <div className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-bg-surface">
                 {group.items.map((item) => (

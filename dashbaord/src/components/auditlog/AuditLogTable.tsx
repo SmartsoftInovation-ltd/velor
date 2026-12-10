@@ -26,6 +26,9 @@ import PickerSelect from "../sales/PickerSelect";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import moment from "moment";
 import axiosSecure from "../../hooks/useAxiosSecure";
+import useIsMobile from "../../hooks/useIsMobile";
+import MobileCardList from "../common/MobileCardList";
+import MobileCardRow from "../common/MobileCardRow";
 
 // Audit logs are kept for 30 days (older ones are deleted nightly by the
 // server), so the date filters cannot reach past that window
@@ -202,6 +205,7 @@ const AuditLogTable = () => {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const isMobile = useIsMobile();
 
   const {
     data,
@@ -353,6 +357,78 @@ const AuditLogTable = () => {
             No audit logs match the selected filters.
           </p>
         </div>
+      ) : isMobile ? (
+        <MobileCardList
+          items={logs}
+          getKey={(log) => log._id}
+          renderCard={(log) => {
+            const open = expandedId === log._id;
+            return (
+              <div className="space-y-1">
+                <div className="mb-2 flex items-center gap-2.5 border-b border-gray-100 pb-2 dark:border-white/[0.05]">
+                  <div className="size-8 shrink-0 rounded-full bg-accent-50 text-accent-600 dark:bg-accent-500/15 dark:text-accent-400 flex items-center justify-center text-xs font-bold uppercase">
+                    {(log.user?.name || log.user?.email || "S").charAt(0)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-gray-800 dark:text-white/90">
+                      {log.user?.name || log.user?.email || "System / Guest"}
+                    </p>
+                    {log.user?.roles && log.user.roles.length > 0 && (
+                      <p className="truncate text-xs text-gray-400 dark:text-gray-500">{log.user.roles.join(", ")}</p>
+                    )}
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ring-current/15 ${
+                      ACTION_BADGE[log.action] ||
+                      "bg-gray-100 text-gray-700 dark:bg-gray-500/10 dark:text-gray-400"
+                    }`}
+                  >
+                    {log.action}
+                  </span>
+                </div>
+                <MobileCardRow label="Time">
+                  <span className="block">{moment(log.createdAt).format("DD MMM YYYY")}</span>
+                  <span className="block text-xs text-gray-400 dark:text-gray-500">
+                    {moment(log.createdAt).format("hh:mm:ss A")}
+                  </span>
+                </MobileCardRow>
+                <MobileCardRow label="Entity">
+                  <span className="block capitalize">{log.entity.type}</span>
+                  {log.entity.label && (
+                    <span className="block max-w-[11rem] truncate text-xs text-gray-400 dark:text-gray-500">{log.entity.label}</span>
+                  )}
+                </MobileCardRow>
+                <button
+                  type="button"
+                  onClick={() => setExpandedId(open ? null : log._id)}
+                  aria-expanded={open}
+                  className="mt-2 flex min-h-11 w-full items-center justify-between rounded-lg bg-gray-50 px-3 text-xs font-medium text-gray-500 dark:bg-white/[0.03] dark:text-gray-400"
+                >
+                  {log.changes && log.changes.length > 0
+                    ? `${log.changes.length} field${log.changes.length > 1 ? "s" : ""} changed`
+                    : log.after || log.before
+                      ? "Snapshot"
+                      : "No details"}
+                  <FaChevronDown
+                    aria-hidden
+                    className={`size-3 text-accent-500 transition-transform ${open ? "rotate-180" : ""}`}
+                  />
+                </button>
+                {open && (
+                  <div className="mt-2 overflow-x-auto border-l-2 border-accent-500 bg-gray-50/60 px-3 py-3 dark:bg-white/[0.02]">
+                    <DiffView log={log} />
+                    {log.meta?.ip && (
+                      <p className="mt-3 break-all text-xs text-gray-400 dark:text-gray-500">
+                        IP: {log.meta.ip}
+                        {log.meta.path && ` · ${log.meta.method} ${log.meta.path}`}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          }}
+        />
       ) : (
         <div className="no-scrollbar overflow-x-auto rounded-2xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03] shadow-theme-sm">
           <table className="w-full min-w-175 text-sm">

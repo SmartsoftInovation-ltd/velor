@@ -1,6 +1,7 @@
 "use client";
 
-/** Minus, the count, plus. Stays between 1 and `max`. `compact` is the size for a tight row. */
+/** Minus, the count, plus. Stays between 1 and `max`. `compact` is the size for a tight row;
+    on a touch screen it still grows to a 40px target. */
 export function QuantityStepper({
   value,
   max,
@@ -15,11 +16,11 @@ export function QuantityStepper({
   disabled?: boolean;
 }) {
   const step =
-    (compact ? "size-8" : "size-11") +
+    (compact ? "size-8 pointer-coarse:size-10" : "size-11") +
     " flex items-center justify-center text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent";
 
   return (
-    <div className={`inline-flex items-center rounded-md border border-border-default ${compact ? "h-8" : "h-11"}`}>
+    <div className={`inline-flex items-center rounded-md border border-border-default ${compact ? "h-8 pointer-coarse:h-10" : "h-11"}`}>
       <button
         type="button"
         onClick={() => onChange(Math.max(1, value - 1))}

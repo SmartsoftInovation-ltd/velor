@@ -238,7 +238,7 @@ const PurchaseTable = () => {
               placeholder="Search by invoice or supplier..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-11 pr-12 py-3 bg-gray-50/50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all text-sm font-medium h-12"
+              className="w-full pl-11 pr-12 py-3 bg-gray-50/50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all text-base md:text-sm font-medium h-12"
             />
             {searchTerm && (
               <button
@@ -399,6 +399,9 @@ const PurchaseTable = () => {
         {/* Data (desktop) */}
         {!isLoading && !isError && !isMobile && (
           <div>
+            {/* Header and rows share one sideways scroller and a min width so the columns stay readable on a tablet */}
+            <div className="overflow-x-auto">
+            <div className="min-w-[1150px]">
             {/* Header — outside the scroll container so it stays fixed */}
             <div className="bg-gray-50/95 dark:bg-gray-800/95 border-b border-gray-200 dark:border-white/5 backdrop-blur-md">
               <div className="flex items-center px-4 py-3">
@@ -581,6 +584,8 @@ const PurchaseTable = () => {
                   })}
                 </div>
               )}
+            </div>
+            </div>
             </div>
           </div>
         )}

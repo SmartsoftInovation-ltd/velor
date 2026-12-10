@@ -46,7 +46,7 @@ export function CheckoutCart({
               </p>
             </div>
 
-            <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between max-sm:pl-[68px]">
+            <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between min-[400px]:max-sm:pl-[68px]">
               <QuantityStepper
                 compact
                 value={line.quantity}
@@ -62,7 +62,7 @@ export function CheckoutCart({
                 onClick={() => onRemove(line.key)}
                 disabled={disabled}
                 aria-label={`Remove ${line.name}`}
-                className="flex size-8 shrink-0 items-center justify-center rounded-md bg-danger-subtle text-danger-text transition-colors duration-150 hover:bg-danger-solid hover:text-white disabled:opacity-45"
+                className="flex size-8 shrink-0 items-center justify-center rounded-md bg-danger-subtle pointer-coarse:size-10 text-danger-text transition-colors duration-150 hover:bg-danger-solid hover:text-white disabled:opacity-45"
               >
                 <TrashIcon className="size-4" />
               </button>

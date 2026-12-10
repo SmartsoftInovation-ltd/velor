@@ -45,7 +45,7 @@ export function CartDrawerLine({
             type="button"
             onClick={onRemove}
             aria-label={`Remove ${line.name}`}
-            className="flex size-8 shrink-0 items-center justify-center rounded-md text-danger-text transition-colors duration-150 hover:bg-danger-subtle"
+            className="-mt-2 -mr-2 flex size-10 shrink-0 items-center justify-center rounded-md text-danger-text transition-colors duration-150 hover:bg-danger-subtle"
           >
             <TrashIcon className="size-4" />
           </button>

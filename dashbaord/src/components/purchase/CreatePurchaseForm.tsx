@@ -629,7 +629,7 @@ const CreatePurchaseForm = () => {
               autoComplete="off"
               disabled={isScanning}
               placeholder="Scan barcode or search by product name…"
-              className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white placeholder:text-gray-400 outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all duration-200"
+              className="w-full pl-10 pr-10 py-2.5 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white placeholder:text-gray-400 outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all duration-200"
             />
             {searchLoading && searchQuery.trim() && (
               <FaSpinner className="absolute right-3.5 top-1/2 -translate-y-1/2 text-accent-500 size-3.5 animate-spin" />
@@ -828,7 +828,7 @@ const CreatePurchaseForm = () => {
                             )
                           }
                           onWheel={blurOnWheel}
-                          className="w-20 px-2 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-white outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500/20 transition-all tabular-nums"
+                          className="w-20 px-2 py-1.5 text-base md:text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-white outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500/20 transition-all tabular-nums"
                         />
                       </td>
                       <td className="px-3 py-2.5">
@@ -844,7 +844,7 @@ const CreatePurchaseForm = () => {
                             )
                           }
                           onWheel={blurOnWheel}
-                          className="w-14 px-2 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-white outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500/20 transition-all tabular-nums"
+                          className="w-14 px-2 py-1.5 text-base md:text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-white outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500/20 transition-all tabular-nums"
                         />
                       </td>
                       <td className="px-3 py-2.5">
@@ -859,7 +859,7 @@ const CreatePurchaseForm = () => {
                             )
                           }
                           onWheel={blurOnWheel}
-                          className="w-20 px-2 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-white outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500/20 transition-all tabular-nums"
+                          className="w-20 px-2 py-1.5 text-base md:text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-white outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500/20 transition-all tabular-nums"
                         />
                       </td>
                       <td className="px-3 py-2.5">
@@ -874,7 +874,7 @@ const CreatePurchaseForm = () => {
                             )
                           }
                           onWheel={blurOnWheel}
-                          className="w-20 px-2 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-white outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500/20 transition-all tabular-nums"
+                          className="w-20 px-2 py-1.5 text-base md:text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-white outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500/20 transition-all tabular-nums"
                         />
                       </td>
                       <td className="px-3 py-2.5">

@@ -70,7 +70,7 @@ export default async function TrackOrderPage({ searchParams }: PageProps<"/track
                     href={`/track-order?phone=${encodeURIComponent(phone)}&order=${encodeURIComponent(o.invoice)}`}
                     aria-current={o.invoice === order.invoice ? "true" : undefined}
                     className={cn(
-                      "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-small transition-colors duration-150",
+                      "inline-flex min-h-10 items-center gap-2 rounded-full border px-3 py-1.5 text-small transition-colors duration-150",
                       o.invoice === order.invoice
                         ? "border-brand-500 bg-brand-500 text-on-brand"
                         : "border-border-default bg-bg-surface text-text-secondary hover:border-border-strong hover:text-text-primary",
@@ -102,7 +102,7 @@ export default async function TrackOrderPage({ searchParams }: PageProps<"/track
           </div>
 
           {/* Sticky on desktop: the parcel contents stay in view while the timeline scrolls. */}
-          <div className="lg:sticky lg:top-32">
+          <div className="lg:sticky lg:top-[calc(var(--header-h)+1rem)]">
             <OrderItems order={order} />
           </div>
         </div>

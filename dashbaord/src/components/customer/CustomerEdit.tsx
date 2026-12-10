@@ -327,7 +327,7 @@ const CustomerEdit = () => {
                             placeholder="Search type..."
                             value={typeSearch}
                             onChange={(e) => setTypeSearch(e.target.value)}
-                            className="w-full pl-7 pr-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:outline-none focus:border-accent-400"
+                            className="w-full pl-7 pr-3 py-1.5 text-base md:text-xs rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:outline-none focus:border-accent-400"
                           />
                         </div>
                       </div>
@@ -372,7 +372,7 @@ const CustomerEdit = () => {
                   placeholder="Enter full name"
                   value={form.fullName}
                   onChange={(e) => handleChange("fullName", e.target.value)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 transition-colors
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 transition-colors
                     ${errors.fullName ? "border-red-400 dark:border-red-500" : "border-gray-200 dark:border-gray-700 hover:border-gray-300 focus:border-accent-500"}`}
                 />
                 {errors.fullName && <p className="text-red-500 text-xs">{errors.fullName}</p>}
@@ -384,7 +384,7 @@ const CustomerEdit = () => {
                   placeholder="01XXXXXXXXX"
                   value={form.mobileNumber}
                   onChange={(e) => handleChange("mobileNumber", e.target.value)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 transition-colors
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 transition-colors
                     ${errors.mobileNumber ? "border-red-400 dark:border-red-500" : "border-gray-200 dark:border-gray-700 hover:border-gray-300 focus:border-accent-500"}`}
                 />
                 {errors.mobileNumber && <p className="text-red-500 text-xs">{errors.mobileNumber}</p>}
@@ -397,7 +397,7 @@ const CustomerEdit = () => {
                   placeholder={`${BD_MOBILE_PLACEHOLDER} (optional)`}
                   value={form.secondaryMobileNumber}
                   onChange={(e) => handleChange("secondaryMobileNumber", e.target.value)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 transition-colors
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 transition-colors
                     ${errors.secondaryMobileNumber ? "border-red-400 dark:border-red-500" : "border-gray-200 dark:border-gray-700 hover:border-gray-300 focus:border-accent-500"}`}
                 />
                 {errors.secondaryMobileNumber && <p className="text-red-500 text-xs">{errors.secondaryMobileNumber}</p>}
@@ -406,19 +406,19 @@ const CustomerEdit = () => {
                 <Label>Email Address</Label>
                 <input type="email" placeholder="example@email.com" value={form.emailAddress}
                   onChange={(e) => handleChange("emailAddress", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Occupation</Label>
                 <input type="text" placeholder="Enter occupation" value={form.occupation}
                   onChange={(e) => handleChange("occupation", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>NID Number</Label>
                 <input type="text" placeholder="Enter NID number" value={form.nidNumber}
                   onChange={(e) => handleChange("nidNumber", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
               </div>
               </div>
             </SectionCard>
@@ -428,19 +428,19 @@ const CustomerEdit = () => {
                 <Label>Present Address</Label>
                 <input type="text" placeholder="Enter present address" value={form.presentAddress}
                   onChange={(e) => handleChange("presentAddress", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
               </div>
               <div className="flex flex-col gap-1.5 md:col-span-2">
                 <Label>Permanent Address</Label>
                 <input type="text" placeholder="Enter permanent address" value={form.permanentAddress}
                   onChange={(e) => handleChange("permanentAddress", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
               </div>
               <div className="flex flex-col gap-1.5 md:col-span-2">
                 <Label>Remarks</Label>
                 <input type="text" placeholder="Enter remarks" value={form.remarks}
                   onChange={(e) => handleChange("remarks", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
               </div>
               </div>
             </SectionCard>
@@ -452,12 +452,12 @@ const CustomerEdit = () => {
                 <Label>Initial Due (৳)</Label>
                 <input type="number" placeholder="0" value={form.initialDue}
                   onChange={(e) => handleChange("initialDue", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Total Dues (৳)</Label>
                 <input type="number" value={form.openingDues} disabled readOnly
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 cursor-not-allowed focus:outline-none" />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 cursor-not-allowed focus:outline-none" />
                 <p className="text-[11px] text-gray-400 dark:text-gray-500">
                   Updated automatically by sales, payments and returns.
                 </p>
@@ -466,13 +466,13 @@ const CustomerEdit = () => {
                 <Label>Due Limit (৳)</Label>
                 <input type="number" placeholder="0" value={form.dueLimit}
                   onChange={(e) => handleChange("dueLimit", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Regular Discount %</Label>
                 <input type="number" placeholder="0" value={form.regularDiscountPercent}
                   onChange={(e) => handleChange("regularDiscountPercent", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 hover:border-gray-300 transition-colors" />
               </div>
               </div>
             </SectionCard>
@@ -565,7 +565,7 @@ const CustomerEdit = () => {
               value={newTypeName}
               onChange={(e) => setNewTypeName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleAddType()}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-base md:text-sm bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500"
             />
           </div>
           <div className="flex gap-2">

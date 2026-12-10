@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { Drawer } from "@/components/ui/drawer";
 import { CloseIcon } from "@/components/ui/icons";
 
 /**
@@ -15,13 +17,18 @@ export function MobileFilters({
   activeCount: number;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  // Open only on the route it was opened on, so leaving the page closes it
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
+  const open = openedOn === pathname;
+  const close = () => setOpenedOn(null);
 
   return (
     <div className="lg:hidden filter-popup:lg:block">
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => setOpenedOn(pathname)}
+        aria-haspopup="dialog"
         className="flex h-10 items-center gap-2 rounded-md border border-border-default bg-bg-surface px-4 text-small font-medium text-text-primary shadow-xs transition-colors duration-150 hover:border-border-strong hover:bg-bg-hover"
       >
         Filters
@@ -33,30 +40,30 @@ export function MobileFilters({
       </button>
 
       {open ? (
-        <div className="fixed inset-0 z-50 flex">
-          <button
-            type="button"
-            aria-label="Close filters"
-            onClick={() => setOpen(false)}
-            className="absolute inset-0 bg-bg-inverse/40 backdrop-blur-[2px]"
-          />
-          <div className="relative flex h-full w-80 max-w-[88vw] flex-col bg-bg-elevated shadow-xl">
-            <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
-              <h2 className="text-body font-semibold text-text-primary">Filters</h2>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close filters"
-                className="flex size-9 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
-              >
-                <CloseIcon className="size-5" />
-              </button>
-            </div>
-            {/* Every control inside is a link, so picking one navigates and the
-                drawer unmounts with the page — no close handler needed. */}
-            <div className="flex-1 overflow-y-auto p-4">{children}</div>
+        <Drawer label="Filters" onClose={close} side="left" size="narrow" tone="elevated">
+          <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+            <h2 className="text-body font-semibold text-text-primary">Filters</h2>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close filters"
+              className="flex size-10 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
+            >
+              <CloseIcon className="size-5" />
+            </button>
           </div>
-        </div>
+          {/* Every control inside is a link. A filter only changes the query
+              string, so the page (and this drawer) stays mounted: picking one
+              closes the drawer to show the narrowed grid. */}
+          <div
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest("a")) close();
+            }}
+            className="flex-1 overflow-y-auto overscroll-contain p-4"
+          >
+            {children}
+          </div>
+        </Drawer>
       ) : null}
     </div>
   );

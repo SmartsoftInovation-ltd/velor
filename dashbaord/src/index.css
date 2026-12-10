@@ -206,13 +206,36 @@ layer(base);
   html {
     scrollbar-gutter: stable;
   }
+  /* overflow-x: clip stops one too-wide element from making the whole page
+     scroll sideways on a phone; unlike hidden it creates no scroll container,
+     so the sticky header keeps working.
+
+     z-index scale (body is the stacking context, z-1):
+       30       MobileActionBar (sticky form footer on phones)
+       40       sidebar drawer backdrop, Dropdown panels
+       50       sidebar
+       99999    sticky app header (and the header's own popovers)
+       100000+  report settings drawers / overlays (100000-100010)
+       100020   Modal
+       100030   popovers that must clear a modal: OptionsMenu, SearchableSelect
+                panel, flatpickr calendar on <body>
+       1000000  Tooltip, 9999999 toasts */
   body {
     @apply relative font-normal font-outfit z-1 bg-gray-50;
+    overflow-x: clip;
     scrollbar-gutter: stable;
     scrollbar-width: none;
   }
   body::-webkit-scrollbar {
     display: none;
+  }
+  /* viewport-fit=cover (index.html): keep the header and page clear of a
+     landscape iPhone's notch. env() is 0 everywhere else. */
+  @media screen {
+    #app-content-column {
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
   }
 }
 
@@ -509,7 +532,31 @@ layer(base);
   @apply w-full;
 }
 .flatpickr-calendar {
-  @apply mt-2 bg-white! rounded-xl! p-5! border! border-gray-200! text-gray-500! dark:bg-gray-dark! dark:text-gray-400! dark:shadow-theme-xl! 2xsm:w-auto!;
+  @apply mt-2 bg-white! rounded-xl! p-3! sm:p-5! border! border-gray-200! text-gray-500! dark:bg-gray-dark! dark:text-gray-400! dark:shadow-theme-xl! 2xsm:w-auto!;
+  max-width: calc(100vw - 1.5rem);
+}
+/* Calendar on <body> (DatePicker static:false): above modals (z-[100020]).
+   Doubled class to outrank flatpickr's own `.flatpickr-calendar.open`. */
+.flatpickr-calendar.flatpickr-calendar.open {
+  z-index: 100030;
+}
+/* Below 375px the fixed 307px day grid does not fit: let the calendar and
+   its day grid take the width they are given, days shrink to a seventh. */
+@media (max-width: 374px) {
+  .flatpickr-calendar.flatpickr-calendar {
+    width: calc(100vw - 1.5rem);
+  }
+  .flatpickr-calendar .flatpickr-days,
+  .flatpickr-calendar .dayContainer {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .flatpickr-calendar .flatpickr-day {
+    max-width: none;
+    height: 36px;
+    line-height: 36px;
+  }
 }
 
 .flatpickr-months .flatpickr-prev-month:hover svg,
@@ -577,11 +624,11 @@ layer(base);
 }
 .flatpickr-months .flatpickr-prev-month.flatpickr-prev-month,
 .flatpickr-months .flatpickr-next-month.flatpickr-prev-month {
-  @apply left-7!;
+  @apply left-5! sm:left-7!;
 }
 .flatpickr-months .flatpickr-prev-month.flatpickr-next-month,
 .flatpickr-months .flatpickr-next-month.flatpickr-next-month {
-  @apply right-7!;
+  @apply right-5! sm:right-7!;
 }
 .flatpickr-days {
   @apply border-0!;

@@ -27,7 +27,7 @@ const Tooltip = ({ text, children }: { text: string; children: React.ReactNode }
     <div ref={ref} onMouseEnter={handleMouseEnter} onMouseLeave={() => setVisible(false)} className="relative inline-block">
       {children}
       {visible && createPortal(
-        <div className="fixed z-[9999] px-3 py-1.5 text-[11px] font-bold text-white bg-gray-900 rounded-lg shadow-xl pointer-events-none transform -translate-x-1/2 -translate-y-full"
+        <div className="fixed z-[1000000] px-3 py-1.5 text-[11px] font-bold text-white bg-gray-900 rounded-lg shadow-xl pointer-events-none transform -translate-x-1/2 -translate-y-full"
           style={{ left: coords.x, top: coords.y }}>
           {text}
           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-full w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[6px] border-t-gray-900" />
@@ -97,7 +97,7 @@ const SubCategoryList = () => {
         className="mb-3"
         hideTitle
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Tooltip text="Refresh Subcategories">
               <Button
                 onClick={() => refetch()}

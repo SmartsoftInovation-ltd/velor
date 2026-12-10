@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dropdown } from "../ui/dropdown/Dropdown";
@@ -39,6 +39,10 @@ function timeAgo(iso: string) {
  */
 export default function NotificationDropdown() {
   const [isOpen, setIsOpen] = useState(false);
+  // Below sm the panel is fixed across the screen; this is its top edge, just
+  // under the bell (the header may be one or two rows tall). null = sm and up.
+  const [sheetTop, setSheetTop] = useState<number | null>(null);
+  const bellRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can } = useAuth();
@@ -86,6 +90,18 @@ export default function NotificationDropdown() {
     navigate(`/orderdetails/${id}`);
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const place = () => {
+      const phone = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 639px)").matches;
+      const rect = bellRef.current?.getBoundingClientRect();
+      setSheetTop(phone && rect ? Math.round(rect.bottom + 12) : null);
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [isOpen]);
+
   if (!allowed) return null;
 
   const { count, notifications } = data;
@@ -97,6 +113,7 @@ export default function NotificationDropdown() {
       <button
         type="button"
         aria-label={count ? `${count} new web orders` : "Notifications"}
+        ref={bellRef}
         aria-expanded={isOpen}
         className="header-icon-button dropdown-toggle no-shine overflow-visible text-gray-600 hover:bg-brand-50 hover:text-[#0A6B43] dark:text-gray-300 dark:hover:bg-[#B8E4CF]/15 dark:hover:text-[#0A6B43]"
         onClick={() => setIsOpen((open) => !open)}
@@ -120,7 +137,10 @@ export default function NotificationDropdown() {
       <Dropdown
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
-        className="absolute -right-[240px] mt-[17px] flex max-h-[480px] w-[350px] flex-col rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark sm:w-[361px] lg:right-0"
+        // Phones: pinned under the header across the screen (3 = 12px gutters),
+        // top set from the bell's position. sm and up: hangs off the bell.
+        style={sheetTop !== null ? { top: sheetTop, maxHeight: `calc(100dvh - ${sheetTop + 12}px)` } : undefined}
+        className="flex flex-col rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark max-sm:fixed max-sm:inset-x-3 max-sm:mt-0 max-sm:w-auto sm:absolute sm:-right-[240px] sm:mt-[17px] sm:max-h-[480px] sm:w-[361px] lg:right-0"
       >
         <div className="mb-3 flex items-center justify-between border-b border-gray-100 pb-3 dark:border-gray-700">
           <h5 className="flex items-center gap-2 text-lg font-semibold text-gray-800 dark:text-gray-200">

@@ -185,7 +185,7 @@ const EmployeeInvoicePrint = () => {
           className="w-full bg-white dark:bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden print:shadow-none print:border-0 print:rounded-none"
         >
           {/* Header */}
-          <div className="flex items-start justify-between px-8 py-6 print:py-3 border-b border-gray-200 bg-gray-50">
+          <div className="flex flex-wrap items-start justify-between gap-3 px-4 sm:px-8 print:px-8 py-6 print:py-3 border-b border-gray-200 bg-gray-50">
             <div className="flex items-center gap-4">
               {storeInfo?.image?.url && (
                 <img
@@ -221,7 +221,7 @@ const EmployeeInvoicePrint = () => {
             </div>
           </div>
 
-          <div className="px-8 py-6 print:py-3">
+          <div className="px-4 sm:px-8 print:px-8 py-6 print:py-3">
             {/* Profile summary */}
             <div className="flex items-center gap-4 mb-6 print:mb-3 border border-gray-200 rounded-xl p-4 print:p-2 bg-gray-50">
               {photoUrl ? (
@@ -250,7 +250,7 @@ const EmployeeInvoicePrint = () => {
 
             {/* Personal Information */}
             <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400 mb-3 print:mb-1.5">Personal Information</p>
-            <div className="grid grid-cols-3 gap-4 mb-6 print:mb-3 print:gap-2">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-3 print:grid-cols-3 gap-4 mb-6 print:mb-3 print:gap-2">
               <Field label="NID Number" value={employee.nidNumber} mono />
               <Field label="Gender" value={employee.gender} />
               <Field label="Date of Birth" value={formatDate(employee.dateOfBirth)} />
@@ -264,21 +264,21 @@ const EmployeeInvoicePrint = () => {
 
             {/* Contact */}
             <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400 mb-3 print:mb-1.5">Contact</p>
-            <div className="grid grid-cols-3 gap-4 mb-6 print:mb-3 print:gap-2">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-3 print:grid-cols-3 gap-4 mb-6 print:mb-3 print:gap-2">
               <Field label="Primary Mobile" value={employee.mobile} mono />
               <Field label="Secondary Mobile" value={employee.secondaryMobile} mono />
               <Field label="Email" value={employee.email} />
-              <div className="col-span-3">
+              <div className="col-span-full">
                 <Field label="Present Address" value={employee.presentAddress} />
               </div>
-              <div className="col-span-3">
+              <div className="col-span-full">
                 <Field label="Permanent Address" value={employee.permanentAddress} />
               </div>
             </div>
 
             {/* Work Details */}
             <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400 mb-3 print:mb-1.5">Work Details</p>
-            <div className="grid grid-cols-3 gap-4 mb-6 print:mb-3 print:gap-2">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-3 print:grid-cols-3 gap-4 mb-6 print:mb-3 print:gap-2">
               <Field label="Employee ID" value={employee.employeeId} mono />
               <Field label="Designation" value={employee.designation?.name} />
               <Field label="Department" value={employee.deapartment?.name} />
@@ -290,7 +290,7 @@ const EmployeeInvoicePrint = () => {
                 <div className="px-4 py-3 print:py-1.5 border-b border-gray-100">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Salary Breakdown</p>
                 </div>
-                <div className="grid grid-cols-3 sm:grid-cols-7 gap-3 p-4 print:p-2 print:gap-2">
+                <div className="grid grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-7 gap-3 p-4 print:p-2 print:gap-2">
                   <div className="px-4 py-4 print:py-2 rounded-xl bg-gray-50">
                     <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1">Basic</p>
                     <p className="text-sm font-bold text-gray-800">৳{formatCurrency(employee.salary.basicSalary)}</p>

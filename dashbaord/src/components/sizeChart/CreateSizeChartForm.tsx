@@ -132,7 +132,7 @@ const MultiSelect = ({
               <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 size-3" />
               <input autoFocus type="text" value={search} onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search..."
-                className="w-full pl-8 pr-3 py-2 text-sm bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 outline-none focus:border-accent-500 transition-all placeholder:text-gray-400 dark:text-white" />
+                className="w-full pl-8 pr-3 py-2 text-base md:text-sm bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 outline-none focus:border-accent-500 transition-all placeholder:text-gray-400 dark:text-white" />
             </div>
           </div>
           <div className="max-h-52 overflow-y-auto py-1">
@@ -349,7 +349,7 @@ const CreateSizeChartForm = () => {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
-              className="w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm shadow-theme-xs placeholder:text-gray-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white transition-all resize-none"
+              className="w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-base md:text-sm shadow-theme-xs placeholder:text-gray-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white transition-all resize-none"
             />
           </div>
         </div>
@@ -454,7 +454,7 @@ const CreateSizeChartForm = () => {
                     <select
                       value={col.unit}
                       onChange={(e) => updateColumnUnit(i, e.target.value)}
-                      className="w-full text-center text-[10px] font-semibold text-gray-400 dark:text-gray-500 bg-transparent outline-none cursor-pointer mt-0.5 hover:text-accent-500 transition-colors"
+                      className="w-full text-center text-base md:text-[10px] font-semibold text-gray-400 dark:text-gray-500 bg-transparent outline-none cursor-pointer mt-0.5 hover:text-accent-500 transition-colors"
                     >
                       {UNIT_OPTIONS.map((u) => (
                         <option key={u.value} value={u.value}>{u.label}</option>
@@ -503,7 +503,7 @@ const CreateSizeChartForm = () => {
                         value={val}
                         onChange={(e) => updateRowValue(ri, ci, e.target.value)}
                         placeholder="—"
-                        className="w-full h-9 px-3 text-sm text-center rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white placeholder:text-gray-300 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500/20 transition-all"
+                        className="w-full h-9 px-3 text-base md:text-sm text-center rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white placeholder:text-gray-300 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500/20 transition-all"
                       />
                     </td>
                   ))}

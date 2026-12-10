@@ -64,7 +64,7 @@ export default function NotFound() {
             <li key={item.href}>
               <Link
                 href={item.href}
-                className="inline-flex h-8 items-center rounded-full border border-border-subtle bg-bg-surface px-3.5 text-caption font-medium text-text-secondary transition-colors duration-150 hover:border-border-brand hover:text-text-brand"
+                className="inline-flex h-10 items-center rounded-full border border-border-subtle bg-bg-surface px-3.5 text-caption font-medium text-text-secondary transition-colors duration-150 hover:border-border-brand hover:text-text-brand"
               >
                 {item.label}
               </Link>

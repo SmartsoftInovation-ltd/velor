@@ -5,7 +5,7 @@ import { HeartIcon, TrashIcon } from "@/components/ui/icons";
 import type { CartLine } from "@/lib/cart/types";
 
 const STEP =
-  "flex size-9 items-center justify-center text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent";
+  "flex size-10 items-center justify-center text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent";
 
 /**
  * One cart line: what it is, its price, and the controls to change it. The
@@ -27,13 +27,13 @@ export function CartLineRow({
   const low = line.maxQuantity <= 5;
 
   return (
-    <li className="flex gap-4 rounded-xl border border-border-subtle bg-bg-surface p-4 shadow-xs sm:gap-5 sm:p-5">
-      <Link href={line.href} className="relative size-24 shrink-0 overflow-hidden rounded-lg bg-bg-sunken sm:size-32">
+    <li className="flex gap-3 rounded-xl border border-border-subtle bg-bg-surface p-3 shadow-xs sm:gap-5 sm:p-5">
+      <Link href={line.href} className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-bg-sunken min-[375px]:size-24 sm:size-32">
         <AppImage src={line.image} alt={line.name} fill sizes="128px" className={line.unavailable ? "object-cover opacity-50" : "object-cover"} />
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-4">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-3 sm:gap-4">
           <div className="min-w-0 space-y-1.5">
             <h2 className="truncate text-body font-semibold text-text-primary">
               <Link href={line.href} className="hover:text-text-brand">
@@ -64,7 +64,7 @@ export function CartLineRow({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex h-9 items-center rounded-md border border-border-default bg-bg-surface">
+          <div className="flex h-10 items-center rounded-md border border-border-default bg-bg-surface">
             <button
               type="button"
               onClick={() => onQuantity(line.quantity - 1)}
@@ -88,22 +88,23 @@ export function CartLineRow({
             </button>
           </div>
 
+          {/* Icon-only on a phone; the labels stay for screen readers */}
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={onSave}
-              className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-caption font-medium text-text-tertiary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
+              className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-md px-2 text-caption font-medium text-text-tertiary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
             >
               <HeartIcon className="size-4" />
-              Save for later
+              <span className="max-sm:sr-only">Save for later</span>
             </button>
             <button
               type="button"
               onClick={onRemove}
-              className="flex items-center gap-1.5 rounded-md bg-danger-subtle px-2 py-1.5 text-caption font-medium text-danger-text transition-[filter] duration-150 hover:brightness-95"
+              className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-md bg-danger-subtle px-2 text-caption font-medium text-danger-text transition-[filter] duration-150 hover:brightness-95"
             >
               <TrashIcon className="size-4" />
-              Remove
+              <span className="max-sm:sr-only">Remove</span>
             </button>
           </div>
         </div>

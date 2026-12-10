@@ -38,7 +38,7 @@ export function CartButton() {
           event.preventDefault();
           setOpen(true);
         }}
-        className="group relative z-1 flex h-10 shrink-0 items-center gap-2 rounded-sm pr-3.5 pl-2.5 text-text-primary transition-colors duration-200 ease-[var(--ease-hover)]"
+        className="group relative z-1 flex h-10 shrink-0 items-center gap-2 rounded-sm px-2.5 text-text-primary sm:pr-3.5 transition-colors duration-200 ease-[var(--ease-hover)]"
       >
         <span
           className="relative text-text-secondary transition-[color,transform] duration-200 ease-[var(--ease-hover)] group-hover:scale-110 group-hover:text-text-primary [&>svg]:size-5"
@@ -49,7 +49,8 @@ export function CartButton() {
             {itemCount}
           </span>
         </span>
-        <span className="text-small font-semibold tabular">৳{subtotal}</span>
+        {/* The aria-label carries the subtotal, so hiding it on a phone loses nothing */}
+        <span className="hidden text-small font-semibold tabular sm:inline">৳{subtotal}</span>
       </Link>
       {open ? <CartDrawer onClose={() => setOpen(false)} /> : null}
     </>

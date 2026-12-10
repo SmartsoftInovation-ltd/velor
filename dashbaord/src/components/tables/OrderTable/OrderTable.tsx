@@ -301,7 +301,7 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search invoice, name, phone or address"
             aria-label="Search orders"
-            className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-10 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-accent-300 focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+            className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-10 text-base md:text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-accent-300 focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
           />
           {search ? (
             <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:text-gray-700 dark:hover:text-white">

@@ -73,7 +73,7 @@ const ColorPicker = ({
             {trimmed ? SUGGESTED_COLORS.find(({ hex }) => hex === shown)?.name ?? "Custom" : "Default"}
           </span>
         </p>
-        <div className="grid grid-cols-9 gap-2">
+        <div className="grid grid-cols-6 gap-2 min-[420px]:grid-cols-9">
           {SUGGESTED_COLORS.map(({ hex, name }) => {
             const selected = Boolean(trimmed) && shown === hex;
             return (
@@ -116,7 +116,7 @@ const ColorPicker = ({
           />
           <input
             id={id}
-            className="min-w-0 flex-1 bg-transparent font-mono text-sm uppercase text-gray-800 outline-none placeholder:normal-case placeholder:text-gray-400 dark:text-gray-200"
+            className="min-w-0 flex-1 bg-transparent font-mono text-base md:text-sm uppercase text-gray-800 outline-none placeholder:normal-case placeholder:text-gray-400 dark:text-gray-200"
             placeholder="Default"
             value={value}
             readOnly={!canEdit}

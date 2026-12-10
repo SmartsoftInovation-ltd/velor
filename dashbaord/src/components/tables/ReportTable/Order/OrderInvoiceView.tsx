@@ -221,7 +221,7 @@ const OrderInvoiceView = () => {
       <PageBreadcrumb pageTitle="Order Invoice Report" />
       <ComponentCard
         title={
-          <div className="flex justify-between items-center">
+          <div className="flex flex-wrap justify-between items-center gap-2">
             <div>
               <h2 className="text-sm font-semibold">Order Invoice Report</h2>
               <p className="text-xs text-gray-500 mt-0.5">
@@ -273,7 +273,9 @@ const OrderInvoiceView = () => {
             )}
 
             {/* Table */}
-            <div className="rounded-xl border border-gray-200 dark:border-white/[0.05] overflow-hidden">
+            <div className="rounded-xl border border-gray-200 dark:border-white/[0.05] overflow-x-auto">
+              {/* Header and rows scroll sideways together on narrow screens */}
+              <div className="min-w-[1000px]">
               <div
                 className="bg-green-100 dark:bg-green-900/20 grid border-b border-gray-300 dark:border-gray-600"
                 style={{ gridTemplateColumns: GRID_COLUMNS }}
@@ -338,6 +340,7 @@ const OrderInvoiceView = () => {
                   )}
                 </div>
               )}
+              </div>
             </div>
 
             {summary && allRows.length > 0 && (

@@ -36,7 +36,7 @@ const SmsMessageBox = ({
         }}
         aria-invalid={!!error}
         aria-describedby={`${id}-help`}
-        className={`w-full resize-none rounded-xl border bg-white px-4 py-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:ring-2 dark:bg-gray-900 dark:text-white/90 ${
+        className={`w-full resize-none rounded-xl border bg-white px-4 py-3 text-base md:text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:ring-2 dark:bg-gray-900 dark:text-white/90 ${
           error
             ? "border-error-400 focus:ring-error-500/20"
             : "border-gray-300 focus:border-accent-500 focus:ring-accent-500/20 dark:border-gray-700"

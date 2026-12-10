@@ -137,7 +137,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
             description={category ? `More from ${category.name} you might love.` : "More picks you might love."}
             viewAllHref={category ? `/shop?category=${category.id}` : "/shop"}
           />
-          <ul className="product-grid grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4 lg:gap-6">
+          <ul className="product-grid grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 lg:gap-6">
             {related.map((item) => (
               <li key={item.id}>
                 <ProductCard product={item} />

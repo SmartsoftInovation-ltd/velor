@@ -72,7 +72,7 @@ const IntegrationPanel = ({
 
   return (
     <div
-      className={`fixed inset-0 z-99999 flex ${isModal ? "items-center justify-center p-4" : "justify-end"}`}
+      className={`fixed inset-0 z-[100020] flex ${isModal ? "items-center justify-center p-4" : "justify-end"}`}
     >
       <div
         className="animate-fade-in absolute inset-0 bg-gray-900/50 backdrop-blur-sm"

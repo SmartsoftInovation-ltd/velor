@@ -353,7 +353,7 @@ const SupplierPaymentReport = () => {
   if (!portalTarget) return null;
 
   return createPortal(
-    <div className="flex h-[calc(100vh-72px)] gap-0 print:block print:h-auto">
+    <div className="flex h-[calc(100dvh-72px-1.5rem)] gap-0 md:h-[calc(100dvh-72px-2rem)] print:block print:h-auto">
       <PageMeta title="Supplier Payment Report - Baig Ecommerce" description="Supplier due payment report" />
 
       {/* Toolbar */}
@@ -631,7 +631,7 @@ const SupplierPaymentReport = () => {
 
             {/* Pagination — always shown */}
             {pagination && (
-              <div className="mt-4 flex items-center justify-between print:hidden">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   Page {pagination.page} of {pagination.totalPages} · {pagination.total} records
                 </p>
@@ -710,8 +710,8 @@ const SupplierPaymentReport = () => {
 
           {previewOpen && !isThermal && (
             <div
-              className="no-scrollbar min-h-0 flex-1 overflow-y-auto"
-              onClick={(e) => e.stopPropagation()}
+              className="no-scrollbar min-h-0 w-full flex-1 overflow-auto px-3"
+              onClick={(e) => { if (e.target !== e.currentTarget) e.stopPropagation(); }}
             >
               <div
                 className="mx-auto bg-white shadow-lg"
@@ -894,7 +894,7 @@ const SupplierPaymentReport = () => {
               value={supplierNameInput}
               onChange={(e) => setSupplierNameInput(e.target.value)}
               placeholder="Name or mobile number..."
-              className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-base md:text-xs text-gray-700 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             />
             <p className="mt-1 text-[10px] text-gray-400 dark:text-gray-500">
               Partial name works without picking from the list above.

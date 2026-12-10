@@ -118,7 +118,7 @@ const SellersPage = () => {
             <input
               aria-label="Search sellers"
               placeholder="Search name or workspace…"
-              className="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 text-sm text-gray-800 placeholder:text-gray-400 transition focus:border-accent-400 focus:bg-white focus:outline-none focus:ring-3 focus:ring-accent-500/15 dark:border-gray-800 dark:bg-white/[0.03] dark:text-white/90"
+              className="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 text-base md:text-sm text-gray-800 placeholder:text-gray-400 transition focus:border-accent-400 focus:bg-white focus:outline-none focus:ring-3 focus:ring-accent-500/15 dark:border-gray-800 dark:bg-white/[0.03] dark:text-white/90"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />

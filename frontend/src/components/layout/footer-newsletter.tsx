@@ -23,7 +23,8 @@ export function FooterNewsletter() {
       </div>
 
       <form action={action} noValidate aria-labelledby="newsletter-heading" className="w-full max-w-md space-y-2 lg:ml-auto">
-        <div className="flex gap-2">
+        {/* Stacked on a phone: a 320px row can't hold the field and a labelled button */}
+        <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             name="email"
             type="email"
@@ -35,7 +36,7 @@ export function FooterNewsletter() {
             defaultValue={state.email}
             aria-invalid={Boolean(state.error)}
             aria-describedby="newsletter-message"
-            className="flex-1"
+            className="min-w-0 sm:flex-1"
           />
           <Button type="submit" variant="primary" iconEnd={<ArrowRightIcon />} disabled={pending} aria-busy={pending}>
             {pending ? "Subscribing…" : "Subscribe"}

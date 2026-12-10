@@ -855,7 +855,7 @@ const CreateProductForm = () => {
                     <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-2">
                       <FaRulerCombined className="text-accent-500" /> Product Dimension
                     </h4>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div><Label>Width</Label><Input type="number" name="dimensions.width" value={formData.dimensions.width} onChange={handleInputChange} placeholder="e.g. 10 cm/m" /></div>
                       <div><Label>Height</Label><Input type="number" name="dimensions.height" value={formData.dimensions.height} onChange={handleInputChange} placeholder="e.g. 20 cm/m" /></div>
                       <div><Label>Depth</Label><Input type="number" name="dimensions.depth" value={formData.dimensions.depth} onChange={handleInputChange} placeholder="e.g. 5 cm/m" /></div>

@@ -139,7 +139,7 @@ const CustomerView = () => {
             <p className="text-xs font-bold uppercase tracking-wide text-gray-400 dark:text-gray-500 border-b border-gray-100 dark:border-gray-800 pb-2">
               Account Info
             </p>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-x-6 gap-y-5">
               <Field label="Opening Dues (৳)" value={customer.openingDues} highlight={(customer.openingDues || 0) > 0} />
               <Field label="Due Limit (৳)" value={customer.dueLimit} />
               <Field label="Discount %" value={customer.regularDiscountPercent != null ? `${customer.regularDiscountPercent}%` : null} />

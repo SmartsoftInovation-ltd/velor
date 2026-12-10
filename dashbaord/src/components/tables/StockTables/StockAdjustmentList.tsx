@@ -293,7 +293,7 @@ const StockAdjustmentList = () => {
               }
             }}
             autoComplete="off"
-            className="h-10 w-full rounded-xl border border-gray-200 bg-white pl-8 pr-14 text-sm text-gray-700 placeholder:text-gray-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-gray-300"
+            className="h-10 w-full rounded-xl border border-gray-200 bg-white pl-8 pr-14 text-base md:text-sm text-gray-700 placeholder:text-gray-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-gray-300"
           />
           <div className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
             {busy && search.trim() && (

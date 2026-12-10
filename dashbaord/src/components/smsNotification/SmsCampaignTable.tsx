@@ -198,7 +198,7 @@ export default function SmsCampaignTable({ defaultFilter = "", showFilters = tru
               placeholder="Search message, sent by…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full pl-9 pr-8 py-2 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
             {search && (
               <button
@@ -214,7 +214,7 @@ export default function SmsCampaignTable({ defaultFilter = "", showFilters = tru
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as RecipientType)}
-            className="py-2 px-3 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            className="py-2 px-3 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500"
           >
             <option value="">All Recipient Types</option>
             <option value="logged">Logged Customers</option>
@@ -227,7 +227,7 @@ export default function SmsCampaignTable({ defaultFilter = "", showFilters = tru
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as CampaignStatus | "")}
-            className="py-2 px-3 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            className="py-2 px-3 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500"
           >
             <option value="">All Statuses</option>
             <option value="queued">Queued</option>
@@ -271,7 +271,10 @@ export default function SmsCampaignTable({ defaultFilter = "", showFilters = tru
           <p className="text-sm mt-1">SMS campaigns will appear here after you send bulk messages.</p>
         </div>
       ) : (
-        <div className="rounded-2xl border border-gray-100 dark:border-gray-800 overflow-hidden">
+        <div className="rounded-2xl border border-gray-100 dark:border-gray-800 overflow-x-auto">
+          {/* Header and rows share a min width so the fixed columns scroll
+              sideways on a narrow tablet instead of being clipped */}
+          <div className="md:min-w-[960px]">
           {/* Header */}
           <div className="hidden md:grid bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700 px-5 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide"
             style={{ gridTemplateColumns: "1fr 160px 120px 200px 120px 120px" }}
@@ -376,6 +379,7 @@ export default function SmsCampaignTable({ defaultFilter = "", showFilters = tru
                 )}
               </div>
             ))}
+          </div>
           </div>
 
           <div className="px-5 py-3 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-400">

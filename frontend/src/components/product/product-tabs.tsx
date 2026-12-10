@@ -14,7 +14,7 @@ export function ProductTabs({ tabs }: { tabs: Tab[] }) {
 
   return (
     <div className="rounded-xl border border-border-subtle bg-bg-surface">
-      <div role="tablist" className="flex gap-1 border-b border-border-subtle p-1.5">
+      <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-border-subtle p-1.5 [scrollbar-width:none]">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -25,7 +25,7 @@ export function ProductTabs({ tabs }: { tabs: Tab[] }) {
             aria-controls={`panel-${tab.id}`}
             onClick={() => setActive(tab.id)}
             className={cn(
-              "flex-1 rounded-lg px-4 py-2.5 text-small font-medium transition-colors duration-200 ease-[var(--ease-hover)]",
+              "flex-1 shrink-0 rounded-lg px-3 py-2.5 text-small whitespace-nowrap sm:px-4 font-medium transition-colors duration-200 ease-[var(--ease-hover)]",
               tab.id === active
                 ? "bg-brand-100 text-text-brand"
                 : "text-text-secondary hover:bg-bg-hover hover:text-text-primary",
@@ -43,7 +43,7 @@ export function ProductTabs({ tabs }: { tabs: Tab[] }) {
           id={`panel-${tab.id}`}
           aria-labelledby={`tab-${tab.id}`}
           hidden={tab.id !== active}
-          className="p-6"
+          className="p-4 sm:p-6"
         >
           {tab.panel}
         </div>

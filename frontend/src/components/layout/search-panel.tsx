@@ -116,7 +116,8 @@ function Results({ id, query, result, loading, activeIndex, allResultsHref, onHo
  * The results under the search box. It holds a handful of rows and hands the
  * rest to /shop, so there is nothing to scroll. On a phone with the keyboard up
  * the panel can still outgrow the screen, so it scrolls by touch with the bar
- * hidden (`.search-panel` in globals.css).
+ * hidden (`.search-panel` in globals.css). Its cap is the viewport less the
+ * header (`--header-h`), which on a phone puts the field a full header down.
  *
  * preventDefault on mouse down keeps focus in the input: otherwise the blur
  * closes the panel before the click lands on a row.
@@ -127,7 +128,7 @@ export function SearchPanel(props: Props) {
   return (
     <div
       onMouseDown={(event) => event.preventDefault()}
-      className="search-panel absolute inset-x-0 top-full z-40 mt-2 max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-lg border border-border-subtle bg-bg-elevated shadow-xl"
+      className="search-panel absolute inset-x-0 top-full z-40 mt-2 max-h-[calc(100dvh-var(--header-h)-1rem)] overflow-y-auto overscroll-contain rounded-lg border border-border-subtle bg-bg-elevated shadow-xl"
     >
       {failed ? (
         <Message title="Search isn't available right now">Please try again in a moment.</Message>

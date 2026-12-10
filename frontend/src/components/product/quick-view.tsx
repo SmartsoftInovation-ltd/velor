@@ -56,7 +56,7 @@ export function QuickView({ product, onClose }: { product: CatalogProduct; onClo
 
         <div className="min-w-0 space-y-5">
           <div className="space-y-2 pr-8">
-            <h2 className="text-h1 font-semibold tracking-tight text-text-primary">{product.name}</h2>
+            <h2 className="text-h2 font-semibold tracking-tight break-words text-text-primary sm:text-h1">{product.name}</h2>
             {product.brand ? <p className="text-body text-text-tertiary">{product.brand}</p> : null}
             {data?.sku ? (
               <p className="flex items-center gap-2 text-small text-text-tertiary">

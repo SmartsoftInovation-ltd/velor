@@ -71,7 +71,9 @@ export function SortSelect({ query }: { query: ShopQuery }) {
   };
 
   return (
-    <div ref={rootRef} className="relative" onKeyDown={onKeyDown}>
+    <div ref={rootRef} className="relative max-sm:flex-1" onKeyDown={onKeyDown}>
+      {/* On a phone it fills the toolbar's row and its list opens from the
+          right edge, so the list never runs off the screen */}
       <button
         type="button"
         onClick={() => {
@@ -82,15 +84,15 @@ export function SortSelect({ query }: { query: ShopQuery }) {
         aria-expanded={open}
         aria-label={`Sort by ${selected.label}, ${selected.hint}`}
         className={cn(
-          "flex h-10 items-center gap-2 rounded-md border bg-bg-surface pr-2.5 pl-3 shadow-xs transition-colors duration-150 ease-[var(--ease-hover)]",
+          "flex h-10 items-center gap-2 rounded-md border bg-bg-surface pr-2.5 pl-3 max-sm:w-full shadow-xs transition-colors duration-150 ease-[var(--ease-hover)]",
           open
             ? "border-border-brand"
             : "border-border-default hover:border-border-strong",
         )}
       >
         <SortIcon className="size-4 shrink-0 text-text-tertiary" />
-        <span className="text-small text-text-secondary">Sort by</span>
-        <span className="text-small font-medium whitespace-nowrap text-text-primary">
+        <span className="text-small text-text-secondary max-[399px]:hidden">Sort by</span>
+        <span className="min-w-0 truncate text-small font-medium whitespace-nowrap text-text-primary max-sm:mr-auto">
           {selected.label}
         </span>
         <ChevronDownIcon
@@ -105,7 +107,7 @@ export function SortSelect({ query }: { query: ShopQuery }) {
         <ul
           role="listbox"
           aria-label="Sort by"
-          className="absolute top-full left-0 z-20 mt-1.5 w-60 overflow-hidden rounded-md border border-border-subtle bg-bg-elevated p-1 shadow-lg"
+          className="absolute top-full left-0 z-20 mt-1.5 w-60 max-sm:right-0 max-sm:left-auto overflow-hidden rounded-md border border-border-subtle bg-bg-elevated p-1 shadow-lg"
         >
           {OPTIONS.map((option, index) => {
             const isCurrent = option.value === current;

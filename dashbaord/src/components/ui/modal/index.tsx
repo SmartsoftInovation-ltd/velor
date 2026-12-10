@@ -1,4 +1,5 @@
 import { useRef, useEffect } from "react";
+import { twMerge } from "tailwind-merge";
 import useIsMobile from "../../../hooks/useIsMobile";
 
 interface ModalProps {
@@ -13,6 +14,27 @@ interface ModalProps {
   mobileVariant?: "sheet" | "centered";
 }
 
+// Open modals, oldest first. Shared by every Modal so that stacked modals
+// keep the page locked until the last one closes, and Escape closes only the
+// top one.
+const openStack: symbol[] = [];
+let savedBodyOverflow = "";
+
+const lockScroll = (id: symbol) => {
+  if (openStack.length === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  }
+  openStack.push(id);
+};
+
+const unlockScroll = (id: symbol) => {
+  const at = openStack.indexOf(id);
+  if (at === -1) return;
+  openStack.splice(at, 1);
+  if (openStack.length === 0) document.body.style.overflow = savedBodyOverflow;
+};
+
 export const Modal: React.FC<ModalProps> = ({
   isOpen,
   onClose,
@@ -23,51 +45,55 @@ export const Modal: React.FC<ModalProps> = ({
   mobileVariant = "sheet",
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
+  const idRef = useRef<symbol>(Symbol("modal"));
   const isMobile = useIsMobile();
   const asSheet = isMobile && !isFullscreen && mobileVariant === "sheet";
 
   useEffect(() => {
+    if (!isOpen) return;
+    const id = idRef.current;
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && openStack[openStack.length - 1] === id) {
         onClose();
       }
     };
-
-    if (isOpen) {
-      document.addEventListener("keydown", handleEscape);
-    }
-
+    document.addEventListener("keydown", handleEscape);
     return () => {
       document.removeEventListener("keydown", handleEscape);
     };
   }, [isOpen, onClose]);
 
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "unset";
-    }
-
-    return () => {
-      document.body.style.overflow = "unset";
-    };
+    if (!isOpen) return;
+    const id = idRef.current;
+    lockScroll(id);
+    return () => unlockScroll(id);
   }, [isOpen]);
 
   if (!isOpen) return null;
 
+  // Desktop and centered panels: 800px, or the screen less the outer 1rem
+  // padding a side when narrower (callers' max-w-* still narrow it; w-full
+  // rather than 100vw so a scrollbar can't push it past the edge), at most
+  // 90dvh tall with the content scrolling inside.
   const contentClasses = isFullscreen
     ? "w-full h-full"
     : asSheet
-    ? "relative w-full max-h-[90dvh] overflow-y-auto rounded-t-3xl bg-white dark:bg-gray-900"
-    : isMobile
-    ? "relative w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto rounded-3xl bg-white dark:bg-gray-900"
-    : "relative w-[800px] rounded-3xl bg-white  dark:bg-gray-900";
+    ? "relative w-full max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] dark:bg-gray-900"
+    : "relative my-auto w-full max-w-[800px] max-h-[90dvh] overflow-y-auto overscroll-contain rounded-3xl bg-white dark:bg-gray-900";
 
   return (
+    // z-[100020]: the modal layer, above the sticky header (z-99999) and the
+    // report drawers; popovers sit above it (see the z-index scale in
+    // index.css). Centered: items-start + the panel's my-auto centers a short
+    // panel and lets a tall one start at the top, scrollable from there.
     <div
-      className={`fixed inset-0 flex overflow-y-auto modal z-99999 ${
-        asSheet ? "items-end justify-center" : "items-center justify-center"
+      className={`fixed inset-0 flex overflow-y-auto overscroll-contain modal z-[100020] ${
+        asSheet
+          ? "items-end justify-center"
+          : isFullscreen
+          ? "items-center justify-center"
+          : "items-start justify-center p-4"
       }`}
     >
       {!isFullscreen && (
@@ -78,7 +104,9 @@ export const Modal: React.FC<ModalProps> = ({
       )}
       <div
         ref={modalRef}
-        className={`${contentClasses}  ${className}`}
+        role="dialog"
+        aria-modal="true"
+        className={twMerge(contentClasses, className)}
         onClick={(e) => e.stopPropagation()}
       >
         {asSheet && (

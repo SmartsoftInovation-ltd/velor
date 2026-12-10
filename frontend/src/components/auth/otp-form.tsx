@@ -75,7 +75,7 @@ export function OtpForm({ secondsLeft }: { secondsLeft: number }) {
       <input type="hidden" name="otp" value={digits.join("")} />
       <fieldset>
         <legend className="sr-only">Verification code</legend>
-        <div className="flex justify-between gap-2">
+        <div className="flex justify-between gap-1.5 sm:gap-2">
           {digits.map((digit, index) => (
             <input
               // Position is the identity here — the boxes never reorder.
@@ -90,7 +90,7 @@ export function OtpForm({ secondsLeft }: { secondsLeft: number }) {
               inputMode="numeric"
               autoComplete={index === 0 ? "one-time-code" : "off"}
               aria-label={`Digit ${index + 1}`}
-              className="h-14 w-full rounded-md border border-border-default bg-bg-surface text-center text-h3 font-semibold text-text-primary tabular shadow-xs transition-colors duration-150 hover:border-border-strong focus-visible:border-border-brand focus-visible:outline-none"
+              className="h-12 w-full min-w-0 rounded-md border sm:h-14 border-border-default bg-bg-surface text-center text-h3 font-semibold text-text-primary tabular shadow-xs transition-colors duration-150 hover:border-border-strong focus-visible:border-border-brand focus-visible:outline-none"
             />
           ))}
         </div>

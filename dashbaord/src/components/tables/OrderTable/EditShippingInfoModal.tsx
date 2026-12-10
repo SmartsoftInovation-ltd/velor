@@ -105,7 +105,7 @@ export default function EditShippingInfoModal({
               name="deliveryZone"
               value={formData.deliveryZone || ""}
               onChange={handleChange}
-              className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 focus:border-accent-300 focus:outline-none focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+              className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-base md:text-sm text-gray-800 focus:border-accent-300 focus:outline-none focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
             >
               <option value="">-- Select Zone --</option>
               <option value="inside_dhaka">Inside Dhaka</option>

@@ -597,7 +597,7 @@ const UpdateProductForm = () => {
                 <div className="md:col-span-3">
                   <div className="p-4 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/30 dark:bg-gray-800/20">
                     <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-2"><FaRulerCombined className="text-brand-500" /> Product Dimension</h4>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div><Label>Width</Label><Input type="number" name="dimensions.width" value={formData.dimensions.width} onChange={handleInputChange} placeholder="e.g. 10" /></div>
                       <div><Label>Height</Label><Input type="number" name="dimensions.height" value={formData.dimensions.height} onChange={handleInputChange} placeholder="e.g. 20" /></div>
                       <div><Label>Depth</Label><Input type="number" name="dimensions.depth" value={formData.dimensions.depth} onChange={handleInputChange} placeholder="e.g. 5" /></div>

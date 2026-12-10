@@ -172,7 +172,7 @@ export default function EmployeeTable({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search by serial, name, mobile..."
-            className="w-full pl-9 pr-9 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition"
+            className="w-full pl-9 pr-9 py-2 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition"
           />
           {searchTerm && (
             <button
@@ -278,6 +278,9 @@ export default function EmployeeTable({
         />
       ) : (
       <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03] overflow-hidden shadow-theme-sm">
+        {/* Header and rows share one sideways scroller and a min width so the columns stay readable on a tablet */}
+        <div className="overflow-x-auto">
+        <div className="min-w-[1050px]">
         {/* Header — outside scroll container */}
         <div
           className="grid bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700"
@@ -448,6 +451,8 @@ export default function EmployeeTable({
               })}
             </div>
           )}
+        </div>
+        </div>
         </div>
       </div>
       )}

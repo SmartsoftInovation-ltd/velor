@@ -374,7 +374,7 @@ const StockAdjustmentReport = () => {
   if (!portalTarget) return null;
 
   return createPortal(
-    <div className="flex h-[calc(100vh-72px)] gap-0 print:block print:h-auto">
+    <div className="flex h-[calc(100dvh-72px-1.5rem)] gap-0 md:h-[calc(100dvh-72px-2rem)] print:block print:h-auto">
       <PageMeta title="Stock Adjustment - Baig Ecommerce" description="Stock adjustment report" />
 
       {/* Toolbar */}
@@ -764,7 +764,7 @@ const StockAdjustmentReport = () => {
                       setPageSize(Number(e.target.value));
                       setPage(1);
                     }}
-                    className="rounded-lg border border-gray-200 px-2 py-1.5 text-xs text-gray-600 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                    className="rounded-lg border border-gray-200 px-2 py-1.5 text-base md:text-xs text-gray-600 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
                   >
                     {[15, 30, 50, 100, 200].map((n) => (
                       <option key={n} value={n}>
@@ -873,8 +873,8 @@ const StockAdjustmentReport = () => {
 
           {previewOpen && !isThermal && (
             <div
-              className="no-scrollbar min-h-0 flex-1 overflow-y-auto"
-              onClick={(e) => e.stopPropagation()}
+              className="no-scrollbar min-h-0 w-full flex-1 overflow-auto px-3"
+              onClick={(e) => { if (e.target !== e.currentTarget) e.stopPropagation(); }}
             >
               <div
                 className="mx-auto bg-white shadow-lg"
@@ -1005,7 +1005,7 @@ const StockAdjustmentReport = () => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Product name or barcode..."
-              className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-base md:text-xs text-gray-700 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             />
           </div>
 

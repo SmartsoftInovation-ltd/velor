@@ -190,7 +190,7 @@ const UserDropdown = ({ users, value, onChange }: UserDropdownProps) => {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by name, email or phone..."
-                className="w-full h-9 pl-9 pr-3 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:border-accent-400 transition"
+                className="w-full h-9 pl-9 pr-3 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:border-accent-400 transition"
               />
             </div>
           </div>
@@ -600,7 +600,7 @@ const CreateUserPermission = () => {
                   value={moduleSearch}
                   onChange={(e) => setModuleSearch(e.target.value)}
                   placeholder="Search modules..."
-                  className="w-full h-9 pl-9 pr-8 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:border-accent-400 focus:ring-2 focus:ring-accent-500/10 transition"
+                  className="w-full h-9 pl-9 pr-8 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:border-accent-400 focus:ring-2 focus:ring-accent-500/10 transition"
                 />
                 {moduleSearch && (
                   <button onClick={() => setModuleSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-red-500 transition-colors">

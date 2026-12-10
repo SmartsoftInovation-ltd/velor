@@ -40,7 +40,7 @@ export default async function AccountPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-start">
         {/* Stays in view on desktop while the cards on the right scroll */}
-        <div className="lg:sticky lg:top-28">
+        <div className="lg:sticky lg:top-[calc(var(--header-h)+1rem)]">
           <AccountProfile user={user} storeName={store?.name || "this shop"} />
         </div>
 

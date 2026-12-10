@@ -22,7 +22,7 @@ const ContactMessageList = () => {
         className="mb-3"
         hideTitle
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => navigate(-1)} size="sm" variant="outline" className={ICON_BTN} title="Go Back" aria-label="Go Back">
               <FaArrowLeft className="size-3.5" />
             </Button>

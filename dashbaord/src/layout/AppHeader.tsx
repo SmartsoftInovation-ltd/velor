@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
+import { FiSearch } from "react-icons/fi";
 import { useSidebar } from "../context/SidebarContext";
 import { ThemeToggleButton } from "../components/common/ThemeToggleButton";
 import GlobalSearch from "../components/header/GlobalSearch";
@@ -9,23 +10,45 @@ import UserDropdown from "../components/header/UserDropdown";
 import { useStoreBranding } from "../hooks/useStoreBranding";
 import { TbBuildingStore } from "react-icons/tb";
 import { MdOutlineFullscreen, MdOutlineFullscreenExit } from "react-icons/md";
+import { DRAWER_BP, belowQuery } from "../hooks/breakpoints";
 
 const AppHeader: React.FC = () => {
   const [isApplicationMenuOpen, setApplicationMenuOpen] = useState(false);
+  // Below lg the page search lives in its own row, opened by the search icon
+  const [isSearchOpen, setSearchOpen] = useState(false);
 
   const { isMobileOpen, toggleSidebar, toggleMobileSidebar } = useSidebar();
 
   const handleToggle = () => {
-    if (window.innerWidth >= 1024) {
-      toggleSidebar();
-    } else {
+    const drawer =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia(belowQuery(DRAWER_BP)).matches
+        : window.innerWidth < DRAWER_BP;
+    if (drawer) {
+      setApplicationMenuOpen(false);
+      setSearchOpen(false);
       toggleMobileSidebar();
+    } else {
+      toggleSidebar();
     }
   };
 
   const toggleApplicationMenu = () => {
     setApplicationMenuOpen(!isApplicationMenuOpen);
+    setSearchOpen(false);
   };
+
+  const toggleSearch = () => {
+    setSearchOpen(!isSearchOpen);
+    setApplicationMenuOpen(false);
+  };
+
+  // A link followed from the menu row or the search closes both rows
+  const { pathname } = useLocation();
+  useEffect(() => {
+    setApplicationMenuOpen(false);
+    setSearchOpen(false);
+  }, [pathname]);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -53,7 +76,7 @@ const AppHeader: React.FC = () => {
   return (
     <header className="sticky top-0 z-99999 flex w-full border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 lg:border-b">
       <div className="flex grow flex-col items-center justify-between lg:flex-row lg:px-4">
-        <div className="flex w-full items-center justify-between gap-2 border-b border-gray-200 px-3 py-2.5 dark:border-gray-800 sm:gap-4 lg:justify-normal lg:border-b-0 lg:px-0 lg:py-3">
+        <div className="flex min-h-16 w-full items-center justify-between gap-2 border-b border-gray-200 px-3 py-2.5 dark:border-gray-800 sm:gap-4 lg:min-h-0 lg:justify-normal lg:border-b-0 lg:px-0 lg:py-3">
           <button
             className="header-icon-button z-99999 text-gray-600 hover:bg-brand-50 hover:text-[#0A6B43] dark:text-gray-300 dark:hover:bg-[#B8E4CF]/15 dark:hover:text-[#0A6B43]"
             onClick={handleToggle}
@@ -107,9 +130,22 @@ const AppHeader: React.FC = () => {
             )}
           </Link>
 
+          <div className="flex items-center gap-2 lg:hidden">
           <button
+            type="button"
+            onClick={toggleSearch}
+            aria-label={isSearchOpen ? "Close page search" : "Search pages"}
+            aria-expanded={isSearchOpen}
+            className="header-icon-button text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5"
+          >
+            <FiSearch className="size-5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
             onClick={toggleApplicationMenu}
-            className="header-icon-button z-99999 text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5 lg:hidden"
+            aria-label={isApplicationMenuOpen ? "Hide header menu" : "Show header menu"}
+            aria-expanded={isApplicationMenuOpen}
+            className="header-icon-button text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/5"
           >
             <svg
               width="24"
@@ -126,11 +162,17 @@ const AppHeader: React.FC = () => {
               />
             </svg>
           </button>
+          </div>
 
           <div className="hidden lg:block">
             <GlobalSearch />
           </div>
         </div>
+        {isSearchOpen && (
+          <div className="w-full border-b border-gray-200 px-3 py-2.5 dark:border-gray-800 lg:hidden">
+            <GlobalSearch autoFocus />
+          </div>
+        )}
         <div
           className={`${
             isApplicationMenuOpen ? "flex" : "hidden"

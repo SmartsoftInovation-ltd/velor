@@ -3,7 +3,7 @@ export default function ShopLoading() {
     <main className="container py-8">
       <div className="h-4 w-48 animate-pulse rounded bg-bg-sunken" />
       <div className="mt-4 mb-8 space-y-2">
-        <div className="h-9 w-64 animate-pulse rounded bg-bg-sunken" />
+        <div className="h-9 w-full max-w-64 animate-pulse rounded bg-bg-sunken" />
         <div className="h-4 w-40 animate-pulse rounded bg-bg-sunken" />
       </div>
 

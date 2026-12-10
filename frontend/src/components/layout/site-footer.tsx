@@ -32,15 +32,19 @@ export async function SiteFooter() {
 
           <div className="space-y-4 pb-8 footer-compact:pt-8">
             <h3 className="text-body font-medium text-white">Payment Method</h3>
-            {/* Spans the footer's full width; height follows the strip's ratio */}
-            <AppImage
-              src="/payment-methods.png"
-              alt="Accepted payment methods: Visa, Mastercard, bKash, Nagad, Rocket and more"
-              width={1493}
-              height={54}
-              sizes="100vw"
-              className="h-auto w-full"
-            />
+            {/* Spans the footer's full width; height follows the strip's ratio.
+                Below sm that would shrink the logos to ~10px, so a phone gets
+                the strip at a legible height and swipes along it instead. */}
+            <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] sm:mx-0 sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden">
+              <AppImage
+                src="/payment-methods.png"
+                alt="Accepted payment methods: Visa, Mastercard, bKash, Nagad, Rocket and more"
+                width={1493}
+                height={54}
+                sizes="(max-width: 639px) 830px, 100vw"
+                className="h-7.5 w-auto max-w-none sm:h-auto sm:w-full sm:max-w-full"
+              />
+            </div>
           </div>
 
           <div className="flex flex-col gap-2 border-t border-brand-500/40 py-5 text-small text-white sm:flex-row sm:items-center sm:justify-between">

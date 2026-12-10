@@ -1,4 +1,6 @@
 import { createContext, useContext, useState, useEffect } from "react";
+import { useLocation } from "react-router";
+import { DRAWER_BP, belowQuery } from "../hooks/breakpoints";
 
 type SidebarContextType = {
   isExpanded: boolean;
@@ -28,27 +30,38 @@ export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [isExpanded, setIsExpanded] = useState(true);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
+  // Below DRAWER_BP (lg) the sidebar is an off-canvas drawer, the same
+  // breakpoint AppSidebar's `lg:` classes and AppHeader's toggle use.
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window === "undefined"
+      ? false
+      : typeof window.matchMedia === "function"
+        ? window.matchMedia(belowQuery(DRAWER_BP)).matches
+        : window.innerWidth < DRAWER_BP,
+  );
   const [isHovered, setIsHovered] = useState(false);
   const [activeItem, setActiveItem] = useState<string | null>(null);
   const [openSubmenu, setOpenSubmenu] = useState<string | null>(null);
 
+  // matchMedia fires only when the width crosses the breakpoint, so a phone's
+  // address bar collapsing (a resize) no longer shuts an open drawer.
   useEffect(() => {
-    const handleResize = () => {
-      const mobile = window.innerWidth < 768;
-      setIsMobile(mobile);
-      if (!mobile) {
-        setIsMobileOpen(false);
-      }
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(belowQuery(DRAWER_BP));
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsMobile(event.matches);
+      setIsMobileOpen(false);
     };
-
-    handleResize();
-    window.addEventListener("resize", handleResize);
-
-    return () => {
-      window.removeEventListener("resize", handleResize);
-    };
+    setIsMobile(mq.matches);
+    mq.addEventListener("change", handleChange);
+    return () => mq.removeEventListener("change", handleChange);
   }, []);
+
+  // Following a link in the drawer closes it.
+  const { pathname } = useLocation();
+  useEffect(() => {
+    setIsMobileOpen(false);
+  }, [pathname]);
 
   const toggleSidebar = () => {
     setIsExpanded((prev) => !prev);

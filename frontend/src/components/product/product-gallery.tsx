@@ -34,16 +34,16 @@ export function ProductGallery({
   return (
     <div className="relative flex w-full max-w-xl flex-col gap-3 sm:flex-row sm:gap-4 gallery-right:lg:order-2 thumbs-bottom:sm:flex-col">
       {images.length > 1 ? (
-        <ul className="order-2 flex gap-3 sm:order-none sm:w-20 sm:shrink-0 sm:flex-col thumbs-bottom:sm:order-2 thumbs-bottom:sm:w-auto thumbs-bottom:sm:flex-row thumbs-bottom:sm:flex-wrap">
+        <ul className="order-2 -mx-1 flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain px-1 pb-1 [scrollbar-width:thin] sm:mx-0 sm:snap-none sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0 sm:order-none sm:w-20 sm:shrink-0 sm:flex-col thumbs-bottom:sm:order-2 thumbs-bottom:sm:w-auto thumbs-bottom:sm:flex-row thumbs-bottom:sm:flex-wrap">
           {images.map((image, index) => (
-            <li key={image.src} className="shrink-0">
+            <li key={image.src} className="shrink-0 snap-start">
               <button
                 type="button"
                 onClick={() => setActive(index)}
                 aria-label={`View image ${index + 1}`}
                 aria-current={index === active}
                 className={cn(
-                  "relative aspect-square w-20 overflow-hidden rounded-lg border transition-colors duration-200 ease-[var(--ease-hover)]",
+                  "relative block aspect-square w-16 overflow-hidden sm:w-20 rounded-lg border transition-colors duration-200 ease-[var(--ease-hover)]",
                   index === active
                     ? "border-brand-500"
                     : "border-border-subtle hover:border-border-strong",
@@ -60,7 +60,7 @@ export function ProductGallery({
         ref={frameRef}
         onMouseMove={track}
         onMouseLeave={() => setLens(null)}
-        className="relative aspect-square flex-1 cursor-crosshair overflow-hidden rounded-xl border border-border-subtle bg-bg-sunken"
+        className="relative aspect-square min-w-0 flex-1 cursor-crosshair overflow-hidden rounded-xl border border-border-subtle bg-bg-sunken"
       >
         <AppImage
           src={current.src}

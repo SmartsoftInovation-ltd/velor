@@ -13,6 +13,7 @@ const STATIC_PATHS = [
   "/contact",
   "/outlets",
   "/shipping",
+  "/faq",
   "/returns",
 ];
 

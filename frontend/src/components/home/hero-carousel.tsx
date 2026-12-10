@@ -16,7 +16,14 @@ import type { HeroSlide } from "@/lib/hero-slides";
 import "swiper/css";
 import "swiper/css/pagination";
 
-export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
+export function HeroCarousel({
+  slides,
+  bannerLayout,
+}: {
+  slides: HeroSlide[];
+  /** The store's banner choice; a full-bleed image needs the whole viewport's width */
+  bannerLayout?: string;
+}) {
   const swiperRef = useRef<SwiperType | null>(null);
 
   return (
@@ -29,18 +36,20 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
           swiperRef.current = swiper;
         }}
         loop
-        className="hero-swiper h-[520px] w-full sm:h-[440px] lg:h-[460px]"
+        className="hero-swiper w-full sm:h-[440px] lg:h-[460px]"
       >
         {slides.map((slide, index) => (
           <SwiperSlide key={slide.id}>
-            <div className="relative flex h-full w-full flex-col bg-brand-500 sm:flex-row">
-              <div className="relative z-2 flex flex-1 flex-col justify-center gap-5 px-6 py-10 sm:px-10 lg:pl-[max(2rem,calc((100vw-var(--container-content))/2+2rem))] banner-boxed:lg:pl-16">
+            {/* On a phone the slide is as tall as its words and image need (the
+                tallest slide sets the height), so nothing is cut off */}
+            <div className="relative flex h-full min-h-96 w-full flex-col bg-brand-500 sm:min-h-0 sm:flex-row">
+              <div className="relative z-2 flex flex-1 flex-col justify-center gap-4 px-5 pt-8 pb-10 sm:gap-5 sm:px-10 sm:py-10 lg:pl-[max(2rem,calc((100vw-var(--container-content))/2+2rem))] banner-boxed:lg:pl-16">
                 {slide.eyebrow && (
                   <span className="w-fit rounded-full bg-white/15 px-3 py-1 text-caption font-semibold uppercase tracking-wide text-on-brand banner-full:text-white">
                     {slide.eyebrow}
                   </span>
                 )}
-                <h2 className="max-w-md text-h1 font-extrabold text-on-brand sm:text-display banner-full:text-white">
+                <h2 className="max-w-md text-h2 font-extrabold break-words text-on-brand min-[400px]:text-h1 sm:text-display banner-full:text-white">
                   {slide.title}
                 </h2>
                 <p className="max-w-sm text-body text-on-brand/90 banner-full:text-white/90">
@@ -64,12 +73,12 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
                 className="absolute inset-0 z-1 hidden bg-linear-to-r from-black/75 via-black/45 to-black/10 banner-full:block"
               />
 
-              <div className="relative h-56 w-full shrink-0 sm:h-full sm:w-[45%] lg:w-[38%] banner-full:absolute banner-full:inset-0 banner-full:h-full banner-full:w-full banner-full:sm:w-full banner-full:lg:w-full banner-boxed:lg:w-[45%]">
+              <div className="relative h-48 w-full shrink-0 min-[400px]:h-56 sm:h-full sm:w-[45%] lg:w-[38%] banner-full:absolute banner-full:inset-0 banner-full:h-full banner-full:w-full banner-full:sm:w-full banner-full:lg:w-full banner-boxed:lg:w-[45%]">
                 <AppImage
                   src={slide.image}
                   alt={slide.alt}
                   fill
-                  sizes="(min-width: 640px) 45vw, 100vw"
+                  sizes={bannerLayout === "full" ? "100vw" : "(min-width: 640px) 45vw, 100vw"}
                   loading={index === 0 ? "eager" : "lazy"}
                   fetchPriority={index === 0 ? "high" : undefined}
                   className="object-cover"
@@ -84,7 +93,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
         type="button"
         aria-label="Previous slide"
         onClick={() => swiperRef.current?.slidePrev()}
-        className="absolute left-3 top-1/2 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[var(--brand-ink)] shadow-md backdrop-blur-sm transition-[background-color,box-shadow] duration-200 ease-[var(--ease-hover)] hover:bg-white hover:shadow-lg sm:left-5"
+        className="absolute left-3 top-1/2 z-10 hidden size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[var(--brand-ink)] shadow-md backdrop-blur-sm transition-[background-color,box-shadow] duration-200 ease-[var(--ease-hover)] hover:bg-white hover:shadow-lg sm:left-5 sm:flex"
       >
         <ChevronLeftIcon className="size-5" />
       </button>
@@ -92,7 +101,7 @@ export function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
         type="button"
         aria-label="Next slide"
         onClick={() => swiperRef.current?.slideNext()}
-        className="absolute right-3 top-1/2 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[var(--brand-ink)] shadow-md backdrop-blur-sm transition-[background-color,box-shadow] duration-200 ease-[var(--ease-hover)] hover:bg-white hover:shadow-lg sm:right-5"
+        className="absolute right-3 top-1/2 z-10 hidden size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[var(--brand-ink)] shadow-md backdrop-blur-sm transition-[background-color,box-shadow] duration-200 ease-[var(--ease-hover)] hover:bg-white hover:shadow-lg sm:right-5 sm:flex"
       >
         <ChevronRightIcon className="size-5" />
       </button>

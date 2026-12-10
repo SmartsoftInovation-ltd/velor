@@ -78,7 +78,7 @@ const LabelPrinterSettings: React.FC<LabelPrinterSettingsProps> = ({
               const found = LABEL_SIZES.find((s) => s.id === e.target.value);
               if (found) onLabelSizeChange(found);
             }}
-            className="w-full px-3 py-2 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+            className="w-full px-3 py-2 text-base md:text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
           >
             {LABEL_SIZES.map((s) => (
               <option key={s.id} value={s.id}>
@@ -137,7 +137,7 @@ const LabelPrinterSettings: React.FC<LabelPrinterSettingsProps> = ({
             value={shopName}
             onChange={(e) => onShopNameChange(e.target.value)}
             placeholder="Shop name"
-            className="w-full px-3 py-2 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+            className="w-full px-3 py-2 text-base md:text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
           />
         </div>
         <div>

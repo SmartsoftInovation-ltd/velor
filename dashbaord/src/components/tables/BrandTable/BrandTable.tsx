@@ -444,7 +444,7 @@ export default function BrandTable({
       {/* Image Preview Portal */}
       {hoveredImage && createPortal(
         <div 
-          className="fixed z-[9999] pointer-events-none transition-all duration-200"
+          className="fixed z-[1000000] pointer-events-none transition-all duration-200"
           style={{ left: hoveredImage.x, top: hoveredImage.y }}
         >
           <div className="p-1 bg-white dark:bg-gray-900 rounded-3xl shadow-2xl border border-gray-100 dark:border-gray-800 animate-in zoom-in-75 duration-200">

@@ -15,7 +15,7 @@ export async function Logo({ onDark = false }: { onDark?: boolean }) {
     <Link
       href="/"
       className={cn(
-        "flex shrink-0 items-center gap-2 rounded-md text-h3 font-bold tracking-tight transition-opacity duration-200 hover:opacity-90",
+        "flex min-w-0 items-center gap-2 rounded-md text-h3 font-bold tracking-tight transition-opacity duration-200 hover:opacity-90",
         onDark ? "text-brand-500" : "text-text-primary",
       )}
     >
@@ -27,9 +27,10 @@ export async function Logo({ onDark = false }: { onDark?: boolean }) {
         width={40}
         height={40}
         loading="eager"
-        className="size-10 object-contain"
+        className={cn("shrink-0 object-contain", onDark ? "size-10" : "size-9 sm:size-10")}
       />
-      {store?.name || FALLBACK_NAME}
+      {/* A long store name truncates instead of crowding the header's actions */}
+      <span className="min-w-0 truncate">{store?.name || FALLBACK_NAME}</span>
     </Link>
   );
 }

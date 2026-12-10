@@ -55,7 +55,7 @@ export function CartView() {
 
       {/* Sticky on desktop: the summary is the thing you keep glancing at
           while editing lines further down the list. */}
-      <div className="lg:sticky lg:top-32">
+      <div className="lg:sticky lg:top-[calc(var(--header-h)+1rem)]">
         <OrderSummary subtotal={totals.subtotal} saved={totals.saved} count={totals.count} />
       </div>
     </div>

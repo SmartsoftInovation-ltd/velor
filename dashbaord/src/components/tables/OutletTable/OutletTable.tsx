@@ -208,9 +208,9 @@ const OutletInfoTable = () => {
         />
       ) : !loading && filtered.length > 0 ? (
         <div className="rounded-xl border border-gray-200 dark:border-white/[0.05] bg-white dark:bg-white/[0.03]">
-          <div className="no-scrollbar w-full overflow-y-auto max-h-[560px]">
+          <div className="no-scrollbar w-full overflow-auto max-h-[560px]">
             <table
-              className="w-full"
+              className="w-full min-w-[960px]"
               style={{ tableLayout: "fixed", borderCollapse: "collapse" }}
             >
               <colgroup>

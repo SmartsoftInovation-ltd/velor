@@ -74,7 +74,7 @@ const PrintQueuePanel: React.FC<PrintQueuePanelProps> = ({
                       Math.max(1, parseInt(e.target.value) || 1)
                     )
                   }
-                  className="w-12 text-center text-sm py-1 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+                  className="w-12 text-center text-base md:text-sm py-1 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
                 />
                 <button
                   type="button"

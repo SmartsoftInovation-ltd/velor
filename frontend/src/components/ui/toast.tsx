@@ -46,9 +46,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={push}>
       {children}
+      {/* Stacked above the corner chat button (size-14 at bottom-4, bottom-6
+          from sm), so neither covers the other, and clear of a phone's home
+          indicator. */}
       <ol
         aria-live="polite"
-        className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
+        className="pointer-events-none fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 sm:right-6 sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))]"
       >
         {toasts.map((toast) => (
           <ToastRow key={toast.id} toast={toast} onDismiss={dismiss} />
@@ -91,7 +94,7 @@ function ToastRow({
         type="button"
         onClick={() => onDismiss(toast.id)}
         aria-label="Dismiss"
-        className="-m-1 shrink-0 rounded-md p-1 text-text-tertiary transition-colors duration-150 hover:text-text-primary"
+        className="-my-2.5 -mr-2.5 flex size-10 shrink-0 items-center justify-center rounded-md text-text-tertiary transition-colors duration-150 hover:text-text-primary"
       >
         <CloseIcon className="size-4" />
       </button>

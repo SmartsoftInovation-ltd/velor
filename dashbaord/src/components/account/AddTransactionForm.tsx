@@ -108,7 +108,7 @@ const QuickAddModal = ({ title, placeholder, onClose, onSave, requireType, onSav
   };
 
   return (
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-[100020] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
       <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-gray-900 dark:text-white">Add {title}</h2>
@@ -124,7 +124,7 @@ const QuickAddModal = ({ title, placeholder, onClose, onSave, requireType, onSav
             value={name}
             onChange={(e) => { setName(e.target.value); setError(""); }}
             placeholder={placeholder}
-            className="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-700 rounded-lg dark:bg-gray-800 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-colors"
+            className="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-700 rounded-lg dark:bg-gray-800 dark:text-white text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-colors"
           />
           {error && <p className="text-red-500 text-xs mt-0.5">{error}</p>}
         </div>
@@ -384,7 +384,7 @@ const AddTransactionForm = () => {
                   onChange={(e) => setField("transactionDescription", e.target.value)}
                   placeholder="Enter transaction description"
                   rows={3}
-                  className={`w-full px-3 py-2.5 border rounded-lg dark:bg-gray-800 dark:text-white text-sm resize-none focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-colors ${
+                  className={`w-full px-3 py-2.5 border rounded-lg dark:bg-gray-800 dark:text-white text-base md:text-sm resize-none focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-colors ${
                     errors.transactionDescription ? "border-red-500" : "border-gray-300 dark:border-gray-700"
                   }`}
                 />

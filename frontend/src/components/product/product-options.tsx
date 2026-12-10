@@ -43,7 +43,7 @@ export function ProductOptions({
                     aria-label={colorName(id)}
                     aria-pressed={id === color}
                     className={cn(
-                      "flex size-9 items-center justify-center rounded-full border transition-[border-color,box-shadow] duration-200 ease-[var(--ease-hover)]",
+                      "flex size-10 items-center justify-center rounded-full border transition-[border-color,box-shadow] duration-200 ease-[var(--ease-hover)]",
                       id === color
                         ? "border-brand-500 shadow-[0_0_0_2px_var(--color-brand-100)]"
                         : "border-border-default hover:border-border-strong",

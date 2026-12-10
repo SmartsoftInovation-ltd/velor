@@ -21,7 +21,7 @@ export function DeliveryOptions({ options, selected, onSelect, error }: Props) {
             <label
               key={option._id}
               htmlFor={`delivery-${option._id}`}
-              className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-1.5 text-small text-text-primary transition-colors duration-150 hover:bg-bg-hover"
+              className="flex cursor-pointer items-center gap-3 min-h-10 rounded-md px-1 py-2 text-small text-text-primary transition-colors duration-150 hover:bg-bg-hover"
             >
               <input
                 type="radio"

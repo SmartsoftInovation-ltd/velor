@@ -72,7 +72,7 @@ const OutletView = () => {
         className="mb-3"
         hideTitle
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link to={`/update-outlet-info/${outlet.slug}`}>
               <Button className="!bg-accent-500 hover:!bg-accent-600 !text-white font-semibold text-sm px-4 py-2 rounded">
                 Edit

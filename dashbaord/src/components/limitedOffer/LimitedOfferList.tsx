@@ -55,7 +55,7 @@ const Row = ({ item, onChange, onRemove, busy }: {
         disabled={!canEdit}
         onChange={(e) => setPriority(e.target.value)}
         onBlur={() => Number(priority) !== item.priority && onChange({ priority: Number(priority) || 0 })}
-        className="h-9 w-16 rounded-lg border border-gray-200 bg-white px-2 text-center text-sm tabular-nums text-gray-800 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/20 disabled:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+        className="h-9 w-16 rounded-lg border border-gray-200 bg-white px-2 text-center text-base md:text-sm tabular-nums text-gray-800 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/20 disabled:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
       />
 
       <button

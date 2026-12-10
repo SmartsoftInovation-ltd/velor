@@ -1106,13 +1106,13 @@ export default function CreateWholeSalesForm({
 
     return (
         <>
-            <div className="flex flex-col md:flex-row gap-3 md:gap-0 h-auto md:h-full min-h-0 flex-1 text-gray-800 dark:text-gray-100 bg-transparent md:bg-gray-100 dark:bg-transparent dark:md:bg-gray-900 rounded-xl overflow-visible md:overflow-hidden md:border md:border-gray-200 dark:md:border-gray-700">
+            <div className="flex flex-col lg:flex-row gap-3 lg:gap-0 h-auto lg:h-full min-h-0 flex-1 text-gray-800 dark:text-gray-100 bg-transparent lg:bg-gray-100 dark:bg-transparent dark:lg:bg-gray-900 rounded-xl overflow-visible lg:overflow-hidden lg:border lg:border-gray-200 dark:lg:border-gray-700">
 
                 {/* ── Main Left Area ── */}
-                <div className="flex flex-col flex-1 gap-3 md:gap-2 min-w-0 min-h-0 bg-transparent md:bg-gray-100 dark:md:bg-gray-900">
+                <div className="flex flex-col flex-1 gap-3 lg:gap-2 min-w-0 min-h-0 bg-transparent lg:bg-gray-100 dark:lg:bg-gray-900">
 
                     {/* ── Customer Info Card (mobile) ── */}
-                    <div className="flex flex-col gap-2 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white shadow-sm p-3 md:rounded-none md:border-0 md:bg-transparent md:dark:bg-transparent md:shadow-none md:p-2.5 md:pb-0">
+                    <div className="flex flex-col gap-2 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white shadow-sm p-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:dark:bg-transparent lg:shadow-none lg:p-2.5 lg:pb-0">
                     {/* Date + Customer Dropdown */}
                     <div className="flex flex-wrap md:flex-nowrap gap-2">
                         <div className="w-36">
@@ -1167,7 +1167,7 @@ export default function CreateWholeSalesForm({
                                             placeholder="Search customer..."
                                             value={customerSearch}
                                             onChange={(e) => setCustomerSearch(e.target.value)}
-                                            className="w-full border border-gray-300 dark:border-gray-600 rounded-md text-xs h-7 px-2 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-colors"
+                                            className="w-full border border-gray-300 dark:border-gray-600 rounded-md text-base md:text-xs h-7 px-2 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-colors"
                                         />
                                     </div>
 
@@ -1212,13 +1212,13 @@ export default function CreateWholeSalesForm({
                             placeholder="Customer Name"
                             value={customerName}
                             onChange={(e) => setCustomerName(e.target.value)}
-                            className="w-full sm:flex-1 sm:min-w-[140px] border border-gray-300 dark:border-gray-600 rounded-md text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+                            className="w-full sm:flex-1 sm:min-w-[140px] border border-gray-300 dark:border-gray-600 rounded-md text-base md:text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
                         />
                         <input
                             placeholder={isWalking ? "Mobile Number *" : "Mobile Number"}
                             value={mobile}
                             onChange={(e) => setMobile(e.target.value)}
-                            className={`w-full sm:flex-1 sm:min-w-[140px] border rounded-md text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 ${isWalking && !mobile.trim()
+                            className={`w-full sm:flex-1 sm:min-w-[140px] border rounded-md text-base md:text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 ${isWalking && !mobile.trim()
                                 ? "border-red-400 dark:border-red-500"
                                 : "border-gray-300 dark:border-gray-600"
                                 }`}
@@ -1227,14 +1227,14 @@ export default function CreateWholeSalesForm({
                             placeholder="youremail@gmail.com"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            className="w-full sm:flex-1 sm:min-w-[140px] border border-gray-300 dark:border-gray-600 rounded-md text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+                            className="w-full sm:flex-1 sm:min-w-[140px] border border-gray-300 dark:border-gray-600 rounded-md text-base md:text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
                         />
                         <div className="flex w-full sm:contents gap-2">
                             <input
                                 placeholder="Enter Address Here"
                                 value={address}
                                 onChange={(e) => setAddress(e.target.value)}
-                                className="w-full sm:flex-[2] sm:min-w-[160px] border border-gray-300 dark:border-gray-600 rounded-md text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+                                className="w-full sm:flex-[2] sm:min-w-[160px] border border-gray-300 dark:border-gray-600 rounded-md text-base md:text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
                             />
                             <button
                                 title="Add new customer"
@@ -1250,7 +1250,7 @@ export default function CreateWholeSalesForm({
                     </div>
 
                     {/* ── Products Card (mobile) ── */}
-                    <div className="flex flex-col gap-2 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white shadow-sm p-3 flex-1 min-h-0 md:rounded-none md:border-0 md:bg-transparent md:dark:bg-transparent md:shadow-none md:p-2.5 md:pt-0">
+                    <div className="flex flex-col gap-2 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white shadow-sm p-3 flex-1 min-h-0 lg:rounded-none lg:border-0 lg:bg-transparent lg:dark:bg-transparent lg:shadow-none lg:p-2.5 lg:pt-0">
                     {/* Search and Wholesale QTY */}
                     <div className="flex flex-col 2xl:flex-row gap-2 2xl:items-center">
                         <div className="relative flex-1 min-w-0" ref={dropdownRef}>
@@ -1350,7 +1350,7 @@ export default function CreateWholeSalesForm({
                                 placeholder="CTN,BOX"
                                 value={draftGroupQty}
                                 onChange={(e) => setDraftGroupQty(e.target.value)}
-                                className="h-8 px-2 text-xs outline-none rounded border border-accent-700/30 text-center text-gray-800 dark:text-gray-100 font-bold shadow-inner bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white focus:ring-2 focus:ring-white/50 transition-shadow flex-1 sm:flex-none basis-[calc(33.333%-0.5rem)] sm:basis-auto sm:w-20"
+                                className="h-8 px-2 text-base md:text-xs outline-none rounded border border-accent-700/30 text-center text-gray-800 dark:text-gray-100 font-bold shadow-inner bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white focus:ring-2 focus:ring-white/50 transition-shadow flex-1 sm:flex-none basis-[calc(33.333%-0.5rem)] sm:basis-auto sm:w-20"
                             />
 
                             <input
@@ -1358,7 +1358,7 @@ export default function CreateWholeSalesForm({
                                 placeholder={draftProduct?.groupUnit || "Group"}
                                 value={draftProduct ? packSizeOf(draftProduct) : ""}
                                 title={draftProduct?.groupUnit ? `Units per ${draftProduct.groupUnit}` : "Units per group"}
-                                className="h-8 px-2 text-xs outline-none rounded border border-accent-700/30 text-center text-gray-600 dark:text-gray-300 font-bold shadow-inner bg-gray-50 dark:bg-gray-700 cursor-not-allowed flex-1 sm:flex-none basis-[calc(33.333%-0.5rem)] sm:basis-auto sm:w-20"
+                                className="h-8 px-2 text-base md:text-xs outline-none rounded border border-accent-700/30 text-center text-gray-600 dark:text-gray-300 font-bold shadow-inner bg-gray-50 dark:bg-gray-700 cursor-not-allowed flex-1 sm:flex-none basis-[calc(33.333%-0.5rem)] sm:basis-auto sm:w-20"
                             />
 
                             <div className="bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white/90 text-gray-800 dark:text-gray-100 px-2 h-8 flex items-center justify-center text-[11px] font-bold rounded shadow-sm tracking-wide whitespace-nowrap flex-1 sm:flex-none basis-[calc(33.333%-0.5rem)] sm:basis-auto">QTY</div>
@@ -1373,7 +1373,7 @@ export default function CreateWholeSalesForm({
                                         handleAddDraftProduct();
                                     }
                                 }}
-                                className="h-8 px-2 text-xs outline-none rounded border border-accent-700/30 text-center text-gray-800 dark:text-gray-100 font-bold shadow-inner bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white focus:ring-2 focus:ring-white/50 transition-shadow flex-1 sm:flex-none basis-[calc(33.333%-0.5rem)] sm:basis-auto sm:w-16"
+                                className="h-8 px-2 text-base md:text-xs outline-none rounded border border-accent-700/30 text-center text-gray-800 dark:text-gray-100 font-bold shadow-inner bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white focus:ring-2 focus:ring-white/50 transition-shadow flex-1 sm:flex-none basis-[calc(33.333%-0.5rem)] sm:basis-auto sm:w-16"
                             />
 
                             <div className="bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white/90 text-gray-800 dark:text-gray-100 px-2 h-8 flex items-center justify-center text-[11px] font-bold rounded shadow-sm tracking-wide whitespace-nowrap flex-1 sm:flex-none basis-[calc(33.333%-0.5rem)] sm:basis-auto">PRICE</div>
@@ -1382,7 +1382,7 @@ export default function CreateWholeSalesForm({
                                 placeholder="Amount"
                                 value={draftPrice}
                                 title="Wholesale price — set on the product"
-                                className="h-8 px-2 text-xs outline-none rounded border border-accent-700/30 text-center text-gray-600 dark:text-gray-300 font-bold shadow-inner bg-gray-50 dark:bg-gray-700 cursor-not-allowed flex-1 sm:flex-none basis-[calc(33.333%-0.5rem)] sm:basis-auto sm:w-20"
+                                className="h-8 px-2 text-base md:text-xs outline-none rounded border border-accent-700/30 text-center text-gray-600 dark:text-gray-300 font-bold shadow-inner bg-gray-50 dark:bg-gray-700 cursor-not-allowed flex-1 sm:flex-none basis-[calc(33.333%-0.5rem)] sm:basis-auto sm:w-20"
                             />
 
                             <button
@@ -1396,8 +1396,8 @@ export default function CreateWholeSalesForm({
                     </div>
 
                     {/* Table */}
-                    <div className="@container flex-1 min-h-[55vh] md:min-h-0 overflow-auto bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm">
-                        <table className={`w-full min-w-[980px] md:min-w-0 border-collapse text-xs bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white ${tableProducts.length === 0 ? "h-full" : ""}`}>
+                    <div className="@container flex-1 min-h-[55vh] lg:min-h-0 overflow-auto bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm">
+                        <table className={`w-full min-w-[980px] lg:min-w-0 border-collapse text-xs bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white ${tableProducts.length === 0 ? "h-full" : ""}`}>
                             <thead className="sticky top-0 z-20 bg-accent-600">
                                 <tr className="bg-accent-600 text-white">
                                     <th className="px-2 py-2.5 text-center font-bold tracking-wide whitespace-nowrap">BARCODE</th>
@@ -1626,7 +1626,7 @@ export default function CreateWholeSalesForm({
                                     value={remarks}
                                     onChange={(e) => setRemarks(e.target.value)}
                                     placeholder="Optional note for this invoice"
-                                    className="h-7 w-full rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                                    className="h-7 w-full rounded-md border border-gray-300 bg-white px-2 text-base md:text-xs text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
                                 />
                             </div>
 
@@ -1660,7 +1660,7 @@ export default function CreateWholeSalesForm({
                 </div>
 
                 {/* ── Right Panel ── */}
-                <div className="w-full md:w-64 rounded-2xl md:rounded-none border border-gray-200 dark:border-gray-700 md:border-0 md:border-t-0 md:border-l shadow-sm md:shadow-[-1px_0_3px_rgba(0,0,0,0.03)] bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white p-3 md:p-2.5 flex flex-col gap-0 flex-shrink-0 min-h-0 overflow-y-visible md:overflow-y-auto">
+                <div className="w-full lg:w-64 rounded-2xl lg:rounded-none border border-gray-200 dark:border-gray-700 lg:border-0 lg:border-t-0 lg:border-l shadow-sm lg:shadow-[-1px_0_3px_rgba(0,0,0,0.03)] bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white p-3 lg:p-2.5 flex flex-col gap-0 flex-shrink-0 min-h-0 overflow-y-visible lg:overflow-y-auto">
 
                     <RightRow label="TOTAL">
                         <input value={total.toFixed(2)} readOnly className={`${readonlyInputCls} flex-1 text-right`} />
@@ -1767,7 +1767,7 @@ export default function CreateWholeSalesForm({
                     <hr className="border-gray-200 dark:border-gray-700 my-2" />
 
                     <RightRow label="PAYABLE" emphasis>
-                        <input value={payable.toFixed(2)} readOnly className={`${readonlyInputCls} flex-1 !bg-accent-50 dark:bg-accent-500/15 !text-accent-800 !border-accent-200 text-sm text-right`} />
+                        <input value={payable.toFixed(2)} readOnly className={`${readonlyInputCls} flex-1 !bg-accent-50 dark:bg-accent-500/15 !text-accent-800 !border-accent-200 text-base md:text-sm text-right`} />
                     </RightRow>
 
                     <RightRow label="PAID">
@@ -1797,7 +1797,7 @@ export default function CreateWholeSalesForm({
                         <input
                             value={balance.toFixed(2)}
                             readOnly
-                            className={`${readonlyInputCls} flex-1 text-sm text-right ${isDueLimitExceeded
+                            className={`${readonlyInputCls} flex-1 text-base md:text-sm text-right ${isDueLimitExceeded
                                 ? "!bg-red-600 !text-white !border-red-700"
                                 : "!bg-gray-800 dark:bg-gray-200 !text-white !border-gray-800"
                                 }`}

@@ -136,7 +136,7 @@ const PurchaseReturnInvoicePrint = () => {
 
       <div className="px-6">
         {/* Toolbar — hidden on print */}
-        <div className="mb-4 flex items-center justify-between print:hidden">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
           <Button
             onClick={() => navigate(-1)}
             variant="outline"
@@ -162,7 +162,7 @@ const PurchaseReturnInvoicePrint = () => {
           className="w-full bg-white dark:bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden print:shadow-none print:border-0 print:rounded-none"
         >
           {/* Header */}
-          <div className="flex items-start justify-between px-8 py-6 border-b border-gray-200 bg-gray-50">
+          <div className="flex flex-wrap items-start justify-between gap-3 px-4 sm:px-8 print:px-8 py-6 border-b border-gray-200 bg-gray-50">
             <div className="flex items-center gap-4">
               {storeInfo?.image?.url && (
                 <img
@@ -203,9 +203,9 @@ const PurchaseReturnInvoicePrint = () => {
             </div>
           </div>
 
-          <div className="px-8 py-6">
+          <div className="px-4 sm:px-8 print:px-8 py-6">
             {/* Supplier / Remarks */}
-            <div className="grid grid-cols-2 gap-4 mb-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 mb-6">
               <div className="border border-gray-200 rounded-xl p-4 bg-gray-50">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1">Supplier</p>
                 <p className="text-sm font-bold text-gray-800">{purchaseReturn.supplier?.supplierName || "—"}</p>
@@ -218,7 +218,9 @@ const PurchaseReturnInvoicePrint = () => {
             </div>
 
             {/* Items table */}
-            <table className="w-full border-collapse">
+            {/* Scrolls sideways on a narrow screen; printing is unchanged */}
+            <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full min-w-[560px] border-collapse print:min-w-0">
               <thead>
                 <tr className="bg-gray-100">
                   <th className="text-[10px] font-bold uppercase tracking-wide text-gray-500 px-3 py-2.5 text-center">#</th>
@@ -258,6 +260,7 @@ const PurchaseReturnInvoicePrint = () => {
                 ))}
               </tbody>
             </table>
+            </div>
 
             {/* Payment Summary */}
             <div className="mt-6 border border-gray-200 rounded-xl overflow-hidden">

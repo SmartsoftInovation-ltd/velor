@@ -37,14 +37,14 @@ export function SpecificationPanel({ product }: { product: ProductDetail }) {
     <dl className="max-w-2xl divide-y divide-border-subtle">
       {product.specs.map((spec) => (
         <div key={spec.label} className="flex gap-4 py-2.5 first:pt-0 last:pb-0">
-          <dt className="w-40 shrink-0 text-small text-text-tertiary">{spec.label}</dt>
-          <dd className="text-small text-text-primary">{spec.value}</dd>
+          <dt className="w-28 shrink-0 text-small text-text-tertiary sm:w-40">{spec.label}</dt>
+          <dd className="min-w-0 text-small break-words text-text-primary">{spec.value}</dd>
         </div>
       ))}
       {product.sku ? (
         <div className="flex gap-4 py-2.5">
-          <dt className="w-40 shrink-0 text-small text-text-tertiary">SKU</dt>
-          <dd className="font-mono text-small text-text-primary">{product.sku}</dd>
+          <dt className="w-28 shrink-0 text-small text-text-tertiary sm:w-40">SKU</dt>
+          <dd className="min-w-0 font-mono text-small break-all text-text-primary">{product.sku}</dd>
         </div>
       ) : null}
     </dl>

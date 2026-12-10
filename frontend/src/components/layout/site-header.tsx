@@ -21,15 +21,17 @@ export async function SiteHeader() {
           The outer tracks size to their content and the middle one takes the
           rest, so the field centres in the gap between the logo and the
           actions — not on the page, which the two unequal sides would skew.
-          The field is one element that wraps to its own line below md — a
+          The field is one element that drops to its own line below md — a
           second one for small screens would put two identical labels in the
-          DOM. */}
-      <div className="container flex flex-wrap items-center gap-x-4 gap-y-3 py-3 md:grid md:h-16 md:grid-cols-[auto_1fr_auto] md:py-0">
+          DOM. Below md the grid is two tracks: the logo's track can shrink
+          (minmax(0,1fr)), so a long store name truncates rather than pushing
+          the actions onto a line of their own. */}
+      <div className="container grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 py-3 md:h-16 md:grid-cols-[auto_1fr_auto] md:gap-x-4 md:py-0">
         <Logo />
 
-        <HeaderSearch className="order-3 w-full md:order-none md:mx-auto md:max-w-[35rem]" />
+        <HeaderSearch className="order-3 col-span-2 w-full md:order-none md:col-span-1 md:mx-auto md:max-w-[35rem]" />
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex items-center justify-self-end gap-1 sm:gap-2">
           {/* One pill, one sliding ground — see HeaderActions. */}
           <HeaderActions>
             <WishlistButton />
@@ -43,12 +45,16 @@ export async function SiteHeader() {
 
             <CartButton />
 
-            <span
-              aria-hidden="true"
-              className="relative z-1 mx-0.5 h-5 w-px shrink-0 bg-border-default"
-            />
+            {/* Below sm the toggle moves into the mobile menu, so the logo,
+                the pill and the menu button share one row on a phone. */}
+            <span className="hidden sm:contents">
+              <span
+                aria-hidden="true"
+                className="relative z-1 mx-0.5 h-5 w-px shrink-0 bg-border-default"
+              />
 
-            <ThemeToggle bare />
+              <ThemeToggle bare />
+            </span>
           </HeaderActions>
 
           {/* A link, not a Button: nesting a <button> inside an <a> gives the

@@ -241,7 +241,7 @@ const BarcodePrint = () => {
         className="mb-3"
         hideTitle
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => window.history.back()}
               className="shine flex items-center gap-2 px-4 py-2 text-sm rounded-md border border-gray-200 dark:border-gray-700 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/20"
@@ -289,7 +289,7 @@ const BarcodePrint = () => {
               disabled={isScanning}
               autoFocus
               placeholder="Scan a product or variant barcode..."
-              className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all placeholder:text-gray-400 dark:text-white disabled:opacity-60"
+              className="w-full px-3 py-2 text-base md:text-sm bg-gray-50 dark:bg-gray-800 rounded-md border border-gray-200 dark:border-gray-700 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all placeholder:text-gray-400 dark:text-white disabled:opacity-60"
             />
             <p className="text-xs text-gray-400">
               Focus this field and scan — the matching product/variant is

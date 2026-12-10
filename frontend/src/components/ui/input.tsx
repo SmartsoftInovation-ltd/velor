@@ -4,6 +4,9 @@ import { cn } from "@/lib/cn";
 /**
  * Focus is a single 1px brand border — no outline, no glow ring. The border
  * colour swaps in place, so the control never changes size on focus.
+ *
+ * text-body is 15px; below sm a global rule in globals.css lifts every field
+ * to 16px, the size under which iOS Safari zooms the page on focus.
  */
 export function Input({
   className,

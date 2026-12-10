@@ -1,5 +1,6 @@
 import React from "react";
 import { FaTimes } from "react-icons/fa";
+import { fieldTextSize } from "./input/fontSize";
 
 interface Option {
   value: string;
@@ -33,7 +34,7 @@ const Select: React.FC<SelectProps> = ({
   return (
     <div className="relative group">
       <select
-        className={`h-11 w-full appearance-none rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm shadow-theme-xs placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white transition-all ${
+        className={`h-11 w-full appearance-none rounded-xl border border-gray-300 bg-white px-4 py-2 ${fieldTextSize(className)} shadow-theme-xs placeholder:text-gray-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white transition-all ${
           value ? "text-gray-800 dark:text-white" : "text-gray-400"
         } ${disabled ? "cursor-not-allowed opacity-60 bg-gray-50 dark:bg-gray-800" : ""} ${className}`}
         value={value}

@@ -26,7 +26,7 @@ export function CartDrawer({ onClose }: { onClose: () => void }) {
           type="button"
           onClick={onClose}
           aria-label="Close cart"
-          className="flex size-9 items-center justify-center rounded-full bg-bg-sunken text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
+          className="flex size-10 items-center justify-center rounded-full bg-bg-sunken text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
         >
           <CloseIcon className="size-4" />
         </button>

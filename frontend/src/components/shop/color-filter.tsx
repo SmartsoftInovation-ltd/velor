@@ -23,7 +23,7 @@ export function ColorFilter({ query, colors }: { query: ShopQuery; colors: Color
                 aria-label={color.name}
                 aria-pressed={checked}
                 className={cn(
-                  "flex size-8 items-center justify-center rounded-full border transition-[border-color,box-shadow] duration-150",
+                  "flex size-10 items-center justify-center rounded-full border transition-[border-color,box-shadow] duration-150",
                   checked
                     ? "border-brand-500 shadow-[0_0_0_2px_var(--color-brand-100)]"
                     : "border-border-default hover:border-border-strong",
@@ -31,7 +31,7 @@ export function ColorFilter({ query, colors }: { query: ShopQuery; colors: Color
               >
                 <span
                   aria-hidden="true"
-                  className="size-5 rounded-full border border-black/10"
+                  className="size-6 rounded-full border border-black/10"
                   style={{ backgroundColor: color.swatch }}
                 />
               </Link>

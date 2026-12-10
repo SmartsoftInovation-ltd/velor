@@ -182,14 +182,15 @@ export const Pagination = ({ page, pages, shown, total, noun, onChange }: {
   const numbers = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i);
   const nav = "inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 px-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-800 dark:text-gray-400 dark:hover:bg-white/5";
   return (
-    <div className="flex flex-col gap-3 border-t border-gray-100 px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
+    <div className="flex flex-col gap-3 border-t border-gray-100 px-4 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-gray-800">
       <p className="text-gray-500 dark:text-gray-400">
         Showing <span className="font-medium text-gray-800 dark:text-gray-200">{shown}</span> of{" "}
         <span className="font-medium text-gray-800 dark:text-gray-200">{total}</span> {noun}
       </p>
-      <div className="flex items-center gap-1.5">
-        <button type="button" className={nav} disabled={page <= 1} onClick={() => onChange(page - 1)}>
-          <FiChevronLeft className="size-4" />Prev
+      {/* Below sm Prev/Next show only their arrows so 5 page numbers fit at 320px */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" className={nav} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="Previous page">
+          <FiChevronLeft className="size-4" /><span className="max-sm:hidden">Prev</span>
         </button>
         {numbers.map((n) => (
           <button
@@ -204,8 +205,8 @@ export const Pagination = ({ page, pages, shown, total, noun, onChange }: {
             {n}
           </button>
         ))}
-        <button type="button" className={nav} disabled={page >= pages} onClick={() => onChange(page + 1)}>
-          Next<FiChevronRight className="size-4" />
+        <button type="button" className={nav} disabled={page >= pages} onClick={() => onChange(page + 1)} aria-label="Next page">
+          <span className="max-sm:hidden">Next</span><FiChevronRight className="size-4" />
         </button>
       </div>
     </div>

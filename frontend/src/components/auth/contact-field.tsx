@@ -54,7 +54,7 @@ export function ContactField({
               aria-checked={active}
               onClick={() => setMethod(value)}
               className={cn(
-                "flex h-9 items-center justify-center gap-2 rounded-md text-small font-medium transition-[background-color,color,box-shadow] duration-150 [&>svg]:size-4",
+                "flex h-10 items-center justify-center gap-2 rounded-md text-small font-medium transition-[background-color,color,box-shadow] duration-150 [&>svg]:size-4",
                 active
                   ? "bg-bg-surface text-text-primary shadow-xs ring-1 ring-border-subtle"
                   : "text-text-secondary hover:text-text-primary",

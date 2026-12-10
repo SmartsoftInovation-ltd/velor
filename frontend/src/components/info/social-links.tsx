@@ -33,7 +33,7 @@ export function SocialLinks({ store }: { store: Store | null }) {
                 rel="noopener noreferrer"
                 aria-label={label}
                 title={label}
-                className="flex size-9 items-center justify-center rounded-md bg-bg-sunken text-text-secondary transition-colors duration-150 hover:bg-brand-500 hover:text-on-brand"
+                className="flex size-10 items-center justify-center rounded-md bg-bg-sunken text-text-secondary transition-colors duration-150 hover:bg-brand-500 hover:text-on-brand"
               >
                 <Icon className="size-4" />
               </a>

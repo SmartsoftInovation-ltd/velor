@@ -450,7 +450,7 @@ const CreateOrder = () => {
                         value={line.quantity}
                         onChange={(event) => setQuantity(line.key, Number(event.target.value) || 1)}
                         aria-label={`Quantity for ${line.name}`}
-                        className="h-8 w-12 rounded-lg border border-gray-200 text-center text-sm tabular-nums dark:border-gray-800 dark:bg-gray-900 dark:text-white/90 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/20"
+                        className="h-8 w-12 rounded-lg border border-gray-200 text-center text-base md:text-sm tabular-nums dark:border-gray-800 dark:bg-gray-900 dark:text-white/90 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/20"
                       />
                       <button
                         type="button"

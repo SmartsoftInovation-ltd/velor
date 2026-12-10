@@ -3,8 +3,7 @@ import { AppImage } from "@/components/ui/app-image";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { WishlistToggle } from "@/components/cart/wishlist-toggle";
 import { QuickViewButton } from "@/components/product/quick-view-button";
-import { Button, buttonClassName } from "@/components/ui/button";
-import { EyeIcon } from "@/components/ui/icons";
+import { buttonClassName } from "@/components/ui/button";
 import { Stars } from "@/components/ui/stars";
 import type { CatalogProduct } from "@/lib/catalog/types";
 
@@ -73,7 +72,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
             src={product.image}
             alt={product.alt}
             fill
-            sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
+            sizes="(min-width: 1280px) 320px, (min-width: 1024px) 25vw, 50vw"
             className="transform-gpu object-cover transition-transform duration-300 ease-[var(--ease-hover)] group-hover:scale-[1.06]"
           />
         </Link>
@@ -98,7 +97,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
         ) : null}
       </div>
 
-      <div className="flex flex-1 flex-col gap-4 p-5 card-buy:gap-3 card-buy:px-0 card-buy:pb-0 card-buy:pt-4 max-sm:card-buy:pt-3 card-minimal:gap-3 card-minimal:px-0 card-minimal:pb-0 card-minimal:pt-3 card-overlay:absolute card-overlay:inset-x-0 card-overlay:bottom-0 card-overlay:gap-3 card-overlay:bg-linear-to-t card-overlay:from-black/85 card-overlay:via-black/60 card-overlay:to-transparent card-overlay:p-4 card-overlay:pt-14">
+      <div className="flex min-w-0 flex-1 flex-col gap-3 p-3 sm:gap-4 sm:p-5 card-buy:gap-3 card-buy:px-0 card-buy:pb-0 card-buy:pt-4 max-sm:card-buy:pt-3 card-minimal:gap-3 card-minimal:px-0 card-minimal:pb-0 card-minimal:pt-3 card-overlay:absolute card-overlay:inset-x-0 card-overlay:bottom-0 card-overlay:gap-3 card-overlay:bg-linear-to-t card-overlay:from-black/85 card-overlay:via-black/60 card-overlay:to-transparent card-overlay:p-4 card-overlay:pt-14">
         <div className="space-y-1.5">
           <p className="text-micro font-medium tracking-wide text-text-tertiary uppercase card-minimal:hidden card-buy:hidden card-overlay:text-white/70">
             {product.brand}
@@ -111,7 +110,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
           {rating ? <div className="card-buy:hidden">{rating}</div> : null}
         </div>
 
-        <div className="flex items-baseline gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className={`text-h3 font-semibold tabular card-overlay:text-white card-buy:font-medium ${onSale ? "text-text-accent" : "text-text-primary"}`}>
             ৳{price.toLocaleString()}
           </span>
@@ -130,24 +129,23 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
         <div className="mt-auto space-y-3 card-buy:pt-1">
           <div className="card-minimal:hidden card-overlay:hidden card-buy:hidden">{stockLine}</div>
 
-          <div className="flex gap-2 card-buy:@container">
+          {/* A container, so a narrow card (two columns on a phone) can drop the
+              button's label and keep the cart icon instead of clipping it */}
+          <div className="@container flex gap-2">
             <QuickViewButton
               product={product}
-              className="card-buy:w-auto! card-buy:min-w-0 card-buy:flex-1 card-buy:gap-1.5 card-buy:rounded-full card-buy:bg-bg-inverse! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-text-inverse! card-buy:shadow-md! card-buy:hover:opacity-90 card-buy:@max-[13rem]:flex-none card-buy:@max-[13rem]:w-10! card-buy:@max-[13rem]:px-0 card-buy:@max-[13rem]:[&>span:not(:has(svg))]:hidden"
+              className="min-w-0 @max-[10rem]:gap-1.5 @max-[10rem]:px-2 @max-[7.5rem]:px-0 @max-[7.5rem]:[&>span:not(:has(svg))]:hidden card-buy:w-auto! card-buy:min-w-0 card-buy:flex-1 card-buy:gap-1.5 card-buy:rounded-full card-buy:bg-bg-inverse! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-text-inverse! card-buy:shadow-md! card-buy:hover:opacity-90 card-buy:@max-[13rem]:flex-none card-buy:@max-[13rem]:w-10! card-buy:@max-[13rem]:px-0 card-buy:@max-[13rem]:[&>span:not(:has(svg))]:hidden"
             />
             {/* Opens the product page, where the shopper picks options and quantity */}
             <Link
               href={product.href}
-              className={`${buttonClassName("primary", "md")} hidden! card-buy:inline-flex! card-buy:min-w-0 card-buy:flex-1 card-buy:rounded-full card-buy:bg-[var(--buy-now)]! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-[var(--on-buy-now)]! card-buy:shadow-md! card-buy:hover:opacity-90`}
+              className={`${buttonClassName("primary", "md")} hidden! card-buy:inline-flex! card-buy:min-w-0 card-buy:flex-1 card-buy:rounded-full card-buy:bg-[var(--buy-now)]! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-[var(--on-buy-now)]! card-buy:shadow-md! card-buy:hover:opacity-90 card-buy:@max-[9.5rem]:px-1 card-buy:@max-[9.5rem]:text-small`}
             >
-              <span className="relative z-2">Buy Now</span>
+              {/* "Now" steps out of sight on the narrowest cards; screen readers keep it */}
+              <span className="relative z-2">
+                Buy<span className="@max-[7.5rem]:sr-only"> Now</span>
+              </span>
             </Link>
-            <Button
-              variant="secondary"
-              aria-label={`Quick view ${product.name}`}
-              icon={<EyeIcon />}
-              className="card-minimal:hidden card-overlay:hidden card-buy:hidden"
-            />
           </div>
         </div>
       </div>

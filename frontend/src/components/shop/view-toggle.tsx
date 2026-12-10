@@ -27,7 +27,7 @@ export function ViewToggle({ query }: { query: ShopQuery }) {
             aria-label={label}
             aria-current={active ? "true" : undefined}
             className={cn(
-              "flex size-9 items-center justify-center rounded-md transition-colors duration-150 ease-[var(--ease-hover)]",
+              "flex size-10 items-center justify-center rounded-md transition-colors duration-150 ease-[var(--ease-hover)]",
               active
                 ? "bg-brand-500 text-on-brand shadow-xs"
                 : "border border-border-default bg-bg-surface text-text-tertiary hover:border-border-strong hover:text-text-primary",

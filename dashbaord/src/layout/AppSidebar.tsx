@@ -79,6 +79,11 @@ const RailList = ({
   );
 };
 
+// True when the primary pointer can hover (mouse, trackpad). jsdom and old
+// browsers without matchMedia count as hover-capable.
+const canHover = () =>
+  typeof window.matchMedia !== "function" || window.matchMedia("(hover: hover)").matches;
+
 // ---------- COMPONENT ----------
 const AppSidebar: React.FC = () => {
   const { isExpanded, isMobileOpen, isHovered, setIsHovered } =
@@ -364,9 +369,17 @@ const AppSidebar: React.FC = () => {
   // ---------- RENDER ----------
   return (
     <aside
-      onMouseEnter={() => setIsHovered(true)}
+      // Hover-expand only on devices that really hover: a tap on a touch
+      // screen fires mouseenter too, which would widen the rail and push the
+      // content over.
+      onMouseEnter={() => {
+        if (canHover()) setIsHovered(true);
+      }}
       onMouseLeave={() => setIsHovered(false)}
-      className={`fixed mt-16 flex flex-col lg:mt-0 top-0 px-2.5 left-0 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-900 h-screen transition-all duration-300 ease-in-out z-50 border-r border-gray-200 
+      // Below lg the drawer starts under the 64px header (top-16) and is
+      // exactly as tall as what is left of the screen, so its nav scrolls
+      // to the last item instead of running past the bottom edge.
+      className={`fixed top-16 h-[calc(100dvh-4rem)] flex flex-col lg:top-0 lg:h-screen px-2.5 max-lg:pl-[max(0.625rem,env(safe-area-inset-left))] left-0 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-900 transition-all duration-300 ease-in-out z-50 border-r border-gray-200 
         ${
           isExpanded || isMobileOpen
             ? "w-[232px]"
@@ -397,7 +410,7 @@ const AppSidebar: React.FC = () => {
       </div>
 
       {/* ---------- SIDEBAR NAV ---------- */}
-      <div className="flex flex-col overflow-y-auto duration-300 ease-linear no-scrollbar">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain duration-300 ease-linear no-scrollbar">
         <nav className="mb-6 pb-10">
           <div className="flex flex-col gap-3.5">
             {sidebarSections

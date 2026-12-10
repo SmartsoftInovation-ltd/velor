@@ -80,7 +80,11 @@ export function OptionsMenu({
       const flipUp = rect.bottom + MENU_HEIGHT > window.innerHeight;
       setPos({
         top: flipUp ? Math.max(8, rect.top - MENU_HEIGHT - 4) : rect.bottom + 4,
-        left: Math.max(8, rect.right - MENU_WIDTH),
+        // Kept 8px inside both edges of the viewport
+        left: Math.min(
+          Math.max(8, rect.right - MENU_WIDTH),
+          Math.max(8, document.documentElement.clientWidth - MENU_WIDTH - 8),
+        ),
       });
     }
     setOpen(true);
@@ -138,7 +142,8 @@ export function OptionsMenu({
       </button>
 
       {/* Portalled to <body> so no sticky cell or stacking context can paint over
-          it; z-index sits above the sticky app header */}
+          it; z-[100030] is the popover layer, above the header and modals
+          (see the z-index scale in index.css) */}
       {open && createPortal(
         <div
           ref={menuRef}
@@ -147,7 +152,7 @@ export function OptionsMenu({
           aria-orientation="vertical"
           onKeyDown={handleMenuKeyDown}
           style={{ top: pos.top, left: pos.left, width: MENU_WIDTH }}
-          className="fixed z-[100000] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl overflow-hidden p-1"
+          className="fixed z-[100030] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl overflow-hidden p-1"
         >
           {children(run)}
         </div>,

@@ -13,6 +13,9 @@ import axiosSecure from "../../../hooks/useAxiosSecure";
 import { usePermission } from "../../../hooks/usePermission";
 import { showApiError } from "../../../utils/apiError";
 import Tooltip from "../../../components/ui/tooltip/Tooltip";
+import useIsMobile from "../../../hooks/useIsMobile";
+import MobileCardList from "../../../components/common/MobileCardList";
+import MobileCardRow from "../../../components/common/MobileCardRow";
 
 interface StoreInfo {
   _id: string;
@@ -36,6 +39,7 @@ const LIMIT = 10;
 
 const StoreInfoList = () => {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const canAdd = usePermission("store-information", "add");
   const [stores, setStores] = useState<StoreInfo[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({ total: 0, page: 1, limit: LIMIT, totalPages: 0 });
@@ -104,7 +108,7 @@ const StoreInfoList = () => {
         className="mb-3"
         hideTitle
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={() => navigate(-1)}
               size="sm"
@@ -162,6 +166,48 @@ const StoreInfoList = () => {
 
           {!loading && stores.length > 0 && (
             <>
+              {isMobile ? (
+                <MobileCardList
+                  items={stores}
+                  getKey={(store) => store._id}
+                  renderCard={(store, idx) => (
+                    <div className="space-y-1">
+                      <div className="mb-2 flex items-center gap-3 border-b border-gray-100 pb-2 dark:border-white/[0.05]">
+                        {store.image?.url ? (
+                          <img src={store.image.url} alt={store.storeName} className="size-10 shrink-0 rounded border object-contain" />
+                        ) : (
+                          <div className="flex size-10 shrink-0 items-center justify-center rounded border bg-gray-100 text-xs text-gray-400 dark:bg-gray-700">N/A</div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-gray-800 dark:text-white/90">{store.storeName}</p>
+                          <span className="text-xs font-medium text-gray-500 dark:text-gray-400">#{(meta.page - 1) * meta.limit + idx + 1}</span>
+                        </div>
+                      </div>
+                      <MobileCardRow label="Phone">{store.phone}</MobileCardRow>
+                      <MobileCardRow label="Email"><span className="break-all">{store.email || "—"}</span></MobileCardRow>
+                      <MobileCardRow label="Address">{store.adress}</MobileCardRow>
+                      <div className="mt-2 flex items-center justify-end gap-2 border-t border-gray-100 pt-3 dark:border-white/[0.05]">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/store-info-view/${store.slug}`)}
+                          className="shine flex max-md:size-11 size-10 items-center justify-center rounded border-none transition-all active:scale-90 bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-900 dark:bg-white/5 dark:text-gray-400 dark:hover:bg-white/10"
+                          aria-label="View store"
+                        >
+                          <FaEye className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/update-store-info/${store.slug}`)}
+                          className="shine flex max-md:size-11 size-10 items-center justify-center rounded border-none transition-all active:scale-90 bg-warning-50 text-warning-600 hover:bg-warning-100 hover:text-warning-700 dark:bg-warning-500/15 dark:text-warning-400 dark:hover:bg-warning-500/25"
+                          aria-label="Edit store"
+                        >
+                          <FiEdit2 className="text-base" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                />
+              ) : (
               <div className="rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
                 <div className="w-full overflow-x-auto">
                   <Table>
@@ -239,10 +285,11 @@ const StoreInfoList = () => {
                   </Table>
                 </div>
               </div>
+              )}
 
               {/* Pagination */}
               {meta.totalPages > 1 && (
-                <div className="flex items-center justify-between pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
                   <p className="text-sm text-gray-500">
                     Showing {(meta.page - 1) * meta.limit + 1}–{Math.min(meta.page * meta.limit, meta.total)} of {meta.total}
                   </p>

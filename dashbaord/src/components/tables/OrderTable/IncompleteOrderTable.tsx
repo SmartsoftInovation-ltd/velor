@@ -150,7 +150,7 @@ export default function IncompleteOrderTable() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by name, phone or address"
-          className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-4 text-sm text-gray-800 outline-none focus:border-accent-500 focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+          className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-4 text-base md:text-sm text-gray-800 outline-none focus:border-accent-500 focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
         />
       </div>
 

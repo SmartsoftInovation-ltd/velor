@@ -382,6 +382,32 @@
   --container-content: 1280px;
 }
 
+/* Nothing may widen the page sideways. `clip`, not `hidden`: hidden would make
+   body a scroll container and break every position: sticky below it. */
+html,
+body {
+  overflow-x: clip;
+}
+
+/* The sticky header's height at each breakpoint, for anything that must sit
+   or scroll-stop below it (sticky asides, anchor targets, the search panel).
+   Phone: logo row + search row. md: one 64px row. lg: plus the 56px nav band. */
+:root {
+  --header-h: 8.5rem;
+}
+
+@media (width >= 48rem) {
+  :root {
+    --header-h: 4.0625rem;
+  }
+}
+
+@media (width >= 64rem) {
+  :root {
+    --header-h: 7.625rem;
+  }
+}
+
 body {
   background-color: var(--color-bg-canvas);
   color: var(--color-text-primary);
@@ -406,6 +432,17 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
   box-shadow: none;
+}
+
+/* iOS Safari zooms the page into any field under 16px when it takes focus.
+   Below sm every text field reads at 16px; from sm up the components' own
+   sizes apply. Unlayered, so it outranks a field's text-* utility on a phone. */
+@media (width < 40rem) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
 }
 
 /* Tabular figures for prices and quantities, so digits never jitter. */
@@ -540,8 +577,21 @@ select:focus-visible {
   }
 }
 
+@keyframes drawer-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
 .drawer[open] {
   animation: drawer-in 280ms var(--ease-out);
+}
+
+.drawer[open][data-side="left"] {
+  animation-name: drawer-in-left;
 }
 
 .drawer[open]::backdrop {
@@ -790,16 +840,12 @@ html:has(.drawer[open]) {
 
 /* A store's product columns. Left out of @layer so it beats the grid's own
    lg:grid-cols-*. Beside the shop's filters there is less room, so that grid
-   only grows for the widest choice. */
+   only grows for the widest choice. Five columns wait for xl: at 1024px they
+   would leave each card ~170px wide, so a 5-column store shows 4 until then
+   (and 3 beside the filters, the grid's own lg default). */
 @media (min-width: 1024px) {
   [data-grid="3"] .product-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  [data-grid="5"] .product-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  [data-grid="5"] .product-grid-filtered {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   /* With the filters in a popup, the shop's grid has the whole width */
@@ -808,6 +854,15 @@ html:has(.drawer[open]) {
   }
   [data-filter="popup"][data-grid="3"] .product-grid-filtered {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  [data-grid="5"] .product-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  [data-grid="5"] .product-grid-filtered {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   [data-filter="popup"][data-grid="5"] .product-grid-filtered {
     grid-template-columns: repeat(5, minmax(0, 1fr));

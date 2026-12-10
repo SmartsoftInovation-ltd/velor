@@ -153,7 +153,7 @@ const PurchaseReturnTable = () => {
             value={searchTerm}
             onChange={handleSearchChange}
             placeholder="Search by supplier name or serial ID (e.g. PURR-SI-01)…"
-            className="w-full pl-11 pr-10 py-3 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white placeholder:text-gray-400 outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all"
+            className="w-full pl-11 pr-10 py-3 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white placeholder:text-gray-400 outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all"
           />
           {searchTerm && (
             <button
@@ -254,6 +254,9 @@ const PurchaseReturnTable = () => {
         />
       ) : (
         <div className="rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden">
+          {/* Header and rows share one sideways scroller and a min width so the columns stay readable on a tablet */}
+          <div className="overflow-x-auto">
+          <div className="min-w-[950px]">
           {/* Sticky header */}
           <div className="bg-gray-50/80 dark:bg-gray-800/50 border-b border-gray-100 dark:border-gray-800">
             <div className="flex items-center px-4 py-3">
@@ -439,6 +442,8 @@ const PurchaseReturnTable = () => {
               </div>
             </div>
           )}
+          </div>
+          </div>
         </div>
       )}
 

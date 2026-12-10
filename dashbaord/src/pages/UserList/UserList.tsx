@@ -62,7 +62,7 @@ const UserList = () => {
         className="mb-3"
         hideTitle
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {maxStaff != null && (
               <span className="text-xs text-gray-500 dark:text-gray-400" title="Active staff / plan limit">
                 Staff {activeStaff} / {maxStaff}

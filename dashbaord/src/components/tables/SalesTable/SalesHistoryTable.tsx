@@ -126,7 +126,7 @@ function FilterSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`h-9 pl-3 pr-8 rounded-lg border text-xs bg-white dark:bg-gray-800 outline-none appearance-none cursor-pointer transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 ${
+        className={`h-9 pl-3 pr-8 rounded-lg border text-base md:text-xs bg-white dark:bg-gray-800 outline-none appearance-none cursor-pointer transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 ${
           value
             ? "border-accent-500 text-gray-800 dark:text-gray-100 font-semibold"
             : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400"
@@ -570,7 +570,7 @@ const SalesHistoryTable = ({
             placeholder="Search by invoice number or mobile…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-9 pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-700 dark:text-gray-100 outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+            className="w-full h-9 pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-base md:text-xs text-gray-700 dark:text-gray-100 outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
           />
         </div>
 
@@ -692,7 +692,7 @@ const SalesHistoryTable = ({
       ) : (
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/5 dark:bg-white/3">
         <div className="max-w-full overflow-x-auto">
-          <Table>
+          <Table style={{ minWidth: 1200 }}>
             <TableHeader className="border-b border-gray-100 dark:border-white/5">
               <TableRow className="uppercase">
                 {[

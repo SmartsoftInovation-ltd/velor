@@ -15,7 +15,7 @@ export function ProductSummary({
     <div className="space-y-4">
       <div className="space-y-2">
         <div className="flex items-start justify-between gap-3">
-          <h1 className="text-h1 font-bold tracking-tight text-text-primary">{product.name}</h1>
+          <h1 className="min-w-0 text-h2 font-bold tracking-tight break-words text-text-primary sm:text-h1">{product.name}</h1>
           <div className="flex shrink-0 items-center gap-2 pt-1">
             <WishlistToggle item={product.item} size="sm" className="rounded-full" />
             <ShareButton productName={product.name} />
