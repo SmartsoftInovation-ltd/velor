@@ -1,73 +1,8 @@
-import Chart from "react-apexcharts";
-import { ApexOptions } from "apexcharts";
-import { useTheme } from "../../../context/ThemeContext";
-import { TopProduct, formatCompact } from "./useDashboard";
+import { TopProduct, formatCompact, formatNumber } from "./useDashboard";
 
+// Same row layout as the Push Selling Products box: the name on top, barcode ·
+// size · color under it, and a bar showing each row's quantity against the best seller.
 export default function TopProductsChart({ data }: { data: TopProduct[] }) {
-  const { theme } = useTheme();
-  const dark = theme === "dark";
-
-  const labels = data.map((d) =>
-    d.name.length > 26 ? `${d.name.slice(0, 24)}…` : d.name,
-  );
-  const values = data.map((d) => d.quantity);
-
-  const options: ApexOptions = {
-    chart: {
-      fontFamily: "Outfit, sans-serif",
-      type: "bar",
-      toolbar: { show: false },
-      background: "transparent",
-    },
-    theme: { mode: dark ? "dark" : "light" },
-    colors: ["#0F9D63"],
-    plotOptions: {
-      bar: {
-        horizontal: true,
-        borderRadius: 5,
-        borderRadiusApplication: "end",
-        barHeight: "60%",
-        distributed: false,
-      },
-    },
-    dataLabels: {
-      enabled: true,
-      style: { fontSize: "11px", colors: [dark ? "#e5e7eb" : "#344054"] },
-      offsetX: 24,
-    },
-    grid: {
-      borderColor: dark ? "rgba(255,255,255,0.08)" : "#f1f1f4",
-      strokeDashArray: 4,
-    },
-    xaxis: {
-      categories: labels,
-      labels: {
-        style: { colors: dark ? "#98a2b3" : "#667085", fontSize: "11px" },
-      },
-      axisBorder: { show: false },
-      axisTicks: { show: false },
-    },
-    yaxis: {
-      labels: {
-        style: { colors: dark ? "#d0d5dd" : "#344054", fontSize: "11px" },
-      },
-    },
-    tooltip: {
-      theme: dark ? "dark" : "light",
-      // Labels are cut to fit; the tooltip names the full product · variant.
-      x: {
-        formatter: (_val: number, opts) =>
-          data[opts?.dataPointIndex ?? 0]?.name ?? "",
-      },
-      y: {
-        formatter: (val: number, opts) => {
-          const rev = data[opts?.dataPointIndex ?? 0]?.revenue ?? 0;
-          return `${val} pcs · ${formatCompact(rev)}`;
-        },
-      },
-    },
-  };
-
   if (data.length === 0) {
     return (
       <div className="flex h-[300px] items-center justify-center text-sm text-gray-400 dark:text-gray-500">
@@ -76,12 +11,43 @@ export default function TopProductsChart({ data }: { data: TopProduct[] }) {
     );
   }
 
+  const maxQty = Math.max(...data.map((d) => d.quantity), 1);
+
   return (
-    <Chart
-      options={options}
-      series={[{ name: "Qty Sold", data: values }]}
-      type="bar"
-      height={Math.max(240, data.length * 44)}
-    />
+    <>
+      <div className="grid grid-cols-[1fr_40px_60px] gap-2 border-b border-gray-100 pb-2 text-xs font-medium text-gray-500 sm:grid-cols-[1fr_56px_72px] sm:gap-3 dark:border-gray-800 dark:text-gray-400">
+        <span>Product</span>
+        <span className="text-right">Sold</span>
+        <span className="text-right">Revenue</span>
+      </div>
+      <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+        {data.map((row, i) => {
+          const details = [row.barcode, row.size, row.color].filter(Boolean).join(" · ");
+          return (
+            <li
+              key={`${row.barcode ?? row.name}-${i}`}
+              className="grid grid-cols-[1fr_40px_60px] items-center gap-2 py-2.5 text-sm sm:grid-cols-[1fr_56px_72px] sm:gap-3"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-medium text-gray-800 dark:text-white/90" title={row.name}>
+                  {row.name}
+                </span>
+                {details && <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{details}</span>}
+                <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-white/[0.06]">
+                  <span
+                    className="block h-full rounded-full bg-accent-500"
+                    style={{ width: `${(row.quantity / maxQty) * 100}%` }}
+                  />
+                </span>
+              </span>
+              <span className="text-right font-semibold tabular-nums text-gray-800 dark:text-white/90">
+                {formatNumber(row.quantity)}
+              </span>
+              <span className="text-right tabular-nums text-gray-600 dark:text-gray-300">{formatCompact(row.revenue)}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

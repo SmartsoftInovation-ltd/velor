@@ -24,6 +24,8 @@ export interface TenantSummary {
   slug: string;
   status: string;
   limits?: { maxStaff?: number | null };
+  /** The store's own website (primary domain or configured storefront URL); null when none is set */
+  storefrontUrl?: string | null;
 }
 
 export interface Features {

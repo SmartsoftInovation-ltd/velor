@@ -2461,13 +2461,14 @@ const TOP_SELLING_MONTHS = [1, 2, 3];
 
 // @desc  Top Selling Products box — best sellers by quantity over the last
 // 1, 2 or 3 months (?months=, rolling 30-day months, default 1). It has its own
-// window and ignores the dashboard's range. Each variant is its own row; a
-// single-variant product is one row.
+// window and ignores the dashboard's range. Rows are ranked per barcode, so each
+// variant is its own row; a line without a barcode falls back to its variant,
+// then its product, then its own description.
 exports.getTopSellingProducts = asynchandeler(async (req, res) => {
   const requested = Number(req.query.months);
   const months = TOP_SELLING_MONTHS.includes(requested) ? requested : 1;
 
-  const cacheKey = await buildCacheKey(NS, `top-selling-products:${months}m`);
+  const cacheKey = await buildCacheKey(NS, `top-selling-products:v2:${months}m`);
   const cached = await getCache(cacheKey);
   if (cached) {
     return apiResponse.sendSuccess(res, statusCodes.OK, "Top selling products fetched", {
@@ -2484,15 +2485,23 @@ exports.getTopSellingProducts = asynchandeler(async (req, res) => {
     { $unwind: "$searchItem" },
     {
       $group: {
-        // A line without a product reference falls back to its own description.
         _id: {
-          $ifNull: [
-            "$searchItem.variantId",
-            { $ifNull: ["$searchItem.productId", "$searchItem.productDescription"] },
+          $cond: [
+            { $gt: [{ $strLenCP: { $ifNull: ["$searchItem.barcode", ""] } }, 0] },
+            { barcode: "$searchItem.barcode" },
+            {
+              item: {
+                $ifNull: [
+                  "$searchItem.variantId",
+                  { $ifNull: ["$searchItem.productId", "$searchItem.productDescription"] },
+                ],
+              },
+            },
           ],
         },
         productId: { $first: "$searchItem.productId" },
         variantId: { $first: "$searchItem.variantId" },
+        barcode: { $first: "$searchItem.barcode" },
         description: { $first: "$searchItem.productDescription" },
         size: { $first: "$searchItem.size" },
         color: { $first: "$searchItem.color" },
@@ -2508,7 +2517,7 @@ exports.getTopSellingProducts = asynchandeler(async (req, res) => {
         localField: "productId",
         foreignField: "_id",
         as: "product",
-        pipeline: [{ $project: { name: 1 } }],
+        pipeline: [{ $project: { name: 1, barCode: 1 } }],
       },
     },
     {
@@ -2517,31 +2526,36 @@ exports.getTopSellingProducts = asynchandeler(async (req, res) => {
         localField: "variantId",
         foreignField: "_id",
         as: "variant",
-        pipeline: [{ $project: { variantName: 1, size: 1, color: 1 } }],
+        pipeline: [{ $project: { variantName: 1, barCode: 1, size: 1, color: 1 } }],
       },
     },
   ]);
 
-  // "N/A" is the schema placeholder for an unset size/color.
-  const attr = (v) => (v && v !== "N/A" ? String(v) : "");
-  const rowName = (r) => {
-    const productName = r.product?.[0]?.name;
-    if (!productName) return r.description || "Unnamed";
-    if (!r.variantId) return productName;
-    const v = r.variant?.[0] || {};
-    const label =
-      attr(v.variantName) ||
-      [attr(v.size) || attr(r.size), attr(v.color) || attr(r.color)].filter(Boolean).join(" · ");
-    return label ? `${productName} · ${label}` : productName;
+  // "N/A" is the schema placeholder for an unset size/color; null means none anywhere.
+  const attr = (...values) => {
+    const found = values.find((v) => v && v !== "N/A" && String(v).trim());
+    return found ? String(found) : null;
   };
 
   const payload = {
     months,
-    topProducts: rows.map((r) => ({
-      name: rowName(r),
-      quantity: r.quantity || 0,
-      revenue: Math.round(r.revenue || 0),
-    })),
+    topProducts: rows.map((r) => {
+      const product = r.product?.[0] || {};
+      const variant = r.variant?.[0] || {};
+      const size = attr(r.size, variant.size);
+      const color = attr(r.color, variant.color);
+      // A variant told apart by name only keeps that name, since size and color can't show it
+      const variantLabel = !size && !color ? attr(variant.variantName) : null;
+      const baseName = product.name || r.description || "Unnamed";
+      return {
+        name: variantLabel && product.name ? `${baseName} · ${variantLabel}` : baseName,
+        barcode: attr(r.barcode, variant.barCode, product.barCode),
+        size,
+        color,
+        quantity: r.quantity || 0,
+        revenue: Math.round(r.revenue || 0),
+      };
+    }),
   };
 
   await setCache(cacheKey, payload, CACHE_TTL);

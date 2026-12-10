@@ -9,6 +9,7 @@ const { getTenantId, runAsPlatform } = require("../tenancy/context");
 const { RESET_CODE_TTL_SECONDS, findByEmailOrPhone, sendResetCode, checkResetCode } = require("../service/passwordReset.service");
 const { getTenantById, assertTenantActive } = require("../tenancy/tenantResolver");
 const { getFeatures } = require("../settings/settings.service");
+const { storefrontOrigin } = require("../service/storefrontUrl.service");
 const rbac = require("../tenancy/rbac");
 const { apiResponse } = require("../utils/apiResponse");
 const { customError } = require("../lib/CustomError");
@@ -577,7 +578,11 @@ exports.getMe = asynchandeler(async (req, res) => {
 
   apiResponse.sendSuccess(res, statusCodes.OK, "User fetched successfully", {
     ...user.toObject(),
-    tenant: tenant ? { ...tenantSummary(tenant), limits: tenant.limits } : null,
+    // storefrontUrl backs the dashboard's "Website" button; a lookup failure
+    // must not break the session, so it falls back to null
+    tenant: tenant
+      ? { ...tenantSummary(tenant), limits: tenant.limits, storefrontUrl: await storefrontOrigin().catch(() => null) }
+      : null,
     effectivePermissions,
     features: tenant ? await getFeatures(tenant._id) : null,
     isOwner: (user.roles || []).some((role) => ["owner", "superadmin"].includes(role.slug)),

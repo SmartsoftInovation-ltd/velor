@@ -1266,11 +1266,14 @@ export default function InteractiveDashboard() {
                       </p>
                     )}
                     {(data?.paymentSplit ?? []).map((p) => {
-                      const total = (data?.paymentSplit ?? []).reduce(
-                        (s, x) => s + x.amount,
+                      // Bar = this status's share of invoices. The amounts can't be
+                      // compared ("paid" is the bill total, "due"/"partial" only
+                      // what is still owed) and are often 0, which hid every bar.
+                      const totalCount = (data?.paymentSplit ?? []).reduce(
+                        (s, x) => s + x.count,
                         0,
                       );
-                      const pct = total ? Math.round((p.amount / total) * 100) : 0;
+                      const pct = totalCount ? (p.count / totalCount) * 100 : 0;
                       return (
                         <div key={p.status}>
                           <div className="mb-1 flex items-center justify-between text-xs">
@@ -1290,6 +1293,7 @@ export default function InteractiveDashboard() {
                           </div>
                           <div className="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-white/[0.06]">
                             <div
+                              title={`${Math.round(pct)}% of invoices`}
                               className={`h-full rounded-full ${
                                 p.status === "paid"
                                   ? "bg-success-500"
@@ -1297,7 +1301,8 @@ export default function InteractiveDashboard() {
                                     ? "bg-warning-500"
                                     : "bg-error-500"
                               }`}
-                              style={{ width: `${pct}%` }}
+                              // A status with any invoice always shows a sliver
+                              style={{ width: `${p.count > 0 ? Math.max(pct, 3) : 0}%` }}
                             />
                           </div>
                         </div>
