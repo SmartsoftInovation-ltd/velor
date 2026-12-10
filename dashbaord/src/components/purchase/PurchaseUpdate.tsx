@@ -238,7 +238,7 @@ const UpdatePurchase: React.FC = () => {
     }
     try {
       const { data } = await axiosSecure.get(
-        `/sales/get-sales-products?q=${encodeURIComponent(query.trim())}`,
+        `/sales/get-sales-products?q=${encodeURIComponent(query.trim())}&sellable=1`,
       );
       const results: SearchResult[] = data.data || [];
       setSearchResults(results);

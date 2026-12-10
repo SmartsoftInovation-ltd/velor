@@ -956,6 +956,21 @@ exports.getSalesStats = asynchandeler(async (req, res) => {
 // How many name matches a scrolling picker can page through
 const PICKER_MAX_MATCHES = 1000;
 
+// ?sellable=1 (the purchase, sale, order and purchase-return forms): leaves
+// out an item with no barcode and no price at all (one barcode or any one of
+// the three prices keeps it), and an item with no stock. The stock pages call
+// without it and still see every item.
+const HAS_CODE_OR_PRICE = {
+  $or: [
+    { barCode: { $nin: [null, ""] } },
+    { purchasePrice: { $gt: 0 } },
+    { retailPrice: { $gt: 0 } },
+    { wholesalePrice: { $gt: 0 } },
+  ],
+};
+// A product's stock is `stock`, a variant's `stockVariant`
+const sellableMatch = (stockField) => ({ $and: [HAS_CODE_OR_PRICE, { [stockField]: { $gt: 0 } }] });
+
 exports.searchProductsAndVariants = async (req, res) => {
   try {
     const q = String(req.query.q || "").trim();
@@ -963,6 +978,9 @@ exports.searchProductsAndVariants = async (req, res) => {
     // A NaN or non-positive value reached $limit and the driver answered 500.
     const requestedLimit = Math.floor(Number(req.query.limit));
     const limit = requestedLimit > 0 ? Math.min(requestedLimit, 50) : 20;
+    // Before $limit, so a left-out item never takes a place in the list
+    const sellableOnly = ["1", "true"].includes(String(req.query.sellable));
+    const keep = (stockField) => (sellableOnly ? [{ $match: sellableMatch(stockField) }] : []);
 
     // A paged picker opened without typing lists everything; otherwise q is required
     const paged = req.query.page !== undefined;
@@ -1012,6 +1030,7 @@ exports.searchProductsAndVariants = async (req, res) => {
     ];
 
     const productStages = (score) => [
+      ...keep("stock"),
       { $limit: limit },
       ...withDiscount,
       { $addFields: { _type: "product", _score: score } },
@@ -1042,6 +1061,7 @@ exports.searchProductsAndVariants = async (req, res) => {
     ];
 
     const variantStages = (score) => [
+      ...keep("stockVariant"),
       { $limit: limit },
       ...withDiscount,
       {

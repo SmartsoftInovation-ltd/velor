@@ -151,7 +151,7 @@ const CreatePurchaseForm = () => {
     queryFn: async () => {
       if (!debouncedQuery.trim()) return [];
       const { data } = await axiosSecure.get(
-        `/sales/get-sales-products?q=${encodeURIComponent(debouncedQuery.trim())}`,
+        `/sales/get-sales-products?q=${encodeURIComponent(debouncedQuery.trim())}&sellable=1`,
       );
       return data?.data || [];
     },
@@ -322,7 +322,7 @@ const CreatePurchaseForm = () => {
     setIsScanning(true);
     try {
       const { data } = await axiosSecure.get(
-        `/sales/get-sales-products?q=${encodeURIComponent(query)}`,
+        `/sales/get-sales-products?q=${encodeURIComponent(query)}&sellable=1`,
       );
       const results: SearchResult[] = data?.data || [];
 

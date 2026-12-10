@@ -236,7 +236,7 @@ const PurchaseReturnUpdate = () => {
     queryFn: async () => {
       if (!debouncedProductQuery.trim()) return [];
       const { data } = await axiosSecure.get(
-        `/sales/get-sales-products?q=${encodeURIComponent(debouncedProductQuery.trim())}`,
+        `/sales/get-sales-products?q=${encodeURIComponent(debouncedProductQuery.trim())}&sellable=1`,
       );
       return data?.data || [];
     },

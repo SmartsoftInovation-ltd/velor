@@ -666,7 +666,7 @@ export default function CreateRetailSalesForm({
   const debouncedFetchResults = useDebouncedCallback(async (val: string) => {
     const requestId = ++searchRequestRef.current;
     try {
-      const res = await axiosSecure.get(`/sales/get-sales-products?q=${encodeURIComponent(val.trim())}`);
+      const res = await axiosSecure.get(`/sales/get-sales-products?q=${encodeURIComponent(val.trim())}&sellable=1`);
       if (requestId !== searchRequestRef.current) return;
       setSearchResults(res.data.data || []);
     } catch {
@@ -701,7 +701,7 @@ export default function CreateRetailSalesForm({
     let listInstead = false;
     setIsScanning(true);
     try {
-      const res = await axiosSecure.get(`/sales/get-sales-products?q=${encodeURIComponent(query)}`);
+      const res = await axiosSecure.get(`/sales/get-sales-products?q=${encodeURIComponent(query)}&sellable=1`);
       const results = res.data.data || [];
 
       if (results.length === 0) {

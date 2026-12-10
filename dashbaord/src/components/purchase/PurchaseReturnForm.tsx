@@ -255,7 +255,7 @@ const PurchaseReturnForm = () => {
     queryFn: async () => {
       if (!debouncedProductQuery.trim()) return [];
       const { data } = await axiosSecure.get(
-        `/sales/get-sales-products?q=${encodeURIComponent(debouncedProductQuery.trim())}`,
+        `/sales/get-sales-products?q=${encodeURIComponent(debouncedProductQuery.trim())}&sellable=1`,
       );
       return data?.data || [];
     },
@@ -309,7 +309,7 @@ const PurchaseReturnForm = () => {
     setIsScanning(true);
     try {
       const { data } = await axiosSecure.get(
-        `/sales/get-sales-products?q=${encodeURIComponent(query)}`,
+        `/sales/get-sales-products?q=${encodeURIComponent(query)}&sellable=1`,
       );
       const results: ProductSearchResult[] = data?.data || [];
 
