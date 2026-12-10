@@ -48,7 +48,7 @@ export function WishlistCard({
 
         <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
           {discountPct !== null ? (
-            <Badge tone="brand" variant="solid">
+            <Badge tone="accent" variant="solid">
               {discountPct}% OFF
             </Badge>
           ) : (

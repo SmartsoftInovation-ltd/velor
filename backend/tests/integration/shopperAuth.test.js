@@ -77,13 +77,19 @@ describe("storefront shopper accounts", () => {
 
   describe("store identity", () => {
     it("gives each store its own brand color, and none until one is set", async () => {
-      await service.updateSection(velor.tenant._id, "general", { primaryColor: "#0F9D63" });
+      await service.updateSection(velor.tenant._id, "general", { primaryColor: "#0F9D63", secondaryColor: "#DC2626" });
 
       const fromVelor = await request(app.server).get("/api/v1/shop/store").set(VELOR).expect(200);
       const fromPizza = await request(app.server).get("/api/v1/shop/store").set(PIZZA).expect(200);
 
       expect(fromVelor.body.data.primaryColor).toBe("#0F9D63");
       expect(fromPizza.body.data.primaryColor).toBe("");
+      expect(fromVelor.body.data.secondaryColor).toBe("#DC2626");
+      expect(fromPizza.body.data.secondaryColor).toBe("");
+    });
+
+    it("refuses a secondary color that is not a hex value", async () => {
+      await expect(service.updateSection(velor.tenant._id, "general", { secondaryColor: "red;}body{" })).rejects.toThrow();
     });
 
     it("gives each store its own layout, and the defaults until one is set", async () => {

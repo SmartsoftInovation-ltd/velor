@@ -14,6 +14,7 @@ export function SectionHeading({
   icon,
   viewAllHref,
   action,
+  tone = "brand",
 }: {
   title: string;
   description?: string;
@@ -22,12 +23,15 @@ export function SectionHeading({
   viewAllHref?: string;
   /** Replaces the View All link — for a countdown or any other control. */
   action?: ReactNode;
+  /** "accent" paints the chip and bar in the store's secondary color (offer sections) */
+  tone?: "brand" | "accent";
 }) {
+  const accent = tone === "accent";
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="space-y-2">
         {eyebrow ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-caption font-semibold tracking-wide text-text-brand uppercase [&>svg]:size-4">
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-caption font-semibold tracking-wide uppercase ${accent ? "bg-accent-50 text-text-accent" : "bg-brand-50 text-text-brand"} [&>svg]:size-4`}>
             {icon}
             {eyebrow}
           </span>
@@ -38,7 +42,7 @@ export function SectionHeading({
               heading's start without competing with the title itself. */}
           <span
             aria-hidden="true"
-            className="h-7 w-1 shrink-0 rounded-full bg-brand-500"
+            className={`h-7 w-1 shrink-0 rounded-full ${accent ? "bg-accent-500" : "bg-brand-500"}`}
           />
           {title}
         </h2>

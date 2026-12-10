@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { AppImage } from "@/components/ui/app-image";
 import { Badge, StatusDot } from "@/components/ui/badge";
-import { BuyNowButton } from "@/components/cart/buy-now-button";
 import { WishlistToggle } from "@/components/cart/wishlist-toggle";
 import { QuickViewButton } from "@/components/product/quick-view-button";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { EyeIcon } from "@/components/ui/icons";
 import { Stars } from "@/components/ui/stars";
 import type { CatalogProduct } from "@/lib/catalog/types";
@@ -81,7 +80,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
 
         <div className="absolute inset-x-3 top-3 flex items-start justify-between">
           {discountPct !== null ? (
-            <Badge tone="brand" variant="solid">
+            <Badge tone="accent" variant="solid">
               {discountPct}% OFF
             </Badge>
           ) : (
@@ -113,7 +112,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
         </div>
 
         <div className="flex items-baseline gap-2">
-          <span className="text-h3 font-semibold text-text-primary tabular card-overlay:text-white card-buy:font-medium">
+          <span className={`text-h3 font-semibold tabular card-overlay:text-white card-buy:font-medium ${onSale ? "text-text-accent" : "text-text-primary"}`}>
             ৳{price.toLocaleString()}
           </span>
           {onSale && compareAtPrice !== undefined ? (
@@ -136,10 +135,13 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
               product={product}
               className="card-buy:w-auto! card-buy:min-w-0 card-buy:flex-1 card-buy:gap-1.5 card-buy:rounded-full card-buy:bg-bg-inverse! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-text-inverse! card-buy:shadow-md! card-buy:hover:opacity-90 card-buy:@max-[13rem]:flex-none card-buy:@max-[13rem]:w-10! card-buy:@max-[13rem]:px-0 card-buy:@max-[13rem]:[&>span:not(:has(svg))]:hidden"
             />
-            <BuyNowButton
-              item={product.buyNowItem ?? product.item}
-              className="hidden! card-buy:inline-flex! card-buy:min-w-0 card-buy:flex-1 card-buy:rounded-full card-buy:bg-[var(--buy-now)]! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-white! card-buy:shadow-md! card-buy:hover:opacity-90"
-            />
+            {/* Opens the product page, where the shopper picks options and quantity */}
+            <Link
+              href={product.href}
+              className={`${buttonClassName("primary", "md")} hidden! card-buy:inline-flex! card-buy:min-w-0 card-buy:flex-1 card-buy:rounded-full card-buy:bg-[var(--buy-now)]! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-[var(--on-buy-now)]! card-buy:shadow-md! card-buy:hover:opacity-90`}
+            >
+              <span className="relative z-2">Buy Now</span>
+            </Link>
             <Button
               variant="secondary"
               aria-label={`Quick view ${product.name}`}

@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-type Variant = "primary" | "secondary" | "subtle" | "danger" | "onBrand";
+type Variant = "primary" | "accent" | "secondary" | "subtle" | "danger" | "onBrand";
 type Size = "sm" | "md" | "lg";
 
 /* `shine` parks a gradient band off the left edge and sweeps it across on
@@ -15,6 +15,9 @@ const BASE =
 const VARIANTS: Record<Variant, string> = {
   primary:
     "bg-brand-500 text-on-brand shadow-brand hover:bg-brand-600 active:bg-brand-700",
+  /* The store's secondary color (Buy now); the same as primary until one is set */
+  accent:
+    "bg-accent-500 text-on-accent shadow-brand hover:bg-accent-600 active:bg-accent-700",
   secondary:
     "border border-border-default bg-bg-surface text-text-primary shadow-xs hover:border-border-strong hover:bg-bg-hover",
   subtle:

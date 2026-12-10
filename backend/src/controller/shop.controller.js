@@ -122,6 +122,7 @@ exports.store = asynchandeler(async (req, res) => {
     name: pick("storeName") || req.tenant?.name || "",
     logo: site?.image?.url || "",
     primaryColor: settings.general.primaryColor || "",
+    secondaryColor: settings.general.secondaryColor || "",
     ...Object.fromEntries(STOREFRONT_DESIGN_FIELDS.map((field) => [field, settings.general[field]])),
     // Contact details and social links, for the footer and the chat button
     ...Object.fromEntries(Object.entries(CONTACT_FIELDS).map(([out, field]) => [out, pick(field)])),

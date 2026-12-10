@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-type Tone = "neutral" | "brand" | "success" | "danger" | "warning" | "info";
+type Tone = "neutral" | "brand" | "accent" | "success" | "danger" | "warning" | "info";
 type Variant = "subtle" | "solid" | "outline";
 type Size = "sm" | "md";
 
@@ -14,6 +14,7 @@ const BASE =
 const SUBTLE: Record<Tone, string> = {
   neutral: "bg-bg-sunken text-text-secondary",
   brand: "bg-brand-100 text-brand-800",
+  accent: "bg-accent-100 text-accent-800",
   success: "bg-success-subtle text-success-text",
   danger: "bg-danger-subtle text-danger-text",
   warning: "bg-warning-subtle text-warning-text",
@@ -23,6 +24,7 @@ const SUBTLE: Record<Tone, string> = {
 const SOLID: Record<Tone, string> = {
   neutral: "bg-bg-inverse text-text-inverse",
   brand: "bg-brand-500 text-on-brand",
+  accent: "bg-accent-500 text-on-accent",
   success: "bg-success-solid text-white",
   danger: "bg-danger-solid text-white",
   warning: "bg-warning-solid text-white",
@@ -32,6 +34,7 @@ const SOLID: Record<Tone, string> = {
 const OUTLINE: Record<Tone, string> = {
   neutral: "border border-border-default text-text-secondary",
   brand: "border border-border-brand text-text-brand",
+  accent: "border border-accent-500 text-text-accent",
   success: "border border-success-solid text-success-text",
   danger: "border border-danger-solid text-danger-text",
   warning: "border border-warning-solid text-warning-text",

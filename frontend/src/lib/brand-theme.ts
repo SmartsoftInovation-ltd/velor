@@ -55,40 +55,60 @@ const vars = (entries: Record<string, Rgb | string>) =>
     .map(([name, value]) => `${name}:${typeof value === "string" ? value : toHex(value)};`)
     .join("");
 
-/** The CSS for a store's color, or "" to keep the stylesheet's own default */
-export function brandThemeCss(color?: string | null): string {
-  if (!color || !HEX.test(color)) return "";
+type Ramp = "brand" | "accent";
+
+// One ramp's light and dark variables, named after `ramp`
+function rampVars(ramp: Ramp, color: string) {
   const base = toRgb(color);
 
   // White on the default orange is 3.2:1, the lowest any store's button text goes
-  const onBrand = contrast(base, WHITE) >= 3 ? "#fff" : toHex(DARK_SURFACE);
+  const onFill = contrast(base, WHITE) >= 3 ? "#fff" : toHex(DARK_SURFACE);
 
   const light = vars({
-    "--brand-50": mix(base, WHITE, 0.92),
-    "--brand-100": mix(base, WHITE, 0.84),
-    "--brand-200": mix(base, WHITE, 0.66),
-    "--brand-300": mix(base, WHITE, 0.46),
-    "--brand-400": mix(base, WHITE, 0.22),
-    "--brand-500": base,
-    "--brand-600": mix(base, BLACK, 0.12),
-    "--brand-700": mix(base, BLACK, 0.3),
-    "--brand-800": mix(base, BLACK, 0.45),
-    "--brand-900": mix(base, BLACK, 0.58),
-    "--color-on-brand": onBrand,
-    "--brand-ink": readableOn(mix(base, BLACK, 0.3), WHITE, BLACK),
-    "--color-text-brand": readableOn(mix(base, BLACK, 0.12), WHITE, BLACK),
+    [`--${ramp}-50`]: mix(base, WHITE, 0.92),
+    [`--${ramp}-100`]: mix(base, WHITE, 0.84),
+    [`--${ramp}-200`]: mix(base, WHITE, 0.66),
+    [`--${ramp}-300`]: mix(base, WHITE, 0.46),
+    [`--${ramp}-400`]: mix(base, WHITE, 0.22),
+    [`--${ramp}-500`]: base,
+    [`--${ramp}-600`]: mix(base, BLACK, 0.12),
+    [`--${ramp}-700`]: mix(base, BLACK, 0.3),
+    [`--${ramp}-800`]: mix(base, BLACK, 0.45),
+    [`--${ramp}-900`]: mix(base, BLACK, 0.58),
+    [`--color-on-${ramp}`]: onFill,
+    [`--${ramp}-ink`]: readableOn(mix(base, BLACK, 0.3), WHITE, BLACK),
+    [`--color-text-${ramp}`]: readableOn(mix(base, BLACK, 0.12), WHITE, BLACK),
+    // The card's Buy Now keeps its fixed orange until a secondary color is set
+    ...(ramp === "accent" ? { "--buy-now": base, "--on-buy-now": onFill } : {}),
   });
 
   // The stylesheet's dark ramp is fixed values for these steps, not primitives
   const dark = vars({
-    "--color-brand-50": mix(base, DARK_CANVAS, 0.88),
-    "--color-brand-100": mix(base, DARK_CANVAS, 0.8),
-    "--color-brand-200": mix(base, DARK_CANVAS, 0.66),
-    "--color-brand-300": mix(base, DARK_CANVAS, 0.45),
-    "--color-brand-400": mix(base, DARK_CANVAS, 0.15),
-    "--color-text-brand": readableOn(mix(base, WHITE, 0.22), DARK_SURFACE, WHITE),
+    [`--color-${ramp}-50`]: mix(base, DARK_CANVAS, 0.88),
+    [`--color-${ramp}-100`]: mix(base, DARK_CANVAS, 0.8),
+    [`--color-${ramp}-200`]: mix(base, DARK_CANVAS, 0.66),
+    [`--color-${ramp}-300`]: mix(base, DARK_CANVAS, 0.45),
+    [`--color-${ramp}-400`]: mix(base, DARK_CANVAS, 0.15),
+    [`--color-text-${ramp}`]: readableOn(mix(base, WHITE, 0.22), DARK_SURFACE, WHITE),
   });
 
+  return { light, dark };
+}
+
+/**
+ * The CSS for a store's colors, or "" to keep the stylesheet's own defaults.
+ * `primary` paints the main brand ramp; `secondary` the accent ramp (Buy Now,
+ * sale badges, offer sections, prices), which follows the primary until set.
+ */
+export function brandThemeCss(primary?: string | null, secondary?: string | null): string {
+  const ramps = [
+    primary && HEX.test(primary) ? rampVars("brand", primary) : null,
+    secondary && HEX.test(secondary) ? rampVars("accent", secondary) : null,
+  ].filter((r): r is { light: string; dark: string } => r !== null);
+  if (!ramps.length) return "";
+
+  const light = ramps.map((r) => r.light).join("");
+  const dark = ramps.map((r) => r.dark).join("");
   // `html` raises the specificity: this tag can land before globals.css, and
   // must win over it wherever it lands.
   return `html:root{${light}}html[data-theme="dark"]{${dark}}`;

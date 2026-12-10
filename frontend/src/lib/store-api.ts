@@ -81,6 +81,7 @@ export type Store = {
   name: string;
   logo: string;
   primaryColor: string;
+  secondaryColor: string;
   bannerLayout: string;
   cardLayout: string;
   gridColumns: string;

@@ -43,6 +43,20 @@
   /* Brand text on a fixed white control, in either theme */
   --brand-ink: var(--brand-700);
 
+  /* Accent — the store's secondary color (Buy Now, sale badges, offer sections,
+     prices). Follows the brand until a store sets its own (lib/brand-theme.ts). */
+  --accent-50: var(--brand-50);
+  --accent-100: var(--brand-100);
+  --accent-200: var(--brand-200);
+  --accent-300: var(--brand-300);
+  --accent-400: var(--brand-400);
+  --accent-500: var(--brand-500);
+  --accent-600: var(--brand-600);
+  --accent-700: var(--brand-700);
+  --accent-800: var(--brand-800);
+  --accent-900: var(--brand-900);
+  --accent-ink: var(--brand-ink);
+
   /* Neutrals — a warm grey ramp. Every step carries a trace of the brand hue
      so orange never reads cold against it. This is the whole reason not to use
      a pure grey. */
@@ -71,8 +85,10 @@
   --amber-100: #fef3c7;
   --amber-500: #d97706;
   --amber-600: #b45309;
-  /* Buy Now on the buy product card: the same orange for every shop */
+  /* Buy Now on the buy product card: this orange, or the store's secondary
+     color once it sets one (lib/brand-theme.ts) */
   --buy-now: #ff6a0c;
+  --on-buy-now: #fff;
   --blue-100: #dbeafe;
   --blue-500: #2563eb;
   --blue-600: #1d4ed8;
@@ -121,6 +137,19 @@
   --color-brand-700: var(--brand-700);
   --color-brand-800: var(--brand-800);
   --color-brand-900: var(--brand-900);
+
+  --color-on-accent: var(--color-on-brand);
+  --color-text-accent: var(--color-text-brand);
+  --color-accent-50: var(--accent-50);
+  --color-accent-100: var(--accent-100);
+  --color-accent-200: var(--accent-200);
+  --color-accent-300: var(--accent-300);
+  --color-accent-400: var(--accent-400);
+  --color-accent-500: var(--accent-500);
+  --color-accent-600: var(--accent-600);
+  --color-accent-700: var(--accent-700);
+  --color-accent-800: var(--accent-800);
+  --color-accent-900: var(--accent-900);
 
   /* Each status is a trio: a tint for backgrounds, a solid for fills and dots,
      and a text colour that clears 4.5:1 on its own tint. */
@@ -191,6 +220,20 @@
   --color-brand-800: var(--brand-200);
   --color-brand-900: var(--brand-100);
 
+  /* Accent inverts like the brand ramp; 50-400 follow the brand's dark tints
+     until a store sets its own secondary color */
+  --color-text-accent: var(--color-text-brand);
+  --color-accent-50: var(--color-brand-50);
+  --color-accent-100: var(--color-brand-100);
+  --color-accent-200: var(--color-brand-200);
+  --color-accent-300: var(--color-brand-300);
+  --color-accent-400: var(--color-brand-400);
+  --color-accent-500: var(--accent-500);
+  --color-accent-600: var(--accent-400);
+  --color-accent-700: var(--accent-300);
+  --color-accent-800: var(--accent-200);
+  --color-accent-900: var(--accent-100);
+
   --color-success-subtle: #0d2818;
   --color-success-solid: #22c55e;
   --color-success-text: #4ade80;
@@ -250,6 +293,19 @@
   --color-brand-700: var(--color-brand-700);
   --color-brand-800: var(--color-brand-800);
   --color-brand-900: var(--color-brand-900);
+
+  --color-on-accent: var(--color-on-accent);
+  --color-text-accent: var(--color-text-accent);
+  --color-accent-50: var(--color-accent-50);
+  --color-accent-100: var(--color-accent-100);
+  --color-accent-200: var(--color-accent-200);
+  --color-accent-300: var(--color-accent-300);
+  --color-accent-400: var(--color-accent-400);
+  --color-accent-500: var(--color-accent-500);
+  --color-accent-600: var(--color-accent-600);
+  --color-accent-700: var(--color-accent-700);
+  --color-accent-800: var(--color-accent-800);
+  --color-accent-900: var(--color-accent-900);
 
   --color-success-subtle: var(--color-success-subtle);
   --color-success-solid: var(--color-success-solid);
@@ -760,7 +816,8 @@ html:has(.drawer[open]) {
 
 /* A store's button style. Every solid brand button is a link or button carrying
    these two utilities; badges and chips are spans, so they keep their fill. */
-[data-button="flat"] :is(a, button).bg-brand-500.text-on-brand {
+[data-button="flat"] :is(a, button).bg-brand-500.text-on-brand,
+[data-button="flat"] :is(a, button).bg-accent-500.text-on-accent {
   box-shadow: none;
 }
 
@@ -773,6 +830,17 @@ html:has(.drawer[open]) {
 [data-button="outline"] :is(a, button).bg-brand-500.text-on-brand:hover {
   background-color: var(--color-brand-500);
   color: var(--color-on-brand);
+}
+
+[data-button="outline"] :is(a, button).bg-accent-500.text-on-accent {
+  background-color: transparent;
+  color: var(--color-text-accent);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent-500);
+}
+
+[data-button="outline"] :is(a, button).bg-accent-500.text-on-accent:hover {
+  background-color: var(--color-accent-500);
+  color: var(--color-on-accent);
 }
 
 /* A store's menu band. Only the storefront's own header carries data-nav-bar, so

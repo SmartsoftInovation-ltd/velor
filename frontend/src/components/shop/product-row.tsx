@@ -33,7 +33,7 @@ export function ProductRow({ product }: { product: CatalogProduct }) {
         </Link>
         {discountPct !== null ? (
           <div className="absolute top-2 left-2">
-            <Badge tone="brand" variant="solid">
+            <Badge tone="accent" variant="solid">
               {discountPct}% OFF
             </Badge>
           </div>

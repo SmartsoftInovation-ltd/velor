@@ -109,19 +109,34 @@ describe("SellerDetailPage (Platform Console)", () => {
     renderPage();
     await userEvent.click(await screen.findByRole("tab", { name: /website color/i }));
 
-    await userEvent.click(await screen.findByRole("button", { name: /use color #0f9d63/i }));
-    expect(screen.getByLabelText(/^custom color$/i)).toHaveValue("#0f9d63");
-    await userEvent.click(screen.getByRole("button", { name: /save color/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /^use color #0f9d63/i }));
+    expect(screen.getAllByLabelText(/^custom color$/i)[0]).toHaveValue("#0f9d63");
+    await userEvent.click(screen.getByRole("button", { name: /save colors/i }));
 
-    await waitFor(() => expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "#0f9d63" }));
+    await waitFor(() =>
+      expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "#0f9d63", secondaryColor: "" }),
+    );
+  });
+
+  it("saves a secondary color beside the primary one", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: /website color/i }));
+
+    await userEvent.click(await screen.findByRole("button", { name: /^use secondary color #dc2626/i }));
+    expect(screen.getAllByLabelText(/^custom color$/i)[1]).toHaveValue("#dc2626");
+    await userEvent.click(screen.getByRole("button", { name: /save colors/i }));
+
+    await waitFor(() =>
+      expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "", secondaryColor: "#dc2626" }),
+    );
   });
 
   it("lets the platform set the website color, and refuses anything but a hex value", async () => {
     renderPage();
     await userEvent.click(await screen.findByRole("tab", { name: /website color/i }));
 
-    const color = await screen.findByLabelText(/^custom color$/i);
-    const save = screen.getByRole("button", { name: /save color/i });
+    const [color] = await screen.findAllByLabelText(/^custom color$/i);
+    const save = screen.getByRole("button", { name: /save colors/i });
 
     await userEvent.type(color, "green");
     expect(save).toBeDisabled();
@@ -130,7 +145,9 @@ describe("SellerDetailPage (Platform Console)", () => {
     await userEvent.type(color, "#0F9D63");
     await userEvent.click(save);
 
-    await waitFor(() => expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "#0F9D63" }));
+    await waitFor(() =>
+      expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "#0F9D63", secondaryColor: "" }),
+    );
   });
 
   it("saves the website design the platform picks", async () => {

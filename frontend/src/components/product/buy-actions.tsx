@@ -51,7 +51,7 @@ export function BuyActions({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <AddToCartButton item={item} quantity={qty} variant="secondary" size="lg" fullWidth />
-        <Button variant="primary" size="lg" disabled={soldOut || item.needsOption} fullWidth onClick={buyNow}>
+        <Button variant="accent" size="lg" disabled={soldOut || item.needsOption} fullWidth onClick={buyNow}>
           Buy now
         </Button>
 

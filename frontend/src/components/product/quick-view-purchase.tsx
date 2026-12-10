@@ -90,7 +90,7 @@ export function QuickViewPurchase({
         <Link
           href={detailsHref}
           onClick={onClose}
-          className={`${PILL} inline-flex items-center justify-center bg-[var(--buy-now)] text-white transition-opacity duration-200`}
+          className={`${PILL} inline-flex items-center justify-center bg-[var(--buy-now)] text-[var(--on-buy-now)] transition-opacity duration-200`}
         >
           Buy Now
         </Link>

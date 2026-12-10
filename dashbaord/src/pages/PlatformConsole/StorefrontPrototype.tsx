@@ -547,7 +547,7 @@ const ProductCard = ({
                   <span className="@max-[13rem]:hidden">{soldOut ? "Sold out" : hasOptions ? "Choose options" : "Add to cart"}</span>
                   {!soldOut && hasOptions && <FiArrowRight className="size-4 shrink-0 @min-[13rem]:hidden" aria-hidden="true" />}
                 </span>
-                <span className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-[var(--buy-now)] px-2.5 text-[13px] font-semibold text-white shadow-md ${soldOut ? "opacity-45" : ""}`}>
+                <span className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-[var(--buy-now)] px-2.5 text-[13px] font-semibold text-[var(--on-buy-now,#fff)] shadow-md ${soldOut ? "opacity-45" : ""}`}>
                   Buy Now
                 </span>
               </div>
@@ -811,11 +811,14 @@ const SiteFooter = ({ layout, content, button }: { layout: string; content: Stor
 const StorefrontPrototype = ({
   url,
   color,
+  secondary = "",
   design,
   content = SAMPLE_CONTENT,
 }: {
   url: string;
   color: string;
+  /** The store's secondary color; empty keeps Buy Now on the website's own orange */
+  secondary?: string;
   design: WebsiteDesign;
   content?: StoreContent;
 }) => {
@@ -868,6 +871,7 @@ const StorefrontPrototype = ({
     "--brand-50": ramp.light[50],
     "--brand-text": ramp.textLight,
     "--on-brand": ramp.onBrand,
+    ...(secondary ? { "--buy-now": secondary, "--on-buy-now": brandRamp(secondary).onBrand } : {}),
     width: SITE_WIDTH,
     zoom,
   } as CSSProperties;

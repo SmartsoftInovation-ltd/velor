@@ -77,7 +77,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Here rather than in the (shop) layout so the sign-in pages and the 404 wear
   // the store's color too. Rendered on the server, so nothing flashes orange.
   const store = await getStore(storeHostFrom(await headers()));
-  const brandCss = brandThemeCss(store?.primaryColor);
+  const brandCss = brandThemeCss(store?.primaryColor, store?.secondaryColor);
   const consoleOrigin = originOf(process.env.DASHBOARD_URL);
 
   return (

@@ -15,6 +15,7 @@ export async function FlashSale() {
   return (
     <Section>
       <SectionHeading
+        tone="accent"
         eyebrow="Ends soon"
         icon={<BoltIcon />}
         title={sale.title}

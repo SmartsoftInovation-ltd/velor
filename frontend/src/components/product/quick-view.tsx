@@ -44,7 +44,7 @@ export function QuickView({ product, onClose }: { product: CatalogProduct; onClo
           />
           <div className="absolute inset-x-3 top-3 flex items-start justify-between">
             {onSale ? (
-              <Badge tone="brand" variant="solid">
+              <Badge tone="accent" variant="solid">
                 {Math.round(((wasPrice - price) / wasPrice) * 100)}% OFF
               </Badge>
             ) : (

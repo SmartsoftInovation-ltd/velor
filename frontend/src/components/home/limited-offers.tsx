@@ -14,6 +14,7 @@ export async function LimitedOffers() {
   return (
     <Section muted>
       <SectionHeading
+        tone="accent"
         eyebrow="While stock lasts"
         icon={<TagIcon />}
         title="Limited offers"
