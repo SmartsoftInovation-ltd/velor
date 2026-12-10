@@ -50,7 +50,9 @@ describe("PushSellingProducts", () => {
     setup();
 
     expect(await screen.findByText("Polo Shirt")).toBeTruthy();
-    expect(screen.getByText("54868 · L · Red")).toBeTruthy();
+    expect(screen.getByText("54868")).toBeTruthy();
+    expect(screen.getByText("Size L")).toBeTruthy();
+    expect(screen.getByText("Red")).toBeTruthy();
     expect(screen.getByText("12")).toBeTruthy();
     expect(screen.getByText("N/A")).toBeTruthy();
     expect(screen.getByRole("link", { name: /view report/i })).toHaveAttribute("href", "/push-sales-product");
@@ -63,6 +65,7 @@ describe("PushSellingProducts", () => {
     setup();
 
     expect(await screen.findByText("20003")).toBeTruthy();
+    expect(screen.queryByText(/N\/A/)).toBeNull();
   });
 
   it("widens the window from the month buttons", async () => {

@@ -855,7 +855,10 @@ export default function InteractiveDashboard() {
                 {isTopSellingLoading ? (
                   <div className="h-[300px] animate-pulse rounded-xl bg-gray-50 dark:bg-white/[0.02]" />
                 ) : (
-                  <TopProductsChart data={topSelling?.topProducts ?? []} />
+                  <TopProductsChart
+                    data={topSelling?.topProducts ?? []}
+                    reportTo={showBox(PERMISSIONS.TOP_SALES_PRODUCT_REPORT) ? "/top-sales-product" : undefined}
+                  />
                 )}
               </Card>
             )}
