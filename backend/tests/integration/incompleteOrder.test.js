@@ -169,6 +169,33 @@ describe("incomplete orders", () => {
     expect((await list()).total).toBe(0);
   });
 
+  it("staff can view one and edit its checkout details; it stays in the list", async () => {
+    await addToCart({ productId: String(cola._id), quantity: 2 });
+    await saveIncomplete({ shippingInfo: { fullName: "Rahim", phone: "01711000000" } }).expect(200);
+    await ageAll();
+    const [row] = (await list()).items;
+
+    const one = await request(app.server).get(`/api/v1/order/incomplete-orders/${row._id}`).set(staff()).expect(200);
+    expect(one.body.data).toMatchObject({ orderStatus: "Incomplete", shippingInfo: { fullName: "Rahim" }, totalQuantity: 2 });
+
+    const res = await request(app.server)
+      .patch(`/api/v1/order/incomplete-orders/${row._id}`)
+      .set(staff())
+      .send({ shippingInfo: { fullName: "Rahim Uddin", address: "12 Road", city: "Dhaka", email: "r@x.com" } })
+      .expect(200);
+    expect(res.body.data.shippingInfo).toMatchObject({ fullName: "Rahim Uddin", phone: "01711000000", address: "12 Road", city: "Dhaka" });
+    // Not pushed out of the list for a minute
+    expect((await list()).items[0].shippingInfo.fullName).toBe("Rahim Uddin");
+
+    await request(app.server).patch(`/api/v1/order/incomplete-orders/${row._id}`).set(staff()).send({ shippingInfo: { phone: "abc" } }).expect(400);
+    await request(app.server).patch(`/api/v1/order/incomplete-orders/${row._id}`).set(staff()).send({}).expect(400);
+
+    // The converted order carries the edited details
+    const created = await request(app.server).post(`/api/v1/order/incomplete-orders/${row._id}/convert`).set(staff()).expect(201);
+    const order = await runForTenant(velor.tenant._id, () => Order.findById(created.body.data.order._id).lean());
+    expect(order.shippingInfo).toMatchObject({ fullName: "Rahim Uddin", address: "12 Road", city: "Dhaka" });
+  });
+
   it("refuses to convert when an item is out of stock", async () => {
     await addToCart({ productId: String(cola._id), quantity: 2 });
     await saveIncomplete({ shippingInfo: { phone: "01711000000" } }).expect(200);

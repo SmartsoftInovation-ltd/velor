@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import moment from "moment";
 import toast from "react-hot-toast";
-import { MdDelete } from "react-icons/md";
+import { MdDelete, MdEdit } from "react-icons/md";
 import { IoIosPrint } from "react-icons/io";
 import { TbChevronDown, TbShieldSearch, TbSticker2 } from "react-icons/tb";
 import { FaEye, FaSearch, FaSync, FaTimes } from "react-icons/fa";
@@ -21,6 +21,7 @@ import { OptionsMenu, OptionsMenuItem, OptionsMenuSeparator } from "../../common
 import FraudCheckModal from "./FraudCheckModal";
 import OrderStatusModal from "./OrderStatusModal";
 import OrderStickerModal from "./OrderStickerModal";
+import EditShippingInfoModal from "./EditShippingInfoModal";
 import ShippingInfo from "./ShippingInfo";
 import { OrderItemDetails, OrderItemStack } from "./OrderItems";
 import { ChannelTag, PaymentPill } from "./orderUi";
@@ -33,7 +34,7 @@ interface Order {
   invoiceSerialId?: string | null;
   items: OrderItem[];
   guestId?: string | null;
-  shippingInfo: { fullName?: string; phone?: string; address?: string; city?: string; note?: string };
+  shippingInfo: { fullName?: string; phone?: string; email?: string; address?: string; city?: string; note?: string };
   orderFrom?: string;
   channel?: "web" | "pos";
   orderType?: string;
@@ -156,7 +157,7 @@ const StatusPill = ({ order, onStatus }: { order: Order; onStatus?: (order: Orde
   );
 };
 
-const Actions = ({ order, canDelete, onDelete, onSticker, onFraud }: { order: Order; canDelete: boolean; onDelete: (id: string) => void; onSticker: (id: string) => void; onFraud: (order: Order) => void }) => {
+const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit }: { order: Order; canDelete: boolean; onDelete: (id: string) => void; onSticker: (id: string) => void; onFraud: (order: Order) => void; onEdit?: (order: Order) => void }) => {
   const navigate = useNavigate();
   return (
     <div className="flex items-center justify-end gap-1.5">
@@ -166,6 +167,11 @@ const Actions = ({ order, canDelete, onDelete, onSticker, onFraud }: { order: Or
             <OptionsMenuItem tone="view" icon={<FaEye className="size-3.5" />} onClick={run(() => navigate(`/orderdetails/${order._id}`))}>
               View Details
             </OptionsMenuItem>
+            {onEdit && (
+              <OptionsMenuItem tone="edit" icon={<MdEdit className="size-4" />} onClick={run(() => onEdit(order))}>
+                Edit Info
+              </OptionsMenuItem>
+            )}
             <OptionsMenuItem icon={<TbShieldSearch className="size-4" />} onClick={run(() => onFraud(order))}>
               Fraud Check
             </OptionsMenuItem>
@@ -213,6 +219,8 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [stickerId, setStickerId] = useState<string | null>(null);
   const [statusOrder, setStatusOrder] = useState<Order | null>(null);
+  // The customer's checkout details, corrected from the list
+  const [editOrder, setEditOrder] = useState<Order | null>(null);
   const [fraudOrder, setFraudOrder] = useState<Order | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -359,7 +367,7 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
                 <ChannelTag channel={order.channel} source={order.orderFrom} />
               </div>
               <div className="border-t border-gray-100 pt-3 dark:border-white/[0.05]">
-                <Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} />
+                <Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} onEdit={canEdit ? setEditOrder : undefined} />
               </div>
             </div>
           )}
@@ -407,7 +415,7 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
                         <TableCell className={CELL}><PaymentPill method={order.paymentMethod} status={order.paymentStatus} /></TableCell>
                         <TableCell className={CELL}><ChannelTag channel={order.channel} source={order.orderFrom} /></TableCell>
                         <TableCell className={CELL}><StatusPill order={order} onStatus={canEdit ? setStatusOrder : undefined} /></TableCell>
-                        <TableCell className={`${CELL} ${STICKY_ACTIONS} !overflow-visible`}><Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} /></TableCell>
+                        <TableCell className={`${CELL} ${STICKY_ACTIONS} !overflow-visible`}><Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} onEdit={canEdit ? setEditOrder : undefined} /></TableCell>
                       </TableRow>
                       {expanded.has(order._id) ? (
                         <TableRow className="bg-gray-50/70 dark:bg-white/[0.02]">
@@ -428,6 +436,18 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
       <OrderStickerModal orderId={stickerId} onClose={() => setStickerId(null)} />
       {statusOrder && <OrderStatusModal order={statusOrder} onClose={() => setStatusOrder(null)} onChanged={changed} />}
       {fraudOrder && <FraudCheckModal order={fraudOrder} onClose={() => setFraudOrder(null)} />}
+      <EditShippingInfoModal
+        isOpen={Boolean(editOrder)}
+        onClose={() => setEditOrder(null)}
+        title={`Edit order ${editOrder?.invoiceId ?? ""}`.trim()}
+        shippingInfo={editOrder?.shippingInfo}
+        withNote
+        onSave={async (shippingInfo) => {
+          await axiosSecure.put(`/order/order-update/${editOrder!._id}`, { shippingInfo });
+          toast.success("Order information updated");
+          changed();
+        }}
+      />
 
       <Modal isOpen={Boolean(deleteId)} onClose={() => setDeleteId(null)}>
         <div className="p-8">

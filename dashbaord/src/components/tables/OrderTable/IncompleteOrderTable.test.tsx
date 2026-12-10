@@ -7,11 +7,13 @@ import IncompleteOrderTable from "./IncompleteOrderTable";
 const get = vi.fn();
 const post = vi.fn();
 const del = vi.fn();
+const patch = vi.fn();
 vi.mock("../../../hooks/useAxiosSecure", () => ({
   default: {
     get: (...a: unknown[]) => get(...a),
     post: (...a: unknown[]) => post(...a),
     delete: (...a: unknown[]) => del(...a),
+    patch: (...a: unknown[]) => patch(...a),
   },
 }));
 vi.mock("../../../context/AuthContext", () => ({ useAuth: () => ({ can: () => true }) }));
@@ -59,6 +61,30 @@ describe("IncompleteOrderTable", () => {
     const dialog = await screen.findByText("Convert to order?");
     await userEvent.click(within(dialog.parentElement as HTMLElement).getByRole("button", { name: "Create order" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/order/incomplete-orders/i1/convert"));
+  });
+
+  it("views the checkout: details, items and totals", async () => {
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "View incomplete order" }));
+    expect(await screen.findByText("Checkout information")).toBeTruthy();
+    expect(screen.getByText("2 × ৳500")).toBeTruthy();
+    expect(screen.getAllByText("Road 4").length).toBeGreaterThan(0);
+  });
+
+  it("edits the checkout information", async () => {
+    patch.mockResolvedValue({ data: {} });
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit checkout information" }));
+    const name = await screen.findByLabelText("Full name");
+    expect(name).toHaveValue("Rahim");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Rahim Uddin");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/order/incomplete-orders/i1", {
+        shippingInfo: { fullName: "Rahim Uddin", phone: "01711000000", email: "", city: "Dhaka", address: "Road 4" },
+      }),
+    );
   });
 
   it("deletes it after confirming", async () => {

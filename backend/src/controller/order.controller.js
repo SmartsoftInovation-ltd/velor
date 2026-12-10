@@ -22,6 +22,7 @@ const { emitToTenant } = require("../socket/socket");
 const { getTenantId } = require("../tenancy/context");
 const { statusCodes } = require("../constant/constant");
 const { logAudit } = require("@/service/audit.service");
+const { editShipping } = require("../utils/shippingInfo.util");
 
 // applyDeliveryCharge
 const applyDeliveryCharge = async (deliveryChargeID) => {
@@ -537,27 +538,42 @@ exports.updateOrder = asynchandeler(async (req, res) => {
     }
   }
 
-  // Update order fields
+  // Update order fields. Either may come alone: the status picker sends only
+  // the status, the Edit form only the shipping details.
   const previousStatus = singleOrder.orderStatus;
-  singleOrder.orderStatus = orderStatus;
-  singleOrder.shippingInfo = shippingInfo || singleOrder.shippingInfo;
+  const previousShipping = singleOrder.shippingInfo?.toObject?.() ?? singleOrder.shippingInfo ?? {};
+  if (orderStatus) singleOrder.orderStatus = orderStatus;
   singleOrder.followUp = req.user?._id || null;
-  if (shippingInfo) {
+  if (shippingInfo !== undefined) {
+    singleOrder.shippingInfo = editShipping(previousShipping, shippingInfo);
     singleOrder.orderType = "complete";
     singleOrder.isAutoPlaced = false;
   }
 
   await singleOrder.save();
 
-  logAudit({
-    req,
-    action: "STATUS_CHANGE",
-    entityType: "order",
-    entityId: singleOrder._id,
-    entityLabel: singleOrder.invoiceId,
-    before: { orderStatus: previousStatus },
-    after: { orderStatus: singleOrder.orderStatus },
-  });
+  if (orderStatus) {
+    logAudit({
+      req,
+      action: "STATUS_CHANGE",
+      entityType: "order",
+      entityId: singleOrder._id,
+      entityLabel: singleOrder.invoiceId,
+      before: { orderStatus: previousStatus },
+      after: { orderStatus: singleOrder.orderStatus },
+    });
+  }
+  if (shippingInfo !== undefined) {
+    logAudit({
+      req,
+      action: "UPDATE",
+      entityType: "order",
+      entityId: singleOrder._id,
+      entityLabel: singleOrder.invoiceId,
+      before: { shippingInfo: previousShipping },
+      after: { shippingInfo: singleOrder.shippingInfo },
+    });
+  }
 
   apiResponse.sendSuccess(
     res,

@@ -2,9 +2,9 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import moment from "moment";
-import { FaSearch } from "react-icons/fa";
+import { FaEye, FaSearch } from "react-icons/fa";
 import { FiCheckCircle } from "react-icons/fi";
-import { MdDelete } from "react-icons/md";
+import { MdDelete, MdEdit } from "react-icons/md";
 import axiosSecure from "../../../hooks/useAxiosSecure";
 import { useAuth } from "../../../context/AuthContext";
 import { showApiError } from "../../../utils/apiError";
@@ -14,6 +14,7 @@ import { Modal } from "../../ui/modal";
 import Tooltip from "../../common/Tooltip";
 import MobileCardList from "../../common/MobileCardList";
 import MobileCardRow from "../../common/MobileCardRow";
+import EditShippingInfoModal from "./EditShippingInfoModal";
 
 interface IncompleteLine {
   name: string;
@@ -39,6 +40,8 @@ const QUERY_KEY = ["incomplete-orders"];
 const taka = (amount: number) => `৳${(amount ?? 0).toLocaleString()}`;
 const ACTION = "size-10 p-0 !rounded border-none transition-all active:scale-90";
 const CONVERT = `${ACTION} !bg-accent-50 !text-accent-600 hover:!bg-accent-100 dark:!bg-accent-500/15 dark:!text-accent-400 dark:hover:!bg-accent-500/25`;
+const VIEW = `${ACTION} !bg-gray-100 !text-gray-600 hover:!bg-gray-200 hover:!text-gray-900 dark:!bg-white/5 dark:!text-gray-400 dark:hover:!bg-white/10`;
+const EDIT = `${ACTION} !bg-warning-50 !text-warning-600 hover:!bg-warning-100 hover:!text-warning-700 dark:!bg-warning-500/15 dark:!text-warning-400 dark:hover:!bg-warning-500/25`;
 const DELETE = `${ACTION} !bg-error-50 !text-error-600 hover:!bg-error-100 dark:!bg-error-500/15 dark:!text-error-400 dark:hover:!bg-error-500/25`;
 
 const StatusPill = () => (
@@ -58,6 +61,56 @@ const DateTime = ({ value }: { value: string }) =>
     <span>—</span>
   );
 
+const Detail = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div className="flex justify-between gap-4 py-1.5 text-sm">
+    <span className="shrink-0 text-gray-500 dark:text-gray-400">{label}</span>
+    <span className="min-w-0 break-words text-right font-medium text-gray-800 dark:text-white/90">{children || "—"}</span>
+  </div>
+);
+
+// Everything the shopper left: who, where, and the bag at the prices they saw
+const IncompleteOrderView = ({ row }: { row: IncompleteOrder }) => (
+  <div className="space-y-5">
+    <div>
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Incomplete order</h2>
+      <p className="text-xs text-gray-500 dark:text-gray-400">
+        Last changed {moment(row.updatedAt).format("DD MMM YYYY, hh:mm:ss A")}
+      </p>
+    </div>
+    <section>
+      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">Checkout information</h3>
+      <div className="divide-y divide-gray-100 rounded-xl border border-gray-100 px-4 dark:divide-white/5 dark:border-white/5">
+        <Detail label="Name">{row.shippingInfo.fullName}</Detail>
+        <Detail label="Phone">{row.shippingInfo.phone}</Detail>
+        <Detail label="Email">{row.shippingInfo.email}</Detail>
+        <Detail label="City">{row.shippingInfo.city}</Detail>
+        <Detail label="Address">{row.shippingInfo.address}</Detail>
+        <Detail label="Delivery">{row.deliveryCharge?.name}</Detail>
+      </div>
+    </section>
+    <section>
+      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">Items</h3>
+      <ul className="divide-y divide-gray-100 rounded-xl border border-gray-100 px-4 dark:divide-white/5 dark:border-white/5">
+        {row.items.map((line, index) => (
+          <li key={index} className="flex justify-between gap-4 py-2 text-sm">
+            <span className="min-w-0 text-gray-800 dark:text-white/90">
+              {line.name}
+              {line.optionLabel && line.optionLabel !== line.name && <span className="text-gray-500"> ({line.optionLabel})</span>}
+              <span className="block text-xs text-gray-500">{line.quantity} × {taka(line.unitPrice)}</span>
+            </span>
+            <span className="shrink-0 font-semibold tabular-nums text-gray-800 dark:text-white/90">{taka(line.totalPrice)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 px-4">
+        <Detail label="Subtotal">{taka(row.subtotal)}</Detail>
+        <Detail label="Delivery charge">{taka(row.deliveryAmount)}</Detail>
+        <Detail label="Total">{taka(row.finalAmount)}</Detail>
+      </div>
+    </section>
+  </div>
+);
+
 const itemsText = (row: IncompleteOrder) =>
   row.items.map((line) => `${line.name}${line.optionLabel && line.optionLabel !== line.name ? ` (${line.optionLabel})` : ""} × ${line.quantity}`).join(", ");
 
@@ -75,6 +128,8 @@ export default function IncompleteOrderTable() {
   const canDelete = can("incomplete-order", "delete");
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState<{ row: IncompleteOrder; action: "convert" | "delete" } | null>(null);
+  const [viewing, setViewing] = useState<IncompleteOrder | null>(null);
+  const [editing, setEditing] = useState<IncompleteOrder | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: QUERY_KEY,
@@ -116,6 +171,18 @@ export default function IncompleteOrderTable() {
 
   const actions = (row: IncompleteOrder) => (
     <>
+      <Tooltip text="View">
+        <Button size="sm" className={VIEW} aria-label="View incomplete order" onClick={() => setViewing(row)}>
+          <FaEye className="size-4" />
+        </Button>
+      </Tooltip>
+      {canConvert && (
+        <Tooltip text="Edit checkout information">
+          <Button size="sm" className={EDIT} aria-label="Edit checkout information" onClick={() => setEditing(row)}>
+            <MdEdit className="size-4" />
+          </Button>
+        </Tooltip>
+      )}
       {canConvert && (
         <Tooltip text="Convert to order">
           <Button size="sm" className={CONVERT} aria-label="Convert to order" onClick={() => setPending({ row, action: "convert" })}>
@@ -238,6 +305,21 @@ export default function IncompleteOrderTable() {
           </table>
         </div>
       )}
+
+      <Modal isOpen={Boolean(viewing)} onClose={() => setViewing(null)} className="max-w-lg p-6">
+        {viewing && <IncompleteOrderView row={viewing} />}
+      </Modal>
+
+      <EditShippingInfoModal
+        isOpen={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        shippingInfo={editing?.shippingInfo}
+        onSave={async (shippingInfo) => {
+          await axiosSecure.patch(`/order/incomplete-orders/${editing!._id}`, { shippingInfo });
+          toast.success("Checkout information updated");
+          await queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+        }}
+      />
 
       <Modal isOpen={Boolean(pending)} onClose={() => !act.isPending && setPending(null)} className="max-w-md p-6">
         {pending && (

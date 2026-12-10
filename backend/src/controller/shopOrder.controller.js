@@ -49,13 +49,7 @@ const requireStore = () => {
 };
 
 // The address fields an order keeps, trimmed and capped; anything else is dropped
-const SHIPPING_FIELDS = { fullName: 120, phone: 20, email: 120, address: 300, city: 60, postalCode: 12, note: 300 };
-const cleanShipping = (input) =>
-  Object.fromEntries(
-    Object.entries(SHIPPING_FIELDS)
-      .map(([key, max]) => [key, typeof input?.[key] === "string" ? input[key].trim().slice(0, max) : ""])
-      .filter(([, value]) => value),
-  );
+const { cleanShipping, PHONE } = require("../utils/shippingInfo.util");
 
 /**
  * Re-prices the cart from current product and variant documents.
@@ -475,8 +469,6 @@ exports.createOrder = asynchandeler(async (req, res) => {
   });
 });
 
-// A phone number as typed: digits, with spaces, dashes or a leading +
-const PHONE = /^\+?[\d\s-]{6,20}$/;
 
 /**
  * The bag as it stands, for an incomplete order. Unlike priceCart it never

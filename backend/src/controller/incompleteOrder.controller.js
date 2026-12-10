@@ -8,6 +8,10 @@ const { emitToTenant } = require("../socket/socket");
 const { getTenantId } = require("../tenancy/context");
 const { refreshCatalogue } = require("../service/onlinePayment.service");
 const { commitOrder, priceCart, findDelivery } = require("./shopOrder.controller");
+const { editShipping } = require("../utils/shippingInfo.util");
+
+// What a started checkout holds (shopper's own fields on the website)
+const INCOMPLETE_FIELDS = ["fullName", "phone", "email", "address", "city"];
 
 // A checkout shows here once the shopper has stopped typing for this long
 const QUIET_MS = 60 * 1000;
@@ -43,6 +47,27 @@ exports.list = asynchandeler(async (req, res) => {
     page,
     hasMore: page * limit < total,
   });
+});
+
+/** One started checkout, for the dashboard's View */
+exports.getOne = asynchandeler(async (req, res) => {
+  const row = await findIncomplete(req.params.id);
+  await row.populate("deliveryCharge", "name");
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Incomplete order", { ...row.toObject(), orderStatus: "Incomplete" });
+});
+
+/**
+ * Staff correct the checkout details (name, phone, email, address, city), e.g.
+ * after calling the shopper, before converting it. The list position is kept:
+ * the row is not treated as freshly typed, so it does not vanish for a minute.
+ */
+exports.update = asynchandeler(async (req, res) => {
+  const row = await findIncomplete(req.params.id);
+  const current = row.shippingInfo?.toObject?.() ?? {};
+  const shippingInfo = editShipping(current, req.body?.shippingInfo, INCOMPLETE_FIELDS);
+  await IncompleteOrder.updateOne({ _id: row._id }, { $set: { shippingInfo } }, { timestamps: false });
+  const saved = await IncompleteOrder.findById(row._id).populate("deliveryCharge", "name").lean();
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Incomplete order updated", { ...saved, orderStatus: "Incomplete" });
 });
 
 exports.remove = asynchandeler(async (req, res) => {

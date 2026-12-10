@@ -377,6 +377,26 @@ describe("commerce: coupons, cart, checkout, orders, payments", () => {
       expect((await productNow()).stock).toBe(10);
     });
 
+    it("edits the shipping details alone, keeping the status and the fields not sent", async () => {
+      const order = await seedOrder();
+      await staff().put(`/order/order-update/${order._id}`).send({ orderStatus: "Confirmed" }).expect(200);
+      await staff()
+        .put(`/order/order-update/${order._id}`)
+        .send({ shippingInfo: { fullName: " Karim Uddin ", phone: "01812345678", city: "Chattogram", hacker: "x" } })
+        .expect(200);
+      const saved = await inTenant(() => Order.findById(order._id).lean());
+      expect(saved.orderStatus).toBe("Confirmed");
+      expect(saved.shippingInfo).toMatchObject({ fullName: "Karim Uddin", phone: "01812345678", city: "Chattogram", address: "Dhaka" });
+      expect(saved.shippingInfo.hacker).toBeUndefined();
+    });
+
+    it("refuses shipping details without a valid phone or with a bad email", async () => {
+      const order = await seedOrder();
+      await staff().put(`/order/order-update/${order._id}`).send({ shippingInfo: { phone: "" } }).expect(400);
+      await staff().put(`/order/order-update/${order._id}`).send({ shippingInfo: { email: "not-an-email" } }).expect(400);
+      expect((await inTenant(() => Order.findById(order._id).lean())).shippingInfo.phone).toBe("01712345678");
+    });
+
     it("lists, reads, tracks, counts and searches orders of this store only", async () => {
       const order = await seedOrder({ invoiceId: "INV-TRACK1" });
       const other = await tenantFactory.create({ slug: "otherorders" });

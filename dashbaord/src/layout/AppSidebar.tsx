@@ -101,7 +101,13 @@ const AppSidebar: React.FC = () => {
     subIndex: number;
   } | null>(null);
 
-  const sidebarSections = useSidebarSections();
+  // Inside the Platform Console the sidebar is the console's own menu: the
+  // store's modules belong to the dashboard, not to the console.
+  const allSections = useSidebarSections();
+  const inConsole = location.pathname === "/platform" || location.pathname.startsWith("/platform/");
+  const sidebarSections = inConsole
+    ? allSections.filter((section) => section.type === "platformConsole")
+    : allSections;
 
   // ---------- ACTIVE STATE ----------
   const isActive = useCallback(

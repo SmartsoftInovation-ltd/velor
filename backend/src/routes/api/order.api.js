@@ -15,7 +15,10 @@ _.route("/web-notifications/:id/seen").patch(authGuard, authorize("order", "view
 
 // Checkouts shoppers left on the website without ordering
 _.route("/incomplete-orders").get(authGuard, authorize("incomplete-order", "view"), incompleteOrderController.list);
-_.route("/incomplete-orders/:id").delete(authGuard, authorize("incomplete-order", "delete"), incompleteOrderController.remove);
+_.route("/incomplete-orders/:id")
+  .get(authGuard, authorize("incomplete-order", "view"), incompleteOrderController.getOne)
+  .patch(authGuard, authorize("incomplete-order", "edit"), incompleteOrderController.update)
+  .delete(authGuard, authorize("incomplete-order", "delete"), incompleteOrderController.remove);
 _.route("/incomplete-orders/:id/convert").post(authGuard, authorize("incomplete-order", "edit"), incompleteOrderController.convert);
 
 _.route("/createorder").post(authGuard, authorize("order", "add"), orderController.createOrder);

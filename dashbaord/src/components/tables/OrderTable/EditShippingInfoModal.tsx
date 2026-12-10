@@ -1,140 +1,128 @@
 import { useEffect, useState } from "react";
 import { Modal } from "../../ui/modal";
-import Input from "../../form/input/InputField";
-import Button from "../../ui/button/Button";
-import axiosSecure from "../../../hooks/useAxiosSecure";
-import toast from "react-hot-toast";
 import { showApiError } from "../../../utils/apiError";
 
-interface EditShippingInfoModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  orderId: string | null;
-  shippingInfo: any;
-  fetchOrders: () => void;
-}
+export type ShippingFields = {
+  fullName?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  city?: string;
+  note?: string;
+};
 
+type Field = { key: keyof ShippingFields; label: string; type?: string; wide?: boolean; required?: boolean; max: number };
+
+// The same fields, and limits, the website checkout takes
+const FIELDS: Field[] = [
+  { key: "fullName", label: "Full name", max: 120 },
+  { key: "phone", label: "Phone", type: "tel", required: true, max: 20 },
+  { key: "email", label: "Email", type: "email", max: 120 },
+  { key: "city", label: "City / District", max: 60 },
+  { key: "address", label: "Address", wide: true, max: 300 },
+  { key: "note", label: "Delivery note", wide: true, max: 300 },
+];
+
+const inputClass =
+  "h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-base md:text-sm text-gray-800 placeholder:text-gray-400 focus:border-accent-500 focus:outline-none focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+
+/**
+ * Edit the customer's checkout details: a web order's or an incomplete
+ * order's. `withNote` adds the delivery note, which only placed orders keep.
+ * `onSave` gets only the details; the caller sends them and refreshes.
+ */
 export default function EditShippingInfoModal({
   isOpen,
   onClose,
-  orderId,
+  title = "Edit checkout information",
   shippingInfo,
-  fetchOrders,
-}: EditShippingInfoModalProps) {
-  const [formData, setFormData] = useState(shippingInfo || {});
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  withNote = false,
+  onSave,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  title?: string;
+  shippingInfo?: ShippingFields | null;
+  withNote?: boolean;
+  onSave: (info: ShippingFields) => Promise<void>;
+}) {
+  const fields = FIELDS.filter((f) => withNote || f.key !== "note");
+  const [form, setForm] = useState<ShippingFields>({});
+  const [saving, setSaving] = useState(false);
 
-  // The modal stays mounted, so reload the fields each time it opens —
-  // otherwise it keeps showing whichever order it was first created with.
+  // The modal stays mounted: reload the fields each time it opens
   useEffect(() => {
-    if (isOpen) setFormData(shippingInfo || {});
-  }, [isOpen, shippingInfo]);
+    if (!isOpen) return;
+    setForm(Object.fromEntries(fields.map((f) => [f.key, shippingInfo?.[f.key] ?? ""])) as ShippingFields);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, shippingInfo, withNote]);
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
-  const handleSubmit = async () => {
-    // Guard against a second click while the first request is still running.
-    if (isSubmitting) return;
-    setIsSubmitting(true);
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
     try {
-      if (!orderId) return;
-
-      await axiosSecure.put(`/order/order-update/${orderId}`, {
-        shippingInfo: formData,
-      });
-
-      toast.success("Shipping info updated successfully.");
-      fetchOrders();
+      await onSave(form);
       onClose();
     } catch (error) {
-      console.error("Error updating order:", error);
-      showApiError(error, "Failed to update order. Try again.");
+      showApiError(error, "Could not save the details");
     } finally {
-      setIsSubmitting(false);
+      setSaving(false);
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
-      <div className="p-8">
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">Edit Shipping Info</h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-5">
-          <Input
-            name="fullName"
-            value={formData.fullName || ""}
-            onChange={handleChange}
-            placeholder="Full Name"
-          />
-          <Input
-            name="phone"
-            value={formData.phone || ""}
-            onChange={handleChange}
-            placeholder="Phone"
-          />
-          <Input
-            name="email"
-            value={formData.email || ""}
-            onChange={handleChange}
-            placeholder="Email"
-          />
-          <Input
-            name="address"
-            value={formData.address || ""}
-            onChange={handleChange}
-            placeholder="Address"
-          />
-          <Input
-            name="country"
-            value={formData.country || ""}
-            onChange={handleChange}
-            placeholder="Country"
-          />
-
-          {/* Delivery Zone Dropdown */}
-          <div className="md:col-span-2">
-            <label htmlFor="ship-zone" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Delivery Zone
-            </label>
-            <select
-              id="ship-zone"
-              name="deliveryZone"
-              value={formData.deliveryZone || ""}
-              onChange={handleChange}
-              className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-base md:text-sm text-gray-800 focus:border-accent-300 focus:outline-none focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
-            >
-              <option value="">-- Select Zone --</option>
-              <option value="inside_dhaka">Inside Dhaka</option>
-              <option value="outside_dhaka">Outside Dhaka</option>
-              <option value="sub_area">Sub Area</option>
-            </select>
-          </div>
+    <Modal isOpen={isOpen} onClose={() => !saving && onClose()} className="max-w-xl p-6">
+      <form onSubmit={submit}>
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
+        <div className="grid grid-cols-1 gap-4 py-5 md:grid-cols-2">
+          {fields.map(({ key, label, type, wide, required, max }) => (
+            <div key={key} className={wide ? "md:col-span-2" : ""}>
+              <label htmlFor={`ship-${key}`} className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                {label}
+                {required && <span className="text-error-500"> *</span>}
+              </label>
+              {key === "address" || key === "note" ? (
+                <textarea
+                  id={`ship-${key}`}
+                  rows={2}
+                  maxLength={max}
+                  value={form[key] ?? ""}
+                  onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+                  className={`${inputClass} h-auto resize-none py-2.5`}
+                />
+              ) : (
+                <input
+                  id={`ship-${key}`}
+                  type={type ?? "text"}
+                  required={required}
+                  maxLength={max}
+                  value={form[key] ?? ""}
+                  onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+                  className={inputClass}
+                />
+              )}
+            </div>
+          ))}
         </div>
-
-        <div className="flex gap-3 mt-4">
-          <Button onClick={onClose} variant="outline" className="flex-1 rounded-xl py-2.5 text-sm">
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={isSubmitting}
-            className="flex-1 !bg-accent-500 hover:!bg-accent-600 !text-white !rounded-xl py-2.5 text-sm font-semibold"
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="shine flex-1 rounded-xl bg-gray-100 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-200 disabled:opacity-50 dark:bg-white/5 dark:text-gray-300"
           >
-            {isSubmitting ? (
-              <span className="flex items-center justify-center gap-2">
-                <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                Saving...
-              </span>
-            ) : (
-              "Save"
-            )}
-          </Button>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving || !form.phone?.trim()}
+            className="shine flex-1 rounded-xl bg-accent-500 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-600 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
         </div>
-      </div>
+      </form>
     </Modal>
   );
 }
