@@ -6,6 +6,7 @@ import BrandMark from "../components/auth/BrandMark";
 import { errorMessage } from "./api";
 import { usePlatformAuth } from "./PlatformAuthContext";
 import type { OtpChallenge } from "./endpoints";
+import ForgotPasswordForm from "./ForgotPasswordForm";
 
 const CAPABILITIES = [
   { icon: FiUsers, title: "Create and manage sellers", text: "Provision a store and its owner in one step" },
@@ -40,6 +41,9 @@ const PlatformGate = ({ children }: { children: ReactNode }) => {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Forgot password takes over the form side until it is done or cancelled
+  const [forgot, setForgot] = useState(false);
+  const [notice, setNotice] = useState("");
   const codeRef = useRef<HTMLInputElement>(null);
 
   // Pick up a session opened on an earlier visit, so the console asks for the
@@ -81,6 +85,7 @@ const PlatformGate = ({ children }: { children: ReactNode }) => {
 
   const submitCredentials = (event: React.FormEvent) => {
     event.preventDefault();
+    setNotice("");
     return run(async () => {
       setChallenge(await startSignIn({ email: email.trim(), password }));
       setCode("");
@@ -127,7 +132,16 @@ const PlatformGate = ({ children }: { children: ReactNode }) => {
           <div className="w-full max-w-[26rem]">
             <BrandMark className="size-11 rounded-2xl" />
 
-            {challenge ? (
+            {forgot ? (
+              <ForgotPasswordForm
+                onCancel={() => setForgot(false)}
+                onDone={() => {
+                  setForgot(false);
+                  setPassword("");
+                  setNotice("Password reset. Sign in with your new password.");
+                }}
+              />
+            ) : challenge ? (
               <form onSubmit={submitCode} className="mt-7">
                 <h1 className="text-[32px] font-bold leading-tight tracking-tight text-gray-900 dark:text-white">Check your phone</h1>
                 <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
@@ -231,7 +245,20 @@ const PlatformGate = ({ children }: { children: ReactNode }) => {
                   </div>
 
                   <div>
-                    <label htmlFor="platform-password" className={labelClass}>Password</label>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label htmlFor="platform-password" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Password</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError("");
+                          setNotice("");
+                          setForgot(true);
+                        }}
+                        className="text-xs font-semibold text-accent-600 transition hover:text-accent-700"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
                     <div className="relative">
                       <FiLock className={iconClass} />
                       <input
@@ -259,6 +286,9 @@ const PlatformGate = ({ children }: { children: ReactNode }) => {
                   </div>
                 </div>
 
+                {notice && !error && (
+                  <p role="status" className="mt-4 rounded-xl bg-accent-50 px-3.5 py-2.5 text-sm text-accent-700 dark:bg-accent-500/15 dark:text-accent-400">{notice}</p>
+                )}
                 {error && <p role="alert" className="mt-4 rounded-xl bg-error-50 px-3.5 py-2.5 text-sm text-error-600 dark:bg-error-500/10">{error}</p>}
 
                 <button

@@ -7,7 +7,9 @@ const store = new Map();
 const alive = (entry) => entry && (entry.expiresAt === null || entry.expiresAt > Date.now());
 
 const cache = {
-  async set(key, value, mode, seconds) {
+  async set(key, value, mode, seconds, flag) {
+    // NX: only when the key is not already there (null otherwise, as Redis answers)
+    if (flag === "NX" && alive(store.get(key))) return null;
     const ttlMs = mode === "EX" ? Number(seconds) * 1000 : null;
     store.set(key, { value, expiresAt: ttlMs === null ? null : Date.now() + ttlMs });
     return "OK";

@@ -44,7 +44,7 @@ platformApi.interceptors.request.use((config) => {
 });
 
 type Retryable = InternalAxiosRequestConfig & { _retry?: boolean };
-const NO_REFRESH = ["/auth/login", "/auth/refresh", "/auth/logout"];
+const NO_REFRESH = ["/auth/login", "/auth/refresh", "/auth/logout", "/auth/forgot-password", "/auth/reset-password"];
 
 let refreshing: Promise<string> | null = null;
 const refresh = () => {

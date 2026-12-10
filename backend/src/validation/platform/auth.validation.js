@@ -32,6 +32,18 @@ const platformResendOtpSchema = joi.object({
   challengeId: challengeId.optional(),
 });
 
+// Forgot password, step 1: the operator's own phone gets a reset code
+const platformForgotPasswordSchema = joi.object({
+  phone: platformPhone.required(),
+});
+
+// Step 2: the code from that text and the new password
+const platformResetPasswordSchema = joi.object({
+  challengeId,
+  code: joi.string().trim().pattern(/^\d{6}$/).required(),
+  password: joi.string().min(PLATFORM_PASSWORD_MIN_LENGTH).max(128).required(),
+});
+
 // An operator editing their own account. Role and isActive are absent on
 // purpose — those stay with a superadmin on /platform/users.
 const platformUpdateMeSchema = joi
@@ -50,5 +62,7 @@ module.exports = {
   platformOtpSchema,
   platformResendOtpSchema,
   platformUpdateMeSchema,
+  platformForgotPasswordSchema,
+  platformResetPasswordSchema,
   platformPhone,
 };

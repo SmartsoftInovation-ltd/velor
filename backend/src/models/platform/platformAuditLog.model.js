@@ -7,6 +7,9 @@ const PLATFORM_AUDIT_ACTIONS = [
   "PLATFORM_LOGIN_OTP_SENT",
   "PLATFORM_LOGIN_OTP_FAILED",
   "PLATFORM_LOGOUT",
+  // Forgot password: a reset code was texted, and the password was reset with it
+  "PLATFORM_PASSWORD_RESET_OTP_SENT",
+  "PLATFORM_PASSWORD_RESET",
   // An operator changed their own name, email or password
   "PLATFORM_PROFILE_UPDATED",
   // A superadmin removed another operator's account

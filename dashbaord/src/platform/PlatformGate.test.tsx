@@ -19,6 +19,8 @@ const verifyOtp = vi.fn();
 const resendOtp = vi.fn();
 const me = vi.fn();
 const logout = vi.fn();
+const forgotPassword = vi.fn();
+const resetPassword = vi.fn();
 vi.mock("./endpoints", () => ({
   authApi: {
     login: (...a: unknown[]) => login(...a),
@@ -26,6 +28,8 @@ vi.mock("./endpoints", () => ({
     resendOtp: (...a: unknown[]) => resendOtp(...a),
     me: (...a: unknown[]) => me(...a),
     logout: (...a: unknown[]) => logout(...a),
+    forgotPassword: (...a: unknown[]) => forgotPassword(...a),
+    resetPassword: (...a: unknown[]) => resetPassword(...a),
   },
 }));
 vi.mock("../context/AuthContext", () => ({ useAuth: () => ({ user: { _id: "u1" }, isLoading: false }) }));
@@ -174,4 +178,50 @@ describe("PlatformGate", () => {
     resolveMe(operator);
     expect(await screen.findByText("platform page")).toBeInTheDocument();
   });
+
+describe("PlatformGate forgot password", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setPlatformToken(null);
+    refreshSession.mockRejectedValue(new Error("no cookie"));
+  });
+
+  it("texts a code to the phone, resets with the code and a new password, then back to sign in", async () => {
+    forgotPassword.mockResolvedValue({ ...challenge, phone: "01*******78" });
+    resetPassword.mockResolvedValue(undefined);
+    renderGate();
+
+    await userEvent.click(await screen.findByRole("button", { name: /forgot password/i }));
+    await userEvent.type(screen.getByLabelText(/phone number/i), "01812345678");
+    await userEvent.click(screen.getByRole("button", { name: /send reset code/i }));
+    expect(forgotPassword).toHaveBeenCalledWith({ phone: "01812345678" });
+
+    await userEvent.type(await screen.findByLabelText(/reset code/i), "123456");
+    await userEvent.type(screen.getByLabelText("New password"), "New-Pass9");
+    await userEvent.type(screen.getByLabelText("Confirm new password"), "New-Pass9");
+    await userEvent.click(screen.getByRole("button", { name: /reset password/i }));
+
+    await waitFor(() =>
+      expect(resetPassword).toHaveBeenCalledWith({ challengeId: challenge.challengeId, code: "123456", password: "New-Pass9" }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(/sign in with your new password/i);
+    expect(screen.getByRole("button", { name: /continue/i })).toBeInTheDocument();
+  });
+
+  it("refuses two passwords that differ", async () => {
+    forgotPassword.mockResolvedValue(challenge);
+    renderGate();
+    await userEvent.click(await screen.findByRole("button", { name: /forgot password/i }));
+    await userEvent.type(screen.getByLabelText(/phone number/i), "01812345678");
+    await userEvent.click(screen.getByRole("button", { name: /send reset code/i }));
+    await userEvent.type(await screen.findByLabelText(/reset code/i), "123456");
+    await userEvent.type(screen.getByLabelText("New password"), "New-Pass9");
+    await userEvent.type(screen.getByLabelText("Confirm new password"), "Other-Pass9");
+    await userEvent.click(screen.getByRole("button", { name: /reset password/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/do not match/i);
+    expect(resetPassword).not.toHaveBeenCalled();
+  });
+});
+
 });

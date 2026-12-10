@@ -125,6 +125,61 @@ exports.resendOtp = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.OK, "A new sign-in code has been sent", challenge);
 });
 
+// Forgot password, step 1. The answer looks the same whether or not the phone
+// belongs to an operator, so it cannot be used to find out who has an account.
+exports.forgotPassword = asynchandeler(async (req, res) => {
+  getPlatformAuthConfig();
+  const { phone } = req.body;
+
+  if (!(await otp.claimResetSlot(phone))) {
+    throw new customError(
+      `Please wait ${otp.RESEND_AFTER_SECONDS} seconds before asking for another code.`,
+      statusCodes.TOO_MANY_REQUESTS,
+      "OTP_RESEND_TOO_SOON",
+    );
+  }
+
+  const user = await PlatformUser.findOne({ phone, isActive: true });
+  if (!user) {
+    return apiResponse.sendSuccess(res, statusCodes.OK, "A reset code has been sent", otp.decoyChallenge(phone));
+  }
+
+  let challenge;
+  try {
+    challenge = await otp.startChallenge(user, { purpose: "reset" });
+  } catch (error) {
+    console.error("Platform reset code could not be sent:", error.message);
+    throw new customError(
+      "Could not send the reset code. Please try again or contact support.",
+      statusCodes.SERVICE_UNAVAILABLE,
+      "OTP_SEND_FAILED",
+    );
+  }
+
+  await recordPlatformAudit({ req, actor: user, action: "PLATFORM_PASSWORD_RESET_OTP_SENT" });
+  return apiResponse.sendSuccess(res, statusCodes.OK, "A reset code has been sent", challenge);
+});
+
+// Step 2: the texted code sets the new password. Every session the operator
+// had ends; they sign in again with the new password (and a sign-in code).
+exports.resetPassword = asynchandeler(async (req, res) => {
+  getPlatformAuthConfig();
+  const { challengeId, code, password } = req.body;
+
+  const result = await otp.verifyChallenge(challengeId, code, "reset");
+  if (!result.ok) throw new customError("Invalid or expired code", statusCodes.UNAUTHORIZED, "OTP_INVALID");
+
+  const user = await PlatformUser.findById(result.sub).select("+password");
+  if (!user || !user.isActive) throw new customError("Invalid or expired code", statusCodes.UNAUTHORIZED, "OTP_INVALID");
+
+  user.password = password;
+  user.tokenVersion += 1;
+  await user.save();
+
+  await recordPlatformAudit({ req, actor: user, action: "PLATFORM_PASSWORD_RESET" });
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Password reset. Sign in with your new password.");
+});
+
 exports.refresh = asynchandeler(async (req, res) => {
   const token = req.cookies?.[REFRESH_COOKIE];
   if (!token) throw new customError("Unauthorized", statusCodes.UNAUTHORIZED);
