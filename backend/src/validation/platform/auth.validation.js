@@ -1,4 +1,5 @@
 const joi = require("joi");
+const { PLATFORM_PASSWORD_MIN_LENGTH } = require("../../constant/constant");
 
 const email = joi.string().trim().lowercase().email({ tlds: { allow: false } }).required();
 const challengeId = joi.string().trim().uuid().required();
@@ -38,7 +39,7 @@ const platformUpdateMeSchema = joi
     name: joi.string().trim().min(2).max(100),
     email: joi.string().trim().lowercase().email({ tlds: { allow: false } }),
     phone: platformPhone,
-    password: joi.string().min(12),
+    password: joi.string().min(PLATFORM_PASSWORD_MIN_LENGTH),
     // Required by the controller for an email, phone or password change
     currentPassword: joi.string(),
   })

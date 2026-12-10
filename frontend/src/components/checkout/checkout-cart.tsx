@@ -6,8 +6,8 @@ import { AppImage } from "@/components/ui/app-image";
 import { TrashIcon } from "@/components/ui/icons";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import type { CartLine } from "@/lib/cart/types";
+import { taka } from "@/lib/money";
 
-const taka = (amount: number) => `৳${amount.toLocaleString()}`;
 
 /** The bag, editable in place: quantity and remove change the cart the summary totals. */
 export function CheckoutCart({

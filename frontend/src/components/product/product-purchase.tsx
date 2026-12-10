@@ -9,6 +9,7 @@ import { BuyActions } from "./buy-actions";
 import { ProductOptions } from "./product-options";
 import { QuickViewOptions } from "./quick-view-options";
 import { SizeChartButton } from "./size-chart-button";
+import { taka } from "@/lib/money";
 
 /**
  * Price, availability and the buy controls, which all follow the selected
@@ -66,10 +67,10 @@ export function ProductPurchase({
   return (
     <div className="space-y-4">
       <p className="flex items-baseline gap-3" aria-live="polite">
-        <span className="text-h1 font-bold tabular text-success-text">৳ {shownPrice.toLocaleString()}</span>
+        <span className="text-h1 font-bold tabular text-success-text">{taka(shownPrice)}</span>
         {wasPrice && wasPrice > shownPrice ? (
           <span className="text-h3 font-medium tabular text-text-tertiary line-through">
-            ৳{wasPrice.toLocaleString()}
+            {taka(wasPrice)}
           </span>
         ) : null}
       </p>

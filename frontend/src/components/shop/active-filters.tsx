@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CloseIcon } from "@/components/ui/icons";
 import { buildShopHref, toggleValue } from "@/lib/catalog/query-params";
 import type { ShopQuery, Taxonomy } from "@/lib/catalog/types";
+import { taka } from "@/lib/money";
 
 type Chip = { label: string; href: string };
 
@@ -64,8 +65,8 @@ function buildChips(query: ShopQuery, taxonomy: Taxonomy): Chip[] {
   }
 
   if (query.minPrice !== undefined || query.maxPrice !== undefined) {
-    const from = query.minPrice ? `৳${query.minPrice.toLocaleString()}` : "৳0";
-    const to = query.maxPrice ? `৳${query.maxPrice.toLocaleString()}` : "up";
+    const from = query.minPrice ? taka(query.minPrice) : taka(0);
+    const to = query.maxPrice ? taka(query.maxPrice) : "up";
     chips.push({
       label: `${from} – ${to}`,
       href: buildShopHref(query, { minPrice: undefined, maxPrice: undefined }),

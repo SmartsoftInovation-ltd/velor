@@ -14,22 +14,22 @@ type Props = { errors?: Partial<Record<CheckoutField, string>>; draft?: Checkout
 /** Who the order is for and where it goes. Plain inputs read by the form on submit; errors come back from the server. */
 export function BillingForm({ errors = {}, draft }: Props) {
   return (
-    <CheckoutCard title="Billing & Shipping" className="h-full">
+    <CheckoutCard title="ডেলিভারির তথ্য" className="h-full">
       <div className="grid gap-4">
-        <Field label="Full Name" required htmlFor="checkout-full-name">
+        <Field label="পূর্ণ নাম" required htmlFor="checkout-full-name">
           <Input
             id="checkout-full-name"
             name="fullName"
             defaultValue={draft?.fullName}
             required
             autoComplete="name"
-            placeholder="Your full name"
+            placeholder="আপনার পূর্ণ নাম"
             aria-invalid={Boolean(errors.fullName)}
           />
           <FieldError message={errors.fullName} />
         </Field>
 
-        <Field label="Phone" required htmlFor="checkout-phone" hint="The courier calls this number before delivery.">
+        <Field label="মোবাইল নাম্বার" required htmlFor="checkout-phone" hint="ডেলিভারির আগে কুরিয়ার এই নাম্বারে কল করবে।">
           <Input
             id="checkout-phone"
             name="phone"
@@ -43,7 +43,7 @@ export function BillingForm({ errors = {}, draft }: Props) {
           <FieldError message={errors.phone} />
         </Field>
 
-        <Field label="Email (optional)" htmlFor="checkout-email">
+        <Field label="ইমেইল (ঐচ্ছিক)" htmlFor="checkout-email">
           <Input
             id="checkout-email"
             name="email"
@@ -56,7 +56,7 @@ export function BillingForm({ errors = {}, draft }: Props) {
           <FieldError message={errors.email} />
         </Field>
 
-        <Field label="City" required htmlFor="checkout-city">
+        <Field label="জেলা" required htmlFor="checkout-city">
           {/* Native select: the browser owns the choice; the form reads it on submit */}
           <div className="relative">
             <select
@@ -77,7 +77,7 @@ export function BillingForm({ errors = {}, draft }: Props) {
           <FieldError message={errors.city} />
         </Field>
 
-        <Field label="Address" required htmlFor="checkout-address">
+        <Field label="সম্পূর্ণ ঠিকানা" required htmlFor="checkout-address">
           <textarea
             id="checkout-address"
             name="address"
@@ -85,7 +85,7 @@ export function BillingForm({ errors = {}, draft }: Props) {
             defaultValue={draft?.address}
             required
             autoComplete="street-address"
-            placeholder="House, road, area"
+            placeholder="বাসা, রোড, এলাকা"
             aria-invalid={Boolean(errors.address)}
             className={`${BOX} resize-none py-2.5`}
           />

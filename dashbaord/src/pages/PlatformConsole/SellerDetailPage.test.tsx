@@ -110,8 +110,8 @@ describe("SellerDetailPage (Platform Console)", () => {
     await userEvent.click(await screen.findByRole("tab", { name: /website color/i }));
 
     await userEvent.click(await screen.findByRole("button", { name: /^use color #0f9d63/i }));
-    expect(screen.getAllByLabelText(/^custom color$/i)[0]).toHaveValue("#0f9d63");
-    await userEvent.click(screen.getByRole("button", { name: /save colors/i }));
+    expect(screen.getAllByLabelText(/color code$/i)[0]).toHaveValue("#0f9d63");
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() =>
       expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "#0f9d63", secondaryColor: "" }),
@@ -123,8 +123,8 @@ describe("SellerDetailPage (Platform Console)", () => {
     await userEvent.click(await screen.findByRole("tab", { name: /website color/i }));
 
     await userEvent.click(await screen.findByRole("button", { name: /^use secondary color #dc2626/i }));
-    expect(screen.getAllByLabelText(/^custom color$/i)[1]).toHaveValue("#dc2626");
-    await userEvent.click(screen.getByRole("button", { name: /save colors/i }));
+    expect(screen.getAllByLabelText(/color code$/i)[1]).toHaveValue("#dc2626");
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() =>
       expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "", secondaryColor: "#dc2626" }),
@@ -135,8 +135,8 @@ describe("SellerDetailPage (Platform Console)", () => {
     renderPage();
     await userEvent.click(await screen.findByRole("tab", { name: /website color/i }));
 
-    const [color] = await screen.findAllByLabelText(/^custom color$/i);
-    const save = screen.getByRole("button", { name: /save colors/i });
+    const [color] = await screen.findAllByLabelText(/color code$/i);
+    const save = screen.getByRole("button", { name: /^save$/i });
 
     await userEvent.type(color, "green");
     expect(save).toBeDisabled();
@@ -157,14 +157,19 @@ describe("SellerDetailPage (Platform Console)", () => {
     const save = await screen.findByRole("button", { name: /save design/i });
     expect(save).toBeDisabled();
 
-    await userEvent.click(screen.getByRole("button", { name: /banner: full image/i }));
-    await userEvent.click(screen.getByRole("button", { name: /product card: overlay/i }));
-    await userEvent.click(screen.getByRole("button", { name: /product grid: 5 per row/i }));
-
+    // Header part opens first; the others are one tab away
     await userEvent.click(screen.getByRole("button", { name: /menu color: color/i }));
-    await userEvent.click(screen.getByRole("button", { name: /shop filters: popup/i }));
     await userEvent.click(screen.getByLabelText(/show the bar/i));
     await userEvent.type(screen.getByLabelText(/announcement text/i), " Eid sale ");
+
+    const parts = within(screen.getByRole("tablist", { name: "Design parts" }));
+    await userEvent.click(parts.getByRole("tab", { name: /^home$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /banner: full image/i }));
+
+    await userEvent.click(parts.getByRole("tab", { name: /^products$/i }));
+    await userEvent.click(screen.getByRole("button", { name: /product card: overlay/i }));
+    await userEvent.click(screen.getByRole("button", { name: /product grid: 5 per row/i }));
+    await userEvent.click(screen.getByRole("button", { name: /shop filters: popup/i }));
     await userEvent.click(save);
 
     await waitFor(() =>

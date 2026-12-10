@@ -3,6 +3,7 @@ import { AppImage } from "@/components/ui/app-image";
 import { StatusDot } from "@/components/ui/badge";
 import { HeartIcon, TrashIcon } from "@/components/ui/icons";
 import type { CartLine } from "@/lib/cart/types";
+import { taka } from "@/lib/money";
 
 const STEP =
   "flex size-10 items-center justify-center text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent";
@@ -54,10 +55,10 @@ export function CartLineRow({
           </div>
 
           <div className="shrink-0 text-right">
-            <p className="text-body font-semibold tabular text-text-primary">৳{lineTotal.toLocaleString()}</p>
+            <p className="text-body font-semibold tabular text-text-primary">{taka(lineTotal)}</p>
             {onSale && line.compareAtPrice ? (
               <p className="text-caption tabular text-text-tertiary line-through">
-                ৳{(line.compareAtPrice * line.quantity).toLocaleString()}
+                {taka((line.compareAtPrice * line.quantity))}
               </p>
             ) : null}
           </div>

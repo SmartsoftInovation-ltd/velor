@@ -85,11 +85,15 @@ describe("StorefrontPrototype", () => {
   it("groups the design choices under their sections, each keeping its options", () => {
     render(<DesignStudio saved={DEFAULT_DESIGN} color="#dc2626" content={SAMPLE_CONTENT} previewUrl="" canEdit saving={false} onSave={() => {}} />);
 
-    const inSection = (name: string) => within(screen.getByRole("region", { name }));
+    // One part at a time: its tab opens it
+    const inSection = (name: string) => {
+      fireEvent.click(within(screen.getByRole("tablist", { name: "Design parts" })).getByRole("tab", { name }));
+      return within(screen.getByRole("tabpanel"));
+    };
     expect(inSection("Header").getByRole("switch", { name: "Show the bar" })).toBeTruthy();
-    expect(inSection("Home page").getByRole("button", { name: "Category card: Card" })).toBeTruthy();
+    expect(inSection("Home").getByRole("button", { name: "Category card: Card" })).toBeTruthy();
     expect(inSection("Products").getByRole("button", { name: "Product card: Buy Now" })).toBeTruthy();
-    expect(inSection("Whole website").getByRole("group", { name: "Footer" })).toBeTruthy();
+    expect(inSection("Site").getByRole("group", { name: "Footer" })).toBeTruthy();
   });
 
   it("moves or hides the shop filters", () => {
@@ -200,6 +204,7 @@ describe("the tabs drive the preview before anything is saved", () => {
     expect(brandOf()).toBe("#dc2626");
     expect(part('[data-card="buy"]')).toBeTruthy();
 
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Design parts" })).getByRole("tab", { name: /^products$/i }));
     fireEvent.click(screen.getByRole("button", { name: /card.*: Overlay$/i }));
 
     expect(part('[data-card="overlay"]')).toBeTruthy();

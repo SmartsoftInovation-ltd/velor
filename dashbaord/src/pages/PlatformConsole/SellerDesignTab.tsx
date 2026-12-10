@@ -359,32 +359,6 @@ const MENU_ALIGN = [
 
 const ANNOUNCEMENT_MAX = 120;
 
-// One group of choices, set apart by a hairline
-const OptionSection = ({
-  icon,
-  title,
-  text,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  text: string;
-  children: ReactNode;
-}) => (
-  <section aria-label={title} className="space-y-4 border-t border-gray-100 pt-5 first:border-t-0 first:pt-0 dark:border-gray-800">
-    <div className="flex items-center gap-2.5">
-      <span className="shrink-0 text-gray-400 dark:text-gray-500 [&>svg]:size-4" aria-hidden="true">
-        {icon}
-      </span>
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold text-gray-900 dark:text-white/90">{title}</span>
-        <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{text}</span>
-      </span>
-    </div>
-    {children}
-  </section>
-);
-
 const OptionGroup = ({
   title,
   where,
@@ -394,6 +368,7 @@ const OptionGroup = ({
   onChange,
 }: {
   title: string;
+  // Where the choice shows on the website: a tooltip on the title, not more text
   where: string;
   options: { value: string; label: string; hint: string; picture: ReactNode }[];
   value: string;
@@ -401,8 +376,7 @@ const OptionGroup = ({
   onChange: (value: string) => void;
 }) => (
   <fieldset>
-    <legend className="text-[13px] font-medium text-gray-800 dark:text-gray-200">{title}</legend>
-    <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">{where}</p>
+    <legend title={where} className="mb-2 text-[13px] font-medium text-gray-800 dark:text-gray-200">{title}</legend>
     <div className={`grid gap-2 ${options.length === 4 ? "grid-cols-4" : options.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
       {options.map((option) => {
         const selected = value === option.value;
@@ -441,6 +415,15 @@ const OptionGroup = ({
   </fieldset>
 );
 
+// The design choices come in four parts; one shows at a time
+const PARTS = [
+  { key: "header", label: "Header", icon: FiMenu },
+  { key: "home", label: "Home", icon: FiHome },
+  { key: "products", label: "Products", icon: FiGrid },
+  { key: "site", label: "Site", icon: FiGlobe },
+] as const;
+type Part = (typeof PARTS)[number]["key"];
+
 export const DesignStudio = ({
   saved,
   color,
@@ -459,6 +442,7 @@ export const DesignStudio = ({
   onSave: (design: WebsiteDesign) => void;
 }) => {
   const [design, setDesign] = useState(saved);
+  const [part, setPart] = useState<Part>("header");
   const savedKey = JSON.stringify(saved);
   useEffect(() => setDesign(JSON.parse(savedKey)), [savedKey]);
 
@@ -466,106 +450,127 @@ export const DesignStudio = ({
     setDesign((current) => ({ ...current, [field]: value }));
   const changed = JSON.stringify(design) !== savedKey;
   const isDefault = savedKey === JSON.stringify(DEFAULT_DESIGN);
+  const group = (title: string, where: string, options: Parameters<typeof OptionGroup>[0]["options"], field: keyof WebsiteDesign) => (
+    <OptionGroup title={title} where={where} options={options} value={design[field]} disabled={!canEdit} onChange={change(field)} />
+  );
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[340px_minmax(0,1fr)]">
       <section className={`${cardClass} flex flex-col overflow-hidden xl:sticky xl:top-24 xl:max-h-[calc(100vh-7rem)]`}>
-        <div className="border-b border-gray-100 p-5 dark:border-gray-800">
-          <h3 className="text-base font-semibold text-gray-900 dark:text-white/90">Website design</h3>
-          <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-            Try a layout and see it in the preview. Shoppers see it after you save.
-          </p>
+        <div role="tablist" aria-label="Design parts" className="grid grid-cols-4 gap-1 border-b border-gray-100 p-2 dark:border-gray-800">
+          {PARTS.map(({ key, label, icon: Icon }) => {
+            const active = part === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setPart(key)}
+                className={`flex flex-col items-center gap-1 rounded-lg py-2 text-[11px] font-medium transition ${
+                  active
+                    ? "bg-accent-50 text-accent-700 dark:bg-accent-500/15 dark:text-accent-400"
+                    : "text-gray-500 hover:bg-gray-50 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-200"
+                }`}
+              >
+                <Icon className="size-4" aria-hidden="true" />
+                {label}
+              </button>
+            );
+          })}
         </div>
-        {/* No scrollbar to look at, so the fade is what says more waits below */}
-        <div className="no-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto p-5 [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)]">
-          <OptionSection icon={<FiMenu />} title="Header" text="Announcement bar and menu">
-          <fieldset>
-            <legend className="sr-only">Announcement bar</legend>
-            <label className="flex cursor-pointer items-center justify-between gap-3">
-              <span>
-                <span className="block text-[13px] font-medium text-gray-800 dark:text-gray-200">Announcement bar</span>
-                <span className="block text-xs text-gray-500 dark:text-gray-400">Above the header, on every shopping page</span>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label="Show the bar"
-                className="peer sr-only"
-                checked={design.announcementEnabled === "on"}
-                disabled={!canEdit}
-                onChange={(e) => change("announcementEnabled")(e.target.checked ? "on" : "off")}
-              />
-              <span
-                aria-hidden="true"
-                className="relative h-5 w-9 shrink-0 rounded-full bg-gray-200 transition peer-checked:bg-accent-500 dark:bg-gray-700 dark:peer-checked:bg-accent-500 peer-focus-visible:ring-2 peer-focus-visible:ring-accent-500/30 after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:shadow-sm after:transition peer-checked:after:translate-x-4"
-              />
-            </label>
-            <input
-              aria-label="Announcement text"
-              className={`${inputClass} mt-2`}
-              placeholder="Free delivery on orders over ৳2,000"
-              maxLength={ANNOUNCEMENT_MAX}
-              value={design.announcementText}
-              readOnly={!canEdit}
-              onChange={(e) => change("announcementText")(e.target.value)}
-            />
-            {design.announcementEnabled === "on" && !design.announcementText.trim() && (
-              <p className="mt-1 text-xs text-warning-600 dark:text-warning-400">Add some text, or the bar stays hidden.</p>
-            )}
-          </fieldset>
-          <OptionGroup title="Menu color" where="The menu row under the header" options={MENU_COLORS} value={design.menuColor} disabled={!canEdit} onChange={change("menuColor")} />
-          <OptionGroup title="Menu position" where="Large screens" options={MENU_ALIGN} value={design.menuAlign} disabled={!canEdit} onChange={change("menuAlign")} />
 
-          </OptionSection>
-          <OptionSection icon={<FiHome />} title="Home page" text="Banner and category cards">
-          <OptionGroup title="Banner" where="Top of the home page" options={BANNERS} value={design.bannerLayout} disabled={!canEdit} onChange={change("bannerLayout")} />
-          <OptionGroup title="Category card" where="Shop by category, on the home page" options={CATEGORIES} value={design.categoryLayout} disabled={!canEdit} onChange={change("categoryLayout")} />
-
-          </OptionSection>
-          <OptionSection icon={<FiGrid />} title="Products" text="Cards, grid and product page">
-          <OptionGroup title="Product card" where="Home and Shop pages" options={CARDS} value={design.cardLayout} disabled={!canEdit} onChange={change("cardLayout")} />
-          <OptionGroup title="Product grid" where="Large screens. Phones keep 2 per row." options={GRIDS} value={design.gridColumns} disabled={!canEdit} onChange={change("gridColumns")} />
-          <OptionGroup title="Shop filters" where="Shop page, large screens" options={FILTERS} value={design.filterLayout} disabled={!canEdit} onChange={change("filterLayout")} />
-          <OptionGroup title="Product gallery" where="Product page, large screens" options={GALLERY} value={design.galleryPosition} disabled={!canEdit} onChange={change("galleryPosition")} />
-          <OptionGroup title="Thumbnails" where="Product page, when it has several photos" options={THUMBS} value={design.thumbnailPosition} disabled={!canEdit} onChange={change("thumbnailPosition")} />
-
-          </OptionSection>
-          <OptionSection icon={<FiGlobe />} title="Whole website" text="Buttons and footer">
-          <OptionGroup title="Buttons" where="Every page, cart and checkout too" options={BUTTONS} value={design.buttonStyle} disabled={!canEdit} onChange={change("buttonStyle")} />
-          <OptionGroup title="Footer" where="Bottom of every shopping page" options={FOOTERS} value={design.footerLayout} disabled={!canEdit} onChange={change("footerLayout")} />
-          </OptionSection>
+        <div role="tabpanel" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+          {part === "header" && (
+            <>
+              <fieldset>
+                <legend className="sr-only">Announcement bar</legend>
+                <label className="flex cursor-pointer items-center justify-between gap-3">
+                  <span className="text-[13px] font-medium text-gray-800 dark:text-gray-200">Announcement bar</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Show the bar"
+                    className="peer sr-only"
+                    checked={design.announcementEnabled === "on"}
+                    disabled={!canEdit}
+                    onChange={(e) => change("announcementEnabled")(e.target.checked ? "on" : "off")}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="relative h-5 w-9 shrink-0 rounded-full bg-gray-200 transition peer-checked:bg-accent-500 dark:bg-gray-700 dark:peer-checked:bg-accent-500 peer-focus-visible:ring-2 peer-focus-visible:ring-accent-500/30 after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:shadow-sm after:transition peer-checked:after:translate-x-4"
+                  />
+                </label>
+                {design.announcementEnabled === "on" && (
+                  <input
+                    aria-label="Announcement text"
+                    className={`${inputClass} mt-2`}
+                    placeholder="Free delivery on orders over ৳2,000"
+                    maxLength={ANNOUNCEMENT_MAX}
+                    value={design.announcementText}
+                    readOnly={!canEdit}
+                    onChange={(e) => change("announcementText")(e.target.value)}
+                  />
+                )}
+              </fieldset>
+              {group("Menu color", "The menu row under the header", MENU_COLORS, "menuColor")}
+              {group("Menu position", "Large screens", MENU_ALIGN, "menuAlign")}
+            </>
+          )}
+          {part === "home" && (
+            <>
+              {group("Banner", "Top of the home page", BANNERS, "bannerLayout")}
+              {group("Category card", "Shop by category, on the home page", CATEGORIES, "categoryLayout")}
+            </>
+          )}
+          {part === "products" && (
+            <>
+              {group("Product card", "Home and Shop pages", CARDS, "cardLayout")}
+              {group("Product grid", "Large screens. Phones keep 2 per row.", GRIDS, "gridColumns")}
+              {group("Shop filters", "Shop page, large screens", FILTERS, "filterLayout")}
+              {group("Product gallery", "Product page, large screens", GALLERY, "galleryPosition")}
+              {group("Thumbnails", "Product page, when it has several photos", THUMBS, "thumbnailPosition")}
+            </>
+          )}
+          {part === "site" && (
+            <>
+              {group("Buttons", "Every page, cart and checkout too", BUTTONS, "buttonStyle")}
+              {group("Footer", "Bottom of every shopping page", FOOTERS, "footerLayout")}
+            </>
+          )}
         </div>
 
         {canEdit && (
-          <div className="space-y-2 border-t border-gray-100 p-4 dark:border-gray-800">
+          <div className="flex gap-2 border-t border-gray-100 p-4 dark:border-gray-800">
             <button
               type="button"
               disabled={!changed || saving}
               onClick={() => onSave({ ...design, announcementText: design.announcementText.trim() })}
-              className={`${primaryButtonClass} h-11 w-full`}
+              className={`${primaryButtonClass} h-10 flex-1`}
             >
               Save design
             </button>
-            <div className="flex gap-2">
+            {changed ? (
               <button
                 type="button"
-                disabled={!changed || saving}
+                disabled={saving}
                 onClick={() => setDesign(saved)}
-                className={`${secondaryButtonClass} flex-1`}
+                className={`${secondaryButtonClass} h-10`}
               >
-                <FiRotateCcw className="size-3.5" /> Discard
+                Cancel
               </button>
-              {!isDefault && (
+            ) : (
+              !isDefault && (
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => onSave(DEFAULT_DESIGN)}
-                  className={`${secondaryButtonClass} flex-1`}
+                  className={`${secondaryButtonClass} h-10`}
                 >
-                  Use default
+                  <FiRotateCcw className="size-3.5" /> Reset
                 </button>
-              )}
-            </div>
+              )
+            )}
           </div>
         )}
       </section>

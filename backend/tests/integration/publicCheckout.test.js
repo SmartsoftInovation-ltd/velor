@@ -361,6 +361,61 @@ describe("storefront checkout", () => {
     });
   });
 
+  // The shopper's confirmation goes through the SMS and email queues; the
+  // workers send it. Job ids carry the order id, so each goes out once.
+  describe("order SMS and email", () => {
+    const jobs = async (orderId) => {
+      const { smsQueue } = require("../../src/queues/sms.queue");
+      const { emailQueue } = require("../../src/queues/email.queue");
+      return runForTenant(velor.tenant._id, async () => ({
+        sms: await smsQueue.getJob(`order-sms-${orderId}`),
+        email: await emailQueue.getJob(`order-email-${orderId}`),
+      }));
+    };
+
+    it("queues an SMS and an email for a cash-on-delivery order", async () => {
+      await fillCart();
+      const res = await checkout(
+        { ...VELOR, ...GUEST },
+        { shippingInfo: { ...SHIPPING, email: "rahim@example.com", fullName: "<b>Rahim</b>" }, paymentMethod: "cod" },
+      ).expect(201);
+
+      const { sms, email } = await jobs(res.body.data.order._id);
+      expect(sms.data.recipients).toEqual([{ phone: "01711000000", index: 0 }]);
+      expect(sms.data.message).toContain(res.body.data.order.invoiceId);
+      expect(email.data.to).toBe("rahim@example.com");
+      // What the shopper typed is escaped in the email's HTML
+      expect(email.data.html).toContain("&lt;b&gt;Rahim&lt;/b&gt;");
+      expect(email.data.html).not.toContain("<b>Rahim</b>");
+    });
+
+    it("queues only the SMS when no email was given", async () => {
+      await fillCart();
+      const res = await checkout({ ...VELOR, ...GUEST }, { shippingInfo: SHIPPING, paymentMethod: "cod" }).expect(201);
+      const { sms, email } = await jobs(res.body.data.order._id);
+      expect(sms).toBeTruthy();
+      expect(email).toBeFalsy();
+    });
+
+    it("waits for an online payment to succeed before sending", async () => {
+      await fillCart();
+      const placed = await checkout({ ...VELOR, ...GUEST }, { shippingInfo: SHIPPING, paymentMethod: "sslcommerz" }).expect(201);
+      const { _id, invoiceId } = placed.body.data.order;
+      expect((await jobs(_id)).sms).toBeFalsy();
+
+      validatePayment.mockResolvedValueOnce({
+        status: "VALID", tran_id: invoiceId, val_id: "V1", currency_type: "BDT", currency_amount: "500.00",
+      });
+      const tenant = await require("../../src/models/platform/tenant.model").findById(velor.tenant._id).lean();
+      await request(app.server)
+        .post(`/api/v1/hooks/sslcommerz/${tenant.webhookKey}/success`)
+        .send({ tran_id: invoiceId, val_id: "V1" })
+        .expect(303);
+
+      expect((await jobs(_id)).sms).toBeTruthy();
+    });
+  });
+
   describe("returning from the payment gateway", () => {
     /**
      * The gateway sends the customer's browser back to the API. Answering with

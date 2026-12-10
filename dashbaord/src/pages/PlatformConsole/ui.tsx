@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { FiCheck, FiChevronDown, FiChevronLeft, FiChevronRight, FiRefreshCw, FiX } from "react-icons/fi";
+import { FiCheck, FiChevronDown, FiChevronLeft, FiChevronRight, FiEye, FiEyeOff, FiLock, FiRefreshCw, FiX } from "react-icons/fi";
 
 // Building blocks for the Platform Console pages (ECOMPOS style, accent green #0F9D63)
 
@@ -420,6 +420,48 @@ export const Field = ({ id, label, hint, children }: { id: string; label: string
     {hint && <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{hint}</p>}
   </div>
 );
+
+// Shortest password an operator may set (the API checks the same:
+// PLATFORM_PASSWORD_MIN_LENGTH in backend/src/constant/constant.js)
+export const MIN_OPERATOR_PASSWORD = 6;
+
+// A password field with a show / hide (eye) button
+export const PasswordInput = ({ id, value, onChange, autoComplete, placeholder, minLength, required }: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+  placeholder?: string;
+  minLength?: number;
+  required?: boolean;
+}) => {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="relative">
+      <FiLock className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+      <input
+        id={id}
+        type={visible ? "text" : "password"}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        minLength={minLength}
+        required={required}
+        className={`${inputClass} pl-10 pr-11`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? "Hide password" : "Show password"}
+        className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 transition hover:text-gray-700 dark:hover:text-gray-300"
+      >
+        {visible ? <FiEyeOff className="size-4" /> : <FiEye className="size-4" />}
+      </button>
+    </div>
+  );
+};
 
 export const EmptyState = ({ icon, title, text, action }: { icon: ReactNode; title: string; text: string; action?: ReactNode }) => (
   <div className="flex flex-col items-center px-6 py-14 text-center">

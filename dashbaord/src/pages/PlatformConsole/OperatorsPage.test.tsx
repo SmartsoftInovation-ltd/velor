@@ -63,6 +63,25 @@ describe("OperatorsPage (Platform Console)", () => {
     );
   });
 
+  it("accepts a 6-character password and shows it with the eye button", async () => {
+    renderPage();
+
+    await userEvent.click(screen.getByRole("button", { name: /add operator/i }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Short Pass");
+    await userEvent.type(within(dialog).getByLabelText("Email"), "short@platform.test");
+    await userEvent.type(within(dialog).getByLabelText("Phone"), "01812345678");
+    const password = within(dialog).getByLabelText("Password");
+    await userEvent.type(password, "abc123");
+
+    expect(password).toHaveAttribute("type", "password");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: /add operator/i }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ password: "abc123" })));
+  });
+
   it("shows each operator's phone and edits another operator from the actions column", async () => {
     renderPage();
 

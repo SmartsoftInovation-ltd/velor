@@ -20,6 +20,7 @@ const { WEBSITE_SOURCE } = require("../models/orderSource.model");
 const { claimCouponUse, releaseCouponUse } = require("../utils/coupon.util");
 const { startPayment, refreshCatalogue } = require("../service/onlinePayment.service");
 const { MIN_AMOUNT, MAX_AMOUNT } = require("../integrations/sslcommerz");
+const { enqueueOrderNotifications } = require("../service/orderNotification.service");
 
 /**
  * Checkout from the storefront.
@@ -452,6 +453,10 @@ exports.createOrder = asynchandeler(async (req, res) => {
 
   // Reaches this store's dashboard only; the room name carries the tenant id
   emitToTenant(getTenantId(), "orderPlaced", { invoiceId: order.invoiceId, finalAmount });
+
+  // The shopper's SMS and email. A cash-on-delivery order is placed now; an
+  // online one only once its payment is confirmed (settlePayment)
+  if (paymentMethod === "cod") await enqueueOrderNotifications(order);
 
   return apiResponse.sendSuccess(res, statusCodes.CREATED, "Order placed", {
     order: {

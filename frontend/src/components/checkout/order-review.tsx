@@ -1,6 +1,7 @@
 import { CheckoutCard } from "@/components/checkout/checkout-section";
 import { Button } from "@/components/ui/button";
 import { ShieldCheckIcon } from "@/components/ui/icons";
+import { taka } from "@/lib/money";
 
 type Props = {
   subtotal: number;
@@ -13,7 +14,6 @@ type Props = {
   error?: string;
 };
 
-const taka = (amount: number) => `৳${amount.toLocaleString()}`;
 
 /**
  * The order summary: the running total and the button that places the order. Every figure

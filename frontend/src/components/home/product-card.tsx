@@ -6,6 +6,7 @@ import { QuickViewButton } from "@/components/product/quick-view-button";
 import { buttonClassName } from "@/components/ui/button";
 import { Stars } from "@/components/ui/stars";
 import type { CatalogProduct } from "@/lib/catalog/types";
+import { taka } from "@/lib/money";
 
 export function ProductCard({ product }: { product: CatalogProduct }) {
   const { compareAtPrice, price, stock } = product;
@@ -112,11 +113,11 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
 
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className={`text-h3 font-semibold tabular card-overlay:text-white card-buy:font-medium ${onSale ? "text-text-accent" : "text-text-primary"}`}>
-            ৳{price.toLocaleString()}
+            {taka(price)}
           </span>
           {onSale && compareAtPrice !== undefined ? (
             <span className="text-small text-text-tertiary line-through tabular card-overlay:text-white/70 card-buy:text-h3">
-              ৳{compareAtPrice.toLocaleString()}
+              {taka(compareAtPrice)}
             </span>
           ) : null}
         </div>

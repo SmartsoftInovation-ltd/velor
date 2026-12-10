@@ -5,6 +5,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { CartIcon, CloseIcon } from "@/components/ui/icons";
 import { CartDrawerLine } from "./cart-drawer-line";
 import { useCart } from "./use-cart";
+import { taka } from "@/lib/money";
 
 const ACTION =
   "flex h-12 items-center justify-center rounded-md px-5 text-body font-medium transition-[background-color,transform] duration-200 ease-[var(--ease-hover)] active:scale-[0.98]";
@@ -50,12 +51,12 @@ export function CartDrawer({ onClose }: { onClose: () => void }) {
             {totals.saved > 0 ? (
               <p className="flex justify-between text-small text-text-secondary">
                 You save
-                <span className="font-medium text-success-text tabular">−৳{totals.saved.toLocaleString()}</span>
+                <span className="font-medium text-success-text tabular">−{taka(totals.saved)}</span>
               </p>
             ) : null}
             <p className="flex items-baseline justify-between text-body font-semibold text-text-primary">
               Cart Total
-              <span className="text-h3 tabular">৳{totals.subtotal.toLocaleString()}</span>
+              <span className="text-h3 tabular">{taka(totals.subtotal)}</span>
             </p>
             <p className="text-caption text-text-tertiary">Delivery charge and coupons are applied at checkout.</p>
             <Link href="/checkout" onClick={onClose} className={`${ACTION} bg-brand-500 text-on-brand shadow-brand hover:bg-brand-600`}>

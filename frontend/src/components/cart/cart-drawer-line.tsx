@@ -3,6 +3,7 @@ import { AppImage } from "@/components/ui/app-image";
 import { TrashIcon } from "@/components/ui/icons";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import type { CartLine } from "@/lib/cart/types";
+import { taka } from "@/lib/money";
 
 /** One line of the cart drawer; the drawer passes the handlers in */
 export function CartDrawerLine({
@@ -37,7 +38,7 @@ export function CartDrawerLine({
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-text-secondary">
               {line.optionLabel ? <span>{line.optionLabel}</span> : null}
               <span className="rounded-sm bg-brand-50 px-1.5 py-0.5 font-medium text-text-brand tabular">
-                ৳{line.unitPrice.toLocaleString()} each
+                {taka(line.unitPrice)} each
               </span>
             </p>
           </div>
@@ -57,7 +58,7 @@ export function CartDrawerLine({
             <p className="text-caption font-medium text-danger-text">No longer available</p>
           ) : (
             <p className="text-small font-semibold text-success-text tabular">
-              ৳{(line.unitPrice * line.quantity).toLocaleString()}
+              {taka((line.unitPrice * line.quantity))}
             </p>
           )}
         </div>

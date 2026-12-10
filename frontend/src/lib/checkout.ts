@@ -27,11 +27,11 @@ export type CheckoutField = "email" | "fullName" | "phone" | "address" | "city" 
 /** What is wrong with the form, keyed by field; empty when it can be sent */
 export function checkoutProblems(input: CheckoutInput, deliveryRequired: boolean) {
   const problems: Partial<Record<CheckoutField, string>> = {};
-  if (input.fullName.trim().length < 2) problems.fullName = "Enter your full name.";
-  if (!isPhone(input.phone)) problems.phone = "Enter an 11-digit mobile number, like 01712345678.";
-  if (input.email.trim() && !isEmail(input.email)) problems.email = "Enter a valid email address.";
-  if (input.address.trim().length < 5) problems.address = "Enter your address.";
-  if (!input.city.trim()) problems.city = "Choose a city.";
+  if (input.fullName.trim().length < 2) problems.fullName = "আপনার পূর্ণ নাম লিখুন।";
+  if (!isPhone(input.phone)) problems.phone = "১১ ডিজিটের মোবাইল নাম্বার দিন, যেমন 01712345678।";
+  if (input.email.trim() && !isEmail(input.email)) problems.email = "সঠিক ইমেইল ঠিকানা দিন।";
+  if (input.address.trim().length < 5) problems.address = "আপনার ঠিকানা লিখুন।";
+  if (!input.city.trim()) problems.city = "জেলা নির্বাচন করুন।";
   if (deliveryRequired && !input.deliveryChargeId) problems.deliveryChargeId = "Choose a delivery option.";
   return problems;
 }

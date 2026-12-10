@@ -16,7 +16,9 @@ import {
   formatDate,
   IconAction,
   inputClass,
+  MIN_OPERATOR_PASSWORD,
   Modal,
+  PasswordInput,
   primaryButtonClass,
   RefreshButton,
   secondaryButtonClass,
@@ -28,7 +30,6 @@ const empty = { name: "", email: "", phone: "", password: "", role: "support" as
 // Same rule as the API: a Bangladeshi mobile, with or without +88
 const PHONE_PATTERN = "(\\+?88)?01[3-9][0-9]{8}";
 const PHONE_HINT = "The sign-in code is texted to this number.";
-const MIN_PASSWORD = 12;
 
 const ROLES: { value: Role; title: string; text: string; icon: React.ReactNode }[] = [
   { value: "support", title: "Support", text: "Read-only: sees sellers, settings status and activity.", icon: <FiEye /> },
@@ -153,8 +154,8 @@ const AddOperatorForm = ({ onClose }: { onClose: () => void }) => {
         <Field id="operator-phone" label="Phone" hint={PHONE_HINT}>
           <PhoneInput id="operator-phone" value={form.phone} onChange={(phone) => setForm({ ...form, phone })} />
         </Field>
-        <Field id="operator-password" label="Password" hint={`At least ${MIN_PASSWORD} characters.`}>
-          <input id="operator-password" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} className={inputClass} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+        <Field id="operator-password" label="Password" hint={`At least ${MIN_OPERATOR_PASSWORD} characters.`}>
+          <PasswordInput id="operator-password" autoComplete="new-password" minLength={MIN_OPERATOR_PASSWORD} value={form.password} onChange={(password) => setForm({ ...form, password })} required />
         </Field>
       </div>
 
@@ -213,8 +214,8 @@ const EditOperatorForm = ({ operator, onClose }: { operator: PlatformUser; onClo
           <PhoneInput id="edit-operator-phone" value={phone} onChange={setPhone} />
         </Field>
         <div className="sm:col-span-2">
-          <Field id="edit-operator-password" label="New password" hint={`Optional. At least ${MIN_PASSWORD} characters; signs the operator out of every device.`}>
-            <input id="edit-operator-password" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Field id="edit-operator-password" label="New password" hint={`Optional. At least ${MIN_OPERATOR_PASSWORD} characters; signs the operator out of every device.`}>
+            <PasswordInput id="edit-operator-password" autoComplete="new-password" minLength={MIN_OPERATOR_PASSWORD} value={password} onChange={setPassword} />
           </Field>
         </div>
       </div>

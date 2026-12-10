@@ -1,6 +1,7 @@
 import { CheckoutPanel } from "@/components/checkout/checkout-section";
 import { FieldError } from "@/components/checkout/field-error";
 import type { DeliveryOption } from "@/lib/checkout";
+import { taka } from "@/lib/money";
 
 type Props = {
   options: DeliveryOption[];
@@ -35,7 +36,7 @@ export function DeliveryOptions({ options, selected, onSelect, error }: Props) {
               <span className="min-w-0 flex-1">
                 {option.name}{" "}
                 <span className="tabular text-text-secondary">
-                  ({option.charge ? `৳${option.charge.toLocaleString()}` : "Free"})
+                  ({option.charge ? `${taka(option.charge)}` : "Free"})
                 </span>
                 {option.description ? (
                   <span className="block text-caption text-text-tertiary">{option.description}</span>

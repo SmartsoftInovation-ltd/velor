@@ -9,6 +9,7 @@ const {
 } = require("../integrations/sslcommerz");
 const { claimCouponUse, releaseCouponUse } = require("../utils/coupon.util");
 const { bumpNsVersion } = require("../utils/cache.util");
+const { enqueueOrderNotifications } = require("./orderNotification.service");
 
 /**
  * Online payment (SSLCommerz) for an order, from opening the gateway session
@@ -197,6 +198,8 @@ const settlePayment = async (valId) => {
   }
 
   await Order.updateOne({ _id: order._id }, { $set: { orderStatus } });
+  // Paid: now the shopper gets the order SMS and email (once; this caller won the update)
+  await enqueueOrderNotifications(order);
   return { result: "success", order };
 };
 

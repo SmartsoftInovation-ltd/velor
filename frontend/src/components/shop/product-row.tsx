@@ -5,6 +5,7 @@ import { AddToCartButton } from "@/components/cart/add-to-cart-button";
 import { WishlistToggle } from "@/components/cart/wishlist-toggle";
 import { Stars } from "@/components/ui/stars";
 import type { CatalogProduct } from "@/lib/catalog/types";
+import { taka } from "@/lib/money";
 
 /**
  * The list-view counterpart to ProductCard: same data, laid out on one row so
@@ -59,11 +60,11 @@ export function ProductRow({ product }: { product: CatalogProduct }) {
 
         <div className="flex items-baseline gap-2">
           <span className="text-h3 font-semibold text-text-primary tabular">
-            ৳{price.toLocaleString()}
+            {taka(price)}
           </span>
           {onSale && compareAtPrice !== undefined ? (
             <span className="text-small text-text-tertiary line-through tabular">
-              ৳{compareAtPrice.toLocaleString()}
+              {taka(compareAtPrice)}
             </span>
           ) : null}
         </div>

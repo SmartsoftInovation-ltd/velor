@@ -1,7 +1,7 @@
 import { AppImage } from "@/components/ui/app-image";
 import type { TrackedOrder } from "@/lib/track-order";
+import { taka } from "@/lib/money";
 
-const taka = (amount: number) => `৳${amount.toLocaleString()}`;
 
 /** The parcel's contents and totals, as the shop priced them at checkout */
 export function OrderItems({ order }: { order: TrackedOrder }) {

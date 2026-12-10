@@ -3,6 +3,7 @@ import { ClearBag } from "@/components/checkout/clear-bag";
 import { buttonClassName } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import type { TrackedOrder } from "@/lib/checkout";
+import { taka } from "@/lib/money";
 
 type Outcome = "paid" | "placed" | "confirming" | "failed" | "cancelled" | "missing";
 
@@ -58,7 +59,7 @@ export function PaymentResult({ order }: { order: TrackedOrder | null }) {
           </div>
           <div className="flex justify-between gap-3">
             <dt className="text-text-secondary">Total</dt>
-            <dd className="font-semibold tabular text-text-primary">৳{order.finalAmount.toLocaleString()}</dd>
+            <dd className="font-semibold tabular text-text-primary">{taka(order.finalAmount)}</dd>
           </div>
           <div className="flex justify-between gap-3">
             <dt className="text-text-secondary">Order status</dt>

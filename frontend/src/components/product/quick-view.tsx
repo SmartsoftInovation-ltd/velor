@@ -10,6 +10,7 @@ import { forVariant } from "@/lib/cart/snapshot";
 import type { CatalogProduct } from "@/lib/catalog/types";
 import { QuickViewPurchase } from "./quick-view-purchase";
 import { useQuickView } from "./use-quick-view";
+import { taka } from "@/lib/money";
 
 /**
  * A product in a modal, opened from its card: the card's own details at once,
@@ -75,9 +76,9 @@ export function QuickView({ product, onClose }: { product: CatalogProduct; onClo
           </div>
 
           <p className="flex items-baseline gap-3" aria-live="polite">
-            <span className="text-h1 font-bold tabular text-success-solid">৳{price.toLocaleString()}</span>
+            <span className="text-h1 font-bold tabular text-success-solid">{taka(price)}</span>
             {onSale ? (
-              <span className="text-body tabular text-text-tertiary line-through">৳{wasPrice.toLocaleString()}</span>
+              <span className="text-body tabular text-text-tertiary line-through">{taka(wasPrice)}</span>
             ) : null}
           </p>
 

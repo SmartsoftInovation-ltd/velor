@@ -3,6 +3,7 @@ import { AppImage } from "@/components/ui/app-image";
 import { Badge } from "@/components/ui/badge";
 import { CartIcon, EyeIcon, TrashIcon } from "@/components/ui/icons";
 import type { WishlistItem } from "@/lib/cart/types";
+import { taka } from "@/lib/money";
 
 function savedOn(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {
@@ -76,10 +77,10 @@ export function WishlistCard({
 
         <div className="flex flex-wrap items-baseline gap-2">
           <p className="text-body font-semibold tabular text-text-primary">
-            {item.needsOption ? "From " : ""}৳{item.unitPrice.toLocaleString()}
+            {item.needsOption ? "From " : ""}{taka(item.unitPrice)}
           </p>
           {onSale && item.compareAtPrice ? (
-            <p className="text-caption tabular text-text-tertiary line-through">৳{item.compareAtPrice.toLocaleString()}</p>
+            <p className="text-caption tabular text-text-tertiary line-through">{taka(item.compareAtPrice)}</p>
           ) : null}
         </div>
 

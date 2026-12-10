@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useCart } from "@/components/cart/use-cart";
 import { CartIcon } from "@/components/ui/icons";
+import { taka } from "@/lib/money";
 
 // Only downloaded once a shopper opens the cart
 const CartDrawer = dynamic(() => import("@/components/cart/cart-drawer").then((mod) => mod.CartDrawer), { ssr: false });
@@ -23,7 +24,7 @@ export function CartButton() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const itemCount = totals.count;
-  const subtotal = totals.subtotal.toLocaleString();
+  const subtotal = taka(totals.subtotal);
   const onCartPage = CART_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`));
 
   return (
@@ -32,7 +33,7 @@ export function CartButton() {
         href="/cart"
         data-slot="cart"
         aria-haspopup={onCartPage ? undefined : "dialog"}
-        aria-label={`Cart, ${itemCount} items, subtotal ৳${subtotal}`}
+        aria-label={`Cart, ${itemCount} items, subtotal ${subtotal}`}
         onClick={(event) => {
           if (onCartPage || event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();
@@ -50,7 +51,7 @@ export function CartButton() {
           </span>
         </span>
         {/* The aria-label carries the subtotal, so hiding it on a phone loses nothing */}
-        <span className="hidden text-small font-semibold tabular sm:inline">৳{subtotal}</span>
+        <span className="hidden text-small font-semibold tabular sm:inline">{subtotal}</span>
       </Link>
       {open ? <CartDrawer onClose={() => setOpen(false)} /> : null}
     </>

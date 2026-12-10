@@ -4,7 +4,7 @@ dotenv.config();
 const PlatformUser = require("../models/platform/platformUser.model");
 const { runAsPlatform } = require("../tenancy/context");
 
-const MIN_PASSWORD_LENGTH = 12;
+const { PLATFORM_PASSWORD_MIN_LENGTH: MIN_PASSWORD_LENGTH } = require("../constant/constant");
 
 /**
  * Creates the first platform superadmin, or sets the password on an existing
