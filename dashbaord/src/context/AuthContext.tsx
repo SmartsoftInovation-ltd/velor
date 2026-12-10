@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { BUY_PRICE_OPTION, SALE_PROFIT_OPTION } from "../config/permissionOptions";
 import { useQueryClient } from "@tanstack/react-query";
 import axiosSecure from "../hooks/useAxiosSecure";
-import { clearTenantStorage, clearWorkspace } from "../lib/session";
+import { clearTenantStorage, clearWorkspace, renameWorkspace } from "../lib/session";
 import { disconnectSocket } from "../socket/socket";
 
 // ---------- Types ----------
@@ -122,6 +122,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const res = await axiosSecure.get("/auth/getme");
       const fetchedUser: AuthUser = res.data?.data;
       if (fetchedUser) {
+        // Signed in under a store's old workspace (it was renamed): use the new one
+        if (fetchedUser.tenant?.slug) renameWorkspace(fetchedUser.tenant.slug);
         setUser(fetchedUser);
         setPermissionMap(buildPermissionMap(fetchedUser));
       }

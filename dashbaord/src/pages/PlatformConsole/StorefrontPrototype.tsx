@@ -27,7 +27,7 @@ import {
   FiTruck,
   FiUser,
 } from "react-icons/fi";
-import { brandRamp } from "./brandRamp";
+import { brandRamp, prefersDarkText } from "./brandRamp";
 import { cardClass } from "./ui";
 
 // What the storefront wears when a store has picked nothing
@@ -45,8 +45,6 @@ export const DEFAULT_DESIGN = {
   buttonStyle: "solid",
   menuColor: "sunken",
   menuAlign: "left",
-  announcementEnabled: "off",
-  announcementText: "",
 };
 export type WebsiteDesign = typeof DEFAULT_DESIGN;
 
@@ -271,15 +269,9 @@ const SiteHeader = ({
     design.menuColor === "brand"
       ? "bg-[var(--on-brand)] text-[var(--brand)]"
       : "bg-[var(--brand)] text-[var(--on-brand)]";
-  const announcement = design.announcementEnabled === "on" && design.announcementText.trim();
 
   return (
     <header>
-      {announcement && (
-        <p data-testid="announcement" className="bg-[var(--brand)] px-4 py-2 text-center text-[13px] font-medium text-[var(--on-brand)]">
-          {announcement}
-        </p>
-      )}
       <div className="bg-[var(--surface)]">
         <Container className="flex h-[66px] items-center gap-8">
           <span className="flex shrink-0 items-center gap-2">
@@ -753,8 +745,39 @@ const ProductPage = ({ product, design }: { product?: StoreProduct; design: Webs
   );
 };
 
-const SiteFooter = ({ layout, content, button }: { layout: string; content: StoreContent; button: string }) => (
-  <footer data-footer={layout} className="border-t border-[var(--line)] bg-[var(--surface)]">
+// A footer color repaints the footer's own text and lines to read on it
+const footerStyle = (color: string): CSSProperties => {
+  const ink = prefersDarkText(color) ? "28 25 23" : "255 255 255";
+  return {
+    background: color,
+    "--surface": color,
+    "--sunken": "rgb(0 0 0 / 0.12)",
+    "--ink": `rgb(${ink})`,
+    "--ink-2": `rgb(${ink} / 0.85)`,
+    "--ink-3": `rgb(${ink} / 0.65)`,
+    "--line": `rgb(${ink} / 0.14)`,
+    "--line-strong": `rgb(${ink} / 0.3)`,
+  } as CSSProperties;
+};
+
+const SiteFooter = ({
+  layout,
+  content,
+  button,
+  color,
+}: {
+  layout: string;
+  content: StoreContent;
+  button: string;
+  /** The store's footer color; empty keeps the sample's own look */
+  color?: string;
+}) => (
+  <footer
+    data-footer={layout}
+    data-testid="site-footer"
+    className="border-t border-[var(--line)] bg-[var(--surface)]"
+    style={color ? footerStyle(color) : undefined}
+  >
     {layout !== "compact" && (
       <Container>
         <div className="flex items-center justify-between gap-6 border-b border-[var(--line)] py-8">
@@ -812,6 +835,7 @@ const StorefrontPrototype = ({
   url,
   color,
   secondary = "",
+  footer = "",
   design,
   content = SAMPLE_CONTENT,
 }: {
@@ -819,6 +843,8 @@ const StorefrontPrototype = ({
   color: string;
   /** The store's secondary color; empty keeps Buy Now on the website's own orange */
   secondary?: string;
+  /** The store's footer color; empty keeps the footer as it is */
+  footer?: string;
   design: WebsiteDesign;
   content?: StoreContent;
 }) => {
@@ -930,7 +956,7 @@ const StorefrontPrototype = ({
           {page === "home" && <HomePage content={content} design={design} onOpen={openProduct} />}
           {page === "shop" && <ShopPage content={content} design={design} onOpen={openProduct} />}
           {page === "product" && <ProductPage product={product} design={design} />}
-          <SiteFooter layout={design.footerLayout} content={content} button={design.buttonStyle} />
+          <SiteFooter layout={design.footerLayout} content={content} button={design.buttonStyle} color={footer} />
         </div>
       </div>
     </section>

@@ -114,7 +114,7 @@ describe("SellerDetailPage (Platform Console)", () => {
     await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() =>
-      expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "#0f9d63", secondaryColor: "" }),
+      expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "#0f9d63", secondaryColor: "", footerColor: "" }),
     );
   });
 
@@ -127,7 +127,7 @@ describe("SellerDetailPage (Platform Console)", () => {
     await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() =>
-      expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "", secondaryColor: "#dc2626" }),
+      expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "", secondaryColor: "#dc2626", footerColor: "" }),
     );
   });
 
@@ -146,7 +146,7 @@ describe("SellerDetailPage (Platform Console)", () => {
     await userEvent.click(save);
 
     await waitFor(() =>
-      expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "#0F9D63", secondaryColor: "" }),
+      expect(settings.update).toHaveBeenCalledWith("t1", "general", { primaryColor: "#0F9D63", secondaryColor: "", footerColor: "" }),
     );
   });
 
@@ -159,8 +159,6 @@ describe("SellerDetailPage (Platform Console)", () => {
 
     // Header part opens first; the others are one tab away
     await userEvent.click(screen.getByRole("button", { name: /menu color: color/i }));
-    await userEvent.click(screen.getByLabelText(/show the bar/i));
-    await userEvent.type(screen.getByLabelText(/announcement text/i), " Eid sale ");
 
     const parts = within(screen.getByRole("tablist", { name: "Design parts" }));
     await userEvent.click(parts.getByRole("tab", { name: /^home$/i }));
@@ -182,8 +180,6 @@ describe("SellerDetailPage (Platform Console)", () => {
           gridColumns: "5",
           menuColor: "brand",
           filterLayout: "popup",
-          announcementEnabled: "on",
-          announcementText: "Eid sale",
           footerLayout: "full",
         }),
       ),

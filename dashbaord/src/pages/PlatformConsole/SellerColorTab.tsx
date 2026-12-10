@@ -32,7 +32,12 @@ const SUGGESTED_COLORS = [
 export interface WebsiteColors {
   primary: string;
   secondary: string;
+  // Empty keeps the website's footer black
+  footer: string;
 }
+
+// The website's footer when no footer color is set
+const FOOTER_DEFAULT_COLOR = "#000000";
 
 // One color: suggested swatches, then any color by picker or hex code.
 // `prefix` keeps the two pickers' labels apart ("Use color …" / "Use secondary color …").
@@ -134,6 +139,7 @@ const ColorPicker = ({
 export const ColorStudio = ({
   saved,
   savedSecondary = "",
+  savedFooter = "",
   design,
   content,
   previewUrl,
@@ -143,6 +149,7 @@ export const ColorStudio = ({
 }: {
   saved: string;
   savedSecondary?: string;
+  savedFooter?: string;
   design: WebsiteDesign;
   content?: StoreContent;
   previewUrl: string;
@@ -154,15 +161,21 @@ export const ColorStudio = ({
   const [secondary, setSecondary] = useState(savedSecondary);
   useEffect(() => setPrimary(saved), [saved]);
   useEffect(() => setSecondary(savedSecondary), [savedSecondary]);
+  const [footer, setFooter] = useState(savedFooter);
+  useEffect(() => setFooter(savedFooter), [savedFooter]);
 
   const p = primary.trim();
   const s = secondary.trim();
-  const valid = (!p || HEX_COLOR.test(p)) && (!s || HEX_COLOR.test(s));
+  const f = footer.trim();
+  const valid = (!p || HEX_COLOR.test(p)) && (!s || HEX_COLOR.test(s)) && (!f || HEX_COLOR.test(f));
   const shownPrimary = (HEX_COLOR.test(p) ? p : saved || STOREFRONT_DEFAULT_COLOR).toLowerCase();
   // An unset secondary follows the primary, as it does on the website
   const shownSecondary = HEX_COLOR.test(s) ? s.toLowerCase() : "";
+  const shownFooter = HEX_COLOR.test(f) ? f.toLowerCase() : "";
   const changed =
-    p.toLowerCase() !== saved.toLowerCase() || s.toLowerCase() !== savedSecondary.toLowerCase();
+    p.toLowerCase() !== saved.toLowerCase() ||
+    s.toLowerCase() !== savedSecondary.toLowerCase() ||
+    f.toLowerCase() !== savedFooter.toLowerCase();
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[340px_minmax(0,1fr)]">
@@ -189,6 +202,17 @@ export const ColorStudio = ({
             canEdit={canEdit}
             onChange={setSecondary}
           />
+
+          <ColorPicker
+            id="website-footer-color"
+            title="Footer color"
+            hint="Bottom of every page"
+            prefix="Use footer color"
+            value={footer}
+            fallback={FOOTER_DEFAULT_COLOR}
+            canEdit={canEdit}
+            onChange={setFooter}
+          />
         </div>
 
         {canEdit && (
@@ -196,7 +220,7 @@ export const ColorStudio = ({
             <button
               type="button"
               disabled={!changed || !valid || saving}
-              onClick={() => onSave({ primary: p, secondary: s })}
+              onClick={() => onSave({ primary: p, secondary: s, footer: f })}
               className={`${primaryButtonClass} h-10 flex-1`}
             >
               Save
@@ -208,17 +232,18 @@ export const ColorStudio = ({
                 onClick={() => {
                   setPrimary(saved);
                   setSecondary(savedSecondary);
+                  setFooter(savedFooter);
                 }}
                 className={`${secondaryButtonClass} h-10`}
               >
                 Cancel
               </button>
             ) : (
-              (saved || savedSecondary) && (
+              (saved || savedSecondary || savedFooter) && (
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => onSave({ primary: "", secondary: "" })}
+                  onClick={() => onSave({ primary: "", secondary: "", footer: "" })}
                   className={`${secondaryButtonClass} h-10`}
                 >
                   <FiRotateCcw className="size-3.5" /> Reset
@@ -229,7 +254,7 @@ export const ColorStudio = ({
         )}
       </section>
 
-      <StorefrontPrototype url={previewUrl} color={shownPrimary} secondary={shownSecondary} design={design} content={content} />
+      <StorefrontPrototype url={previewUrl} color={shownPrimary} secondary={shownSecondary} footer={shownFooter} design={design} content={content} />
     </div>
   );
 };
@@ -245,10 +270,10 @@ const SellerColorTab = ({ tenantId }: { tenantId: string }) => {
   const content = useStorefrontContent(tenantId);
 
   const save = useMutation({
-    mutationFn: ({ primary, secondary }: WebsiteColors) =>
-      settingsApi.update(tenantId, "general", { primaryColor: primary, secondaryColor: secondary }),
-    onSuccess: (_data, { primary, secondary }) => {
-      toast.success(primary || secondary ? "Website colors saved" : "Website colors reset");
+    mutationFn: ({ primary, secondary, footer }: WebsiteColors) =>
+      settingsApi.update(tenantId, "general", { primaryColor: primary, secondaryColor: secondary, footerColor: footer }),
+    onSuccess: (_data, { primary, secondary, footer }) => {
+      toast.success(primary || secondary || footer ? "Website colors saved" : "Website colors reset");
       queryClient.invalidateQueries({
         queryKey: ["platform", "settings", tenantId],
       });
@@ -266,6 +291,7 @@ const SellerColorTab = ({ tenantId }: { tenantId: string }) => {
     <ColorStudio
       saved={String(current.data.settings.general?.primaryColor ?? "")}
       savedSecondary={String(current.data.settings.general?.secondaryColor ?? "")}
+      savedFooter={String(current.data.settings.general?.footerColor ?? "")}
       design={designFrom(current.data.settings.general)}
       content={content}
       previewUrl={previewUrl}

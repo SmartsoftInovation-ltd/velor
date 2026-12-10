@@ -940,3 +940,18 @@ html:has(.drawer[open]) {
 :is([data-menu="brand"], [data-menu="inverse"]) [data-nav-bar] [data-nav-tone] > div > span {
   background-color: color-mix(in srgb, var(--menu-ink) 25%, transparent);
 }
+
+/* A light footer color picked in the Platform Console: the footer's white
+   text and hairlines turn dark so they stay readable (site-footer.tsx) */
+[data-footer-tone="light"] :is(.text-white, .text-white\/90) {
+  color: rgb(28 25 23);
+}
+[data-footer-tone="light"] .border-white\/10 {
+  border-color: rgb(0 0 0 / 0.12);
+}
+[data-footer-tone="light"] .border-white\/15 {
+  border-color: rgb(0 0 0 / 0.18);
+}
+[data-footer-tone="light"] .bg-white\/5 {
+  background-color: rgb(0 0 0 / 0.05);
+}

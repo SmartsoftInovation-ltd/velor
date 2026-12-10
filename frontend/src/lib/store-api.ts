@@ -82,6 +82,8 @@ export type Store = {
   logo: string;
   primaryColor: string;
   secondaryColor: string;
+  /** The footer band's color; empty keeps it black */
+  footerColor?: string;
   bannerLayout: string;
   cardLayout: string;
   gridColumns: string;

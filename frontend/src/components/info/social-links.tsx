@@ -1,30 +1,16 @@
-import type { ComponentType } from "react";
-import { LinkedInIcon, XIcon, YouTubeIcon } from "@/components/ui/icons-chat";
-import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/ui/icons-footer";
-import { chatChannels } from "@/lib/chat-channels";
+import { socialLinksOf } from "@/components/info/social-icons";
 import type { Store } from "@/lib/store-api";
-
-const ICONS: Partial<Record<string, ComponentType<{ className?: string }>>> = {
-  facebook: FacebookIcon,
-  twitter: XIcon,
-  instagram: InstagramIcon,
-  linkedin: LinkedInIcon,
-  youtube: YouTubeIcon,
-  whatsapp: WhatsAppIcon,
-};
 
 /** Follow Us: the store's social pages from Site Information; nothing when none is set */
 export function SocialLinks({ store }: { store: Store | null }) {
-  // chatChannels turns a page name or handle into a full link, as the chat button does
-  const links = chatChannels(store).filter((channel) => ICONS[channel.id]);
+  const links = socialLinksOf(store);
   if (!links.length) return null;
 
   return (
     <div className="space-y-3">
       <h3 className="text-caption font-semibold tracking-wide text-text-primary uppercase">Follow Us</h3>
       <ul aria-label="Follow us" className="flex flex-wrap gap-2">
-        {links.map(({ id, label, href }) => {
-          const Icon = ICONS[id]!;
+        {links.map(({ id, label, href, Icon }) => {
           return (
             <li key={id}>
               <a

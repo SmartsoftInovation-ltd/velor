@@ -20,10 +20,14 @@ const FIELDS = "_id name slug status limits webhookKey";
 
 const getTenantById = (id) => cached(`id:${id}`, () => Tenant.findById(id).select(FIELDS).lean());
 
-const getTenantBySlug = (slug) =>
-  cached(`slug:${String(slug).trim().toLowerCase()}`, () =>
-    Tenant.findOne({ slug: String(slug).trim().toLowerCase() }).select(FIELDS).lean(),
+// A store's current workspace first; a renamed store's old one still opens it
+const getTenantBySlug = (slug) => {
+  const value = String(slug).trim().toLowerCase();
+  return cached(`slug:${value}`, async () =>
+    (await Tenant.findOne({ slug: value }).select(FIELDS).lean()) ||
+    Tenant.findOne({ formerSlugs: value }).select(FIELDS).lean(),
   );
+};
 
 /**
  * Resolves the tenant that owns a storefront hostname.

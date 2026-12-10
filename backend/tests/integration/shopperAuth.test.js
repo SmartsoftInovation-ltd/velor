@@ -92,6 +92,13 @@ describe("storefront shopper accounts", () => {
       await expect(service.updateSection(velor.tenant._id, "general", { secondaryColor: "red;}body{" })).rejects.toThrow();
     });
 
+    it("gives each store its own footer color, black (empty) until one is set", async () => {
+      await service.updateSection(velor.tenant._id, "general", { footerColor: "#1E3A8A" });
+      expect((await request(app.server).get("/api/v1/shop/store").set(VELOR).expect(200)).body.data.footerColor).toBe("#1E3A8A");
+      expect((await request(app.server).get("/api/v1/shop/store").set(PIZZA).expect(200)).body.data.footerColor).toBe("");
+      await expect(service.updateSection(velor.tenant._id, "general", { footerColor: "red;}body{" })).rejects.toThrow();
+    });
+
     it("gives each store its own layout, and the defaults until one is set", async () => {
       await service.updateSection(velor.tenant._id, "general", { bannerLayout: "full", cardLayout: "overlay", gridColumns: "5" });
 

@@ -17,6 +17,8 @@ const SECTIONS = {
       // Second storefront color (Buy Now, sale badges, offer sections, prices);
       // empty follows the primary color
       secondaryColor: { type: "string", pattern: /^#[0-9a-fA-F]{6}$/, default: "" },
+      // The storefront footer's background; empty keeps it black
+      footerColor: { type: "string", pattern: /^#[0-9a-fA-F]{6}$/, default: "" },
       // How the storefront lays out its banner, product cards and product grids
       bannerLayout: { type: "enum", values: ["split", "full", "boxed"], default: "split" },
       cardLayout: { type: "enum", values: ["standard", "minimal", "overlay", "buy"], default: "buy" },

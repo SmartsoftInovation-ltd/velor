@@ -41,6 +41,15 @@ const readableOn = (color: Rgb, ground: Rgb, target: Rgb): Rgb => {
   return result;
 };
 
+/**
+ * Whether dark text reads better than white on `hex`: the same test the
+ * storefront uses to flip its footer text (frontend lib/brand-theme.ts).
+ */
+export const prefersDarkText = (hex: string) => {
+  const rgb = toRgb(hex);
+  return contrast(rgb, [0, 0, 0]) > contrast(rgb, [255, 255, 255]);
+};
+
 export const RAMP_STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900] as const;
 export type RampStep = (typeof RAMP_STEPS)[number];
 

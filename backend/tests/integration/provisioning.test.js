@@ -178,6 +178,34 @@ describe("tenant provisioning", () => {
     });
   });
 
+  // A new seller name gives a new workspace; the old one keeps working
+  describe("renaming a seller", () => {
+    const rename = (id, name) =>
+      request(app.server).patch(`/api/v1/platform/tenants/${id}`).set(platformAuth).send({ name });
+    const login = (workspace) =>
+      request(app.server).post("/api/v1/auth/login").send({ workspace, email: OWNER.email, password: OWNER.password });
+
+    it("changes the workspace with the name, and the old workspace still signs in", async () => {
+      const { tenant } = (await provision({ name: "Pizza Shop", slug: "pizza-shop", owner: OWNER }).expect(201)).body.data;
+
+      const res = await rename(tenant._id, "Burger Hub").expect(200);
+      expect(res.body.data).toMatchObject({ name: "Burger Hub", slug: "burger-hub", formerSlugs: ["pizza-shop"] });
+
+      await login("burger-hub").expect(200);
+      await login("pizza-shop").expect(200);
+    });
+
+    it("keeps workspaces unique, and keeps the workspace when the name has no usable letters", async () => {
+      await provision({ name: "Burger Hub", slug: "burger-hub", owner: { ...OWNER, email: "a@burger.com", phone: "01711000001" } }).expect(201);
+      const { tenant } = (await provision({ name: "Pizza Shop", slug: "pizza-shop", owner: OWNER }).expect(201)).body.data;
+
+      expect((await rename(tenant._id, "Burger Hub").expect(200)).body.data.slug).toBe("burger-hub-2");
+      expect((await rename(tenant._id, "বার্গার").expect(200)).body.data.slug).toBe("burger-hub-2");
+      // A former workspace cannot be given to a new store
+      await provision({ name: "Other Shop", slug: "pizza-shop", owner: { ...OWNER, email: "x@x.com", phone: "01711000002" } }).expect(409);
+    });
+  });
+
   it("rolls everything back when the owner cannot be created", async () => {
     await provision({ name: "Bad", slug: "badshop", owner: { name: "X", email: "not-an-email", phone: "1", password: "Bad-Pass-1" } }).expect(400);
     expect(await Tenant.countDocuments({ slug: "badshop" })).toBe(0);

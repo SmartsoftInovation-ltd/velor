@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { AppImage } from "@/components/ui/app-image";
+import { footerTheme } from "@/lib/brand-theme";
 import { FOOTER_LINK_GROUPS } from "@/lib/footer-links";
 import { getStore, storeHostFrom } from "@/lib/store-api";
 import { FooterBrand } from "./footer-brand";
@@ -9,6 +10,7 @@ import { FooterNewsletter } from "./footer-newsletter";
 
 export async function SiteFooter() {
   const store = await getStore(storeHostFrom(await headers()));
+  const theme = footerTheme(store?.footerColor);
 
   return (
     <footer className="border-t border-border-subtle bg-bg-surface">
@@ -16,14 +18,19 @@ export async function SiteFooter() {
         <FooterNewsletter />
       </div>
 
-      {/* Black in both themes, as designed */}
-      <div className="bg-black text-white">
+      {/* Black in both themes, as designed, unless the store picked a footer
+          color in the Platform Console. A light one flips the text dark. */}
+      <div
+        className="bg-black text-white"
+        style={theme ? { backgroundColor: theme.background } : undefined}
+        data-footer-tone={theme?.light ? "light" : undefined}
+      >
         <div className="container">
           <div className="footer-compact:hidden">
             <FooterContact store={store} />
 
             <div className="grid gap-10 py-16 sm:grid-cols-2 lg:grid-cols-[1.63fr_1fr_1.1fr_auto] lg:gap-0">
-              <FooterBrand slogan={store?.slogan} />
+              <FooterBrand store={store} />
               {FOOTER_LINK_GROUPS.map((group) => (
                 <FooterLinkColumn key={group.title} group={group} />
               ))}

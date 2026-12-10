@@ -14,7 +14,7 @@ import StorefrontPrototype, {
   type StoreContent,
   type WebsiteDesign,
 } from "./StorefrontPrototype";
-import { cardClass, inputClass, primaryButtonClass, secondaryButtonClass } from "./ui";
+import { cardClass, primaryButtonClass, secondaryButtonClass } from "./ui";
 
 export type { WebsiteDesign };
 
@@ -357,8 +357,6 @@ const MENU_ALIGN = [
   },
 ];
 
-const ANNOUNCEMENT_MAX = 120;
-
 const OptionGroup = ({
   title,
   where,
@@ -483,36 +481,6 @@ export const DesignStudio = ({
         <div role="tabpanel" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
           {part === "header" && (
             <>
-              <fieldset>
-                <legend className="sr-only">Announcement bar</legend>
-                <label className="flex cursor-pointer items-center justify-between gap-3">
-                  <span className="text-[13px] font-medium text-gray-800 dark:text-gray-200">Announcement bar</span>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    aria-label="Show the bar"
-                    className="peer sr-only"
-                    checked={design.announcementEnabled === "on"}
-                    disabled={!canEdit}
-                    onChange={(e) => change("announcementEnabled")(e.target.checked ? "on" : "off")}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="relative h-5 w-9 shrink-0 rounded-full bg-gray-200 transition peer-checked:bg-accent-500 dark:bg-gray-700 dark:peer-checked:bg-accent-500 peer-focus-visible:ring-2 peer-focus-visible:ring-accent-500/30 after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:shadow-sm after:transition peer-checked:after:translate-x-4"
-                  />
-                </label>
-                {design.announcementEnabled === "on" && (
-                  <input
-                    aria-label="Announcement text"
-                    className={`${inputClass} mt-2`}
-                    placeholder="Free delivery on orders over ৳2,000"
-                    maxLength={ANNOUNCEMENT_MAX}
-                    value={design.announcementText}
-                    readOnly={!canEdit}
-                    onChange={(e) => change("announcementText")(e.target.value)}
-                  />
-                )}
-              </fieldset>
               {group("Menu color", "The menu row under the header", MENU_COLORS, "menuColor")}
               {group("Menu position", "Large screens", MENU_ALIGN, "menuAlign")}
             </>
@@ -545,7 +513,7 @@ export const DesignStudio = ({
             <button
               type="button"
               disabled={!changed || saving}
-              onClick={() => onSave({ ...design, announcementText: design.announcementText.trim() })}
+              onClick={() => onSave(design)}
               className={`${primaryButtonClass} h-10 flex-1`}
             >
               Save design

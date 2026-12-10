@@ -5,6 +5,7 @@ const { authGuard } = require("../../middleware/authMiddleware");
 const { authorize } = require("../../middleware/checkPermission.middleware");
 const siteInformationController = require("../../controller/siteinformation.controller");
 const returnPolicyController = require("../../controller/returnPolicy.controller");
+const announcementController = require("../../controller/announcement.controller");
 
 _.route("/create-siteinformation").post(
   authGuard,
@@ -42,5 +43,10 @@ _.route("/delete-siteinformation/:slug").delete(
 _.route("/return-policy")
   .get(authGuard, authorize("site-information", "view"), returnPolicyController.getReturnPolicy)
   .put(authGuard, authorize("site-information", "edit"), returnPolicyController.saveReturnPolicy);
+
+// The website's announcement bar, the strip above the header
+_.route("/announcement")
+  .get(authGuard, authorize("site-information", "view"), announcementController.getAnnouncement)
+  .put(authGuard, authorize("site-information", "edit"), announcementController.saveAnnouncement);
 
 module.exports = _;

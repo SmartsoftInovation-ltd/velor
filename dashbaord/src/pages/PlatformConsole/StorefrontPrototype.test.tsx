@@ -90,7 +90,6 @@ describe("StorefrontPrototype", () => {
       fireEvent.click(within(screen.getByRole("tablist", { name: "Design parts" })).getByRole("tab", { name }));
       return within(screen.getByRole("tabpanel"));
     };
-    expect(inSection("Header").getByRole("switch", { name: "Show the bar" })).toBeTruthy();
     expect(inSection("Home").getByRole("button", { name: "Category card: Card" })).toBeTruthy();
     expect(inSection("Products").getByRole("button", { name: "Product card: Buy Now" })).toBeTruthy();
     expect(inSection("Site").getByRole("group", { name: "Footer" })).toBeTruthy();
@@ -132,14 +131,6 @@ describe("StorefrontPrototype", () => {
     const menu = part('[data-menu="inverse"]');
     expect(menu?.className).toContain("bg-[var(--inverse)]");
     expect(menu?.querySelector(".justify-center")).toBeTruthy();
-  });
-
-  it("shows the announcement only when it is on and has words", () => {
-    const { rerender } = show({ announcementEnabled: "on", announcementText: "Free delivery" });
-    expect(screen.getByTestId("announcement")).toHaveTextContent("Free delivery");
-
-    rerender(<StorefrontPrototype url={URL_} color="#2563eb" design={{ ...DEFAULT_DESIGN, announcementText: "Free delivery" }} />);
-    expect(screen.queryByTestId("announcement")).toBeNull();
   });
 
   it("goes to the page where a changed choice can be seen", () => {
@@ -196,6 +187,18 @@ describe("the tabs drive the preview before anything is saved", () => {
 
     expect(brandOf()).toBe("#2563eb");
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("Website Color: a footer color repaints the footer, and saves with the rest", () => {
+    const onSave = vi.fn();
+    render(<ColorStudio saved="" design={DEFAULT_DESIGN} previewUrl={URL_} canEdit saving={false} onSave={onSave} />);
+    expect(screen.getByTestId("site-footer").style.background).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Use footer color #1c1917" }));
+    expect(screen.getByTestId("site-footer").style.background).toBe("rgb(28, 25, 23)");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith({ primary: "", secondary: "", footer: "#1c1917" });
   });
 
   it("Website Design: picking a layout changes it at once, in the saved color", () => {

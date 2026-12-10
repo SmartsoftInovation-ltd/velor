@@ -314,6 +314,8 @@ const navItems: NavItem[] = [
       },
       // The website's Return Policy page, written in a rich-text editor
       { name: "Return Policy", path: "/return-policy", module: PERMISSIONS.SITE_INFORMATION, pro: false },
+      // The line above the website's header
+      { name: "Announcement Bar", path: "/announcement-bar", module: PERMISSIONS.SITE_INFORMATION, pro: false },
       {
         name: "Create Outlet Info",
         path: "/add-outlet",
@@ -329,6 +331,8 @@ const navItems: NavItem[] = [
       },
       // Messages shoppers send from the website's Contact page
       { name: "Contact Messages", path: "/contact-messages", module: PERMISSIONS.SITE_INFORMATION, pro: false },
+      // Emails shoppers leave in the website footer's Subscribe box
+      { name: "Newsletter Subscribers", path: "/newsletter-subscribers", module: PERMISSIONS.SITE_INFORMATION, pro: false },
       {
         name: "Create Web Banner",
         path: "/add-banner",

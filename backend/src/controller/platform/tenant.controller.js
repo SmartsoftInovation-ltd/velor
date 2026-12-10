@@ -1,4 +1,6 @@
+const slugify = require("slugify");
 const Tenant = require("../../models/platform/tenant.model");
+const { RESERVED_TENANT_SLUGS } = require("../../models/platform/tenant.model");
 const { customError } = require("../../lib/CustomError");
 const { asynchandeler } = require("../../lib/asyncHandeler");
 const { apiResponse } = require("../../utils/apiResponse");
@@ -18,6 +20,28 @@ const OBJECT_ID = /^[a-f0-9]{24}$/i;
 const TRANSITIONS = {
   suspend: { to: "suspended", from: ["active", "provisioning"], audit: "TENANT_SUSPENDED" },
   activate: { to: "active", from: ["provisioning", "suspended"], audit: "TENANT_ACTIVATED" },
+};
+
+// Whether a workspace is in use by another store, now or as a former name
+const slugTaken = (slug, exceptId = null) =>
+  Tenant.exists({ ...(exceptId && { _id: { $ne: exceptId } }), $or: [{ slug }, { formerSlugs: slug }] });
+
+/**
+ * The workspace a store's name gives: "Pizza Shop" -> "pizza-shop", kept to
+ * the slug rules (3-30 characters, not reserved) and made unique with -2, -3…
+ * Null when the name has nothing a slug can use (e.g. only Bangla letters):
+ * the store then keeps its workspace.
+ */
+const slugFromName = async (name, tenantId) => {
+  let base = slugify(String(name || ""), { lower: true, strict: true }).replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/, "");
+  if (base.length < 3) return null;
+  if (RESERVED_TENANT_SLUGS.includes(base)) base = `${base}-store`;
+  for (let n = 1; n < 100; n += 1) {
+    const suffix = n === 1 ? "" : `-${n}`;
+    const candidate = `${base.slice(0, 30 - suffix.length).replace(/-+$/, "")}${suffix}`;
+    if (!(await slugTaken(candidate, tenantId))) return candidate;
+  }
+  return null;
 };
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -78,11 +102,17 @@ exports.createTenant = asynchandeler(async (req, res) => {
 
   // With an owner: a ready-to-use store (roles, owner account, settings)
   if (req.body.owner) {
+    if (await slugTaken(String(req.body.slug).trim().toLowerCase())) {
+      throw new customError("That workspace is already in use", statusCodes.CONFLICT);
+    }
     const result = await provisionTenant(req.body, { createdBy: req.platformUser._id });
     await audit(result.tenant._id);
     return apiResponse.sendSuccess(res, statusCodes.CREATED, "Store provisioned", result);
   }
 
+  if (await slugTaken(String(req.body.slug).trim().toLowerCase())) {
+    throw new customError("That workspace is already in use", statusCodes.CONFLICT);
+  }
   const tenant = await Tenant.create({ ...req.body, createdBy: req.platformUser._id });
   await audit(tenant._id);
   return apiResponse.sendSuccess(res, statusCodes.CREATED, "Tenant created", tenant);
@@ -136,7 +166,20 @@ exports.updateTenant = asynchandeler(async (req, res) => {
   });
 
   changed.forEach((path) => tenant.set(path, path.split(".").reduce((obj, key) => obj?.[key], req.body)));
+
+  // A new name gives a new workspace. The old one is kept as a former slug, so
+  // staff signed in under it and saved sign-in links still reach this store.
+  if (changed.includes("name")) {
+    const nextSlug = await slugFromName(tenant.name, tenant._id);
+    if (nextSlug && nextSlug !== tenant.slug) {
+      tenant.formerSlugs = [...new Set([...(tenant.formerSlugs || []), tenant.slug])].filter((s) => s !== nextSlug);
+      tenant.slug = nextSlug;
+      changed.push("slug");
+    }
+  }
   await tenant.save();
+  // Workspace lookups are cached; the new name and slug must resolve at once
+  if (changed.length) invalidateTenantCache();
 
   if (changed.length) {
     await recordPlatformAudit({

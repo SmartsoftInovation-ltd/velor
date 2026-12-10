@@ -113,3 +113,13 @@ export function brandThemeCss(primary?: string | null, secondary?: string | null
   // must win over it wherever it lands.
   return `html:root{${light}}html[data-theme="dark"]{${dark}}`;
 }
+
+/**
+ * The footer band's color: the store's pick, or null to keep it black. `light`
+ * means dark text reads better on it than white, so the footer flips its text.
+ */
+export function footerTheme(color?: string | null): { background: string; light: boolean } | null {
+  if (!color || !HEX.test(color)) return null;
+  const rgb = toRgb(color);
+  return { background: color.toLowerCase(), light: contrast(rgb, BLACK) > contrast(rgb, WHITE) };
+}
