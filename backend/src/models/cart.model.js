@@ -58,6 +58,16 @@ const cartSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // Set when staff turn this shopper's incomplete order into a real order:
+    // the storefront drops browser cart lines added before it (GET /shop/cart/status)
+    convertedAt: {
+      type: Date,
+      default: null,
+    },
+    convertedInvoiceId: {
+      type: String,
+      default: null,
+    },
   },
   {
     timestamps: true,

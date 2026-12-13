@@ -60,6 +60,8 @@ _.get("/orders/:id", shopperGuard, shopController.myOrder);
 // Checkout is open to signed-in shoppers and to guests carrying a cart id.
 // Amounts are computed server-side; the body only names the cart and address.
 _.put("/cart", guestOrAuth, shopCartController.replaceCart);
+// When staff last placed this shopper's incomplete order, so the browser can drop those lines
+_.get("/cart/status", guestOrAuth, shopCartController.cartStatus);
 _.get("/delivery-options", shopOrderController.deliveryOptions);
 _.post("/coupon/preview", guestOrAuth, couponLimiter, shopOrderController.previewCoupon);
 _.post("/order", guestOrAuth, shopOrderController.createOrder);

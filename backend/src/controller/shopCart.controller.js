@@ -124,3 +124,24 @@ exports.replaceCart = asynchandeler(async (req, res) => {
     rejected,
   });
 });
+
+/**
+ * When staff last turned this shopper's incomplete order into a real order, so
+ * the storefront can drop the browser cart lines added before then. Nulls when
+ * that never happened.
+ */
+exports.cartStatus = asynchandeler(async (req, res) => {
+  if (!getTenantId()) {
+    throw new customError("No store named for this request", statusCodes.BAD_REQUEST, "TENANT_CONTEXT_REQUIRED");
+  }
+  const userId = req.user?._id ?? null;
+  const guestId = userId ? null : req.guestId ?? null;
+  const cart = userId || guestId
+    ? await Cart.findOne(userId ? { user: userId } : { guestId }).select("convertedAt convertedInvoiceId").lean()
+    : null;
+
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Cart status", {
+    convertedAt: cart?.convertedAt ?? null,
+    invoiceId: cart?.convertedInvoiceId ?? null,
+  });
+});

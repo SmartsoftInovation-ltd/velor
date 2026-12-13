@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const Cart = require("../models/cart.model");
 const IncompleteOrder = require("../models/incompleteOrder.model");
 const { customError } = require("../lib/CustomError");
 const { asynchandeler } = require("../lib/asyncHandeler");
@@ -76,6 +77,27 @@ exports.remove = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.OK, "Incomplete order deleted", { _id: row._id });
 });
 
+const GUEST_CART_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * The shopper's bag became this order, as a website checkout empties it. The
+ * cart stays as an empty record carrying when that happened, so the storefront
+ * can drop the same lines from the browser's copy of the bag; without it the
+ * shopper would come back to the old items and could order them twice.
+ */
+const clearConvertedCart = (row, invoiceId) => {
+  const owner = row.user ? { user: row.user } : { guestId: row.guestId };
+  if (!owner.user && !owner.guestId) return null;
+  return Cart.findOneAndUpdate(
+    owner,
+    {
+      $set: { items: [], subTotal: 0, couponCode: null, discountAmount: 0, convertedAt: new Date(), convertedInvoiceId: invoiceId },
+      $setOnInsert: { user: row.user ?? null, guestId: row.user ? null : row.guestId, expiresAt: row.user ? null : new Date(Date.now() + GUEST_CART_TTL_MS) },
+    },
+    { upsert: true },
+  );
+};
+
 /**
  * Turns an incomplete order into a real one: Pending, cash on delivery, priced
  * at today's prices, with its stock taken and an invoice written the same way a
@@ -107,6 +129,7 @@ exports.convert = asynchandeler(async (req, res) => {
   });
 
   await row.deleteOne();
+  await clearConvertedCart(row, order.invoiceId);
   await refreshCatalogue();
   emitToTenant(getTenantId(), "orderPlaced", { invoiceId: order.invoiceId, finalAmount });
 

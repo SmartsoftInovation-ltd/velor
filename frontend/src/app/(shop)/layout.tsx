@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers";
+import { OrderedBagSync } from "@/components/cart/ordered-bag-sync";
 import { ShopStorageProvider } from "@/components/cart/shop-storage-provider";
 import { ChatButton } from "@/components/home/chat-button";
 import { MobileTabBar } from "@/components/layout/mobile-tab-bar";
@@ -39,6 +40,8 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
       {/* Holds the footer clear of the fixed tab bar, which covers exactly this */}
       <div aria-hidden="true" className="h-[calc(var(--tab-bar-h)+env(safe-area-inset-bottom))] md:hidden" />
       <MobileTabBar signedIn={signedIn} />
+      {/* Drops cart lines the shop has already turned into an order */}
+      <OrderedBagSync />
       {channels.length ? <ChatButton channels={channels} /> : null}
     </ShopStorageProvider>
   );

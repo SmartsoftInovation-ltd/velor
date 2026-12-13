@@ -15,6 +15,7 @@ const { cache } = require("../../src/config/redis.config");
 
 const IncompleteOrder = require("../../src/models/incompleteOrder.model");
 const Order = require("../../src/models/order.model");
+const Cart = require("../../src/models/cart.model");
 
 /**
  * A checkout a shopper starts and leaves is saved as an incomplete order once
@@ -162,6 +163,22 @@ describe("incomplete orders", () => {
     expect(order).toMatchObject({ orderStatus: "Pending", paymentMethod: "cod", totalQuantity: 3, finalAmount: 1500 });
     const cola2 = await runForTenant(velor.tenant._id, () => Product.findById(cola._id).lean());
     expect(cola2.stock).toBe(7);
+
+    // Karim's bag is emptied on the server, and the storefront is told when, so it
+    // drops the same lines from the browser; the other shopper's bag is untouched
+    const cart = await runForTenant(velor.tenant._id, () => Cart.findOne({ guestId: "guest-incomplete" }).lean());
+    expect(cart.items).toHaveLength(0);
+    const status = (await request(app.server).get("/api/v1/shop/cart/status").set({ ...VELOR, ...GUEST }).expect(200)).body.data;
+    expect(status.invoiceId).toBe(order.invoiceId);
+    expect(new Date(status.convertedAt).getTime()).toBeGreaterThan(Date.now() - 60 * 1000);
+    const other = (await request(app.server).get("/api/v1/shop/cart/status").set({ ...VELOR, "x-guest-id": "guest-other" }).expect(200)).body.data;
+    expect(other).toEqual({ convertedAt: null, invoiceId: null });
+    const otherCart = await runForTenant(velor.tenant._id, () => Cart.findOne({ guestId: "guest-other" }).lean());
+    expect(otherCart.items).toHaveLength(1);
+
+    // With the bag gone there is nothing left to save as incomplete
+    await saveIncomplete({ shippingInfo: { fullName: "Karim", phone: "01811000000" } }).expect(200);
+    await ageAll();
 
     const left = (await list()).items;
     expect(left).toHaveLength(1);

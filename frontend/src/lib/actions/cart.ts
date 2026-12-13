@@ -88,3 +88,27 @@ export async function saveCartAction(lines: CheckoutLine[], guestId: string): Pr
     return { error: "Your cart could not be saved just now. Please try again." };
   }
 }
+
+export type OrderedBag = { convertedAt: string; invoiceId: string | null };
+
+/**
+ * When the shop last turned this shopper's incomplete checkout into an order
+ * itself (GET /shop/cart/status), or null. The API has already emptied its copy
+ * of the bag then; the browser uses the time to drop the same lines from its own.
+ */
+export async function orderedBagAction(guestId: string): Promise<OrderedBag | null> {
+  const host = storeHostFrom(await headers());
+  if (!host) return null;
+  const who = await shopperIdentity(guestId);
+  if (!who) return null;
+
+  try {
+    const data = await callAsShopper(host, who, (as) =>
+      apiFetch<{ convertedAt: string | null; invoiceId: string | null }>(host, "/shop/cart/status", { headers: as }),
+    );
+    return data.convertedAt ? { convertedAt: data.convertedAt, invoiceId: data.invoiceId } : null;
+  } catch (error) {
+    unstable_rethrow(error);
+    return null;
+  }
+}
