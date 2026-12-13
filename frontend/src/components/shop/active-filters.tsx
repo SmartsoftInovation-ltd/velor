@@ -93,7 +93,7 @@ export function ActiveFilters({ query, taxonomy }: { query: ShopQuery; taxonomy:
         <li key={chip.label}>
           <Link
             href={chip.href}
-            className="flex items-center gap-1.5 rounded-full border border-border-default bg-bg-surface py-1 pl-3 pr-2 text-caption font-medium text-text-secondary transition-colors duration-150 hover:border-border-strong hover:text-text-primary"
+            className="flex min-h-8 items-center gap-1.5 rounded-full border border-border-default bg-bg-surface py-1 pl-3 pr-2 text-caption font-medium text-text-secondary transition-colors duration-150 hover:border-border-strong hover:text-text-primary"
           >
             {chip.label}
             <CloseIcon className="size-3.5" />
@@ -104,7 +104,7 @@ export function ActiveFilters({ query, taxonomy }: { query: ShopQuery; taxonomy:
       <li>
         <Link
           href="/shop"
-          className="px-2 text-caption font-medium text-text-brand transition-opacity duration-150 hover:opacity-80"
+          className="inline-flex min-h-8 items-center px-2 text-caption font-medium text-text-brand transition-opacity duration-150 hover:opacity-80"
         >
           Clear all
         </Link>

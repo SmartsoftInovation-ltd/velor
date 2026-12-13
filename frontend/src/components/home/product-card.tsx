@@ -30,9 +30,9 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
   // The buy layout: bigger stars and the rating count spelled out
   const buyRating =
     product.rating > 0 ? (
-      <div className="flex items-center gap-2">
-        <Stars rating={product.rating} className="size-4" />
-        <span className="text-micro font-medium text-text-secondary tabular">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 @max-[10rem]/card:gap-x-1.5">
+        <Stars rating={product.rating} className="size-4 @max-[10rem]/card:size-3" />
+        <span className="text-micro font-medium whitespace-nowrap text-text-secondary tabular">
           {product.reviews
             ? `${product.reviews} Ratings`
             : product.rating}
@@ -59,8 +59,8 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
   );
 
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-border-subtle bg-bg-surface shadow-sm card-buy:rounded-xl card-buy:border-border-default card-buy:p-4 card-buy:shadow-none max-sm:card-buy:p-3 card-minimal:rounded-none card-minimal:border-transparent card-minimal:bg-transparent card-minimal:shadow-none">
-      <div className="relative aspect-4/3 overflow-hidden bg-bg-sunken card-minimal:aspect-square card-minimal:rounded-lg card-buy:aspect-5/4 card-buy:rounded-lg card-overlay:aspect-3/4">
+    <article className="group @container/card relative flex h-full flex-col overflow-hidden rounded-lg border border-border-subtle bg-bg-surface shadow-sm card-buy:rounded-xl card-buy:border-border-default card-buy:p-4 card-buy:shadow-none max-sm:card-buy:p-3 max-[22.5rem]:card-buy:p-2.5 card-minimal:rounded-none card-minimal:border-transparent card-minimal:bg-transparent card-minimal:shadow-none">
+      <div className="relative aspect-4/3 overflow-hidden bg-bg-sunken card-minimal:aspect-square card-minimal:rounded-lg card-buy:aspect-5/4 card-buy:rounded-lg card-overlay:aspect-3/4 card-overlay:@max-[12rem]/card:aspect-2/3 card-overlay:@max-[10rem]/card:aspect-3/5">
         {/* The link fills the well itself: a bare <Link> is `static`, so the
             `fill` image below would size against the card instead of it. */}
         <Link
@@ -86,7 +86,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
           ) : (
             <span />
           )}
-          <WishlistToggle item={product.item} size="sm" className="rounded-full" />
+          <WishlistToggle item={product.item} size="sm" className="shrink-0 rounded-full" />
         </div>
 
         {stock === "out" ? (
@@ -98,13 +98,13 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
         ) : null}
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-3 sm:gap-4 sm:p-5 card-buy:gap-3 card-buy:px-0 card-buy:pb-0 card-buy:pt-4 max-sm:card-buy:pt-3 card-minimal:gap-3 card-minimal:px-0 card-minimal:pb-0 card-minimal:pt-3 card-overlay:absolute card-overlay:inset-x-0 card-overlay:bottom-0 card-overlay:gap-3 card-overlay:bg-linear-to-t card-overlay:from-black/85 card-overlay:via-black/60 card-overlay:to-transparent card-overlay:p-4 card-overlay:pt-14">
+      <div className="flex min-w-0 flex-1 flex-col gap-3 p-3 sm:gap-4 sm:p-5 card-buy:gap-3 card-buy:px-0 card-buy:pb-0 card-buy:pt-4 max-sm:card-buy:pt-3 card-minimal:gap-3 card-minimal:px-0 card-minimal:pb-0 card-minimal:pt-3 card-overlay:absolute card-overlay:inset-x-0 card-overlay:bottom-0 card-overlay:gap-3 card-overlay:bg-linear-to-t card-overlay:from-black/85 card-overlay:via-black/60 card-overlay:to-transparent card-overlay:p-4 card-overlay:pt-14 card-overlay:@max-[10rem]/card:gap-2 card-overlay:@max-[10rem]/card:p-3 card-overlay:@max-[10rem]/card:pt-10">
         <div className="space-y-1.5">
-          <p className="text-micro font-medium tracking-wide text-text-tertiary uppercase card-minimal:hidden card-buy:hidden card-overlay:text-white/70">
+          <p className="truncate text-micro font-medium tracking-wide text-text-tertiary uppercase card-minimal:hidden card-buy:hidden card-overlay:text-white/70 card-overlay:@max-[10rem]/card:hidden">
             {product.brand}
           </p>
-          <h3 className="text-h3 font-semibold text-text-primary card-overlay:text-white">
-            <Link href={product.href} title={product.name} className="block truncate">
+          <h3 className="text-h3 font-semibold text-text-primary card-overlay:text-white @max-[10rem]/card:text-body @max-[10rem]/card:leading-snug">
+            <Link href={product.href} title={product.name} className="block truncate @max-[10rem]/card:line-clamp-2 @max-[10rem]/card:whitespace-normal">
               {product.name}
             </Link>
           </h3>
@@ -116,7 +116,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
             {taka(price)}
           </span>
           {onSale && compareAtPrice !== undefined ? (
-            <span className="text-small text-text-tertiary line-through tabular card-overlay:text-white/70 card-buy:text-h3">
+            <span className="text-small text-text-tertiary line-through tabular card-overlay:text-white/70 card-buy:text-h3 card-buy:@max-[10rem]/card:text-small">
               {taka(compareAtPrice)}
             </span>
           ) : null}
@@ -132,7 +132,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
 
           {/* A container, so a narrow card (two columns on a phone) can drop the
               button's label and keep the cart icon instead of clipping it */}
-          <div className="@container flex gap-2">
+          <div className="@container flex gap-2 @max-[8rem]:gap-1.5">
             <QuickViewButton
               product={product}
               className="min-w-0 @max-[10rem]:gap-1.5 @max-[10rem]:px-2 @max-[7.5rem]:px-0 @max-[7.5rem]:[&>span:not(:has(svg))]:hidden card-buy:w-auto! card-buy:min-w-0 card-buy:flex-1 card-buy:gap-1.5 card-buy:rounded-full card-buy:bg-bg-inverse! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-text-inverse! card-buy:shadow-md! card-buy:hover:opacity-90 card-buy:@max-[13rem]:flex-none card-buy:@max-[13rem]:w-10! card-buy:@max-[13rem]:px-0 card-buy:@max-[13rem]:[&>span:not(:has(svg))]:hidden"
@@ -144,7 +144,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
             >
               {/* "Now" steps out of sight on the narrowest cards; screen readers keep it */}
               <span className="relative z-2">
-                Buy<span className="@max-[7.5rem]:sr-only"> Now</span>
+                Buy<span className="@max-[6.5rem]:sr-only"> Now</span>
               </span>
             </Link>
           </div>

@@ -28,7 +28,7 @@ export function SectionHeading({
 }) {
   const accent = tone === "accent";
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-8">
       <div className="space-y-2">
         {eyebrow ? (
           <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-caption font-semibold tracking-wide uppercase ${accent ? "bg-accent-50 text-text-accent" : "bg-brand-50 text-text-brand"} [&>svg]:size-4`}>

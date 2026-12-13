@@ -54,7 +54,10 @@ export async function SiteFooter() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-brand-500/40 py-5 text-small text-white sm:flex-row sm:items-center sm:justify-between">
+          {/* The end padding keeps the last line clear of the corner chat
+              button (56px at right-4, right-6 from sm) when the page is
+              scrolled to the bottom. */}
+          <div className="flex flex-col gap-2 border-t border-brand-500/40 py-5 pr-16 text-small text-white sm:flex-row sm:items-center sm:justify-between sm:pr-20">
             <p>
               {/* Site Information's Footer Text, when the seller wrote one */}
               {store?.footerText?.trim() || `© ${new Date().getFullYear()} ${store?.name || "ShoPzio"}. All rights reserved.`}

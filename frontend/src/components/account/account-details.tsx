@@ -91,7 +91,7 @@ export function AccountDetails({ user }: { user: Shopper }) {
           </div>
         </form>
       ) : (
-        <dl className="grid gap-3 sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {FIELDS.map(({ key, label, Icon, wide }) => (
             <div
               key={key}

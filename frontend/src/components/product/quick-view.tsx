@@ -33,9 +33,9 @@ export function QuickView({ product, onClose }: { product: CatalogProduct; onClo
   const item = data ? (variant ? forVariant(data.item, variant) : data.item) : product.item;
 
   return (
-    <Modal label={product.name} onClose={onClose} className="p-5 sm:p-8 lg:p-12">
-      <div className="grid gap-6 sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] sm:gap-8">
-        <div className="relative aspect-4/3 self-start overflow-hidden rounded-lg border border-border-subtle bg-bg-sunken sm:aspect-5/4">
+    <Modal label={product.name} onClose={onClose} className="p-4 sm:p-8 lg:p-12">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] sm:gap-8">
+        <div className="relative aspect-2/1 self-start overflow-hidden rounded-lg border border-border-subtle bg-bg-sunken sm:aspect-5/4">
           <AppImage
             src={variant?.image || product.image}
             alt={product.alt}
@@ -43,20 +43,19 @@ export function QuickView({ product, onClose }: { product: CatalogProduct; onClo
             sizes="(min-width: 640px) 360px, 100vw"
             className="object-cover"
           />
-          <div className="absolute inset-x-3 top-3 flex items-start justify-between">
-            {onSale ? (
-              <Badge tone="accent" variant="solid">
-                {Math.round(((wasPrice - price) / wasPrice) * 100)}% OFF
-              </Badge>
-            ) : (
-              <span />
-            )}
+          {onSale ? (
+            <Badge tone="accent" variant="solid" className="absolute top-3 left-3">
+              {Math.round(((wasPrice - price) / wasPrice) * 100)}% OFF
+            </Badge>
+          ) : null}
+          {/* Bottom corner on a phone, where the dialog's close button covers the top one */}
+          <div className="absolute right-3 bottom-3 sm:top-3 sm:bottom-auto">
             <WishlistToggle item={product.item} size="sm" className="rounded-full" />
           </div>
         </div>
 
-        <div className="min-w-0 space-y-5">
-          <div className="space-y-2 pr-8">
+        <div className="min-w-0 space-y-4 sm:space-y-5">
+          <div className="space-y-1.5 pr-8 sm:space-y-2">
             <h2 className="text-h2 font-semibold tracking-tight break-words text-text-primary sm:text-h1">{product.name}</h2>
             {product.brand ? <p className="text-body text-text-tertiary">{product.brand}</p> : null}
             {data?.sku ? (

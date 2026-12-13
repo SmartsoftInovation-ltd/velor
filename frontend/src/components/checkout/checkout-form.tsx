@@ -156,7 +156,7 @@ function CheckoutFormBody({ deliveryOptions }: Props) {
         onRemove={(key) => changeBag(() => remove(key))}
       />
 
-      <div className="space-y-3">
+      <div className="flex flex-col gap-3">
         <OrderReview
           subtotal={totals.subtotal}
           saved={totals.saved}

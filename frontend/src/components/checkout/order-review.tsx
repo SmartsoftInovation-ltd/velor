@@ -24,7 +24,7 @@ export function OrderReview({ subtotal, saved, deliveryCharge, discount, submitL
   const total = Math.max(0, subtotal - discount) + (deliveryCharge ?? 0);
 
   return (
-    <CheckoutCard title="Order Summary" className="h-full">
+    <CheckoutCard title="Order Summary" className="flex-1">
       <div className="space-y-5">
         <dl className="space-y-2.5 text-small">
           <div className="flex justify-between">

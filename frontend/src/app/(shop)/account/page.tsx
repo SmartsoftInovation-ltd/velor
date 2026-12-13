@@ -38,7 +38,7 @@ export default async function AccountPage() {
         Manage your photo, contact details and password for {store?.name || "this shop"}.
       </p>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-start">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-start">
         {/* Stays in view on desktop while the cards on the right scroll */}
         <div className="lg:sticky lg:top-[calc(var(--header-h)+1rem)]">
           <AccountProfile user={user} storeName={store?.name || "this shop"} />

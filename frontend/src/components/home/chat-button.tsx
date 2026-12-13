@@ -34,13 +34,13 @@ export function ChatButton({ channels }: { channels: ChatChannel[] }) {
   }, [open]);
 
   return (
-    <div className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-3 sm:right-6 sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))]">
+    <div className="fixed right-4 bottom-[calc(1rem+var(--tab-bar-h)+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-3 sm:right-6 sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))]">
       {/* On a short screen the column scrolls instead of running off the top.
           The padding leaves room for the hover zoom. */}
       <ul
         id="chat-options"
         inert={!open}
-        className="flex max-h-[calc(100dvh-7rem)] flex-col items-center gap-3 overflow-y-auto p-1 [scrollbar-width:none]"
+        className="flex max-h-[calc(100dvh-7rem-var(--tab-bar-h))] flex-col items-center gap-3 overflow-y-auto p-1 [scrollbar-width:none]"
       >
         {channels.map(({ id, label, href }, index) => {
           const { Icon, tone } = LOOK[id];

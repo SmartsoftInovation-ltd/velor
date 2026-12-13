@@ -25,7 +25,7 @@ export function ProductTabs({ tabs }: { tabs: Tab[] }) {
             aria-controls={`panel-${tab.id}`}
             onClick={() => setActive(tab.id)}
             className={cn(
-              "flex-1 shrink-0 rounded-lg px-3 py-2.5 text-small whitespace-nowrap sm:px-4 font-medium transition-colors duration-200 ease-[var(--ease-hover)]",
+              "flex-1 shrink-0 rounded-lg px-2 py-2.5 text-caption whitespace-nowrap sm:px-4 sm:text-small font-medium transition-colors duration-200 ease-[var(--ease-hover)]",
               tab.id === active
                 ? "bg-brand-100 text-text-brand"
                 : "text-text-secondary hover:bg-bg-hover hover:text-text-primary",

@@ -37,13 +37,16 @@ export async function SiteHeader() {
             <WishlistButton />
 
             {/* Hairlines between the three slots. z-1 keeps them above the
-                sliding ground, which passes behind. */}
-            <span
-              aria-hidden="true"
-              className="relative z-1 mx-0.5 h-5 w-px shrink-0 bg-border-default"
-            />
+                sliding ground, which passes behind. Below md the tab bar
+                carries the cart, so the header gives its room to the logo. */}
+            <span className="hidden md:contents">
+              <span
+                aria-hidden="true"
+                className="relative z-1 mx-0.5 h-5 w-px shrink-0 bg-border-default"
+              />
 
-            <CartButton />
+              <CartButton />
+            </span>
 
             {/* Below sm the toggle moves into the mobile menu, so the logo,
                 the pill and the menu button share one row on a phone. */}

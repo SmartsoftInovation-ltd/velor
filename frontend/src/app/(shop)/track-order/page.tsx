@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { FormAlert } from "@/components/auth/form-alert";
+import { OrderChipRow } from "@/components/track/order-chip-row";
 import { OrderItems } from "@/components/track/order-items";
 import { ShipmentDetails } from "@/components/track/shipment-details";
 import { TrackForm } from "@/components/track/track-form";
@@ -63,14 +64,15 @@ export default async function TrackOrderPage({ searchParams }: PageProps<"/track
             <p className="text-small font-medium text-text-secondary">
               {orders.length} orders placed with this number. Choose one:
             </p>
-            <ul className="flex flex-wrap gap-2">
+            {/* One swipeable row on a phone, so ten orders do not push the result off screen */}
+            <OrderChipRow>
               {orders.map((o) => (
-                <li key={o.invoice}>
+                <li key={o.invoice} className="shrink-0">
                   <Link
                     href={`/track-order?phone=${encodeURIComponent(phone)}&order=${encodeURIComponent(o.invoice)}`}
                     aria-current={o.invoice === order.invoice ? "true" : undefined}
                     className={cn(
-                      "inline-flex min-h-10 items-center gap-2 rounded-full border px-3 py-1.5 text-small transition-colors duration-150",
+                      "inline-flex min-h-10 items-center gap-2 rounded-full border px-3 whitespace-nowrap py-1.5 text-small transition-colors duration-150",
                       o.invoice === order.invoice
                         ? "border-brand-500 bg-brand-500 text-on-brand"
                         : "border-border-default bg-bg-surface text-text-secondary hover:border-border-strong hover:text-text-primary",
@@ -81,7 +83,7 @@ export default async function TrackOrderPage({ searchParams }: PageProps<"/track
                   </Link>
                 </li>
               ))}
-            </ul>
+            </OrderChipRow>
           </nav>
         ) : null}
       </div>

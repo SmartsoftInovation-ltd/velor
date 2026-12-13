@@ -36,7 +36,7 @@ export function FilterSection({
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-controls={id}
-        className="flex w-full items-center gap-2 text-left"
+        className="-my-2 flex min-h-10 w-full items-center gap-2 py-2 text-left"
       >
         <span className="shrink-0 text-text-tertiary [&>svg]:size-4" aria-hidden="true">
           {icon}

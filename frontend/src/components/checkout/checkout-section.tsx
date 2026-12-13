@@ -15,7 +15,7 @@ export function CheckoutCard({
   className?: string;
 }) {
   return (
-    <section className={`rounded-xl border border-border-subtle bg-bg-surface p-5 shadow-xs sm:p-6 ${className}`}>
+    <section className={`rounded-xl border border-border-subtle bg-bg-surface p-4 shadow-xs sm:p-6 ${className}`}>
       <div className="mb-5 flex items-center justify-between gap-4">
         <h2 className="text-h3 font-semibold tracking-tight text-text-primary">{title}</h2>
         {action}
@@ -36,7 +36,7 @@ export function CheckoutPanel({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-border-subtle p-4">
+    <div className="rounded-lg border border-border-subtle p-3.5 sm:p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h3 className="text-small font-semibold text-text-primary">{title}</h3>
         {action}

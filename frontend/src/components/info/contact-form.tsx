@@ -46,7 +46,7 @@ export function ContactForm() {
   const formKey = state.sent ? "sent" : "draft";
 
   return (
-    <section aria-labelledby="send-message" className="rounded-2xl border border-border-subtle bg-bg-surface p-6 shadow-lg sm:p-8">
+    <section aria-labelledby="send-message" className="rounded-2xl border border-border-subtle bg-bg-surface p-5 shadow-lg sm:p-8">
       <h2 id="send-message" className="text-h3 font-semibold text-text-primary">Send us a Message</h2>
       <p className="mt-1 mb-6 text-small text-text-secondary">Fill out the form below and we&apos;ll get back to you as soon as possible.</p>
 

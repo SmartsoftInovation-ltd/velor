@@ -86,7 +86,7 @@ export function WishlistCard({
 
         <div className="mt-auto space-y-2 pt-2">
           {/* A container: in a phone's two columns the view link steps aside so
-              the main action keeps its label */}
+              the main action keeps its label, and at 320px the cart icon too */}
           <div className="@container flex gap-2">
             {item.needsOption ? (
               <Link href={item.href} className={PRIMARY}>
@@ -94,7 +94,7 @@ export function WishlistCard({
               </Link>
             ) : (
               <button type="button" onClick={onMove} disabled={item.maxQuantity < 1} className={`${PRIMARY} disabled:pointer-events-none disabled:opacity-45`}>
-                <span className="relative z-2 flex shrink-0 [&>svg]:size-4" aria-hidden="true">
+                <span className="relative z-2 flex shrink-0 @max-[7.5rem]:hidden [&>svg]:size-4" aria-hidden="true">
                   <CartIcon />
                 </span>
                 <span className="relative z-2 truncate">{item.maxQuantity < 1 ? "Sold out" : "Move to bag"}</span>

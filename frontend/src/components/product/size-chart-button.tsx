@@ -20,7 +20,7 @@ export function SizeChartButton({ chart }: { chart: SizeChart }) {
       </button>
 
       {open ? (
-        <Modal label={`${chart.name} size chart`} onClose={() => setOpen(false)} className="p-6 sm:p-8">
+        <Modal label={`${chart.name} size chart`} onClose={() => setOpen(false)} className="p-5 sm:p-8">
           <h2 className="pr-10 text-h3 font-semibold text-text-primary">{chart.name}</h2>
           {chart.description ? (
             <p className="mt-1 text-small text-text-secondary">{chart.description}</p>
@@ -30,9 +30,9 @@ export function SizeChartButton({ chart }: { chart: SizeChart }) {
             <table className="w-full text-left text-small">
               <thead className="bg-bg-sunken text-text-primary">
                 <tr>
-                  <th scope="col" className="px-4 py-3 font-semibold whitespace-nowrap">Size</th>
+                  <th scope="col" className="px-3 py-3 font-semibold whitespace-nowrap sm:px-4">Size</th>
                   {chart.columns.map((column, i) => (
-                    <th key={i} scope="col" className="px-4 py-3 font-semibold whitespace-nowrap">
+                    <th key={i} scope="col" className="px-3 py-3 font-semibold whitespace-nowrap sm:px-4">
                       {column.label}
                       {column.unit ? (
                         <span className="ml-1 font-normal text-text-tertiary">({column.unit})</span>
@@ -44,11 +44,11 @@ export function SizeChartButton({ chart }: { chart: SizeChart }) {
               <tbody>
                 {chart.rows.map((row, i) => (
                   <tr key={i} className="border-t border-border-subtle">
-                    <th scope="row" className="px-4 py-3 font-semibold whitespace-nowrap text-text-primary">
+                    <th scope="row" className="px-3 py-3 font-semibold whitespace-nowrap sm:px-4 text-text-primary">
                       {row.label}
                     </th>
                     {chart.columns.map((_, j) => (
-                      <td key={j} className="px-4 py-3 tabular whitespace-nowrap text-text-secondary">
+                      <td key={j} className="px-3 py-3 tabular whitespace-nowrap sm:px-4 text-text-secondary">
                         {row.values[j] || "—"}
                       </td>
                     ))}

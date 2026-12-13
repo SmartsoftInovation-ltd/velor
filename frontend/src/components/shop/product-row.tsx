@@ -21,8 +21,10 @@ export function ProductRow({ product }: { product: CatalogProduct }) {
       : null;
 
   return (
-    <article className="group flex gap-4 overflow-hidden rounded-lg border border-border-subtle bg-bg-surface p-3 shadow-sm sm:gap-5 sm:p-4">
-      <div className="relative aspect-square w-28 shrink-0 overflow-hidden rounded-md bg-bg-sunken sm:w-40">
+    // A grid so the actions row can span the card on a phone (beside the image
+    // there is no room for both buttons) and sit under the text from sm up
+    <article className="group grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-3 overflow-hidden rounded-lg border border-border-subtle bg-bg-surface p-3 shadow-sm sm:grid-rows-[1fr_auto] sm:gap-x-5 sm:p-4">
+      <div className="relative aspect-square w-24 shrink-0 self-start overflow-hidden min-[400px]:w-28 sm:row-span-2 rounded-md bg-bg-sunken sm:w-40">
         <Link href={product.href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
           <AppImage
             src={product.image}
@@ -42,11 +44,12 @@ export function ProductRow({ product }: { product: CatalogProduct }) {
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className="text-micro font-medium tracking-wide text-text-tertiary uppercase">
+        <p className="truncate text-micro font-medium tracking-wide text-text-tertiary uppercase">
           {product.brand}
         </p>
-        <h3 className="text-h3 font-semibold text-text-primary">
-          <Link href={product.href} title={product.name} className="block truncate">
+        <h3 className="text-body font-semibold text-text-primary sm:text-h3">
+          {/* Two lines on a phone, where the column is narrow; one line above */}
+          <Link href={product.href} title={product.name} className="line-clamp-2 sm:block sm:truncate">
             {product.name}
           </Link>
         </h3>
@@ -58,7 +61,7 @@ export function ProductRow({ product }: { product: CatalogProduct }) {
           </span>
         </div>
 
-        <div className="flex items-baseline gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-h3 font-semibold text-text-primary tabular">
             {taka(price)}
           </span>
@@ -68,20 +71,20 @@ export function ProductRow({ product }: { product: CatalogProduct }) {
             </span>
           ) : null}
         </div>
+      </div>
 
-        <div className="mt-auto flex flex-wrap items-center gap-3">
-          {stock === "in" ? <StatusDot tone="success">In stock</StatusDot> : null}
-          {stock === "low" ? (
-            <StatusDot tone="warning">
-              {product.stockCount ? `Only ${product.stockCount} left` : "Low stock"}
-            </StatusDot>
-          ) : null}
-          {stock === "out" ? <StatusDot tone="danger">Out of stock</StatusDot> : null}
+      <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2 sm:col-span-1 sm:col-start-2">
+        {stock === "in" ? <StatusDot tone="success">In stock</StatusDot> : null}
+        {stock === "low" ? (
+          <StatusDot tone="warning">
+            {product.stockCount ? `Only ${product.stockCount} left` : "Low stock"}
+          </StatusDot>
+        ) : null}
+        {stock === "out" ? <StatusDot tone="danger">Out of stock</StatusDot> : null}
 
-          <div className="ml-auto flex gap-2">
-            <WishlistToggle item={product.item} />
-            <AddToCartButton item={product.item} />
-          </div>
+        <div className="ml-auto flex gap-2">
+          <WishlistToggle item={product.item} />
+          <AddToCartButton item={product.item} />
         </div>
       </div>
     </article>

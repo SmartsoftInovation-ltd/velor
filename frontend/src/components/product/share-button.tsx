@@ -36,10 +36,12 @@ export function ShareButton({ productName }: { productName: string }) {
     <button
       type="button"
       onClick={share}
-      className="flex shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-caption font-medium text-text-secondary shadow-xs transition-colors duration-150 ease-[var(--ease-hover)] hover:border-border-strong hover:text-text-primary"
+      aria-label="Share"
+      className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-bg-surface px-3 sm:h-auto sm:px-3 sm:py-1.5 text-caption font-medium text-text-secondary shadow-xs transition-colors duration-150 ease-[var(--ease-hover)] hover:border-border-strong hover:text-text-primary"
     >
       <ShareIcon className="size-4" />
-      Share
+      {/* Icon only on a phone, so the product name keeps the row */}
+      <span className="hidden sm:inline">Share</span>
     </button>
   );
 }

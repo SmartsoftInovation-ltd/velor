@@ -408,6 +408,20 @@ body {
   }
 }
 
+/* The phone's bottom tab bar (MobileTabBar): 64px tabs + a 1px top border,
+   safe area excluded. Zero wherever the bar is not in the page — md and up,
+   and the sign-in pages, which carry no shop chrome — so anything floating
+   above it (chat button, toasts) can always add it. */
+:root {
+  --tab-bar-h: 0rem;
+}
+
+@media (width < 48rem) {
+  :root:has([data-tab-bar]) {
+    --tab-bar-h: 4.0625rem;
+  }
+}
+
 body {
   background-color: var(--color-bg-canvas);
   color: var(--color-text-primary);

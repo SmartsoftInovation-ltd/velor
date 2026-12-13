@@ -48,10 +48,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {/* Stacked above the corner chat button (size-14 at bottom-4, bottom-6
           from sm), so neither covers the other, and clear of a phone's home
-          indicator. */}
+          indicator and of the tab bar where there is one. */}
       <ol
         aria-live="polite"
-        className="pointer-events-none fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 sm:right-6 sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))]"
+        className="pointer-events-none fixed right-4 bottom-[calc(5.5rem+var(--tab-bar-h)+env(safe-area-inset-bottom))] z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 sm:right-6 sm:bottom-[calc(6.5rem+env(safe-area-inset-bottom))]"
       >
         {toasts.map((toast) => (
           <ToastRow key={toast.id} toast={toast} onDismiss={dismiss} />

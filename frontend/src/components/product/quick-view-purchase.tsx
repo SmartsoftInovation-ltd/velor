@@ -44,7 +44,7 @@ export function QuickViewPurchase({
   const waiting = loading || item.needsOption;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {loading ? (
         <div className="space-y-3" aria-hidden="true">
           <div className="h-4 w-28 animate-pulse rounded-sm bg-bg-sunken" />
@@ -62,18 +62,21 @@ export function QuickViewPurchase({
       ) : null}
       {variant ? <QuickViewOptions variants={variants} selected={variant} onSelect={onPick} /> : null}
 
-      {available > 0 ? (
-        <p className="flex items-center gap-2 text-body font-medium text-success-text">
-          <CheckCircleIcon className="size-5" />
-          In Stock : {available}
-        </p>
-      ) : (
-        <p className="text-body font-medium text-danger-text">Out of stock</p>
-      )}
+      {/* Stock beside the quantity on a phone, so the buttons fit a short screen */}
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-col sm:items-start sm:gap-5">
+        {available > 0 ? (
+          <p className="flex items-center gap-2 text-body font-medium text-success-text">
+            <CheckCircleIcon className="size-5" />
+            In Stock : {available}
+          </p>
+        ) : (
+          <p className="text-body font-medium text-danger-text">Out of stock</p>
+        )}
 
-      <QuantityStepper value={qty} max={Math.max(1, Math.min(available, 10))} onChange={setQty} />
+        <QuantityStepper value={qty} max={Math.max(1, Math.min(available, 10))} onChange={setQty} />
+      </div>
 
-      <div className="flex flex-wrap gap-3 pt-1">
+      <div className="flex flex-wrap gap-3 sm:pt-1">
         {waiting ? (
           <Button size="lg" disabled className={`${PILL} bg-bg-inverse! text-text-inverse!`}>
             Add to cart
