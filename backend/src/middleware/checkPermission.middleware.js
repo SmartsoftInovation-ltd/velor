@@ -42,6 +42,21 @@ const isSuperAdminUser = (user) => {
   return !tenantId || !user.tenantId || tenantId.equals(user.tenantId);
 };
 
+// The "Additional Options" switches on the user and role permission pages.
+// Stored by value, so a value must never change once saved (the dashboard's
+// src/config/permissionOptions.ts holds the same strings).
+const PERMISSION_OPTIONS = {
+  SALE_PROFIT: "Allow to Total Sale Profit",
+};
+
+// Whether the user holds an option, directly or through an active role. The
+// owner holds every option. For a controller that hides part of its response
+// (a field) rather than refusing the whole request.
+const hasOption = (user, option) =>
+  isSuperAdminUser(user) ||
+  (user?.Options || []).includes(option) ||
+  (user?.roles || []).some((role) => role?.isActive !== false && (role?.Options || []).includes(option));
+
 const authorize = (moduleName, action) =>
   asynchandeler(async (req, res, next) => {
     if (!req.user || !req.user._id) {
@@ -85,4 +100,4 @@ const authorizeAny = (...pairs) =>
     );
   });
 
-module.exports = { authorize, authorizeAny };
+module.exports = { authorize, authorizeAny, hasOption, PERMISSION_OPTIONS };

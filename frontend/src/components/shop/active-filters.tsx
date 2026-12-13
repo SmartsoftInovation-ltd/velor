@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CloseIcon } from "@/components/ui/icons";
 import { buildShopHref, toggleValue } from "@/lib/catalog/query-params";
 import type { ShopQuery, Taxonomy } from "@/lib/catalog/types";
+import { taka } from "@/lib/money";
 
 type Chip = { label: string; href: string };
 
@@ -64,8 +65,8 @@ function buildChips(query: ShopQuery, taxonomy: Taxonomy): Chip[] {
   }
 
   if (query.minPrice !== undefined || query.maxPrice !== undefined) {
-    const from = query.minPrice ? `৳${query.minPrice.toLocaleString()}` : "৳0";
-    const to = query.maxPrice ? `৳${query.maxPrice.toLocaleString()}` : "up";
+    const from = query.minPrice ? taka(query.minPrice) : taka(0);
+    const to = query.maxPrice ? taka(query.maxPrice) : "up";
     chips.push({
       label: `${from} – ${to}`,
       href: buildShopHref(query, { minPrice: undefined, maxPrice: undefined }),
@@ -92,7 +93,7 @@ export function ActiveFilters({ query, taxonomy }: { query: ShopQuery; taxonomy:
         <li key={chip.label}>
           <Link
             href={chip.href}
-            className="flex items-center gap-1.5 rounded-full border border-border-default bg-bg-surface py-1 pl-3 pr-2 text-caption font-medium text-text-secondary transition-colors duration-150 hover:border-border-strong hover:text-text-primary"
+            className="flex min-h-8 items-center gap-1.5 rounded-full border border-border-default bg-bg-surface py-1 pl-3 pr-2 text-caption font-medium text-text-secondary transition-colors duration-150 hover:border-border-strong hover:text-text-primary"
           >
             {chip.label}
             <CloseIcon className="size-3.5" />
@@ -103,7 +104,7 @@ export function ActiveFilters({ query, taxonomy }: { query: ShopQuery; taxonomy:
       <li>
         <Link
           href="/shop"
-          className="px-2 text-caption font-medium text-text-brand transition-opacity duration-150 hover:opacity-80"
+          className="inline-flex min-h-8 items-center px-2 text-caption font-medium text-text-brand transition-opacity duration-150 hover:opacity-80"
         >
           Clear all
         </Link>

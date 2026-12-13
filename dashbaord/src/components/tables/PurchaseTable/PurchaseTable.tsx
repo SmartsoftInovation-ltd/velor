@@ -8,7 +8,7 @@ import { IoIosPrint } from "react-icons/io";
 import { usePermission } from "../../../hooks/usePermission";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import axiosSecure from "../../../hooks/useAxiosSecure";
 import Button from "../../ui/button/Button";
 import { Modal } from "../../ui/modal";
@@ -16,6 +16,7 @@ import useIsMobile from "../../../hooks/useIsMobile";
 import MobileCardList from "../../common/MobileCardList";
 import MobileCardRow from "../../common/MobileCardRow";
 import { showApiError } from "../../../utils/apiError";
+import { useAuth } from "../../../context/AuthContext";
 
 // ---------- Tooltip ----------
 const Tooltip = ({
@@ -116,9 +117,9 @@ const COLS = [
 ];
 
 // ---------- Skeleton ----------
-const SkeletonRow = () => (
+const SkeletonRow = ({ cols }: { cols: typeof COLS }) => (
   <div className="flex items-center px-4 py-4 border-b border-gray-100 dark:border-white/5 animate-pulse">
-    {COLS.map((col, i) => (
+    {cols.map((col, i) => (
       <div key={i} className={`${col.w} px-2`}>
         <div className="h-4 bg-gray-100 dark:bg-gray-800 rounded-lg w-3/4" />
       </div>
@@ -129,6 +130,9 @@ const SkeletonRow = () => (
 // ---------- Component ----------
 const PurchaseTable = () => {
   const queryClient = useQueryClient();
+  // Sub Total is the purchase at buy price: needs the "Allow to Buy price" option (owner always)
+  const { canSeeBuyPrice } = useAuth();
+  const cols = canSeeBuyPrice ? COLS : COLS.filter((c) => c.label !== "Sub Total");
   const canEdit = usePermission("purchase", "edit");
   const canDelete = usePermission("purchase", "delete");
   const [selectedPurchase, setSelectedPurchase] = useState<string | null>(null);
@@ -176,9 +180,9 @@ const PurchaseTable = () => {
     return invoice.includes(q) || serial.includes(q) || supplier.includes(q);
   });
 
-  const rowVirtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: rowVirtualizer, offset: listOffset } = useWindowListVirtualizer(parentRef, {
     count: filtered.length,
-    getScrollElement: () => parentRef.current,
     estimateSize: () => 72,
     overscan: 10,
   });
@@ -238,7 +242,7 @@ const PurchaseTable = () => {
               placeholder="Search by invoice or supplier..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-11 pr-12 py-3 bg-gray-50/50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all text-sm font-medium h-12"
+              className="w-full pl-11 pr-12 py-3 bg-gray-50/50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all text-base md:text-sm font-medium h-12"
             />
             {searchTerm && (
               <button
@@ -291,7 +295,7 @@ const PurchaseTable = () => {
             {/* Skeleton header */}
             <div className="bg-gray-50/95 dark:bg-gray-800/95 border-b border-gray-200 dark:border-white/5">
               <div className="flex items-center px-4 py-3">
-                {COLS.map((col) => (
+                {cols.map((col) => (
                   <div
                     key={col.label}
                     title={col.label}
@@ -303,7 +307,7 @@ const PurchaseTable = () => {
               </div>
             </div>
             {Array.from({ length: 8 }).map((_, i) => (
-              <SkeletonRow key={i} />
+              <SkeletonRow key={i} cols={cols} />
             ))}
           </div>
         )}
@@ -344,7 +348,9 @@ const PurchaseTable = () => {
                   </MobileCardRow>
                   <MobileCardRow label="Supplier">{getSupplierName(purchase.supplierId)}</MobileCardRow>
                   <MobileCardRow label="Items">{purchase.allproduct?.length || 0}</MobileCardRow>
-                  <MobileCardRow label="Sub Total">৳{purchase.subTotal?.toLocaleString() || 0}</MobileCardRow>
+                  {canSeeBuyPrice && (
+                    <MobileCardRow label="Sub Total">৳{purchase.subTotal?.toLocaleString() || 0}</MobileCardRow>
+                  )}
                   <MobileCardRow label="Paid">৳{purchase.paid?.toLocaleString() || 0}</MobileCardRow>
                   <div className="flex items-center justify-end gap-2 pt-3 mt-2 border-t border-gray-100 dark:border-white/[0.05]">
                     <Link to={`/purchase-view/${purchase._id}`}>
@@ -399,10 +405,13 @@ const PurchaseTable = () => {
         {/* Data (desktop) */}
         {!isLoading && !isError && !isMobile && (
           <div>
+            {/* Header and rows share one sideways scroller and a min width so the columns stay readable on a tablet */}
+            <div className="overflow-x-auto">
+            <div className="min-w-[1150px]">
             {/* Header — outside the scroll container so it stays fixed */}
             <div className="bg-gray-50/95 dark:bg-gray-800/95 border-b border-gray-200 dark:border-white/5 backdrop-blur-md">
               <div className="flex items-center px-4 py-3">
-                {COLS.map((col) => (
+                {cols.map((col) => (
                   <div
                     key={col.label}
                     title={col.label}
@@ -416,7 +425,7 @@ const PurchaseTable = () => {
 
             <div
               ref={parentRef}
-              className="no-scrollbar max-w-full overflow-y-auto overflow-x-hidden max-h-162.5 relative"
+              className="no-scrollbar max-w-full overflow-x-hidden relative"
               style={{ minHeight: filtered.length === 0 ? "400px" : "auto" }}
             >
               {filtered.length === 0 ? (
@@ -464,7 +473,7 @@ const PurchaseTable = () => {
                         className="absolute top-0 left-0 w-full flex items-center px-4 py-4 hover:bg-gray-50 dark:hover:bg-white/2 transition-colors border-b border-gray-100 dark:border-white/5"
                         style={{
                           height: `${virtualRow.size}px`,
-                          transform: `translateY(${virtualRow.start}px)`,
+                          transform: `translateY(${virtualRow.start - listOffset}px)`,
                         }}
                       >
                         <div className="flex-1 min-w-0 px-2">
@@ -505,11 +514,13 @@ const PurchaseTable = () => {
                             {purchase.allproduct?.length || 0}
                           </span>
                         </div>
-                        <div className="flex-1 min-w-0 px-2">
-                          <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                            ৳{purchase.subTotal?.toLocaleString() || 0}
-                          </span>
-                        </div>
+                        {canSeeBuyPrice && (
+                          <div className="flex-1 min-w-0 px-2">
+                            <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                              ৳{purchase.subTotal?.toLocaleString() || 0}
+                            </span>
+                          </div>
+                        )}
                         <div className="flex-1 min-w-0 px-2">
                           <span className="text-sm font-semibold text-green-600 dark:text-green-400">
                             ৳{purchase.paid?.toLocaleString() || 0}
@@ -581,6 +592,8 @@ const PurchaseTable = () => {
                   })}
                 </div>
               )}
+            </div>
+            </div>
             </div>
           </div>
         )}

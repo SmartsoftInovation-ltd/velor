@@ -21,7 +21,7 @@ export function FilterCheckbox({
     <Link
       href={href}
       aria-pressed={checked}
-      className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-small text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
+      className="group flex items-center gap-2.5 min-h-10 rounded-md px-2 py-2 text-small text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
     >
       <span
         aria-hidden="true"

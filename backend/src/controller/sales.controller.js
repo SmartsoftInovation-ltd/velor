@@ -23,8 +23,7 @@ const { emailQueue } = require("../queues/email.queue");
 const { buildInvoiceHtml } = require("../helpers/invoiceTemplate");
 const SmsLog = require("../models/smsLog.model");
 const { clientCommandMessageReg } = require("bullmq");
-const settings = require("../settings/settings.service");
-const { getTenantId } = require("../tenancy/context");
+const { applicableDiscountPipeline } = require("../service/catalogDiscount.service");
 const { getInvoicePrefix } = require("../integrations/config");
 const { nameContainsFilter, idsMatchingAny } = require("../utils/searchWords.util");
 const {
@@ -951,42 +950,26 @@ exports.getSalesStats = asynchandeler(async (req, res) => {
 
 // search by product name or barCode  sku and search also variant model variantName
 
-// A discount applies on a sale only while it is active and today (in the
-// store's timezone) falls between its Valid From and Valid To dates, both
-// days included. The dates are saved date-only (midnight UTC), so they are
-// compared as YYYY-MM-DD calendar days rather than instants — otherwise the
-// last valid day would expire at 6 AM in Dhaka.
-const applicableDiscountPipeline = async () => {
-  const tenantId = getTenantId();
-  const timezone =
-    (tenantId && (await settings.getSettings(tenantId))?.general?.timezone) ||
-    "Asia/Dhaka";
-  // en-CA formats as YYYY-MM-DD
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-  const day = (field) => ({ $dateToString: { format: "%Y-%m-%d", date: field } });
-
-  return [
-    {
-      $match: {
-        isActive: true,
-        $expr: {
-          $and: [
-            { $lte: [day("$discountValidFrom"), today] },
-            { $gte: [day("$discountValidTo"), today] },
-          ],
-        },
-      },
-    },
-  ];
-};
+// A discount applies on a sale only while it is active and within its dates
+// (catalogDiscount.service — the storefront prices with the same rule)
 
 // How many name matches a scrolling picker can page through
 const PICKER_MAX_MATCHES = 1000;
+
+// ?sellable=1 (the purchase, sale, order and purchase-return forms): leaves
+// out an item with no barcode and no price at all (one barcode or any one of
+// the three prices keeps it), and an item with no stock. The stock pages call
+// without it and still see every item.
+const HAS_CODE_OR_PRICE = {
+  $or: [
+    { barCode: { $nin: [null, ""] } },
+    { purchasePrice: { $gt: 0 } },
+    { retailPrice: { $gt: 0 } },
+    { wholesalePrice: { $gt: 0 } },
+  ],
+};
+// A product's stock is `stock`, a variant's `stockVariant`
+const sellableMatch = (stockField) => ({ $and: [HAS_CODE_OR_PRICE, { [stockField]: { $gt: 0 } }] });
 
 exports.searchProductsAndVariants = async (req, res) => {
   try {
@@ -995,6 +978,9 @@ exports.searchProductsAndVariants = async (req, res) => {
     // A NaN or non-positive value reached $limit and the driver answered 500.
     const requestedLimit = Math.floor(Number(req.query.limit));
     const limit = requestedLimit > 0 ? Math.min(requestedLimit, 50) : 20;
+    // Before $limit, so a left-out item never takes a place in the list
+    const sellableOnly = ["1", "true"].includes(String(req.query.sellable));
+    const keep = (stockField) => (sellableOnly ? [{ $match: sellableMatch(stockField) }] : []);
 
     // A paged picker opened without typing lists everything; otherwise q is required
     const paged = req.query.page !== undefined;
@@ -1017,6 +1003,11 @@ exports.searchProductsAndVariants = async (req, res) => {
       { qrCode: q },
       { slug: q.toLowerCase() },
     ];
+    // Barcodes are digits: digits typed so far also find the codes that start
+    // with them, listed after any exact match (a scan picks the exact one)
+    const codePrefix = /^\d{3,}$/.test(q)
+      ? [{ barCode: { $regex: `^${q}` } }, { sku: { $regex: `^${q}` } }]
+      : null;
     const byName = nameContainsFilter(q, "name");
     const byVariantName = nameContainsFilter(q, "variantName");
     const discountPipeline = await applicableDiscountPipeline();
@@ -1039,6 +1030,7 @@ exports.searchProductsAndVariants = async (req, res) => {
     ];
 
     const productStages = (score) => [
+      ...keep("stock"),
       { $limit: limit },
       ...withDiscount,
       { $addFields: { _type: "product", _score: score } },
@@ -1069,6 +1061,7 @@ exports.searchProductsAndVariants = async (req, res) => {
     ];
 
     const variantStages = (score) => [
+      ...keep("stockVariant"),
       { $limit: limit },
       ...withDiscount,
       {
@@ -1120,9 +1113,11 @@ exports.searchProductsAndVariants = async (req, res) => {
       const idsOf = (rows) => rows.map((r) => r._id);
       // Nothing typed: every product and variant, by name
       const browse = !q;
-      const [exactP, exactV, namedP, namedV] = await Promise.all([
+      const [exactP, exactV, prefixP, prefixV, namedP, namedV] = await Promise.all([
         browse ? [] : idsMatchingAny(productModel, exact, limit),
         browse ? [] : idsMatchingAny(variantModel, exact, limit),
+        codePrefix ? idsMatchingAny(productModel, codePrefix, PICKER_MAX_MATCHES) : [],
+        codePrefix ? idsMatchingAny(variantModel, codePrefix, PICKER_MAX_MATCHES) : [],
         browse || byName
           ? productModel
               // A multi-variant product holds no stock itself; its variants are listed
@@ -1155,6 +1150,8 @@ exports.searchProductsAndVariants = async (req, res) => {
       };
       add(exactP, "product");
       add(exactV, "variant");
+      add(prefixP, "product");
+      add(prefixV, "variant");
       add(namedP, "product");
       add(namedV, "variant");
 
@@ -1183,17 +1180,25 @@ exports.searchProductsAndVariants = async (req, res) => {
     }
 
     // Exact codes: each field its own indexed query, then only those ids joined
-    const [exactProductIds, exactVariantIds] = await Promise.all([
+    const [exactProductIds, exactVariantIds, prefixProductIds, prefixVariantIds] = await Promise.all([
       idsMatchingAny(productModel, exact, limit),
       idsMatchingAny(variantModel, exact, limit),
+      codePrefix ? idsMatchingAny(productModel, codePrefix, limit) : [],
+      codePrefix ? idsMatchingAny(variantModel, codePrefix, limit) : [],
     ]);
     const none = Promise.resolve([]);
-    const [exactProducts, exactVariants, namedProducts, namedVariants] = await Promise.all([
+    const [exactProducts, exactVariants, prefixProducts, prefixVariants, namedProducts, namedVariants] = await Promise.all([
       exactProductIds.length
         ? productModel.aggregate([{ $match: { _id: { $in: exactProductIds } } }, ...productStages(100)])
         : none,
       exactVariantIds.length
         ? variantModel.aggregate([{ $match: { _id: { $in: exactVariantIds } } }, ...variantStages(100)])
+        : none,
+      prefixProductIds.length
+        ? productModel.aggregate([{ $match: { _id: { $in: prefixProductIds } } }, ...productStages(50)])
+        : none,
+      prefixVariantIds.length
+        ? variantModel.aggregate([{ $match: { _id: { $in: prefixVariantIds } } }, ...variantStages(50)])
         : none,
       byName ? productModel.aggregate([{ $match: byName }, ...productStages(10)]) : none,
       byVariantName
@@ -1208,7 +1213,7 @@ exports.searchProductsAndVariants = async (req, res) => {
 
     // A scanned code first, then name matches; an item found both ways once
     const seen = new Set();
-    const results = [...exactProducts, ...exactVariants, ...namedProducts, ...namedVariants]
+    const results = [...exactProducts, ...exactVariants, ...prefixProducts, ...prefixVariants, ...namedProducts, ...namedVariants]
       .filter((row) => {
         const key = String(row._id);
         if (seen.has(key)) return false;

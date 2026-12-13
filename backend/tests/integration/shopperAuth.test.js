@@ -11,6 +11,10 @@ const User = require("../../src/models/user.model");
 const Order = require("../../src/models/order.model");
 const Banner = require("../../src/models/banner.model");
 const DiscountBanner = require("../../src/models/discountbanner.model");
+const StoreInformation = require("../../src/models/storeInformation.model");
+const SiteInformation = require("../../src/models/siteInformation.model");
+const OutletInformation = require("../../src/models/outletInformationModel");
+const { PNG, tempUploadTracker, enableCloudinary } = require("../helpers/uploads");
 const service = require("../../src/settings/settings.service");
 
 /**
@@ -73,13 +77,26 @@ describe("storefront shopper accounts", () => {
 
   describe("store identity", () => {
     it("gives each store its own brand color, and none until one is set", async () => {
-      await service.updateSection(velor.tenant._id, "general", { primaryColor: "#0F9D63" });
+      await service.updateSection(velor.tenant._id, "general", { primaryColor: "#0F9D63", secondaryColor: "#DC2626" });
 
       const fromVelor = await request(app.server).get("/api/v1/shop/store").set(VELOR).expect(200);
       const fromPizza = await request(app.server).get("/api/v1/shop/store").set(PIZZA).expect(200);
 
       expect(fromVelor.body.data.primaryColor).toBe("#0F9D63");
       expect(fromPizza.body.data.primaryColor).toBe("");
+      expect(fromVelor.body.data.secondaryColor).toBe("#DC2626");
+      expect(fromPizza.body.data.secondaryColor).toBe("");
+    });
+
+    it("refuses a secondary color that is not a hex value", async () => {
+      await expect(service.updateSection(velor.tenant._id, "general", { secondaryColor: "red;}body{" })).rejects.toThrow();
+    });
+
+    it("gives each store its own footer color, black (empty) until one is set", async () => {
+      await service.updateSection(velor.tenant._id, "general", { footerColor: "#1E3A8A" });
+      expect((await request(app.server).get("/api/v1/shop/store").set(VELOR).expect(200)).body.data.footerColor).toBe("#1E3A8A");
+      expect((await request(app.server).get("/api/v1/shop/store").set(PIZZA).expect(200)).body.data.footerColor).toBe("");
+      await expect(service.updateSection(velor.tenant._id, "general", { footerColor: "red;}body{" })).rejects.toThrow();
     });
 
     it("gives each store its own layout, and the defaults until one is set", async () => {
@@ -89,7 +106,124 @@ describe("storefront shopper accounts", () => {
       const fromPizza = await request(app.server).get("/api/v1/shop/store").set(PIZZA).expect(200);
 
       expect(fromVelor.body.data).toMatchObject({ bannerLayout: "full", cardLayout: "overlay", gridColumns: "5" });
-      expect(fromPizza.body.data).toMatchObject({ bannerLayout: "split", cardLayout: "standard", gridColumns: "4" });
+      expect(fromPizza.body.data).toMatchObject({ bannerLayout: "split", cardLayout: "buy", gridColumns: "4" });
+    });
+
+    it("sends the store's contact details and social links, empty until saved", async () => {
+      await runForTenant(velor.tenant._id, () =>
+        SiteInformation.create({
+          storeName: "Velor",
+          adress: "Dhaka",
+          phone: "01700000000",
+          messengerLink: "velor.page",
+          whatsappLink: "8801700000000",
+          facebookLink: "https://facebook.com/velor",
+          instagramLink: "https://instagram.com/velor",
+          youtubeLink: "https://youtube.com/@velor",
+          twitterLink: "velor",
+          linkedinLink: "https://linkedin.com/company/velor",
+          googleMapLink: "https://maps.app.goo.gl/abc",
+        }),
+      );
+
+      const fromVelor = await request(app.server).get("/api/v1/shop/store").set(VELOR).expect(200);
+      const fromPizza = await request(app.server).get("/api/v1/shop/store").set(PIZZA).expect(200);
+
+      expect(fromVelor.body.data).toMatchObject({
+        name: "Velor",
+        address: "Dhaka",
+        phone: "01700000000",
+        messengerLink: "velor.page",
+        whatsappLink: "8801700000000",
+        facebookLink: "https://facebook.com/velor",
+        instagramLink: "https://instagram.com/velor",
+        youtubeLink: "https://youtube.com/@velor",
+        twitterLink: "velor",
+        linkedinLink: "https://linkedin.com/company/velor",
+        googleMapLink: "https://maps.app.goo.gl/abc",
+        email: "",
+      });
+      expect(fromPizza.body.data).toMatchObject({ phone: "", messengerLink: "", facebookLink: "" });
+    });
+
+    it("shows only Site Information, never Store Information", async () => {
+      await runForTenant(velor.tenant._id, async () => {
+        await StoreInformation.create({
+          storeName: "Old Velor",
+          adress: "Old address",
+          phone: "01800000000",
+          email: "old@velor.com",
+          businessHours: "Sat-Thu 10-8",
+          image: { url: "https://img/old-logo.png" },
+        });
+        await SiteInformation.create({
+          storeName: "Velor Site",
+          adress: "Gulshan, Dhaka",
+          phone: "01711111111",
+          propiterSlogan: "Wear the city",
+          footer: "Velor Ltd.",
+          whatsappLink: "8801711111111",
+          image: { url: "https://img/site-logo.png" },
+        });
+      });
+
+      const { body } = await request(app.server).get("/api/v1/shop/store").set(VELOR).expect(200);
+
+      expect(body.data).toMatchObject({
+        name: "Velor Site",
+        logo: "https://img/site-logo.png",
+        address: "Gulshan, Dhaka",
+        phone: "01711111111",
+        slogan: "Wear the city",
+        footerText: "Velor Ltd.",
+        whatsappLink: "8801711111111",
+        // Empty in Site Information, and Store Information's value is not used
+        email: "",
+        businessHours: "",
+      });
+    });
+
+    it("ignores Store Information when there is no Site Information", async () => {
+      await runForTenant(velor.tenant._id, () =>
+        StoreInformation.create({ storeName: "Old Velor", adress: "Old", phone: "01800000000", image: { url: "https://img/old.png" } }),
+      );
+
+      const { body } = await request(app.server).get("/api/v1/shop/store").set(VELOR).expect(200);
+
+      expect(body.data).toMatchObject({ name: velor.tenant.name, logo: "", phone: "", address: "" });
+    });
+
+    it("lists this store's active outlets, oldest first", async () => {
+      const outlet = (name, extra = {}) => ({
+        locationName: name,
+        address: `${name} address`,
+        managerName: "Naim",
+        managerMobile: "01999878862",
+        email: "naim@velor.com",
+        ...extra,
+      });
+      await runForTenant(velor.tenant._id, async () => {
+        await OutletInformation.create(outlet("Gausia", { image: "https://img/gausia.jpg", offDay: "Sunday" }));
+        await OutletInformation.create(outlet("Closed Branch", { isActive: false }));
+        await OutletInformation.create(outlet("Chashara"));
+      });
+
+      const fromVelor = await request(app.server).get("/api/v1/shop/outlets").set(VELOR).expect(200);
+      const fromPizza = await request(app.server).get("/api/v1/shop/outlets").set(PIZZA).expect(200);
+
+      expect(fromVelor.body.data.outlets.map((o) => o.name)).toEqual(["Gausia", "Chashara"]);
+      expect(fromVelor.body.data.outlets[0]).toMatchObject({
+        name: "Gausia",
+        address: "Gausia address",
+        managerName: "Naim",
+        managerMobile: "01999878862",
+        email: "naim@velor.com",
+        businessHour: "10:00 AM - 08:00 PM",
+        offDay: "Sunday",
+        image: "https://img/gausia.jpg",
+      });
+      expect(fromVelor.body.data.outlets[1].image).toBe("");
+      expect(fromPizza.body.data.outlets).toEqual([]);
     });
 
     it("accepts the Buy Now product card and sends it to the storefront", async () => {
@@ -253,6 +387,81 @@ describe("storefront shopper accounts", () => {
     });
   });
 
+  /**
+   * Dashboard and storefront accounts live in one collection but are two
+   * separate sets of credentials: neither works on the other side, whether or
+   * not the dashboard account holds a role.
+   */
+  describe("dashboard and storefront credentials are separate", () => {
+    const dashboard = (path, body) => request(app.server).post(`/api/v1/auth/${path}`).send({ workspace: "velor", ...body });
+    const ROLELESS = { name: "No Role", email: "norole@velor-staff.com", password: "NoRole-Pass1", phone: "01711111111" };
+
+    it("stamps each account with the side it was created on", async () => {
+      await register(VELOR, SHOPPER).expect(201);
+      await dashboard("registeruser", ROLELESS).expect(201);
+
+      const typeOf = (email) => runForTenant(velor.tenant._id, () => User.findOne({ email }).lean()).then((user) => user.accountType);
+      expect(await typeOf(SHOPPER.email)).toBe("shopper");
+      expect(await typeOf(ROLELESS.email)).toBe("staff");
+    });
+
+    it("refuses a dashboard account with no role on the storefront", async () => {
+      await dashboard("registeruser", ROLELESS).expect(201);
+      await login(VELOR, { email: ROLELESS.email, password: ROLELESS.password }).expect(400);
+    });
+
+    it("refuses a shopper on the dashboard sign-in, with or without a workspace in the body", async () => {
+      await register(VELOR, SHOPPER).expect(201);
+      const credentials = { email: SHOPPER.email, password: SHOPPER.password };
+
+      const res = await dashboard("login", credentials).expect(400);
+      expect(res.body.message).toBe("Invalid credentials");
+      await request(app.server).post("/api/v1/auth/login").set({ "x-tenant": "velor" }).send(credentials).expect(400);
+    });
+
+    it("still signs staff in to the dashboard", async () => {
+      await dashboard("login", { email: "staff@velor.test", password: "Velor-Pass1" }).expect(200);
+    });
+
+    it("does not renew a shopper session on the dashboard", async () => {
+      await register(VELOR, SHOPPER).expect(201);
+      const session = (await login(VELOR, { email: SHOPPER.email, password: SHOPPER.password }).expect(200)).body.data;
+      // Even if a shopper's refresh token were ever stored like a staff one
+      await runForTenant(velor.tenant._id, () => User.updateOne({ email: SHOPPER.email }, { refreshToken: session.refreshToken }));
+
+      await request(app.server).post("/api/v1/auth/refresh-token").set("Cookie", `refreshToken=${session.refreshToken}`).expect(401);
+    });
+
+    it("does not reset a shopper's password from the dashboard", async () => {
+      await register(VELOR, { ...SHOPPER, phone: "01722222222" }).expect(201);
+      await dashboard("reset-password", { phone: "01722222222", otp: "123456", newPassword: "Changed-Pass1" }).expect(400);
+      await login(VELOR, { email: SHOPPER.email, password: SHOPPER.password }).expect(200);
+    });
+
+    it("reads accounts saved before the type existed by their roles", async () => {
+      await register(VELOR, SHOPPER).expect(201);
+      await runForTenant(velor.tenant._id, () => User.collection.updateMany({}, { $unset: { accountType: "" } }));
+
+      await login(VELOR, { email: SHOPPER.email, password: SHOPPER.password }).expect(200);
+      await login(VELOR, { email: "staff@velor.test", password: "Velor-Pass1" }).expect(400);
+      await dashboard("login", { email: "staff@velor.test", password: "Velor-Pass1" }).expect(200);
+      await dashboard("login", { email: SHOPPER.email, password: SHOPPER.password }).expect(400);
+    });
+
+    it("migration 019 stamps old accounts: roles or a staff creator mean staff", async () => {
+      await register(VELOR, SHOPPER).expect(201);
+      await runForTenant(velor.tenant._id, () =>
+        User.create({ name: "Added", email: "added@velor.test", password: "Added-Pass1", phone: "01733333333", roles: [], createdBy: velor.user._id }),
+      );
+      await User.collection.updateMany({}, { $unset: { accountType: "" } });
+
+      await require("../../src/migrations/019-user-account-type").up();
+
+      const types = Object.fromEntries((await User.collection.find({}).toArray()).map((user) => [user.email, user.accountType]));
+      expect(types).toMatchObject({ "staff@velor.test": "staff", "added@velor.test": "staff", [SHOPPER.email]: "shopper" });
+    });
+  });
+
   describe("the two session types cannot be swapped", () => {
     let shopperToken;
     let staffToken;
@@ -283,6 +492,38 @@ describe("storefront shopper accounts", () => {
         .get("/api/v1/shop/me")
         .set({ ...VELOR, ...bearer(staffToken) })
         .expect(401);
+    });
+
+    // The account decides as well as the token: a shopper token from before tokens
+    // carried an audience (read as "staff"), or one claiming "staff", still fails
+    it("refuses a website account on the dashboard whatever its token claims", async () => {
+      const shopper = await runForTenant(velor.tenant._id, () => User.findOne({ email: SHOPPER.email }).lean());
+      const claims = { sub: String(shopper._id), tid: String(velor.tenant._id), tv: shopper.tokenVersion ?? 0 };
+      const sign = (extra) => jwt.sign({ ...claims, ...extra }, STAFF_ENV.ACCESS_TOKEN_SECRET, { expiresIn: "1d" });
+
+      for (const token of [sign({}), sign({ aud: "staff" })]) {
+        await request(app.server).get("/api/v1/auth/getme").set({ "x-tenant": "velor", ...bearer(token) }).expect(401);
+        await request(app.server).get("/api/v1/order/allorders").set({ ...VELOR, ...bearer(token) }).expect(401);
+      }
+    });
+
+    it("refuses a dashboard account on the website whatever its token claims", async () => {
+      const token = jwt.sign(
+        { sub: String(velor.user._id), tid: String(velor.tenant._id), tv: 0, aud: "shopper" },
+        STAFF_ENV.ACCESS_TOKEN_SECRET,
+        { expiresIn: "1d" },
+      );
+      await request(app.server).get("/api/v1/shop/me").set({ ...VELOR, ...bearer(token) }).expect(401);
+    });
+
+    it("keeps a website account out of the dashboard even after a role is given to it", async () => {
+      const role = (await runForTenant(velor.tenant._id, () => User.findById(velor.user._id).lean())).roles[0];
+      await runForTenant(velor.tenant._id, () => User.updateOne({ email: SHOPPER.email }, { $set: { roles: [role] } }));
+
+      await request(app.server)
+        .post("/api/v1/auth/login")
+        .send({ workspace: "velor", email: SHOPPER.email, password: SHOPPER.password })
+        .expect(400);
     });
 
     it("refuses a shopper token used against another store's domain", async () => {
@@ -402,6 +643,79 @@ describe("storefront shopper accounts", () => {
       await register(VELOR, { ...SHOPPER, name: "Copy" }).expect(409);
       // The same number is a separate account at another store
       await register(PIZZA, { name: "Rahim", phone: "01711000001", password: "Shopper-Pass1" }).expect(201);
+    });
+  });
+
+  describe("the shopper's own account page", () => {
+    const me = (token) => request(app.server).get("/api/v1/shop/me").set(VELOR).set(bearer(token));
+    const update = (token, body) => request(app.server).patch("/api/v1/shop/me").set(VELOR).set(bearer(token)).send(body);
+    const changePassword = (token, body) =>
+      request(app.server).post("/api/v1/shop/me/password").set(VELOR).set(bearer(token)).send(body);
+
+    it("updates name, email and phone, and refuses details another account holds", async () => {
+      const { accessToken } = (await register(VELOR, SHOPPER).expect(201)).body.data;
+      await register(VELOR, { name: "Karim", phone: "01711000009", password: "Shopper-Pass1" }).expect(201);
+
+      const res = await update(accessToken, { name: "Rahim Uddin", email: "RAHIM2@example.com", phone: "01711000002" }).expect(200);
+      expect(res.body.data.user).toMatchObject({ name: "Rahim Uddin", email: "rahim2@example.com", phone: "01711000002" });
+      expect((await me(accessToken).expect(200)).body.data.user.name).toBe("Rahim Uddin");
+
+      await update(accessToken, { name: "Rahim", phone: "01711000009" }).expect(409);
+      await update(accessToken, { name: "Rahim", email: "", phone: "" }).expect(400);
+      await update(accessToken, { name: "R", email: "rahim2@example.com" }).expect(400);
+
+      // Dropping the email keeps the phone as the sign-in
+      await update(accessToken, { name: "Rahim", email: "", phone: "01711000002" }).expect(200);
+      await request(app.server).post("/api/v1/shop/auth/login").set(VELOR).send({ phone: "01711000002", password: SHOPPER.password }).expect(200);
+    });
+
+    it("changes the password only with the current one, and ends other sessions", async () => {
+      const { accessToken: first } = (await register(VELOR, SHOPPER).expect(201)).body.data;
+
+      await changePassword(first, { currentPassword: "wrong-pass", newPassword: "Newer-Pass2" }).expect(400);
+      const res = await changePassword(first, { currentPassword: SHOPPER.password, newPassword: "Newer-Pass2" }).expect(200);
+      const { accessToken: fresh, refreshToken } = res.body.data;
+      expect(refreshToken).toEqual(expect.any(String));
+
+      // The old token is revoked; the one handed back works
+      await me(first).expect(401);
+      await me(fresh).expect(200);
+
+      const login = (password) =>
+        request(app.server).post("/api/v1/shop/auth/login").set(VELOR).send({ email: SHOPPER.email, password });
+      await login(SHOPPER.password).expect(400);
+      await login("Newer-Pass2").expect(200);
+    });
+
+    it("uploads a profile photo in the background, and removes it", async () => {
+      const uploads = tempUploadTracker();
+      uploads.snapshot();
+      try {
+        await enableCloudinary(velor.tenant);
+        const { accessToken } = (await register(VELOR, SHOPPER).expect(201)).body.data;
+        const photo = () => request(app.server).post("/api/v1/shop/me/photo").set(VELOR).set(bearer(accessToken));
+
+        await photo().expect(400);
+        const res = await photo().attach("image", PNG, "me.png").expect(200);
+        expect(res.body.data.user).toMatchObject({ image: null, imagePending: true });
+
+        const { imageQueue } = require("../../src/queues/image.queue");
+        const jobs = await imageQueue.getJobs(["waiting"]);
+        const user = await runForTenant(velor.tenant._id, () => User.findOne({ email: SHOPPER.email }).lean());
+        expect(jobs.some((j) => j.name === "update-user-image" && String(j.data.documentId) === String(user._id))).toBe(true);
+        await Promise.all(jobs.map((j) => j.remove().catch(() => {})));
+
+        const removed = await request(app.server).delete("/api/v1/shop/me/photo").set(VELOR).set(bearer(accessToken)).expect(200);
+        expect(removed.body.data.user).toMatchObject({ image: null, imagePending: false });
+      } finally {
+        uploads.cleanup();
+      }
+    });
+
+    it("needs a signed-in shopper", async () => {
+      await request(app.server).patch("/api/v1/shop/me").set(VELOR).send({ name: "X" }).expect(401);
+      await request(app.server).post("/api/v1/shop/me/password").set(VELOR).send({}).expect(401);
+      await request(app.server).post("/api/v1/shop/me/photo").set(VELOR).attach("image", PNG, "x.png").expect(401);
     });
   });
 });

@@ -7,6 +7,7 @@ import { AppImage } from "@/components/ui/app-image";
 import { highlightParts } from "@/lib/catalog/product-search";
 import type { SearchSuggestion } from "@/lib/catalog/types";
 import { cn } from "@/lib/cn";
+import { taka } from "@/lib/money";
 
 type Props = {
   id: string;
@@ -79,12 +80,12 @@ export function SearchResultRow({ id, product, query, active, onHover, onSelect 
 
         <span className="shrink-0 text-right">
           <span className="block text-small font-semibold tabular text-text-primary">
-            {product.fromPrice && <span className="font-normal text-text-tertiary">From </span>}৳
-            {product.price.toLocaleString()}
+            {product.fromPrice && <span className="font-normal text-text-tertiary">From </span>}
+            {taka(product.price)}
           </span>
           {product.compareAtPrice !== undefined && (
             <span className="block text-caption tabular text-text-tertiary line-through">
-              ৳{product.compareAtPrice.toLocaleString()}
+              {taka(product.compareAtPrice)}
             </span>
           )}
           <StockNote product={product} />

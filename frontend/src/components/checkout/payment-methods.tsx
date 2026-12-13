@@ -1,14 +1,15 @@
-import { CheckoutSection } from "@/components/checkout/checkout-section";
+import { CheckoutPanel } from "@/components/checkout/checkout-section";
 import { ShieldCheckIcon } from "@/components/ui/icons";
 import type { PaymentMethod } from "@/lib/checkout";
 
+// Cash on delivery first: it is the default choice
 const METHODS = [
+  { id: "cod", name: "Cash on delivery", note: "Pay the courier when it arrives" },
   {
     id: "sslcommerz",
     name: "Pay online",
     note: "Card, bKash, Nagad, Rocket or net banking on the secure SSLCommerz page",
   },
-  { id: "cod", name: "Cash on delivery", note: "Pay the courier when it arrives" },
 ] as const satisfies readonly { id: PaymentMethod; name: string; note: string }[];
 
 /* Card details are never typed here: online payment happens on the gateway's
@@ -21,10 +22,8 @@ export function PaymentMethods({
   onSelect: (method: PaymentMethod) => void;
 }) {
   return (
-    <CheckoutSection
-      step={4}
-      title="Payment"
-      description="Online payments are handled by SSLCommerz."
+    <CheckoutPanel
+      title="Payment Method"
       action={
         <span className="flex shrink-0 items-center gap-1.5 text-caption text-text-tertiary">
           <ShieldCheckIcon className="size-4" />
@@ -58,6 +57,7 @@ export function PaymentMethods({
           ))}
         </div>
       </fieldset>
-    </CheckoutSection>
+      <p className="mt-3 text-caption text-text-tertiary">Online payments are handled by SSLCommerz.</p>
+    </CheckoutPanel>
   );
 }

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CheckoutForm } from "@/components/checkout/checkout-form";
-import { CheckoutSteps } from "@/components/checkout/checkout-steps";
 import { Breadcrumb } from "@/components/shop/breadcrumb";
 import { getDeliveryOptions } from "@/lib/checkout";
 import { currentShopper, expiredSignInHref, REFRESH_COOKIE, SESSION_COOKIE } from "@/lib/shopper-auth";
@@ -37,17 +36,15 @@ export default async function CheckoutPage() {
 
   return (
     <main className="container py-6">
-      <h1 className="sr-only">Checkout</h1>
-
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <Breadcrumb
-          items={[
-            { label: "Home", href: "/" },
-            { label: "Cart", href: "/cart" },
-            { label: "Checkout" },
-          ]}
-        />
-        <CheckoutSteps current={2} />
+      <Breadcrumb
+        items={[
+          { label: "Home", href: "/" },
+          { label: "Checkout" },
+        ]}
+      />
+      <div className="mt-4 mb-6">
+        <h1 className="text-h1 font-semibold tracking-tight text-text-primary">Checkout</h1>
+        <span aria-hidden="true" className="mt-2 block h-1 w-12 rounded-full bg-brand-500" />
       </div>
 
       <CheckoutForm deliveryOptions={deliveryOptions} />

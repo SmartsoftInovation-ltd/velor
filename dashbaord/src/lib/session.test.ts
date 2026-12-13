@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearTenantStorage, clearWorkspace, getWorkspace, scopedStorageKey, setWorkspace, workspaceFromSearch } from "./session";
+import { clearTenantStorage, clearWorkspace, getWorkspace, renameWorkspace, scopedStorageKey, setWorkspace, workspaceFromSearch } from "./session";
 
 describe("session storage helpers", () => {
   it("remembers the workspace, normalized", () => {
@@ -11,6 +11,24 @@ describe("session storage helpers", () => {
   it("reads a workspace deep link", () => {
     expect(workspaceFromSearch("?workspace=BurgerHub&from=/orders")).toBe("burgerhub");
     expect(workspaceFromSearch("?from=/orders")).toBeNull();
+  });
+
+  it("follows a renamed store to its new workspace, keeping its drafts", () => {
+    setWorkspace("pizza-shop");
+    localStorage.setItem("t:pizza-shop:product_form_draft", "draft");
+    localStorage.setItem("t:other:product_form_draft", "theirs");
+    renameWorkspace("Burger-Hub");
+    expect(getWorkspace()).toBe("burger-hub");
+    expect(localStorage.getItem("t:burger-hub:product_form_draft")).toBe("draft");
+    expect(localStorage.getItem("t:pizza-shop:product_form_draft")).toBeNull();
+    expect(localStorage.getItem("t:other:product_form_draft")).toBe("theirs");
+  });
+
+  it("leaves the workspace alone when the slug has not changed", () => {
+    setWorkspace("pizza-shop");
+    localStorage.setItem("t:pizza-shop:k", "v");
+    renameWorkspace("pizza-shop");
+    expect(localStorage.getItem("t:pizza-shop:k")).toBe("v");
   });
 
   it("namespaces storage keys by workspace", () => {

@@ -1,3 +1,4 @@
+import { cleanRichText, isBlankRichText } from "@/lib/rich-text";
 import { apiFetch, ApiError } from "@/lib/store-api";
 import { getStoreProducts, NO_IMAGE, toCatalogProduct, toVariant, type ApiProduct } from "./storefront";
 import type { CatalogProduct, ProductDetail, Review } from "./types";
@@ -25,8 +26,8 @@ function buildDetail(p: ApiProduct): ProductDetail {
     ...toCatalogProduct(p),
     sku: p.variants.length === 1 ? p.variants[0].sku || p.sku : p.sku,
     description: p.description,
-    // The dashboard's free-text specifications field, one highlight per line
-    highlights: p.specifications.split("\n").map((line) => line.trim()).filter(Boolean),
+    // Rich-text HTML from the dashboard; the API does not clean this field, so it is cleaned here
+    specificationsHtml: isBlankRichText(p.specifications) ? "" : cleanRichText(p.specifications),
     specs: specs(p),
     gallery,
     stockCount: p.stock,
@@ -37,8 +38,7 @@ function buildDetail(p: ApiProduct): ProductDetail {
     }),
     maxPrice: p.maxPrice,
     variants,
-    sizeCharts: (p.sizeCharts ?? []).map(({ _id, ...chart }) => ({ id: _id, ...chart })),
-    sizeChartId: p.sizeChartId ?? null,
+    sizeChart: p.sizeChart ?? null,
     categoryName: p.category?.name ?? "",
   };
 }
@@ -55,9 +55,24 @@ export async function getProduct(tenantHost: string, slug: string): Promise<Prod
   }
 }
 
-/** The store has no reviews yet; the tab shows its empty state. */
-export async function getReviews(): Promise<Review[]> {
-  return [];
+type ApiReview = { _id: string; author: string; rating: number; title: string; body: string; createdAt: string };
+
+/** A product's published reviews, newest first (GET /shop/products/:slug/reviews). None on failure. */
+export async function getReviews(tenantHost: string, slug: string): Promise<Review[]> {
+  if (!tenantHost) return [];
+  try {
+    const data = await apiFetch<{ reviews: ApiReview[] }>(tenantHost, `/shop/products/${encodeURIComponent(slug)}/reviews`);
+    return data.reviews.map((r) => ({
+      id: r._id,
+      author: r.author,
+      rating: r.rating,
+      date: r.createdAt.slice(0, 10),
+      title: r.title,
+      body: r.body,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 /** Up to four other products from the same category. */

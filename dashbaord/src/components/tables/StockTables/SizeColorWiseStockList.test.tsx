@@ -9,8 +9,9 @@ const get = vi.fn();
 vi.mock("../../../hooks/useAxiosSecure", () => ({ default: { get: (...a: unknown[]) => get(...a) } }));
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
 // jsdom has no layout, so the virtualized table would draw no rows
+// The list scrolls with the page, through useWindowVirtualizer
 vi.mock("@tanstack/react-virtual", () => ({
-  useVirtualizer: ({ count }: { count: number }) => ({
+  useWindowVirtualizer: ({ count }: { count: number }) => ({
     getVirtualItems: () => Array.from({ length: count }, (_, index) => ({ index, key: index, start: index * 48, end: (index + 1) * 48 })),
     getTotalSize: () => count * 48,
     measureElement: () => undefined,

@@ -80,7 +80,7 @@ export default function DateRangeFilter({
                 type="date"
                 value={draftStart}
                 onChange={(e) => setDraftStart(e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-transparent px-2 py-1 text-xs text-gray-800 dark:border-gray-700 dark:text-white"
+                className="w-full rounded-lg border border-gray-200 bg-transparent px-2 py-1 text-base md:text-xs text-gray-800 dark:border-gray-700 dark:text-white"
               />
             </label>
             <label className="block">
@@ -90,7 +90,7 @@ export default function DateRangeFilter({
                 value={draftEnd}
                 min={draftStart || undefined}
                 onChange={(e) => setDraftEnd(e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-transparent px-2 py-1 text-xs text-gray-800 dark:border-gray-700 dark:text-white"
+                className="w-full rounded-lg border border-gray-200 bg-transparent px-2 py-1 text-base md:text-xs text-gray-800 dark:border-gray-700 dark:text-white"
               />
             </label>
           </div>

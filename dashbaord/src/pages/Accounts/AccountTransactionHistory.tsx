@@ -85,7 +85,7 @@ const AccountTransactionHistory = () => {
         className="mb-3"
         hideTitle
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={() => navigate("/account-list")}
               size="sm"
@@ -192,7 +192,9 @@ const AccountTransactionHistory = () => {
                     />
                   </div>
                 ) : (
-                  <>
+                  // Header and rows scroll sideways together on a narrow tablet
+                  <div className="overflow-x-auto">
+                  <div className="min-w-[860px]">
                     <div
                       className="grid border-b border-gray-200 dark:border-white/5 bg-gray-50/95 dark:bg-gray-800/95"
                       style={{ gridTemplateColumns }}
@@ -257,7 +259,8 @@ const AccountTransactionHistory = () => {
                         );
                       })}
                     </div>
-                  </>
+                  </div>
+                  </div>
                 )}
               </div>
             </div>

@@ -125,6 +125,10 @@ export const authApi = {
   verifyOtp: (body: { challengeId: string; code: string }) => data<PlatformSession>(api.post("/auth/verify-otp", body)),
   resendOtp: (body: { email: string; password: string; challengeId?: string }) =>
     data<OtpChallenge>(api.post("/auth/resend-otp", body)),
+  // Forgot password: a code to the operator's phone, then the code and a new password
+  forgotPassword: (body: { phone: string }) => data<OtpChallenge>(api.post("/auth/forgot-password", body)),
+  resetPassword: (body: { challengeId: string; code: string; password: string }) =>
+    api.post("/auth/reset-password", body).then(() => undefined),
   me: () => data<PlatformUser>(api.get("/auth/me")),
   logout: () => api.post("/auth/logout"),
   // Self-service: every operator owns their own account, support role included
@@ -150,10 +154,10 @@ export interface SellerLogo {
   url: string;
   status: "" | "pending" | "processing" | "uploaded" | "failed";
   lastError: string;
-  hasStoreInformation: boolean;
+  hasSiteInformation: boolean;
 }
 
-// The seller's logo is the image on their Store Information record
+// The seller's logo is the image on their Site Information record
 export const logoApi = {
   get: (tenantId: string) => data<SellerLogo>(api.get(`/tenants/${tenantId}/logo`)),
   upload: (tenantId: string, file: File) => {

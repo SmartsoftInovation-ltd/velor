@@ -24,7 +24,7 @@ export function HeaderIconButton({
       aria-label={label}
       data-slot={slot}
       className={cn(
-        "group relative z-1 flex size-10 shrink-0 items-center justify-center rounded-sm transition-colors duration-200 ease-[var(--ease-hover)]",
+        "group relative z-1 flex size-9 shrink-0 sm:size-10 items-center justify-center rounded-full transition-colors duration-200 ease-[var(--ease-hover)]",
         className,
       )}
     >

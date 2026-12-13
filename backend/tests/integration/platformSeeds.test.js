@@ -22,7 +22,7 @@ describe("platform seed scripts", () => {
     it("requires credentials and a strong password", async () => {
       await expect(seedPlatformAdmin({ password: STRONG })).rejects.toThrow(/PLATFORM_ADMIN_EMAIL/);
       await expect(seedPlatformAdmin({ email: "me@platform.test" })).rejects.toThrow(/PLATFORM_ADMIN_PASSWORD/);
-      await expect(seedPlatformAdmin({ email: "me@platform.test", password: "short" })).rejects.toThrow(/at least 12/);
+      await expect(seedPlatformAdmin({ email: "me@platform.test", password: "short" })).rejects.toThrow(/at least 6/);
     });
 
     it("creates an active superadmin and leaves an existing one alone", async () => {

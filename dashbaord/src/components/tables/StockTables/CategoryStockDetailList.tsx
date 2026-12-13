@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import { FaSync, FaTimes, FaBoxOpen, FaLayerGroup } from "react-icons/fa";
 import { MdOutlineQrCodeScanner } from "react-icons/md";
 import SearchableSelect from "../../form/SearchableSelect";
@@ -391,9 +391,9 @@ const CategoryStockDetailList = () => {
   };
 
   // ── Virtualizer ────────────────────────────────────────────────────────────
-  const virtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: virtualizer, offset: listOffset } = useWindowListVirtualizer(scrollRef, {
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_H,
     overscan: 10,
   });
@@ -401,10 +401,10 @@ const CategoryStockDetailList = () => {
   const virtualItems = virtualizer.getVirtualItems();
   const totalVH = virtualizer.getTotalSize();
   const paddingTop =
-    virtualItems.length > 0 ? (virtualItems[0]?.start ?? 0) : 0;
+    virtualItems.length > 0 ? ((virtualItems[0]?.start ?? listOffset) - listOffset) : 0;
   const paddingBottom =
     virtualItems.length > 0
-      ? totalVH - (virtualItems[virtualItems.length - 1]?.end ?? 0)
+      ? totalVH - ((virtualItems[virtualItems.length - 1]?.end ?? listOffset) - listOffset)
       : 0;
 
   const activeFilters = [categoryId, subcategoryId].filter(Boolean).length;
@@ -492,7 +492,7 @@ const CategoryStockDetailList = () => {
                 }
               }}
               autoComplete="off"
-              className="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 dark:bg-white/[0.03] pl-9 pr-9 text-sm text-gray-700 dark:text-gray-300 placeholder:text-gray-400 focus:border-accent-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-accent-500/20 dark:border-white/[0.08] transition-colors"
+              className="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 dark:bg-white/[0.03] pl-9 pr-9 text-base md:text-sm text-gray-700 dark:text-gray-300 placeholder:text-gray-400 focus:border-accent-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-accent-500/20 dark:border-white/[0.08] transition-colors"
             />
             {busy && search.trim() && (
               <span
@@ -630,8 +630,7 @@ const CategoryStockDetailList = () => {
             if (headerRef.current) headerRef.current.scrollLeft = e.currentTarget.scrollLeft;
           }}
           aria-busy={busy}
-          className={`no-scrollbar overflow-x-auto overflow-y-auto transition-opacity duration-200 ${busy && !firstLoad ? "pointer-events-none opacity-50" : "opacity-100"}`}
-          style={{ maxHeight: 560 }}
+          className={`no-scrollbar overflow-x-auto transition-opacity duration-200 ${busy && !firstLoad ? "pointer-events-none opacity-50" : "opacity-100"}`}
         >
           {firstLoad ? (
             <div

@@ -14,6 +14,9 @@ vi.mock("../../hooks/useAxiosSecure", () => ({
 }));
 vi.mock("../../hooks/useIsMobile", () => ({ default: () => false }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+// Buy price shows only with the "Allow to Buy price" option
+const auth = vi.hoisted(() => ({ canSeeBuyPrice: true as boolean }));
+vi.mock("../../context/AuthContext", () => ({ useAuth: () => auth }));
 
 const variant = {
   _id: "abc123",
@@ -53,6 +56,7 @@ const setup = () =>
 
 describe("VariantView", () => {
   beforeEach(() => {
+    auth.canSeeBuyPrice = true;
     get.mockReset();
     post.mockReset();
     get.mockResolvedValue({ data: { data: { variant } } });
@@ -66,6 +70,19 @@ describe("VariantView", () => {
     expect(screen.getByText("54868")).toBeTruthy();
     expect(screen.getByText("৳1,250")).toBeTruthy();
     expect(screen.getByText("Active")).toBeTruthy();
+  });
+
+  it("shows the buy price only with the Allow to Buy price option", async () => {
+    setup();
+    expect(await screen.findByText("Buy price")).toBeTruthy();
+  });
+
+  it("hides the buy price without the option", async () => {
+    auth.canSeeBuyPrice = false;
+    setup();
+    await screen.findByRole("heading", { name: "Polo Red L" });
+    expect(screen.queryByText("Buy price")).toBeNull();
+    expect(screen.queryByText("৳300")).toBeNull();
   });
 
   it("judges low stock by the same alert quantity as the Low Stock list", async () => {

@@ -69,7 +69,7 @@ const Tooltip = ({ text, children }: { text: string; children: React.ReactNode }
       {children}
       {visible && createPortal(
         <div
-          className="fixed z-[9999] px-3 py-1.5 text-[11px] font-bold text-white bg-gray-900 dark:bg-gray-800 rounded-lg shadow-xl pointer-events-none transform -translate-x-1/2 -translate-y-full animate-in fade-in zoom-in duration-200"
+          className="fixed z-[1000000] px-3 py-1.5 text-[11px] font-bold text-white bg-gray-900 dark:bg-gray-800 rounded-lg shadow-xl pointer-events-none transform -translate-x-1/2 -translate-y-full animate-in fade-in zoom-in duration-200"
           style={{ left: coords.x, top: coords.y }}
         >
           {text}

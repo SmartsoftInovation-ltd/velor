@@ -4,9 +4,10 @@ import { MemoryRouter } from "react-router";
 import WelcomeBar from "./WelcomeBar";
 
 let granted: string[] = [];
+let storefrontUrl: string | null = null;
 vi.mock("../../../context/AuthContext", () => ({
   useAuth: () => ({
-    tenant: { _id: "t1", name: "Brothers Furniture", slug: "brothers", status: "active" },
+    tenant: { _id: "t1", name: "Brothers Furniture", slug: "brothers", status: "active", storefrontUrl },
     can: (module: string, action: string) => granted.includes(`${module}:${action}`),
   }),
 }));
@@ -31,5 +32,22 @@ describe("WelcomeBar", () => {
     expect(screen.getByRole("link", { name: /stock/i })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /sales/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /transaction/i })).not.toBeInTheDocument();
+  });
+
+  it("opens the store's website in a new tab", () => {
+    granted = [];
+    storefrontUrl = "https://brothers.example.com";
+    renderBar();
+
+    const link = screen.getByRole("link", { name: /website/i });
+    expect(link).toHaveAttribute("href", "https://brothers.example.com");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("hides the website button when the store has no website", () => {
+    storefrontUrl = null;
+    renderBar();
+
+    expect(screen.queryByRole("link", { name: /website/i })).not.toBeInTheDocument();
   });
 });

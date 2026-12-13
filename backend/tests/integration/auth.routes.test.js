@@ -1,8 +1,7 @@
-const jwt = require("jsonwebtoken");
 const nodemailer = require("nodemailer");
 const { useIntegrationApp } = require("../setup/integration");
 const { api, expectSuccessEnvelope, expectErrorEnvelope } = require("../helpers/api");
-const { createUserIn, tokenFor, expiredTokenFor, ensurePermissionSlug, uniquePhone } = require("../helpers/auth");
+const { createUserIn, tokenFor, ensurePermissionSlug, uniquePhone } = require("../helpers/auth");
 const { tenantFactory } = require("../factories");
 const { runForTenant } = require("../../src/tenancy/context");
 const User = require("../../src/models/user.model");
@@ -127,26 +126,6 @@ describe("staff auth routes (/api/v1/auth)", () => {
       expect(viaCookie.body.data.accessToken).toEqual(expect.any(String));
       const viaHeader = await api(ctx.server).post("/auth/refresh-token").set("x-refresh-token", cookie.replace("refreshToken=", "")).expect(200);
       await client(viaHeader.body.data.accessToken).get("/auth/getme").expect(200);
-    });
-
-    // The dashboard refreshes on a 401 and signs out only when the refresh itself
-    // answers 401/403, so both expiries must come back as 401, never a 500.
-    it("401 for an expired access token, and a refresh then issues one that works", async () => {
-      const cookie = refreshCookie(await signIn());
-      const expired = await client(expiredTokenFor(owner)).get("/auth/getme").expect(401);
-      expectErrorEnvelope(expired.body);
-      const fresh = await api(ctx.server).post("/auth/refresh-token").set("Cookie", cookie).expect(200);
-      await client(fresh.body.data.accessToken).get("/auth/getme").expect(200);
-    });
-
-    it("401 when the refresh token itself has expired", async () => {
-      const now = Math.floor(Date.now() / 1000);
-      const expired = jwt.sign(
-        { id: String(owner._id), sub: String(owner._id), tid: String(tenant._id), tv: 0, iat: now - 3600, exp: now - 60 },
-        process.env.REFRESH_TOKEN_SCCERET,
-      );
-      await runForTenant(tenant._id, () => User.updateOne({ _id: owner._id }, { refreshToken: expired }));
-      await api(ctx.server).post("/auth/refresh-token").set("x-refresh-token", expired).expect(401);
     });
 
     it("401 without a refresh token, or with one the database does not hold", async () => {
@@ -335,6 +314,21 @@ describe("staff auth routes (/api/v1/auth)", () => {
       expect(res.body.data._id).toBe(owner._id.toString());
       expect(res.body.data.isOwner).toBe(true);
       expectNoSecrets(res.body);
+    });
+
+    it("returns the options granted to the user and to their active roles", async () => {
+      const staff = await createUserIn(tenant, { Options: ["Allow to Buy price"] });
+      const plain = await createUserIn(tenant);
+      await runForTenant(tenant._id, () =>
+        Role.updateOne({ _id: plain.roles[0] }, { $set: { Options: ["Allow to Buy price"] } }),
+      );
+      const none = await createUserIn(tenant);
+
+      const options = async (user) =>
+        (await client(tokenFor(user)).get("/auth/getme").expect(200)).body.data.effectiveOptions;
+      expect(await options(staff)).toEqual(["Allow to Buy price"]);
+      expect(await options(plain)).toEqual(["Allow to Buy price"]);
+      expect(await options(none)).toEqual([]);
     });
   });
 

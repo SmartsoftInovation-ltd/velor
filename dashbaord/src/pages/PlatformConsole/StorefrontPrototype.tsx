@@ -27,7 +27,7 @@ import {
   FiTruck,
   FiUser,
 } from "react-icons/fi";
-import { brandRamp } from "./brandRamp";
+import { brandRamp, prefersDarkText } from "./brandRamp";
 import { cardClass } from "./ui";
 
 // What the storefront wears when a store has picked nothing
@@ -35,7 +35,7 @@ export const STOREFRONT_DEFAULT_COLOR = "#fc630a";
 
 export const DEFAULT_DESIGN = {
   bannerLayout: "split",
-  cardLayout: "standard",
+  cardLayout: "buy",
   gridColumns: "4",
   categoryLayout: "image",
   galleryPosition: "left",
@@ -45,8 +45,6 @@ export const DEFAULT_DESIGN = {
   buttonStyle: "solid",
   menuColor: "sunken",
   menuAlign: "left",
-  announcementEnabled: "off",
-  announcementText: "",
 };
 export type WebsiteDesign = typeof DEFAULT_DESIGN;
 
@@ -161,7 +159,6 @@ const SITE_THEME = {
   "--surface": "#ffffff",
   "--sunken": "#f5f3f0",
   "--inverse": "#1c1917",
-  "--buy-now": "#ff6a0c",
   "--line": "#e8e5e0",
   "--line-strong": "#d6d2cb",
   "--ink": "#1c1917",
@@ -271,15 +268,9 @@ const SiteHeader = ({
     design.menuColor === "brand"
       ? "bg-[var(--on-brand)] text-[var(--brand)]"
       : "bg-[var(--brand)] text-[var(--on-brand)]";
-  const announcement = design.announcementEnabled === "on" && design.announcementText.trim();
 
   return (
     <header>
-      {announcement && (
-        <p data-testid="announcement" className="bg-[var(--brand)] px-4 py-2 text-center text-[13px] font-medium text-[var(--on-brand)]">
-          {announcement}
-        </p>
-      )}
       <div className="bg-[var(--surface)]">
         <Container className="flex h-[66px] items-center gap-8">
           <span className="flex shrink-0 items-center gap-2">
@@ -542,12 +533,12 @@ const ProductCard = ({
           <div className="flex gap-2">
             {layout === "buy" ? (
               <div data-buy-row className="@container flex min-w-0 flex-1 gap-2">
-                <span className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--inverse)] px-2.5 text-[13px] font-semibold text-white shadow-md @max-[13rem]:w-10 @max-[13rem]:flex-none @max-[13rem]:px-0 ${soldOut ? "opacity-45" : ""}`}>
+                <span className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--cart)] px-2.5 text-[13px] font-semibold text-[var(--on-cart)] shadow-md @max-[13rem]:w-10 @max-[13rem]:flex-none @max-[13rem]:px-0 ${soldOut ? "opacity-45" : ""}`}>
                   {(soldOut || !hasOptions) && <FiShoppingCart className="size-4 shrink-0" aria-hidden="true" />}
                   <span className="@max-[13rem]:hidden">{soldOut ? "Sold out" : hasOptions ? "Choose options" : "Add to cart"}</span>
                   {!soldOut && hasOptions && <FiArrowRight className="size-4 shrink-0 @min-[13rem]:hidden" aria-hidden="true" />}
                 </span>
-                <span className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-[var(--buy-now)] px-2.5 text-[13px] font-semibold text-white shadow-md ${soldOut ? "opacity-45" : ""}`}>
+                <span className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-[var(--brand)] px-2.5 text-[13px] font-semibold text-[var(--on-brand)] shadow-md ${soldOut ? "opacity-45" : ""}`}>
                   Buy Now
                 </span>
               </div>
@@ -753,8 +744,39 @@ const ProductPage = ({ product, design }: { product?: StoreProduct; design: Webs
   );
 };
 
-const SiteFooter = ({ layout, content, button }: { layout: string; content: StoreContent; button: string }) => (
-  <footer data-footer={layout} className="border-t border-[var(--line)] bg-[var(--surface)]">
+// A footer color repaints the footer's own text and lines to read on it
+const footerStyle = (color: string): CSSProperties => {
+  const ink = prefersDarkText(color) ? "28 25 23" : "255 255 255";
+  return {
+    background: color,
+    "--surface": color,
+    "--sunken": "rgb(0 0 0 / 0.12)",
+    "--ink": `rgb(${ink})`,
+    "--ink-2": `rgb(${ink} / 0.85)`,
+    "--ink-3": `rgb(${ink} / 0.65)`,
+    "--line": `rgb(${ink} / 0.14)`,
+    "--line-strong": `rgb(${ink} / 0.3)`,
+  } as CSSProperties;
+};
+
+const SiteFooter = ({
+  layout,
+  content,
+  button,
+  color,
+}: {
+  layout: string;
+  content: StoreContent;
+  button: string;
+  /** The store's footer color; empty keeps the sample's own look */
+  color?: string;
+}) => (
+  <footer
+    data-footer={layout}
+    data-testid="site-footer"
+    className="border-t border-[var(--line)] bg-[var(--surface)]"
+    style={color ? footerStyle(color) : undefined}
+  >
     {layout !== "compact" && (
       <Container>
         <div className="flex items-center justify-between gap-6 border-b border-[var(--line)] py-8">
@@ -811,11 +833,17 @@ const SiteFooter = ({ layout, content, button }: { layout: string; content: Stor
 const StorefrontPrototype = ({
   url,
   color,
+  secondary = "",
+  footer = "",
   design,
   content = SAMPLE_CONTENT,
 }: {
   url: string;
   color: string;
+  /** The store's secondary color, for Add to cart; empty uses the main color */
+  secondary?: string;
+  /** The store's footer color; empty keeps the footer as it is */
+  footer?: string;
   design: WebsiteDesign;
   content?: StoreContent;
 }) => {
@@ -868,6 +896,8 @@ const StorefrontPrototype = ({
     "--brand-50": ramp.light[50],
     "--brand-text": ramp.textLight,
     "--on-brand": ramp.onBrand,
+    "--cart": secondary || color,
+    "--on-cart": secondary ? brandRamp(secondary).onBrand : ramp.onBrand,
     width: SITE_WIDTH,
     zoom,
   } as CSSProperties;
@@ -926,7 +956,7 @@ const StorefrontPrototype = ({
           {page === "home" && <HomePage content={content} design={design} onOpen={openProduct} />}
           {page === "shop" && <ShopPage content={content} design={design} onOpen={openProduct} />}
           {page === "product" && <ProductPage product={product} design={design} />}
-          <SiteFooter layout={design.footerLayout} content={content} button={design.buttonStyle} />
+          <SiteFooter layout={design.footerLayout} content={content} button={design.buttonStyle} color={footer} />
         </div>
       </div>
     </section>

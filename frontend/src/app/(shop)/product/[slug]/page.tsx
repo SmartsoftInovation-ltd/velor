@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ProductCard } from "@/components/home/product-card";
+import { SectionHeading } from "@/components/home/section-heading";
+import { SparkleIcon } from "@/components/ui/icons-nav";
+import { ProductGallery } from "@/components/product/product-gallery";
 import {
   DescriptionPanel,
   ReviewsPanel,
   SpecificationPanel,
 } from "@/components/product/product-panels";
-import { ProductShowcase } from "@/components/product/product-showcase";
+import { ProductSummary } from "@/components/product/product-summary";
 import { ProductTabs } from "@/components/product/product-tabs";
 import { Breadcrumb } from "@/components/shop/breadcrumb";
 import {
@@ -58,7 +61,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
   if (!product) notFound();
 
   const [reviews, related] = await Promise.all([
-    getReviews(),
+    getReviews(storeHostFrom(await headers()), product.id),
     getRelatedProducts(storeHostFrom(await headers()), product),
   ]);
 
@@ -91,12 +94,9 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
         />
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-[auto_1fr] lg:gap-12 gallery-right:lg:grid-cols-[1fr_auto]">
-        <ProductShowcase
-          product={product}
-          discountPct={discountPct}
-          initialVariantId={typeof variant === "string" ? variant : undefined}
-        />
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[auto_1fr] lg:gap-12 gallery-right:lg:grid-cols-[1fr_auto]">
+        <ProductGallery images={product.gallery} discountPct={discountPct} />
+        <ProductSummary product={product} initialVariantId={typeof variant === "string" ? variant : undefined} />
       </div>
 
       <div className="mt-12">
@@ -114,9 +114,10 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
             },
             {
               id: "reviews",
-              label: `Reviews (${reviews.length})`,
+              label: `Reviews (${product.reviews || reviews.length})`,
               panel: (
                 <ReviewsPanel
+                  slug={product.id}
                   reviews={reviews}
                   rating={product.rating}
                   count={product.reviews}
@@ -129,10 +130,14 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
 
       {related.length ? (
         <section className="mt-14">
-          <h2 className="mb-6 text-h2 font-semibold tracking-tight text-text-primary">
-            You may also like
-          </h2>
-          <ul className="product-grid grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4 lg:gap-6">
+          <SectionHeading
+            eyebrow="Handpicked for you"
+            icon={<SparkleIcon />}
+            title="Related Products"
+            description={category ? `More from ${category.name} you might love.` : "More picks you might love."}
+            viewAllHref={category ? `/shop?category=${category.id}` : "/shop"}
+          />
+          <ul className="product-grid grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 lg:gap-6">
             {related.map((item) => (
               <li key={item.id}>
                 <ProductCard product={item} />

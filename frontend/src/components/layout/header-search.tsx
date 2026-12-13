@@ -87,6 +87,7 @@ export function HeaderSearch({ className }: { className?: string }) {
       className={cn("relative", className)}
     >
       <Input
+        pill
         ref={input}
         type="search"
         name="q"
@@ -109,7 +110,7 @@ export function HeaderSearch({ className }: { className?: string }) {
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
         className={cn(
-          "h-12 rounded-md bg-bg-sunken pr-[6.5rem] pl-4 shadow-none hover:border-border-strong focus-visible:bg-bg-surface",
+          "h-12 bg-bg-sunken pr-[6.5rem] pl-5 shadow-none hover:border-border-strong focus-visible:bg-bg-surface",
           "[&::-webkit-search-cancel-button]:appearance-none",
         )}
       />
@@ -123,7 +124,7 @@ export function HeaderSearch({ className }: { className?: string }) {
             setActive(-1);
             input.current?.focus();
           }}
-          className="absolute top-1/2 right-[3.75rem] flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-text-tertiary transition-colors duration-150 ease-out hover:bg-bg-hover hover:text-text-primary"
+          className="absolute top-1/2 right-[3.75rem] flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-text-tertiary transition-colors duration-150 ease-out hover:bg-bg-hover hover:text-text-primary"
         >
           <CloseIcon className="size-4" />
         </button>
@@ -132,7 +133,7 @@ export function HeaderSearch({ className }: { className?: string }) {
       <button
         type="submit"
         aria-label="Search"
-        className="absolute top-1/2 right-1.5 flex h-9 w-12 -translate-y-1/2 items-center justify-center rounded-md bg-brand-500 text-on-brand shadow-brand transition-colors duration-150 ease-out hover:bg-brand-600"
+        className="absolute top-1/2 right-1.5 flex h-9 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-brand-500 text-on-brand shadow-brand transition-colors duration-150 ease-out hover:bg-brand-600"
       >
         {showPanel && loading ? (
           <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />

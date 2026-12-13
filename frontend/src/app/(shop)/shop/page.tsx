@@ -4,12 +4,11 @@ import { ActiveFilters } from "@/components/shop/active-filters";
 import { Breadcrumb, type Crumb } from "@/components/shop/breadcrumb";
 import { FilterSidebar } from "@/components/shop/filter-sidebar";
 import { MobileFilters } from "@/components/shop/mobile-filters";
-import { Pagination } from "@/components/shop/pagination";
 import { ProductGrid } from "@/components/shop/product-grid";
 import { SortSelect } from "@/components/shop/sort-select";
 import { ViewToggle } from "@/components/shop/view-toggle";
-import { parseShopQuery } from "@/lib/catalog/query-params";
-import { getFacetCounts, PAGE_SIZE, searchProducts } from "@/lib/catalog/shop";
+import { buildShopHref, parseShopQuery } from "@/lib/catalog/query-params";
+import { getFacetCounts, searchProducts } from "@/lib/catalog/shop";
 import { buildTaxonomy, getStoreProducts, toCatalogProduct } from "@/lib/catalog/storefront";
 import type { Category, ShopQuery } from "@/lib/catalog/types";
 import { shopPageSeo } from "@/lib/catalog/shop-seo";
@@ -67,11 +66,10 @@ export default async function ShopPage({ searchParams }: PageProps<"/shop">) {
   const apiProducts = await getStoreProducts(storeHostFrom(await headers()));
   const all = apiProducts.map(toCatalogProduct);
   const taxonomy = buildTaxonomy(apiProducts);
-  const result = searchProducts(all, query);
+  // Infinite scroll: the server renders the first page, the grid fetches the rest
+  const result = searchProducts(all, { ...query, page: 1 });
   const counts = getFacetCounts(all, query);
-
-  const from = (result.page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(result.page * PAGE_SIZE, result.total);
+  const queryString = buildShopHref(query, { page: undefined }).split("?")[1] ?? "";
 
   return (
     <main className="container py-6">
@@ -83,25 +81,29 @@ export default async function ShopPage({ searchParams }: PageProps<"/shop">) {
         <Breadcrumb items={crumbs(query, taxonomy.categories)} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[17rem_1fr] filter-right:lg:grid-cols-[1fr_17rem] filter-popup:lg:grid-cols-1">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[17rem_1fr] filter-right:lg:grid-cols-[1fr_17rem] filter-popup:lg:grid-cols-1">
         <div className="hidden lg:block filter-right:lg:order-2 filter-popup:lg:hidden">
           <FilterSidebar query={query} counts={counts} taxonomy={taxonomy} />
         </div>
 
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border-subtle bg-bg-surface px-4 py-3">
-            <MobileFilters activeCount={activeCount(query)}>
+        <div className="min-w-0 space-y-5">
+          {/* One row on a phone too: the filters button shrinks to its icon,
+              the sort fills what is left, and the count is shortened. */}
+          <div className="flex items-center gap-2 rounded-lg border border-border-subtle bg-bg-surface px-3 py-3 sm:flex-wrap sm:gap-3 sm:px-4">
+            <MobileFilters activeCount={activeCount(query)} resultCount={result.total}>
               <FilterSidebar query={query} counts={counts} taxonomy={taxonomy} bare />
             </MobileFilters>
 
             <SortSelect query={query} />
 
-            <p className="ml-auto text-small text-text-secondary">
-              {result.total
-                ? `Showing ${from}–${to} of ${result.total}`
-                : query.q
-                  ? `No products match “${query.q}”`
-                  : "No products match these filters"}
+            <p className="ml-auto shrink-0 text-caption whitespace-nowrap text-text-secondary max-[359px]:hidden sm:text-small">
+              {result.total ? (
+                `${result.total} ${result.total === 1 ? "product" : "products"}`
+              ) : query.q ? (
+                `No products match “${query.q}”`
+              ) : (
+                "No products match these filters"
+              )}
             </p>
 
             <ViewToggle query={query} />
@@ -109,9 +111,14 @@ export default async function ShopPage({ searchParams }: PageProps<"/shop">) {
 
           <ActiveFilters query={query} taxonomy={taxonomy} />
 
-          <ProductGrid products={result.products} view={query.view} />
-
-          <Pagination query={query} page={result.page} pageCount={result.pageCount} />
+          {/* Keyed on the filters: a new query starts the scroll over */}
+          <ProductGrid
+            key={queryString}
+            products={result.products}
+            total={result.total}
+            queryString={queryString}
+            view={query.view}
+          />
         </div>
       </div>
     </main>

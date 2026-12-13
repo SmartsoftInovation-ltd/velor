@@ -279,7 +279,7 @@ const CustomerTable = ({
               placeholder="Search by serial, name, mobile..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-11 pr-12 py-3 bg-gray-50/50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all text-sm font-medium h-12"
+              className="w-full pl-11 pr-12 py-3 bg-gray-50/50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition-all text-base md:text-sm font-medium h-12"
             />
             <div className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1">
               {searching && (
@@ -436,6 +436,9 @@ const CustomerTable = ({
         />
       ) : (
       <div className="rounded-2xl border border-gray-200 dark:border-white/5 bg-white dark:bg-white/3 overflow-hidden shadow-theme-sm">
+        {/* Header and rows share one sideways scroller and a min width so the columns stay readable on a tablet */}
+        <div className="overflow-x-auto">
+        <div className="min-w-[1300px]">
         {/* Sticky header */}
         <div
           className="grid *:min-w-0 bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-white/5 px-3 py-3"
@@ -713,6 +716,8 @@ const CustomerTable = ({
             </div>
           </div>
         )}
+        </div>
+        </div>
       </div>
       )}
       </div>

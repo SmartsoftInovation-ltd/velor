@@ -1,4 +1,5 @@
 import type { ProductDetail } from "./types";
+import { taka } from "@/lib/money";
 
 /**
  * What a product says about itself outside the page: the description in a
@@ -41,7 +42,7 @@ function truncate(text: string, length: number) {
 }
 
 const priceLabel = (product: Pick<ProductDetail, "price" | "maxPrice">) =>
-  `${product.maxPrice > product.price ? "From " : ""}৳${product.price.toLocaleString("en-US")}`;
+  `${product.maxPrice > product.price ? "From " : ""}${taka(product.price)}`;
 
 /** "৳1,200 · Soft cotton polo…": the price is what a shopper looks for first. */
 export function shareDescription(product: ProductDetail, storeName: string) {

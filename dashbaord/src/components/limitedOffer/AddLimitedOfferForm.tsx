@@ -85,7 +85,7 @@ const AddLimitedOfferForm = () => {
               products.onSearchChange(e.target.value);
             }}
             placeholder="Search by name, SKU or barcode"
-            className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-3.5 text-sm text-gray-800 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+            className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-3.5 text-base md:text-sm text-gray-800 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
           />
         </div>
         <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
@@ -133,7 +133,7 @@ const AddLimitedOfferForm = () => {
           min={0}
           value={priority}
           onChange={(e) => setPriority(e.target.value)}
-          className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+          className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-base md:text-sm text-gray-800 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
         />
         <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
           Lower shows first. Each pick gets the next number, in the order you ticked them.

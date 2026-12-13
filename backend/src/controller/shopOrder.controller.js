@@ -8,6 +8,7 @@ const { currentPricing } = require("../service/flashSale.service");
 const Coupon = require("../models/coupon.model");
 const DeliveryCharge = require("../models/delivery.model");
 const Invoice = require("../models/invoice.model");
+const IncompleteOrder = require("../models/incompleteOrder.model");
 const { customError } = require("../lib/CustomError");
 const { asynchandeler } = require("../lib/asyncHandeler");
 const { apiResponse } = require("../utils/apiResponse");
@@ -17,8 +18,9 @@ const { emitToTenant } = require("../socket/socket");
 const { getTenantId } = require("../tenancy/context");
 const { WEBSITE_SOURCE } = require("../models/orderSource.model");
 const { claimCouponUse, releaseCouponUse } = require("../utils/coupon.util");
-const { startPayment } = require("../service/onlinePayment.service");
+const { startPayment, refreshCatalogue } = require("../service/onlinePayment.service");
 const { MIN_AMOUNT, MAX_AMOUNT } = require("../integrations/sslcommerz");
+const { enqueueOrderNotifications } = require("../service/orderNotification.service");
 
 /**
  * Checkout from the storefront.
@@ -47,13 +49,7 @@ const requireStore = () => {
 };
 
 // The address fields an order keeps, trimmed and capped; anything else is dropped
-const SHIPPING_FIELDS = { fullName: 120, phone: 20, email: 120, address: 300, city: 60, postalCode: 12, note: 300 };
-const cleanShipping = (input) =>
-  Object.fromEntries(
-    Object.entries(SHIPPING_FIELDS)
-      .map(([key, max]) => [key, typeof input?.[key] === "string" ? input[key].trim().slice(0, max) : ""])
-      .filter(([, value]) => value),
-  );
+const { cleanShipping, PHONE } = require("../utils/shippingInfo.util");
 
 /**
  * Re-prices the cart from current product and variant documents.
@@ -84,7 +80,7 @@ const priceCart = async (cart) => {
       }
 
       const unitPrice =
-        priceFor({ productId: variant.product?._id, variantId: variant._id, retailPrice: variant.retailPrice }) ??
+        priceFor({ productId: variant.product?._id, variantId: variant._id, retailPrice: variant.retailPrice, discountId: variant.discount }) ??
         variant.retailPrice;
       items.push({
         variant,
@@ -107,7 +103,7 @@ const priceCart = async (cart) => {
       throw new customError(`${product.name} is out of stock`, statusCodes.BAD_REQUEST);
     }
 
-    const unitPrice = priceFor({ productId: product._id, retailPrice: product.retailPrice }) ?? product.retailPrice;
+    const unitPrice = priceFor({ productId: product._id, retailPrice: product.retailPrice, discountId: product.discount }) ?? product.retailPrice;
     items.push({
       product,
       quantity,
@@ -263,42 +259,28 @@ exports.previewCoupon = asynchandeler(async (req, res) => {
   });
 });
 
-exports.createOrder = asynchandeler(async (req, res) => {
-  requireStore();
-
-  const { paymentMethod, couponCode, deliveryChargeId } = req.body;
-  const shippingInfo = cleanShipping(req.body.shippingInfo);
-  const { userId, guestId, query } = findCart(req);
-
-  if (!shippingInfo.fullName || !shippingInfo.phone || !shippingInfo.address) {
-    throw new customError("Name, phone and address are required", statusCodes.BAD_REQUEST);
-  }
-  if (!["cod", "sslcommerz"].includes(paymentMethod)) {
-    throw new customError("Choose a valid payment method", statusCodes.BAD_REQUEST);
-  }
-
-  const cart = await query;
-  if (!cart?.items?.length) {
-    throw new customError("Your cart is empty", statusCodes.BAD_REQUEST);
-  }
-
-  const { items, subtotal, totalQuantity } = await priceCart(cart);
-  const { coupon, discountAmount } = await applyCoupon(couponCode, subtotal, items);
-
-  // The id names which delivery option was chosen; the price attached to it is
-  // read from the database, never from the request.
-  const delivery = await findDelivery(deliveryChargeId);
+/**
+ * Writes a priced order: claims the coupon, creates the order and its invoice,
+ * takes the stock and, for online payment, opens the gateway. If any step fails
+ * nothing sticks: stock goes back, the order is removed, the coupon is released.
+ * Shared by the storefront checkout and the dashboard's "convert" of an
+ * incomplete order, so both take stock and write invoices the same way.
+ */
+const commitOrder = async ({
+  userId = null,
+  guestId = null,
+  items,
+  shippingInfo,
+  subtotal,
+  totalQuantity,
+  discountAmount = 0,
+  coupon = null,
+  delivery = null,
+  paymentMethod,
+  storefrontHost = null,
+}) => {
   const deliveryAmount = delivery?.deliveryCharge ?? 0;
-
   const finalAmount = money(subtotal - discountAmount + deliveryAmount);
-
-  // The gateway only takes amounts in this range
-  if (paymentMethod === "sslcommerz" && (finalAmount < MIN_AMOUNT || finalAmount > MAX_AMOUNT)) {
-    throw new customError(
-      `Online payment is available for orders from ৳${MIN_AMOUNT} to ৳${MAX_AMOUNT}`,
-      statusCodes.BAD_REQUEST,
-    );
-  }
 
   const general = await getGeneralConfig();
   const invoiceId = `${general.invoicePrefix}-${uuidv4().slice(0, 8).toUpperCase()}`;
@@ -336,7 +318,9 @@ exports.createOrder = asynchandeler(async (req, res) => {
       // Taken on the storefront, so reports can tell it apart from a counter sale
       channel: "web",
       orderFrom: WEBSITE_SOURCE,
-      storefrontHost: req.tenantHost ?? null,
+      // Waits in the dashboard's notification bell until staff open it
+      staffSeen: false,
+      storefrontHost,
     });
 
     /**
@@ -400,10 +384,73 @@ exports.createOrder = asynchandeler(async (req, res) => {
     throw error;
   }
 
+
+  return { order, gatewayUrl, finalAmount, deliveryAmount };
+};
+
+exports.createOrder = asynchandeler(async (req, res) => {
+  requireStore();
+
+  const { paymentMethod, couponCode, deliveryChargeId } = req.body;
+  const shippingInfo = cleanShipping(req.body.shippingInfo);
+  const { userId, guestId, query } = findCart(req);
+
+  if (!shippingInfo.fullName || !shippingInfo.phone || !shippingInfo.address) {
+    throw new customError("Name, phone and address are required", statusCodes.BAD_REQUEST);
+  }
+  if (!["cod", "sslcommerz"].includes(paymentMethod)) {
+    throw new customError("Choose a valid payment method", statusCodes.BAD_REQUEST);
+  }
+
+  const cart = await query;
+  if (!cart?.items?.length) {
+    throw new customError("Your cart is empty", statusCodes.BAD_REQUEST);
+  }
+
+  const { items, subtotal, totalQuantity } = await priceCart(cart);
+  const { coupon, discountAmount } = await applyCoupon(couponCode, subtotal, items);
+
+  // The id names which delivery option was chosen; the price attached to it is
+  // read from the database, never from the request.
+  const delivery = await findDelivery(deliveryChargeId);
+  const deliveryAmount = delivery?.deliveryCharge ?? 0;
+
+  const finalAmount = money(subtotal - discountAmount + deliveryAmount);
+
+  // The gateway only takes amounts in this range
+  if (paymentMethod === "sslcommerz" && (finalAmount < MIN_AMOUNT || finalAmount > MAX_AMOUNT)) {
+    throw new customError(
+      `Online payment is available for orders from ৳${MIN_AMOUNT} to ৳${MAX_AMOUNT}`,
+      statusCodes.BAD_REQUEST,
+    );
+  }
+
+  const { order, gatewayUrl } = await commitOrder({
+    userId,
+    guestId,
+    items,
+    shippingInfo,
+    subtotal,
+    totalQuantity,
+    discountAmount,
+    coupon,
+    delivery,
+    paymentMethod,
+    storefrontHost: req.tenantHost ?? null,
+  });
+
+  // The checkout this order completes is no longer incomplete
+  if (userId || guestId) await IncompleteOrder.deleteMany(userId ? { user: userId } : { guestId });
   await Cart.deleteOne({ _id: cart._id });
+  // Stock and units sold moved: the storefront shows them on the next visit
+  await refreshCatalogue();
 
   // Reaches this store's dashboard only; the room name carries the tenant id
   emitToTenant(getTenantId(), "orderPlaced", { invoiceId: order.invoiceId, finalAmount });
+
+  // The shopper's SMS and email. A cash-on-delivery order is placed now; an
+  // online one only once its payment is confirmed (settlePayment)
+  if (paymentMethod === "cod") await enqueueOrderNotifications(order);
 
   return apiResponse.sendSuccess(res, statusCodes.CREATED, "Order placed", {
     order: {
@@ -420,6 +467,97 @@ exports.createOrder = asynchandeler(async (req, res) => {
     // Where to send the shopper to pay; null for cash on delivery
     gatewayUrl,
   });
+});
+
+
+/**
+ * The bag as it stands, for an incomplete order. Unlike priceCart it never
+ * refuses: a sold-out or removed item is simply left out, because nothing is
+ * being sold yet. Prices are what the shop advertises now.
+ */
+const snapshotLines = async (cart) => {
+  const { priceFor } = await currentPricing();
+  const lines = [];
+  for (const item of cart.items) {
+    const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
+    if (item.variant) {
+      const variant = await Variant.findById(item.variant).populate("product", "name").lean();
+      if (!variant) continue;
+      const unitPrice =
+        priceFor({ productId: variant.product?._id, variantId: variant._id, retailPrice: variant.retailPrice, discountId: variant.discount }) ??
+        variant.retailPrice ?? 0;
+      lines.push({
+        product: variant.product?._id ?? null,
+        variant: variant._id,
+        name: variant.product?.name || variant.variantName || "",
+        optionLabel: variant.variantName || "",
+        quantity,
+        unitPrice,
+        totalPrice: money(unitPrice * quantity),
+      });
+      continue;
+    }
+    const product = await Product.findById(item.product).select("name retailPrice discount").lean();
+    if (!product) continue;
+    const unitPrice = priceFor({ productId: product._id, retailPrice: product.retailPrice, discountId: product.discount }) ?? product.retailPrice ?? 0;
+    lines.push({ product: product._id, variant: null, name: product.name || "", optionLabel: "", quantity, unitPrice, totalPrice: money(unitPrice * quantity) });
+  }
+  return lines;
+};
+
+/**
+ * Saves the checkout a shopper is filling in as an incomplete order, so the
+ * shop can follow up if they leave without ordering. Called by the checkout
+ * page while they type; needs a phone number. Each call replaces the shopper's
+ * previous one, and placing the order removes it.
+ */
+exports.saveIncomplete = asynchandeler(async (req, res) => {
+  requireStore();
+  const shippingInfo = cleanShipping(req.body?.shippingInfo);
+  if (!shippingInfo.phone || !PHONE.test(shippingInfo.phone)) {
+    throw new customError("A phone number is required", statusCodes.BAD_REQUEST);
+  }
+
+  const { userId, guestId, query } = findCart(req);
+  if (!userId && !guestId) throw new customError("Your cart is empty", statusCodes.BAD_REQUEST);
+  const cart = await query;
+  const items = cart?.items?.length ? await snapshotLines(cart) : [];
+  if (!items.length) {
+    return apiResponse.sendSuccess(res, statusCodes.OK, "Nothing to save", { saved: false });
+  }
+
+  // An unknown option is left out rather than refused: nothing is charged here
+  const { deliveryChargeId } = req.body ?? {};
+  const delivery = mongoose.isValidObjectId(deliveryChargeId) ? await DeliveryCharge.findById(deliveryChargeId).lean() : null;
+  const subtotal = money(items.reduce((sum, line) => sum + line.totalPrice, 0));
+  const deliveryAmount = delivery?.deliveryCharge ?? 0;
+
+  await IncompleteOrder.findOneAndUpdate(
+    userId ? { user: userId } : { guestId },
+    {
+      $set: {
+        user: userId,
+        guestId,
+        items,
+        shippingInfo: {
+          fullName: shippingInfo.fullName ?? "",
+          phone: shippingInfo.phone,
+          email: shippingInfo.email ?? "",
+          address: shippingInfo.address ?? "",
+          city: shippingInfo.city ?? "",
+        },
+        deliveryCharge: delivery?._id ?? null,
+        deliveryAmount,
+        subtotal,
+        finalAmount: money(subtotal + deliveryAmount),
+        totalQuantity: items.reduce((sum, line) => sum + line.quantity, 0),
+        storefrontHost: req.tenantHost ?? null,
+      },
+    },
+    { upsert: true, setDefaultsOnInsert: true },
+  );
+
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Saved", { saved: true });
 });
 
 /**
@@ -440,81 +578,6 @@ exports.trackOrder = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.OK, "Order status", { order });
 });
 
-// ---------------------------------------------------------------- order tracking
-
-// Bangladeshi numbers arrive as 017…, +88017… or 88017…; compare the national part
-const phoneKey = (value) => {
-  const digits = String(value ?? "").replace(/\D/g, "");
-  return digits.length >= 10 ? digits.slice(-10) : "";
-};
-
-const N_A = (value) => (value && value !== "N/A" ? value : "");
-const firstImage = (list) => {
-  const pick = Array.isArray(list) ? list[0] : list;
-  return (typeof pick === "string" ? pick : pick?.url) || "";
-};
-
-// One parcel line as the shopper sees it, from the snapshot stored on the order
-const trackedLine = (item, index) => {
-  const variant = item.variant && typeof item.variant === "object" ? item.variant : null;
-  const product = item.product && typeof item.product === "object" ? item.product : variant?.product || null;
-  const quantity = Number(item.quantity) || 0;
-  const unitPrice = Number(item.retailPrice) || 0;
-  return {
-    id: String(item._id ?? variant?._id ?? product?._id ?? index),
-    name: variant?.variantName || product?.name || item.name || "Item",
-    image: firstImage(variant?.image) || firstImage(product?.image),
-    color: N_A(item.color) || N_A(variant?.color) || N_A(product?.color),
-    size: N_A(item.size) || N_A(variant?.size) || N_A(product?.size),
-    quantity,
-    unitPrice,
-    lineTotal: Number(item.totalPrice) || unitPrice * quantity,
-  };
-};
-
-/**
- * POST /shop/track — the order's progress, parcel and delivery address.
- *
- * Needs the invoice number AND the phone number given at checkout: the result
- * carries a name and an address, so knowing (or guessing) an invoice number
- * alone must not be enough. A wrong phone answers exactly like an unknown
- * invoice, so the response never confirms that an invoice exists.
- */
-exports.trackOrderDetails = asynchandeler(async (req, res) => {
-  requireStore();
-
-  const invoiceId = typeof req.body?.invoiceId === "string" ? req.body.invoiceId.trim() : "";
-  const phone = phoneKey(req.body?.phone);
-  if (!/^[A-Za-z0-9-]{3,40}$/.test(invoiceId) || !phone) {
-    throw new customError("Enter your invoice number and the phone number used at checkout", statusCodes.BAD_REQUEST);
-  }
-
-  const order = await Order.findOne({ invoiceId: { $regex: `^${invoiceId}$`, $options: "i" } })
-    .populate("deliveryCharge", "name deliveryCharge")
-    .lean();
-  if (!order || phoneKey(order.shippingInfo?.phone) !== phone) {
-    throw new customError("No order matches that invoice and phone number", statusCodes.NOT_FOUND);
-  }
-
-  const items = (order.items || []).map(trackedLine);
-  const info = order.shippingInfo || {};
-  return apiResponse.sendSuccess(res, statusCodes.OK, "Order tracking", {
-    order: {
-      invoiceId: order.invoiceId,
-      orderStatus: order.orderStatus,
-      paymentMethod: order.paymentMethod,
-      paymentStatus: order.paymentStatus,
-      placedAt: order.createdAt,
-      updatedAt: order.updatedAt,
-      courier: { name: order.courier?.name || "", trackingId: order.courier?.trackingId || "" },
-      recipient: info.fullName || "",
-      phone: info.phone || "",
-      address: [info.address, info.city, info.postalCode].filter(Boolean).join(", "),
-      items,
-      subtotal: items.reduce((sum, line) => sum + line.lineTotal, 0),
-      discount: Number(order.discountAmount) || 0,
-      delivery: Number(order.deliveryCharge?.deliveryCharge) || 0,
-      total: Number(order.finalAmount) || 0,
-    },
-  });
-});
+exports.commitOrder = commitOrder;
+exports.priceCart = priceCart;
+exports.findDelivery = findDelivery;

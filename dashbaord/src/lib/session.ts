@@ -53,6 +53,30 @@ export const scopedStorageKey = (key: string): string => {
 // stale x-tenant header on the next sign-in attempt — at another store.
 export const clearWorkspace = () => safeStorage.remove(WORKSPACE_KEY);
 
+/**
+ * The store was renamed and has a new workspace. The browser follows it, and
+ * keeps this store's local drafts by moving them to the new workspace's keys.
+ * (The old workspace still works on the API; this just stops using it.)
+ */
+export const renameWorkspace = (next: string) => {
+  const from = getWorkspace();
+  const to = normalize(next);
+  if (!from || !to || from === to) return;
+  try {
+    const prefix = `t:${from}:`;
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith(prefix))
+      .forEach((key) => {
+        const value = localStorage.getItem(key);
+        if (value !== null) localStorage.setItem(`t:${to}:${key.slice(prefix.length)}`, value);
+        localStorage.removeItem(key);
+      });
+  } catch {
+    // Storage blocked: no drafts to move
+  }
+  setWorkspace(to);
+};
+
 export const clearTenantStorage = (workspace: string | null = getWorkspace()) => {
   if (!workspace) return;
   const prefix = `t:${workspace}:`;

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition, type FormEvent } from "react";
-import { AddressForm } from "@/components/checkout/address-form";
-import { ContactForm } from "@/components/checkout/contact-form";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { BillingForm } from "@/components/checkout/billing-form";
+import { CheckoutCart } from "@/components/checkout/checkout-cart";
+import { CheckoutCard, CheckoutPanel } from "@/components/checkout/checkout-section";
 import { CouponField, type AppliedCoupon } from "@/components/checkout/coupon-field";
 import { DeliveryOptions } from "@/components/checkout/delivery-options";
 import { OrderReview } from "@/components/checkout/order-review";
@@ -12,6 +13,7 @@ import { PaymentMethods } from "@/components/checkout/payment-methods";
 import { useCart, useHydrated } from "@/components/cart/use-cart";
 import { useShopStorage } from "@/components/cart/shop-storage-provider";
 import { placeOrderAction, previewCouponAction, type PlaceOrderResult } from "@/lib/actions/checkout";
+import { useIncompleteOrder } from "@/components/checkout/use-incomplete-order";
 import { guestIdFor } from "@/lib/cart/persisted-list";
 import type { DeliveryOption, PaymentMethod } from "@/lib/checkout";
 import { draftFromForm, readDraft, saveDraft } from "@/lib/checkout-draft";
@@ -38,7 +40,7 @@ export function CheckoutForm(props: Props) {
 function CheckoutFormBody({ deliveryOptions }: Props) {
   const router = useRouter();
   const { tenantId, checkoutDraft } = useShopStorage();
-  const { lines: all, totals, ready, clear } = useCart();
+  const { lines: all, totals, ready, clear, update, remove } = useCart();
   const lines = all.filter((line) => !line.unavailable);
 
   const [draft] = useState(() => (ready ? readDraft(checkoutDraft) : null));
@@ -47,10 +49,20 @@ function CheckoutFormBody({ deliveryOptions }: Props) {
     if (deliveryOptions.some((option) => option._id === draft?.deliveryChargeId)) return draft?.deliveryChargeId ?? "";
     return deliveryOptions.length === 1 ? deliveryOptions[0]._id : "";
   });
-  const [payment, setPayment] = useState<PaymentMethod>(draft?.paymentMethod ?? "sslcommerz");
+  const [payment, setPayment] = useState<PaymentMethod>(draft?.paymentMethod ?? "cod");
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [result, setResult] = useState<PlaceOrderResult>({});
   const [pending, startTransition] = useTransition();
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const keepIncomplete = useIncompleteOrder({
+    formRef,
+    lines,
+    deliveryId,
+    placed: Boolean(result.invoiceId),
+    ready,
+    guestId: guestIdFor(tenantId),
+  });
 
   // An expired draft still holds someone's address: remove it, not just ignore it
   useEffect(() => {
@@ -104,40 +116,59 @@ function CheckoutFormBody({ deliveryOptions }: Props) {
   const errors = result.fieldErrors ?? {};
   const busy = pending || Boolean(result.invoiceId);
 
+  // A coupon was priced for the bag as it was: changing the bag means applying it again
+  const changeBag = (change: () => void) => {
+    change();
+    setCoupon(null);
+  };
+
   return (
     <form
       onSubmit={submit}
-      onChange={(event) => saveDraft(checkoutDraft, draftFromForm(new FormData(event.currentTarget)))}
+      ref={formRef}
+      onChange={(event) => {
+        saveDraft(checkoutDraft, draftFromForm(new FormData(event.currentTarget)));
+        keepIncomplete();
+      }}
       noValidate
-      className="grid items-start gap-6 lg:grid-cols-[1fr_23rem]">
-      <div className="space-y-4">
-        <ContactForm errors={errors} draft={draft} />
-        <AddressForm errors={errors} draft={draft} />
-        <DeliveryOptions
-          options={deliveryOptions}
-          selected={deliveryId}
-          onSelect={setDeliveryId}
-          error={errors.deliveryChargeId}
-        />
-        <PaymentMethods selected={payment} onSelect={setPayment} />
-        <p className="text-caption text-text-tertiary">
-          Your details are saved on this device until you order, and for 7 days at most.
-        </p>
-      </div>
+      className="grid gap-6 lg:grid-cols-2">
+      <BillingForm errors={errors} draft={draft} />
 
-      {/* Sticky on desktop: the total stays in view while the form scrolls. */}
-      <div className="lg:sticky lg:top-32">
+      <CheckoutCard title="Payment & Delivery" className="h-full">
+        <div className="space-y-4">
+          <PaymentMethods selected={payment} onSelect={setPayment} />
+          <DeliveryOptions
+            options={deliveryOptions}
+            selected={deliveryId}
+            onSelect={setDeliveryId}
+            error={errors.deliveryChargeId}
+          />
+          <CheckoutPanel title="Coupon Code">
+            <CouponField applied={coupon} onApply={applyCoupon} onRemove={() => setCoupon(null)} disabled={busy} />
+          </CheckoutPanel>
+        </div>
+      </CheckoutCard>
+
+      <CheckoutCart
+        lines={lines}
+        disabled={busy}
+        onQuantity={(key, quantity) => changeBag(() => update(key, quantity))}
+        onRemove={(key) => changeBag(() => remove(key))}
+      />
+
+      <div className="flex flex-col gap-3">
         <OrderReview
-          lines={lines}
           subtotal={totals.subtotal}
           saved={totals.saved}
           deliveryCharge={delivery ? delivery.charge : deliveryOptions.length ? null : 0}
           discount={coupon?.discountAmount ?? 0}
-          coupon={<CouponField applied={coupon} onApply={applyCoupon} onRemove={() => setCoupon(null)} disabled={busy} />}
-          submitLabel={payment === "sslcommerz" ? "Pay now" : "Place order"}
+          submitLabel={payment === "sslcommerz" ? "Pay now" : "Place Order"}
           pending={busy}
           error={result.error ?? (Object.keys(errors).length ? "Check the highlighted fields." : undefined)}
         />
+        <p className="text-caption text-text-tertiary">
+          Your details are saved on this device until you order, and for 7 days at most.
+        </p>
       </div>
     </form>
   );

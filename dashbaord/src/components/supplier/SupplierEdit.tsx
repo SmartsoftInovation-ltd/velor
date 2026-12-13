@@ -192,7 +192,7 @@ const SupplierEdit = () => {
                     onChange={(e) =>
                       handleChange("supplierAddress", e.target.value)
                     }
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition"
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 text-base md:text-sm resize-none focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 transition"
                   />
                 </div>
               </div>

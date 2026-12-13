@@ -1,4 +1,5 @@
 const FlashSale = require("../models/flashSale.model");
+const { applicableDiscounts, discountPricer } = require("./catalogDiscount.service");
 
 /**
  * The flash sale running now in the current store, and the price it sets.
@@ -33,10 +34,20 @@ const pricer = (sale) => {
   };
 };
 
-/** { sale, priceFor } for the store's running sale; priceFor returns null for items not on sale. */
+/**
+ * { sale, priceFor } for the store right now. priceFor gives an item's price
+ * under the running flash sale and its catalogue discount (pass the item's
+ * `discountId`), the lower of the two, or null when neither lowers it.
+ */
 const currentPricing = async () => {
-  const sale = await runningSale();
-  return { sale, priceFor: pricer(sale) };
+  const [sale, discounts] = await Promise.all([runningSale(), applicableDiscounts()]);
+  const saleFor = pricer(sale);
+  const discountFor = discountPricer(discounts);
+  const priceFor = (item) => {
+    const prices = [saleFor(item), discountFor(item)].filter((p) => p !== null);
+    return prices.length ? Math.min(...prices) : null;
+  };
+  return { sale, priceFor };
 };
 
 module.exports = { runningSale, pricer, currentPricing };

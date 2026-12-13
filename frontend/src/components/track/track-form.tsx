@@ -1,92 +1,92 @@
 "use client";
 
-import { useActionState } from "react";
-import { FieldLabel } from "@/components/auth/field-label";
-import { FormAlert } from "@/components/auth/form-alert";
-import { TrackResult } from "@/components/track/track-result";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PhoneIcon } from "@/components/ui/icons-footer";
 import { SearchIcon } from "@/components/ui/icons-nav";
 import { Input } from "@/components/ui/input";
-import { trackOrderAction, type TrackFormState } from "@/lib/actions/track";
+import { cn } from "@/lib/cn";
 
-type Field = "invoice" | "phone";
-
-const FIELDS = [
+const MODES = [
   {
-    name: "invoice",
+    id: "invoice",
     label: "Invoice number",
-    placeholder: "INV-1A2B3C4D",
-    hint: "Shown after checkout and in your confirmation message.",
+    placeholder: "e.g. INV-2026-0001",
+    hint: "Shown after checkout and in your confirmation.",
+    type: "text",
     autoComplete: "off",
     inputMode: "text",
-    type: "text",
+    maxLength: 64,
   },
   {
-    name: "phone",
+    id: "phone",
     label: "Phone number",
-    placeholder: "01712345678",
-    hint: "The number you gave at checkout.",
-    autoComplete: "tel-national",
-    inputMode: "tel",
+    placeholder: "01XXXXXXXXX",
+    hint: "The number you gave at checkout. Shows your recent orders.",
     type: "tel",
+    autoComplete: "tel",
+    inputMode: "tel",
+    maxLength: 20,
   },
 ] as const;
 
+type Mode = (typeof MODES)[number]["id"];
+
 /**
- * The lookup. Both the invoice and the phone are needed: the result shows the
- * delivery address, so an invoice number alone must not be enough to read it.
+ * Look up by invoice number or by phone, one at a time. A plain GET form, so
+ * the search works without JavaScript and a result can be bookmarked; the
+ * tabs only choose which field is sent.
  */
-export function TrackForm() {
-  const [state, action, pending] = useActionState<TrackFormState, FormData>(trackOrderAction, {});
+export function TrackForm({ mode: initialMode = "invoice", value = "" }: { mode?: Mode; value?: string }) {
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const active = MODES.find((item) => item.id === mode) ?? MODES[0];
 
   return (
-    <div className="space-y-8">
-      <form
-        action={action}
-        noValidate
-        className="space-y-4 rounded-xl border border-border-subtle bg-bg-surface p-5 shadow-sm sm:p-6"
-      >
-        {state.error ? <FormAlert>{state.error}</FormAlert> : null}
+    <form action="/track-order" method="get" className="rounded-xl border border-border-subtle bg-bg-surface p-4 shadow-sm sm:p-6">
+      <div role="tablist" aria-label="Look up by" className="mb-5 flex rounded-lg bg-bg-sunken p-1 sm:inline-flex">
+        {MODES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={mode === item.id}
+            onClick={() => setMode(item.id)}
+            className={cn(
+              "min-h-10 flex-1 rounded-md px-2 py-2 text-small font-medium whitespace-nowrap sm:flex-none sm:px-3 transition-colors duration-150",
+              mode === item.id ? "bg-bg-surface text-text-primary shadow-xs" : "text-text-secondary hover:text-text-primary",
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
 
-        <div className="grid max-w-4xl gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-start">
-          {FIELDS.map((field) => {
-            const error = state.fieldErrors?.[field.name as Field];
-            const id = `track-${field.name}`;
-            return (
-              <div key={field.name}>
-                <FieldLabel htmlFor={id} required>
-                  {field.label}
-                </FieldLabel>
-                <Input
-                  key={state[field.name] ?? ""}
-                  id={id}
-                  name={field.name}
-                  type={field.type}
-                  inputMode={field.inputMode}
-                  autoComplete={field.autoComplete}
-                  placeholder={field.placeholder}
-                  defaultValue={state[field.name] ?? ""}
-                  icon={field.name === "phone" ? <PhoneIcon /> : <SearchIcon />}
-                  aria-invalid={error ? true : undefined}
-                  aria-describedby={`${id}-hint`}
-                  className={error ? "border-danger-solid" : undefined}
-                  required
-                />
-                <p id={`${id}-hint`} className={error ? "mt-1.5 text-micro text-danger-text" : "mt-1.5 text-micro text-text-tertiary"}>
-                  {error ?? field.hint}
-                </p>
-              </div>
-            );
-          })}
-
-          <Button type="submit" variant="primary" size="md" disabled={pending} className="sm:mt-7 sm:w-32">
-            {pending ? "Tracking…" : "Track"}
-          </Button>
+      {/* The card is full-bleed; the search row is capped so it does not read as a text area */}
+      <div className="flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="flex-1">
+          <label htmlFor="track-input" className="sr-only">
+            {active.label}
+          </label>
+          <Input
+            id="track-input"
+            key={active.id}
+            name={active.id}
+            type={active.type}
+            icon={active.id === "phone" ? <PhoneIcon /> : <SearchIcon />}
+            inputMode={active.inputMode}
+            autoComplete={active.autoComplete}
+            placeholder={active.placeholder}
+            maxLength={active.maxLength}
+            defaultValue={active.id === initialMode ? value : ""}
+            required
+          />
+          <p className="mt-1.5 text-micro text-text-tertiary">{active.hint}</p>
         </div>
-      </form>
 
-      {state.order ? <TrackResult order={state.order} /> : null}
-    </div>
+        <Button type="submit" variant="primary" size="md" pill className="sm:w-32">
+          Track
+        </Button>
+      </div>
+    </form>
   );
 }

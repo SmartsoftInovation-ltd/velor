@@ -20,21 +20,23 @@ const PageBreadcrumb: React.FC<BreadcrumbProps> = ({
 }) => {
   return (
     <div
-      className={`flex flex-row flex-nowrap items-center justify-between gap-2 sm:gap-3 ${className}`}
+      className={`flex flex-row flex-wrap items-center justify-between gap-2 sm:gap-3 ${className}`}
     >
       {!hideTitle && (
         <h2
-          className="text-xl font-semibold text-gray-800 dark:text-white/90"
-          x-text="pageName"
+          className="min-w-0 max-w-full truncate text-xl font-semibold text-gray-800 dark:text-white/90"
+          title={pageTitle}
         >
           {pageTitle}
         </h2>
       )}
       {/* Title hidden: the trail takes the left slot and actions the right.
-          Title shown: both sit together on the right of the heading. */}
+          Title shown: both sit together on the right of the heading.
+          The row wraps on narrow phones: the actions drop under the trail
+          once the trail would get narrower than 8rem. */}
       {hideTitle ? (
         <>
-          <nav aria-label="Breadcrumb" className="min-w-0 flex-1 overflow-hidden">
+          <nav aria-label="Breadcrumb" className="min-w-[8rem] flex-1 overflow-hidden">
             <ol className="flex items-center gap-1 min-w-0">
               <li className="shrink-0">
                 <Link
@@ -80,13 +82,13 @@ const PageBreadcrumb: React.FC<BreadcrumbProps> = ({
               </li>
             </ol>
           </nav>
-          <div className="shrink-0">{actions}</div>
+          <div className="max-w-full">{actions}</div>
         </>
       ) : (
-      <div className="flex flex-row flex-wrap items-center gap-3">
+      <div className="flex min-w-0 max-w-full flex-row flex-wrap items-center gap-3">
       {actions}
-      <nav aria-label="Breadcrumb">
-        <ol className="flex items-center gap-1">
+      <nav aria-label="Breadcrumb" className="min-w-0">
+        <ol className="flex min-w-0 items-center gap-1">
           <li>
             <Link
               className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-gray-500 transition-colors hover:bg-[#B8E4CF] hover:text-[#0A6B43] dark:text-gray-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
@@ -124,7 +126,7 @@ const PageBreadcrumb: React.FC<BreadcrumbProps> = ({
           </li>
           <li
             aria-current="page"
-            className="px-1 text-sm font-semibold text-gray-800 dark:text-white/90"
+            className="min-w-0 truncate px-1 text-sm font-semibold text-gray-800 dark:text-white/90"
           >
             {pageTitle}
           </li>

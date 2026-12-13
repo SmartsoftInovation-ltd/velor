@@ -84,12 +84,13 @@ describe("dashboard top selling products", () => {
       return insertedId;
     });
 
-  // One sale, `daysAgo` days back, with [productId, variantId, description, quantity] lines.
+  // One sale, `daysAgo` days back, with [productId, variantId, description, quantity, extra?] lines.
   const sale = (daysAgo, lines) =>
     runForTenant(store.tenantId, () =>
       salesModel.collection.insertOne({
         tenantId: store.tenantId,
-        searchItem: lines.map(([productId, variantId, productDescription, quantity]) => ({
+        searchItem: lines.map(([productId, variantId, productDescription, quantity, extra = {}]) => ({
+          ...extra,
           productId,
           variantId,
           productDescription,
@@ -124,10 +125,25 @@ describe("dashboard top selling products", () => {
     const data = await top(1);
     expect(data.months).toBe(1);
     expect(data.topProducts).toEqual([
-      { name: "Panjabi · L Blue", quantity: 4, revenue: 400 },
-      { name: "Shirt", quantity: 3, revenue: 300 },
-      { name: "Panjabi · M Red", quantity: 2, revenue: 200 },
+      { name: "Panjabi · L Blue", barcode: null, size: null, color: null, quantity: 4, revenue: 400 },
+      { name: "Shirt", barcode: null, size: null, color: null, quantity: 3, revenue: 300 },
+      { name: "Panjabi · M Red", barcode: null, size: null, color: null, quantity: 2, revenue: 200 },
     ]);
+  });
+
+  it("ranks by barcode and returns barcode, size and color", async () => {
+    const tee = await product("T-Shirt");
+    await sale(1, [
+      [tee, null, "T-Shirt", 2, { barcode: "TS-RED-M", size: "M", color: "Red" }],
+      [tee, null, "T-Shirt", 1, { barcode: "TS-BLU-L", size: "L", color: "Blue" }],
+      [tee, null, "T-Shirt", 2, { barcode: "TS-RED-M", size: "M", color: "Red" }],
+      [tee, null, "T-Shirt", 1, { barcode: "TS-PLAIN", size: "N/A", color: "N/A" }],
+    ]);
+
+    const { topProducts } = await top(1);
+    expect(topProducts[0]).toMatchObject({ name: "T-Shirt", barcode: "TS-RED-M", size: "M", color: "Red", quantity: 4 });
+    expect(topProducts).toHaveLength(3);
+    expect(topProducts.find((r) => r.barcode === "TS-PLAIN")).toMatchObject({ size: null, color: null });
   });
 
   it("widens the window with 2 and 3 months", async () => {

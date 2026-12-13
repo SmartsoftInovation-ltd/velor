@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import { headers } from "next/headers";
 import { BrandPreviewListener } from "@/components/brand-preview-listener";
@@ -14,6 +14,17 @@ const geist = Geist({
   subsets: ["latin"],
   display: "swap",
 });
+
+/**
+ * `cover` lets the page run under a phone's notch and home indicator, so
+ * env(safe-area-inset-*) reports real values: the tab bar, chat button and
+ * toasts pad themselves clear of the indicator with it.
+ */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 /**
  * Every page's defaults, in the store's name. The favicon is its logo, so it has
@@ -77,7 +88,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Here rather than in the (shop) layout so the sign-in pages and the 404 wear
   // the store's color too. Rendered on the server, so nothing flashes orange.
   const store = await getStore(storeHostFrom(await headers()));
-  const brandCss = brandThemeCss(store?.primaryColor);
+  const brandCss = brandThemeCss(store?.primaryColor, store?.secondaryColor);
   const consoleOrigin = originOf(process.env.DASHBOARD_URL);
 
   return (

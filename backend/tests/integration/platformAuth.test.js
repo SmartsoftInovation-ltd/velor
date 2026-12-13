@@ -462,4 +462,68 @@ describe("platform auth API", () => {
         .expect(400);
     });
   });
+
+  describe("forgot password", () => {
+    const forgot = (phone) => request(app).post(`${BASE}/forgot-password`).send({ phone });
+    const reset = (body) => request(app).post(`${BASE}/reset-password`).send(body);
+
+    it("texts a reset code to the operator's phone; the code sets a new password that signs in", async () => {
+      const user = await createPlatformUser({ phone: "01812345678" });
+      const start = await forgot("+8801812345678").expect(200);
+      expect(start.body.data).toMatchObject({ phone: "01*******78", expiresInSeconds: 300 });
+      expect(sentMessages.at(-1)).toMatchObject({ number: "01812345678" });
+      expect(sentMessages.at(-1).message).toMatch(/password reset code/);
+
+      await reset({ challengeId: start.body.data.challengeId, code: codeFromSms(), password: "New-Pass9" }).expect(200);
+
+      await request(app).post(`${BASE}/login`).send({ email: user.email, password: PASSWORD }).expect(401);
+      await request(app).post(`${BASE}/login`).send({ email: user.email, password: "New-Pass9" }).expect(200);
+      expect(await PlatformAuditLog.countDocuments({ action: "PLATFORM_PASSWORD_RESET", actor: user._id })).toBe(1);
+    });
+
+    it("ends every session the operator had", async () => {
+      const { user, cookie } = await signIn({ phone: "01812345678" });
+      await new Promise((r) => setTimeout(r, 0));
+      const start = await forgot("01812345678").expect(200);
+      await reset({ challengeId: start.body.data.challengeId, code: codeFromSms(), password: "New-Pass9" }).expect(200);
+      await request(app).post(`${BASE}/refresh`).set("Cookie", cookie).expect(401);
+      expect((await PlatformUser.findById(user._id)).tokenVersion).toBe(1);
+    });
+
+    it("answers the same for a phone no operator has, and texts nothing", async () => {
+      const res = await forgot("01999999999").expect(200);
+      expect(res.body.data).toMatchObject({ phone: "01*******99", expiresInSeconds: 300 });
+      expect(res.body.data.challengeId).toEqual(expect.any(String));
+      expect(sendPlatformSms).not.toHaveBeenCalled();
+      await reset({ challengeId: res.body.data.challengeId, code: "123456", password: "New-Pass9" }).expect(401);
+    });
+
+    it("a code can be used once, and a wrong one fails", async () => {
+      await createPlatformUser({ phone: "01812345678" });
+      const start = await forgot("01812345678").expect(200);
+      const code = codeFromSms();
+      const wrong = code === "000000" ? "111111" : "000000";
+      await reset({ challengeId: start.body.data.challengeId, code: wrong, password: "New-Pass9" }).expect(401);
+      await reset({ challengeId: start.body.data.challengeId, code, password: "New-Pass9" }).expect(200);
+      await reset({ challengeId: start.body.data.challengeId, code, password: "Other-Pass9" }).expect(401);
+    });
+
+    it("a sign-in code cannot reset the password, nor a reset code open a session", async () => {
+      const user = await createPlatformUser({ phone: "01812345678" });
+      const login = await request(app).post(`${BASE}/login`).send({ email: user.email, password: PASSWORD }).expect(200);
+      await reset({ challengeId: login.body.data.challengeId, code: codeFromSms(), password: "New-Pass9" }).expect(401);
+
+      const start = await forgot("01812345678").expect(200);
+      await request(app).post(`${BASE}/verify-otp`).send({ challengeId: start.body.data.challengeId, code: codeFromSms() }).expect(401);
+    });
+
+    it("refuses a second request within a minute, a deactivated operator, and a short password", async () => {
+      await createPlatformUser({ phone: "01812345678", isActive: false });
+      await forgot("01812345678").expect(200);
+      expect(sendPlatformSms).not.toHaveBeenCalled();
+      await forgot("01812345678").expect(429);
+      await reset({ challengeId: "8c7f3a52-3c2e-4a8f-9a3c-2b1f0e6d5c4b", code: "123456", password: "12345" }).expect(400);
+      await forgot("12345").expect(400);
+    });
+  });
 });

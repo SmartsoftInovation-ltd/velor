@@ -1,5 +1,5 @@
 import { MapPinIcon, PhoneIcon } from "@/components/ui/icons-footer";
-import { paymentLabel, type TrackedOrderDetails } from "@/lib/track";
+import type { TrackedOrder } from "@/lib/track-order";
 
 function formatDay(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {
@@ -10,7 +10,7 @@ function formatDay(iso: string) {
   });
 }
 
-export function ShipmentDetails({ order }: { order: TrackedOrderDetails }) {
+export function ShipmentDetails({ order }: { order: TrackedOrder }) {
   return (
     <section className="rounded-xl border border-border-subtle bg-bg-surface p-5 shadow-xs sm:p-6">
       <h2 className="mb-4 text-body font-semibold text-text-primary">
@@ -23,8 +23,8 @@ export function ShipmentDetails({ order }: { order: TrackedOrderDetails }) {
             <MapPinIcon className="size-4 shrink-0" />
             Delivering to
           </p>
-          <p className="text-small font-medium text-text-primary">{order.recipient || "—"}</p>
-          <p className="text-caption text-text-secondary">{order.address || "—"}</p>
+          <p className="text-small font-medium text-text-primary">{order.recipient}</p>
+          {order.address ? <p className="text-caption text-text-secondary">{order.address}</p> : null}
         </div>
 
         <div className="space-y-1.5">
@@ -32,7 +32,7 @@ export function ShipmentDetails({ order }: { order: TrackedOrderDetails }) {
             <PhoneIcon className="size-4 shrink-0" />
             Contact
           </p>
-          <p className="text-small font-medium tabular text-text-primary">{order.phone || "—"}</p>
+          <p className="text-small font-medium tabular text-text-primary">{order.phone}</p>
           <p className="text-caption text-text-secondary">
             The rider calls before arriving.
           </p>
@@ -45,12 +45,15 @@ export function ShipmentDetails({ order }: { order: TrackedOrderDetails }) {
           </div>
           <div className="flex justify-between sm:block sm:space-y-1">
             <dt className="text-text-tertiary">Payment</dt>
-            <dd className="font-medium text-text-primary">{paymentLabel(order)}</dd>
+            <dd className="font-medium text-text-primary">
+              {order.paymentMethod}
+              {order.paymentStatus ? <span className="font-normal text-text-tertiary"> · {order.paymentStatus}</span> : null}
+            </dd>
           </div>
           <div className="flex justify-between sm:block sm:space-y-1">
             <dt className="text-text-tertiary">Tracking number</dt>
             <dd className="font-medium tabular text-text-primary">
-              {order.courier.trackingId || "Not assigned yet"}
+              {order.trackingNumber || "Not booked yet"}
             </dd>
           </div>
         </dl>

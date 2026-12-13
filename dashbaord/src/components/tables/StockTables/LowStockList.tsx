@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import {
   FaSync, FaTimes, FaExclamationTriangle,
   FaBoxOpen, FaChevronDown,
@@ -9,6 +9,7 @@ import { MdOutlineQrCodeScanner } from "react-icons/md";
 import axiosSecure from "../../../hooks/useAxiosSecure";
 import toast from "react-hot-toast";
 import useIsMobile from "../../../hooks/useIsMobile";
+import { useAuth } from "../../../context/AuthContext";
 import MobileCardList from "../../common/MobileCardList";
 import MobileCardRow from "../../common/MobileCardRow";
 import InfiniteScrollTrigger from "../../common/InfiniteScrollTrigger";
@@ -147,6 +148,9 @@ const ROW_H = 50;
 const LowStockList = () => {
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
+  // Buy Rate needs the "Allow to Buy price" option (owner always)
+  const { canSeeBuyPrice } = useAuth();
+  const cols = canSeeBuyPrice ? COLS : COLS.filter((c) => c !== "Buy Rate");
 
   const [categories, setCategories] = useState<CategoryOption[]>([]);
 
@@ -249,17 +253,17 @@ const LowStockList = () => {
   };
 
   // ── Virtualizer ───────────────────────────────────────────────────────────
-  const virtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: virtualizer, offset: listOffset } = useWindowListVirtualizer(scrollRef, {
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_H,
     overscan: 12,
   });
   const virtualItems  = virtualizer.getVirtualItems();
   const totalVH       = virtualizer.getTotalSize();
-  const paddingTop    = virtualItems[0]?.start ?? 0;
+  const paddingTop    = (virtualItems[0]?.start ?? listOffset) - listOffset;
   const paddingBottom = virtualItems.length > 0
-    ? totalVH - (virtualItems[virtualItems.length - 1]?.end ?? 0)
+    ? totalVH - ((virtualItems[virtualItems.length - 1]?.end ?? listOffset) - listOffset)
     : 0;
 
   // Infinite scroll: fetch the next page once the last rendered row is within
@@ -331,7 +335,7 @@ const LowStockList = () => {
               }
             }}
             autoComplete="off"
-            className="h-10 w-full rounded-xl border border-gray-200 dark:border-white/[0.08] bg-gray-50 dark:bg-white/[0.03] pl-9 pr-14 text-sm text-gray-700 dark:text-gray-300 placeholder:text-gray-400 focus:border-accent-500 focus:bg-white dark:focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-accent-500/20 transition-colors"
+            className="h-10 w-full rounded-xl border border-gray-200 dark:border-white/[0.08] bg-gray-50 dark:bg-white/[0.03] pl-9 pr-14 text-base md:text-sm text-gray-700 dark:text-gray-300 placeholder:text-gray-400 focus:border-accent-500 focus:bg-white dark:focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-accent-500/20 transition-colors"
           />
           {busy && search.trim() && (
             <span
@@ -406,7 +410,9 @@ const LowStockList = () => {
                 </div>
                 <MobileCardRow label="Subcategory">{row.subcategory}</MobileCardRow>
                 <MobileCardRow label="Color / Size">{row.color} / {row.size}</MobileCardRow>
-                <MobileCardRow label="Buy Rate">{row.buyRate === "-" ? "-" : `৳${row.buyRate}`}</MobileCardRow>
+                {canSeeBuyPrice && (
+                  <MobileCardRow label="Buy Rate">{row.buyRate === "-" ? "-" : `৳${row.buyRate}`}</MobileCardRow>
+                )}
                 <MobileCardRow label="Retail Price">{row.retailPrice === "-" ? "-" : `৳${row.retailPrice}`}</MobileCardRow>
                 <MobileCardRow label="W.S Price">{row.wholesalePrice === "-" ? "-" : `৳${row.wholesalePrice}`}</MobileCardRow>
                 <MobileCardRow label="Stock / Alert">
@@ -439,14 +445,14 @@ const LowStockList = () => {
             )}
           </div>
         ) : (
-          <div ref={scrollRef} className="no-scrollbar overflow-auto" style={{ maxHeight: 580 }}>
+          <div ref={scrollRef} className="overflow-x-auto">
             {/* Fixed column widths and one-line, measured rows keep columns and rows still
                 while the list virtualizes; narrow screens scroll instead of crushing */}
             <table className="w-full border-collapse table-fixed" style={{ minWidth: 960 }}>
-              <colgroup><col style={{width:"12%"}}/><col style={{width:"11%"}}/><col style={{width:"15%"}}/><col style={{width:"8%"}}/><col style={{width:"7%"}}/><col style={{width:"7%"}}/><col style={{width:"8%"}}/><col style={{width:"9%"}}/><col style={{width:"9%"}}/><col style={{width:"7%"}}/><col style={{width:"7%"}}/></colgroup>
+              <colgroup><col style={{width:"12%"}}/><col style={{width:"11%"}}/><col style={{width:"15%"}}/><col style={{width:"8%"}}/><col style={{width:"7%"}}/><col style={{width:"7%"}}/>{canSeeBuyPrice && <col style={{width:"8%"}}/>}<col style={{width:"9%"}}/><col style={{width:"9%"}}/><col style={{width:"7%"}}/><col style={{width:"7%"}}/></colgroup>
               <thead className="sticky top-0 z-10">
                 <tr>
-                  {COLS.map((c) => (
+                  {cols.map((c) => (
                     <th
                       key={c}
                       title={c}
@@ -459,7 +465,7 @@ const LowStockList = () => {
               </thead>
               <tbody>
                 {paddingTop > 0 && (
-                  <tr><td colSpan={COLS.length} style={{ height: paddingTop, padding: 0, border: "none" }} /></tr>
+                  <tr><td colSpan={cols.length} style={{ height: paddingTop, padding: 0, border: "none" }} /></tr>
                 )}
 
                 {virtualItems.map((vi) => {
@@ -501,9 +507,11 @@ const LowStockList = () => {
                       <td className="border border-gray-200 dark:border-white/[0.07] px-2 text-center text-[12px] text-gray-600 dark:text-gray-400 truncate" title={String(row.size)}>
                         {row.size}
                       </td>
-                      <td className="border border-gray-200 dark:border-white/[0.07] px-2 text-center text-[12px] text-gray-700 dark:text-gray-300 truncate">
-                        {row.buyRate === "-" ? "-" : `৳${row.buyRate}`}
-                      </td>
+                      {canSeeBuyPrice && (
+                        <td className="border border-gray-200 dark:border-white/[0.07] px-2 text-center text-[12px] text-gray-700 dark:text-gray-300 truncate">
+                          {row.buyRate === "-" ? "-" : `৳${row.buyRate}`}
+                        </td>
+                      )}
                       <td className="border border-gray-200 dark:border-white/[0.07] px-2 text-center text-[12px] text-gray-700 dark:text-gray-300 truncate">
                         {row.retailPrice === "-" ? "-" : `৳${row.retailPrice}`}
                       </td>
@@ -527,7 +535,7 @@ const LowStockList = () => {
                 })}
 
                 {paddingBottom > 0 && (
-                  <tr><td colSpan={COLS.length} style={{ height: paddingBottom, padding: 0, border: "none" }} /></tr>
+                  <tr><td colSpan={cols.length} style={{ height: paddingBottom, padding: 0, border: "none" }} /></tr>
                 )}
               </tbody>
             </table>

@@ -240,7 +240,7 @@ const PlatformDashboardPage = () => {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search seller, owner or phone"
-                className="h-10 w-full rounded-xl border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-800 placeholder:text-gray-400 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/15 dark:border-gray-800 dark:bg-gray-900 dark:text-white/90"
+                className="h-10 w-full rounded-xl border border-gray-200 bg-white pl-9 pr-3 text-base md:text-sm text-gray-800 placeholder:text-gray-400 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/15 dark:border-gray-800 dark:bg-gray-900 dark:text-white/90"
               />
             </div>
           </div>

@@ -32,7 +32,7 @@ const Tooltip = ({ text, children }: { text: string; children: React.ReactNode }
       {children}
       {visible && createPortal(
         <div 
-          className="fixed z-[9999] px-3 py-1.5 text-[11px] font-bold text-white bg-gray-900 dark:bg-gray-800 rounded-lg shadow-xl pointer-events-none transform -translate-x-1/2 -translate-y-full animate-in fade-in zoom-in duration-200"
+          className="fixed z-[1000000] px-3 py-1.5 text-[11px] font-bold text-white bg-gray-900 dark:bg-gray-800 rounded-lg shadow-xl pointer-events-none transform -translate-x-1/2 -translate-y-full animate-in fade-in zoom-in duration-200"
           style={{ left: coords.x, top: coords.y }}
         >
           {text}
@@ -164,7 +164,7 @@ const SubCategoryUpdate = () => {
                   <select
                     id="category"
                     className={`
-                      w-full h-11 px-4 py-2 bg-white dark:bg-gray-800 border rounded-xl text-sm transition-all duration-200 outline-none
+                      w-full h-11 px-4 py-2 bg-white dark:bg-gray-800 border rounded-xl text-base md:text-sm transition-all duration-200 outline-none
                       appearance-none cursor-pointer focus:ring-2 focus:ring-accent-500/20
                       ${errors.category ? "border-red-500 focus:border-red-500" : "border-gray-200 dark:border-gray-700 focus:border-accent-500"}
                     `}

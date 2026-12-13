@@ -27,6 +27,7 @@ import {
 } from "react-icons/fa";
 import moment from "moment";
 import { showApiError } from "../../utils/apiError";
+import { useAuth } from "../../context/AuthContext";
 
 // Portal-based Tooltip
 const Tooltip = ({ text, children }: { text: string; children: React.ReactNode }) => {
@@ -63,6 +64,8 @@ const Tooltip = ({ text, children }: { text: string; children: React.ReactNode }
 
 const ProductView = () => {
   const { slug } = useParams();
+  // Buy Rate and the profit margin need the "Allow to Buy price" option (owner always)
+  const { canSeeBuyPrice } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -309,13 +312,15 @@ const ProductView = () => {
                   <FaMoneyBillWave className="text-green-500 size-4" />
                   <h3 className="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase tracking-widest">Pricing Overview</h3>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                  <div>
-                    <p className="text-[10px] uppercase font-bold text-gray-400 mb-1">Buy Rate</p>
-                    <p className="text-xl font-black text-gray-800 dark:text-white">
-                      {product.purchasePrice ? `${product.purchasePrice} TK` : "N/A"}
-                    </p>
-                  </div>
+                <div className={`grid grid-cols-1 gap-6 ${canSeeBuyPrice ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+                  {canSeeBuyPrice && (
+                    <div>
+                      <p className="text-[10px] uppercase font-bold text-gray-400 mb-1">Buy Rate</p>
+                      <p className="text-xl font-black text-gray-800 dark:text-white">
+                        {product.purchasePrice ? `${product.purchasePrice} TK` : "N/A"}
+                      </p>
+                    </div>
+                  )}
                   <div className="p-4 bg-green-50 dark:bg-green-500/5 rounded-2xl border border-green-100 dark:border-green-500/10">
                     <p className="text-[10px] uppercase font-bold text-green-600 mb-1">Retail Price</p>
                     <p className="text-2xl font-black text-green-600">
@@ -329,7 +334,7 @@ const ProductView = () => {
                     </p>
                   </div>
                 </div>
-                {product.retailProfitMarginByPercentage > 0 && (
+                {canSeeBuyPrice && product.retailProfitMarginByPercentage > 0 && (
                   <div className="mt-4 inline-flex items-center gap-2 px-3 py-1 bg-blue-50 dark:bg-blue-500/10 rounded-full border border-blue-100 dark:border-blue-500/20">
                     <span className="text-[10px] font-bold text-blue-600 uppercase">Profit Margin:</span>
                     <span className="text-sm font-black text-blue-600">{product.retailProfitMarginByPercentage}%</span>

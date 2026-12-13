@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { StatusDot } from "@/components/ui/badge";
+import { CheckCircleIcon } from "@/components/ui/icons-filter";
 import { forVariant } from "@/lib/cart/snapshot";
 import type { ItemSnapshot } from "@/lib/cart/types";
-import type { ProductVariant } from "@/lib/catalog/types";
+import type { ProductVariant, SizeChart } from "@/lib/catalog/types";
 import { BuyActions } from "./buy-actions";
 import { ProductOptions } from "./product-options";
-import { VariantPicker } from "./variant-picker";
+import { QuickViewOptions } from "./quick-view-options";
+import { SizeChartButton } from "./size-chart-button";
+import { taka } from "@/lib/money";
 
 /**
  * Price, availability and the buy controls, which all follow the selected
@@ -25,8 +27,8 @@ export function ProductPurchase({
   soldOutSizes,
   productName,
   item,
-  variantId,
-  onVariantChange,
+  initialVariantId,
+  sizeChart,
 }: {
   price: number;
   compareAtPrice?: number;
@@ -38,10 +40,16 @@ export function ProductPurchase({
   productName: string;
   /** The product as the cart stores it; narrowed to the picked variant below */
   item: ItemSnapshot;
-  /** The picked option; ProductShowcase holds it so the gallery follows too */
-  variantId: string;
-  onVariantChange: (id: string) => void;
+  /** From ?variant= on the URL; otherwise the first option that can be bought */
+  initialVariantId?: string;
+  sizeChart: SizeChart | null;
 }) {
+  const [variantId, setVariantId] = useState(
+    () =>
+      variants.find((v) => v.id === initialVariantId)?.id ??
+      (variants.find((v) => v.stock > 0) ?? variants[0])?.id ??
+      "",
+  );
   const [qty, setQty] = useState(1);
 
   const variant = variants.find((v) => v.id === variantId);
@@ -52,40 +60,63 @@ export function ProductPurchase({
   const cartItem = variant ? forVariant(item, variant) : item;
 
   const pickVariant = (id: string) => {
-    onVariantChange(id);
+    setVariantId(id);
     setQty(1);
   };
 
   return (
-    <div className="space-y-6">
-      <p className="flex items-baseline gap-3" aria-live="polite">
-        <span className="text-h2 font-semibold tabular text-text-primary">৳{shownPrice.toLocaleString()}</span>
+    <div className="space-y-4">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-live="polite">
+        <span className="text-h1 font-bold tabular text-success-text">{taka(shownPrice)}</span>
         {wasPrice && wasPrice > shownPrice ? (
-          <span className="text-h3 font-medium tabular text-text-tertiary line-through">
-            ৳{wasPrice.toLocaleString()}
-          </span>
+          <>
+            <span className="text-h3 font-medium tabular text-text-tertiary line-through">{taka(wasPrice)}</span>
+            {/* The saving at a glance on a phone, where the struck price is small */}
+            <span className="rounded-full bg-accent-500 px-2 py-0.5 text-caption font-semibold text-on-accent sm:hidden">
+              -{Math.round(((wasPrice - shownPrice) / wasPrice) * 100)}%
+            </span>
+          </>
         ) : null}
       </p>
 
-      <p className="flex items-center gap-2 text-small text-text-secondary">
-        Availability:
+      {/* The pickers on the left, Size Chart beside them from sm */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+        <div className="min-w-0 flex-1">
+          {variants.length > 1 && variant ? (
+            // Colour first, then the sizes that colour comes in, as in the quick view
+            <QuickViewOptions variants={variants} selected={variant} onSelect={pickVariant} />
+          ) : (
+            // Colour and size pickers only for a product without variants that has them
+            <ProductOptions colors={colors} sizes={sizes} soldOutSizes={soldOutSizes} />
+          )}
+        </div>
+        {sizeChart ? (
+          <div className="hidden sm:block">
+            <SizeChartButton chart={sizeChart} />
+          </div>
+        ) : null}
+      </div>
+
+      {/* On a phone the stock line is a pill sharing a row with Size Chart */}
+      <div className="flex items-center justify-between gap-3">
         {available > 0 ? (
-          <StatusDot tone={available <= 5 ? "warning" : "success"}>
-            In stock · {available} left
-          </StatusDot>
+          <p className="flex items-center gap-1.5 text-small font-medium text-success-text max-sm:rounded-full max-sm:bg-success-subtle max-sm:px-3 max-sm:py-1.5" aria-live="polite">
+            <CheckCircleIcon className="size-4" />
+            In Stock : {available}
+          </p>
         ) : (
-          <StatusDot tone="danger">Out of stock</StatusDot>
+          <p className="text-small font-medium text-danger-text max-sm:rounded-full max-sm:bg-danger-subtle max-sm:px-3 max-sm:py-1.5" aria-live="polite">
+            Out of stock
+          </p>
         )}
-      </p>
+        {sizeChart ? (
+          <div className="sm:hidden">
+            <SizeChartButton chart={sizeChart} />
+          </div>
+        ) : null}
+      </div>
 
-      <div className="space-y-5">
-        {variants.length > 1 ? (
-          <VariantPicker variants={variants} selectedId={variantId} onSelect={pickVariant} />
-        ) : (
-          // Colour and size pickers only for a product without variants that has them
-          <ProductOptions colors={colors} sizes={sizes} soldOutSizes={soldOutSizes} />
-        )}
-
+      <div className="pt-1">
         <BuyActions
           qty={qty}
           setQty={setQty}

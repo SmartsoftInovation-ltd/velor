@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,8 +9,17 @@ const post = vi.fn(() => Promise.resolve({ data: { data: { rows: [] } } }));
 vi.mock("../../../hooks/useAxiosSecure", () => ({
   default: { post: () => post(), get: () => Promise.resolve({ data: { data: {} } }) },
 }));
+// Owner by default; a test can swap in a staff user's grants
+type Can = (module: string, action: string) => boolean;
+const auth = vi.hoisted(() => ({ isSuperAdmin: true as boolean, canSeeSaleProfit: true as boolean, can: (() => true) as Can }));
 vi.mock("../../../context/AuthContext", () => ({
-  useAuth: () => ({ can: () => true, isSuperAdmin: true, isLoading: false, user: { name: "Test" } }),
+  useAuth: () => ({
+    can: auth.can,
+    isSuperAdmin: auth.isSuperAdmin,
+    canSeeSaleProfit: auth.canSeeSaleProfit,
+    isLoading: false,
+    user: { name: "Test" },
+  }),
 }));
 vi.mock("./WelcomeBar", () => ({ default: () => null }));
 vi.mock("./RevenueTrendChart", () => ({ default: () => null }));
@@ -57,5 +66,33 @@ describe("InteractiveDashboard layout", () => {
       "Day Summary",
       "Low Stock Alert", "Payment Status",
     ]);
+  });
+});
+
+// The Total Sale box's Profit figure needs the "Allow to Total Sale Profit" option
+describe("InteractiveDashboard Total Sale profit", () => {
+  afterEach(() => {
+    auth.isSuperAdmin = true;
+    auth.canSeeSaleProfit = true;
+    auth.can = () => true;
+  });
+
+  it("shows Profit to a user holding the option", async () => {
+    auth.isSuperAdmin = false;
+    auth.canSeeSaleProfit = true;
+    auth.can = (module) => ["dashboard", "dashboard-total-sale"].includes(module);
+    setup();
+    await screen.findByText("Total Sale");
+    expect(screen.getAllByText("Profit").length).toBeGreaterThan(0);
+  });
+
+  it("hides Profit from a user without the option", async () => {
+    auth.isSuperAdmin = false;
+    auth.canSeeSaleProfit = false;
+    auth.can = (module) => ["dashboard", "dashboard-total-sale"].includes(module);
+    setup();
+    await screen.findByText("Total Sale");
+    expect(screen.getByText("Receive")).toBeInTheDocument();
+    expect(screen.queryByText("Profit")).not.toBeInTheDocument();
   });
 });

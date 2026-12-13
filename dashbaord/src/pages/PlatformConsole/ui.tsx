@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { FiCheck, FiChevronDown, FiChevronLeft, FiChevronRight, FiRefreshCw, FiX } from "react-icons/fi";
+import { FiCheck, FiChevronDown, FiChevronLeft, FiChevronRight, FiEye, FiEyeOff, FiLock, FiRefreshCw, FiX } from "react-icons/fi";
 
 // Building blocks for the Platform Console pages (ECOMPOS style, accent green #0F9D63)
 
@@ -182,14 +182,15 @@ export const Pagination = ({ page, pages, shown, total, noun, onChange }: {
   const numbers = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i);
   const nav = "inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 px-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-800 dark:text-gray-400 dark:hover:bg-white/5";
   return (
-    <div className="flex flex-col gap-3 border-t border-gray-100 px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
+    <div className="flex flex-col gap-3 border-t border-gray-100 px-4 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-gray-800">
       <p className="text-gray-500 dark:text-gray-400">
         Showing <span className="font-medium text-gray-800 dark:text-gray-200">{shown}</span> of{" "}
         <span className="font-medium text-gray-800 dark:text-gray-200">{total}</span> {noun}
       </p>
-      <div className="flex items-center gap-1.5">
-        <button type="button" className={nav} disabled={page <= 1} onClick={() => onChange(page - 1)}>
-          <FiChevronLeft className="size-4" />Prev
+      {/* Below sm Prev/Next show only their arrows so 5 page numbers fit at 320px */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" className={nav} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="Previous page">
+          <FiChevronLeft className="size-4" /><span className="max-sm:hidden">Prev</span>
         </button>
         {numbers.map((n) => (
           <button
@@ -204,8 +205,8 @@ export const Pagination = ({ page, pages, shown, total, noun, onChange }: {
             {n}
           </button>
         ))}
-        <button type="button" className={nav} disabled={page >= pages} onClick={() => onChange(page + 1)}>
-          Next<FiChevronRight className="size-4" />
+        <button type="button" className={nav} disabled={page >= pages} onClick={() => onChange(page + 1)} aria-label="Next page">
+          <span className="max-sm:hidden">Next</span><FiChevronRight className="size-4" />
         </button>
       </div>
     </div>
@@ -419,6 +420,48 @@ export const Field = ({ id, label, hint, children }: { id: string; label: string
     {hint && <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{hint}</p>}
   </div>
 );
+
+// Shortest password an operator may set (the API checks the same:
+// PLATFORM_PASSWORD_MIN_LENGTH in backend/src/constant/constant.js)
+export const MIN_OPERATOR_PASSWORD = 6;
+
+// A password field with a show / hide (eye) button
+export const PasswordInput = ({ id, value, onChange, autoComplete, placeholder, minLength, required }: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+  placeholder?: string;
+  minLength?: number;
+  required?: boolean;
+}) => {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="relative">
+      <FiLock className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+      <input
+        id={id}
+        type={visible ? "text" : "password"}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        minLength={minLength}
+        required={required}
+        className={`${inputClass} pl-10 pr-11`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? "Hide password" : "Show password"}
+        className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 transition hover:text-gray-700 dark:hover:text-gray-300"
+      >
+        {visible ? <FiEyeOff className="size-4" /> : <FiEye className="size-4" />}
+      </button>
+    </div>
+  );
+};
 
 export const EmptyState = ({ icon, title, text, action }: { icon: ReactNode; title: string; text: string; action?: ReactNode }) => (
   <div className="flex flex-col items-center px-6 py-14 text-center">

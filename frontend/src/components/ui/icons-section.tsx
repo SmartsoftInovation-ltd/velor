@@ -31,15 +31,10 @@ export function FlameIcon({ className }: IconProps) {
   );
 }
 
-export function SlidersIcon({ className }: IconProps) {
+export function FilterIcon({ className }: IconProps) {
   return (
     <svg {...BASE} className={className}>
-      <path d="M4 7h9" />
-      <path d="M18 7h2" />
-      <path d="M4 17h3" />
-      <path d="M12 17h8" />
-      <circle cx="15.5" cy="7" r="2.2" />
-      <circle cx="9.5" cy="17" r="2.2" />
+      <path d="M3.5 4.5h17l-6.2 8v6.2l-4.6 1.8v-8l-6.2-8z" />
     </svg>
   );
 }

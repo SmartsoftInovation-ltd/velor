@@ -39,6 +39,8 @@ exports.createDiscount = asynchandeler(async (req, res) => {
   await bumpNsVersion("product");
   await bumpNsVersion("category");
   await bumpNsVersion("subcategory");
+  // Its storefront list caches the products with their discount reference
+  await bumpNsVersion("limited-offer");
 
   return apiResponse.sendSuccess(
     res,
@@ -151,6 +153,7 @@ exports.updateDiscount = asynchandeler(async (req, res) => {
   await bumpNsVersion("product");
   await bumpNsVersion("category");
   await bumpNsVersion("subcategory");
+  await bumpNsVersion("limited-offer");
 
   // Send success response
   return apiResponse.sendSuccess(
@@ -161,24 +164,32 @@ exports.updateDiscount = asynchandeler(async (req, res) => {
   );
 });
 
+// Sets the status whatever it was, so a list showing a stale status still
+// toggles instead of answering "not found". Only isActive is written: a full
+// save() re-ran every schema validator and the slug check on the old document.
+const setDiscountActive = async (slug, isActive) => {
+  const discount = await Discount.findOneAndUpdate(
+    { slug: String(slug ?? "") },
+    { $set: { isActive } },
+    { new: true },
+  );
+  if (!discount) {
+    throw new customError("Discount not found", statusCodes.NOT_FOUND);
+  }
+  return discount;
+};
+
 // @desc deactivate a discount by slug
 exports.deactivateDiscount = asynchandeler(async (req, res) => {
   const { slug } = req.query;
 
-  // Find the discount by slug
-  const discount = await Discount.findOne({ slug, isActive: true });
-  if (!discount) {
-    throw new customError("Discount not found", statusCodes.NOT_FOUND);
-  }
-
-  // Deactivate the discount
-  discount.isActive = false;
-  await discount.save();
+  const discount = await setDiscountActive(slug, false);
 
   await bumpNsVersion(NS);
   await bumpNsVersion("product");
   await bumpNsVersion("category");
   await bumpNsVersion("subcategory");
+  await bumpNsVersion("limited-offer");
 
   // Send success response
   apiResponse.sendSuccess(
@@ -237,20 +248,13 @@ exports.getDiscountPagination = asynchandeler(async (req, res) => {
 exports.activateDiscount = asynchandeler(async (req, res) => {
   const { slug } = req.query;
 
-  // Find the discount by slug
-  const discount = await Discount.findOne({ slug, isActive: false });
-  if (!discount) {
-    throw new customError("Discount not found", statusCodes.NOT_FOUND);
-  }
-
-  // Activate the discount
-  discount.isActive = true;
-  await discount.save();
+  const discount = await setDiscountActive(slug, true);
 
   await bumpNsVersion(NS);
   await bumpNsVersion("product");
   await bumpNsVersion("category");
   await bumpNsVersion("subcategory");
+  await bumpNsVersion("limited-offer");
 
   // Send success response
   apiResponse.sendSuccess(
@@ -280,6 +284,7 @@ exports.deleteDiscount = asynchandeler(async (req, res) => {
   await bumpNsVersion("product");
   await bumpNsVersion("category");
   await bumpNsVersion("subcategory");
+  await bumpNsVersion("limited-offer");
 
   // Send success response
   apiResponse.sendSuccess(

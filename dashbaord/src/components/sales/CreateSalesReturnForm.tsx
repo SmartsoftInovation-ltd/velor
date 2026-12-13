@@ -571,7 +571,7 @@ const CreateSalesReturnForm = () => {
                     // so rows are staggered slightly instead of animating one
                     // "new" row. Capped so a long invoice does not crawl in.
                     style={{ animationDelay: `${Math.min(idx, 12) * 40}ms` }}
-                    className={`animate-row-in flex items-center gap-3 rounded-xl border-l-4 px-3 py-3 cursor-pointer transition-colors ${
+                    className={`animate-row-in flex items-center gap-2 sm:gap-3 rounded-xl border-l-4 px-2.5 sm:px-3 py-3 cursor-pointer transition-colors ${
                       item.selected
                         ? "border-l-accent-500 bg-accent-50/60 dark:bg-accent-500/15"
                         : "border-l-transparent bg-gray-50 dark:bg-gray-800/40 hover:bg-gray-100 dark:hover:bg-gray-800/70"
@@ -591,10 +591,10 @@ const CreateSalesReturnForm = () => {
                       <img
                         src={item.image}
                         alt={item.displayName}
-                        className="size-10 rounded-lg object-cover shrink-0 border border-gray-200 dark:border-gray-700"
+                        className="hidden min-[380px]:block size-10 rounded-lg object-cover shrink-0 border border-gray-200 dark:border-gray-700"
                       />
                     ) : (
-                      <div className="size-10 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
+                      <div className="hidden min-[380px]:flex size-10 rounded-lg bg-gray-100 dark:bg-gray-800 items-center justify-center shrink-0">
                         <FaBoxOpen className="size-4 text-gray-300 dark:text-gray-600" />
                       </div>
                     )}
@@ -651,7 +651,7 @@ const CreateSalesReturnForm = () => {
                     </div>
 
                     {/* Subtotal */}
-                    <div className="text-right w-20 shrink-0">
+                    <div className="text-right w-16 sm:w-20 shrink-0">
                       <p
                         className={`text-sm font-bold tabular-nums ${
                           isOverQty ? "text-red-500" : "text-accent-600 dark:text-accent-400"
@@ -804,7 +804,7 @@ const CreateSalesReturnForm = () => {
                     setReturnReasonText(e.target.value);
                     setErrors((prev) => ({ ...prev, returnReason: "" }));
                   }}
-                  className={`w-full px-2.5 py-2.5 text-xs rounded-xl border ${
+                  className={`w-full px-2.5 py-2.5 text-base md:text-xs rounded-xl border ${
                     errors.returnReason ? "border-red-400" : "border-gray-200 dark:border-gray-700"
                   } bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all placeholder:text-gray-400`}
                 />
@@ -836,7 +836,7 @@ const CreateSalesReturnForm = () => {
                 rows={3}
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all placeholder:text-gray-400 resize-none"
+                className="w-full px-3.5 py-2.5 text-base md:text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white outline-none focus:bg-white dark:focus:bg-gray-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all placeholder:text-gray-400 resize-none"
               />
             </div>
           </div>

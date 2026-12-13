@@ -5,7 +5,7 @@ node_modules/
 .early.coverage
 
 
-.env*
+# .env*
 # test artefacts
 coverage/
 reports/
@@ -13,4 +13,3 @@ reports/
 
 # Phase 2 perf env (local Docker only)
 .env.perf
-

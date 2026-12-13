@@ -249,7 +249,7 @@ const ProductLedgerReport = () => {
   if (!portalTarget) return null;
 
   return createPortal(
-    <div className="flex h-[calc(100vh-72px)] gap-0 print:block print:h-auto">
+    <div className="flex h-[calc(100dvh-72px-1.5rem)] gap-0 md:h-[calc(100dvh-72px-2rem)] print:block print:h-auto">
       <PageMeta title="Product Ledger - Baig Ecommerce" description="Product stock movement ledger" />
 
       {/* Toolbar */}
@@ -586,7 +586,7 @@ const ProductLedgerReport = () => {
           )}
 
           {previewOpen && !isThermal && (
-            <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="no-scrollbar min-h-0 w-full flex-1 overflow-auto px-3" onClick={(e) => { if (e.target !== e.currentTarget) e.stopPropagation(); }}>
               <div
                 className="mx-auto bg-white shadow-lg"
                 style={{
@@ -707,7 +707,7 @@ const ProductLedgerReport = () => {
               value={itemSearch}
               onChange={(e) => setItemSearch(e.target.value)}
               placeholder="Filter list by name or barcode..."
-              className="mb-2 w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="mb-2 w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-base md:text-xs text-gray-700 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             />
             <SearchableSelect
               options={itemOptions}

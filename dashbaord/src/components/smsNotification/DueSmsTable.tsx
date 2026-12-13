@@ -11,6 +11,9 @@ import Label from "../form/Label";
 import { DUE_NAME_TOKEN, DUE_SMS_TEMPLATE, DUE_TOKEN, hasDueTokens, renderDueSms } from "../../utils/dueSmsTemplate";
 import SmsMessageBox from "./SmsMessageBox";
 import SmsPreview from "./SmsPreview";
+import useIsMobile from "../../hooks/useIsMobile";
+import MobileCardList from "../common/MobileCardList";
+import MobileCardRow from "../common/MobileCardRow";
 
 // ---------- Types ----------
 interface CustomerType {
@@ -63,6 +66,7 @@ export default function DueSmsTable() {
   const [sendingBulk, setSendingBulk] = useState(false);
 
   const parentRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     const handler = setTimeout(() => setDebouncedSearch(searchTerm), 500);
@@ -195,7 +199,7 @@ export default function DueSmsTable() {
               placeholder="Search by name, mobile, ID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="h-10 w-full rounded-lg border border-gray-200 bg-transparent pl-9 pr-9 text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-[#0A6B43] dark:border-gray-700 dark:text-gray-200"
+              className="h-10 w-full rounded-lg border border-gray-200 bg-transparent pl-9 pr-9 text-base md:text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-[#0A6B43] dark:border-gray-700 dark:text-gray-200"
             />
             {searchTerm && (
               <button
@@ -236,8 +240,72 @@ export default function DueSmsTable() {
         <div className="text-center py-20 text-gray-500 dark:text-gray-400">
           No customers found.
         </div>
+      ) : isMobile ? (
+        <MobileCardList
+          items={tableData}
+          getKey={(customer) => customer.id}
+          emptyMessage="No customers found."
+          renderCard={(customer, index) => (
+            <div className="space-y-1">
+              <div className="mb-2 flex items-start justify-between gap-3 border-b border-gray-100 pb-2 dark:border-white/[0.05]">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-gray-800 dark:text-white/90">{customer.fullName}</p>
+                  <p className="truncate text-xs text-gray-400 dark:text-gray-500">{customer.customerId}</p>
+                </div>
+                <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">#{index + 1}</span>
+              </div>
+              <MobileCardRow label="Mobile">{customer.mobileNumber}</MobileCardRow>
+              <MobileCardRow label="Type">
+                <span className="capitalize">{customer.customerType?.customerType || "—"}</span>
+              </MobileCardRow>
+              <MobileCardRow label="Dues (৳)">
+                <span className={`font-semibold ${customer.openingDues > 0 ? "text-red-500" : "text-green-500"}`}>
+                  {customer.openingDues.toLocaleString()}
+                </span>
+              </MobileCardRow>
+              <MobileCardRow label="Status">
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                    customer.isActive
+                      ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                      : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+                  }`}
+                >
+                  {customer.isActive ? "Active" : "Inactive"}
+                </span>
+              </MobileCardRow>
+              <div className="mt-2 flex items-center justify-end gap-2 border-t border-gray-100 pt-3 dark:border-white/[0.05]">
+                <button
+                  type="button"
+                  onClick={() => handleView(customer)}
+                  aria-label={`View ${customer.fullName}`}
+                  className="shine flex size-10 max-md:size-11 items-center justify-center rounded bg-gray-100 text-gray-600 transition-all hover:bg-gray-200 hover:text-gray-900 active:scale-90 dark:bg-white/5 dark:text-gray-400 dark:hover:bg-white/10"
+                >
+                  <FaEye className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSingleSms(customer)}
+                  disabled={sendingId === customer.id || !customer.isActive}
+                  aria-label={`Send SMS to ${customer.fullName}`}
+                  className="shine flex size-10 max-md:size-11 items-center justify-center rounded bg-accent-50 text-accent-600 transition-all hover:bg-accent-100 active:scale-90 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-accent-500/15 dark:text-accent-400 dark:hover:bg-accent-500/25"
+                >
+                  {sendingId === customer.id ? (
+                    <div className="size-3.5 animate-spin rounded-full border-2 border-accent-500/30 border-t-accent-500" />
+                  ) : (
+                    <MdSend className="size-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+        />
       ) : (
         <div className="rounded-2xl border border-gray-100 dark:border-gray-800 overflow-hidden">
+          {/* Header and rows share one horizontal scroller and a min width,
+              so the columns stay readable on a tablet instead of squeezing */}
+          <div className="overflow-x-auto">
+          <div className="min-w-[860px]">
           {/* Header */}
           <div
             className="grid bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700 px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide"
@@ -343,6 +411,8 @@ export default function DueSmsTable() {
                 );
               })}
             </div>
+          </div>
+          </div>
           </div>
 
           <div className="px-4 py-2 text-xs text-gray-400 dark:text-gray-500 border-t border-gray-100 dark:border-gray-800">

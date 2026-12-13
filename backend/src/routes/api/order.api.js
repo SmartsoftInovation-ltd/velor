@@ -1,9 +1,25 @@
 const express = require("express");
 const _ = express.Router();
 const orderController = require("../../controller/order.controller");
+const incompleteOrderController = require("../../controller/incompleteOrder.controller");
 const posOrderController = require("../../controller/posOrder.controller");
 const { authGuard } = require("../../middleware/authMiddleware");
 const { authorize } = require("../../middleware/checkPermission.middleware");
+
+const webOrderNotification = require("../../controller/webOrderNotification.controller");
+
+// The header bell: storefront orders no one has opened yet
+_.route("/web-notifications").get(authGuard, authorize("order", "view"), webOrderNotification.list);
+_.route("/web-notifications/seen-all").patch(authGuard, authorize("order", "view"), webOrderNotification.markAllSeen);
+_.route("/web-notifications/:id/seen").patch(authGuard, authorize("order", "view"), webOrderNotification.markSeen);
+
+// Checkouts shoppers left on the website without ordering
+_.route("/incomplete-orders").get(authGuard, authorize("incomplete-order", "view"), incompleteOrderController.list);
+_.route("/incomplete-orders/:id")
+  .get(authGuard, authorize("incomplete-order", "view"), incompleteOrderController.getOne)
+  .patch(authGuard, authorize("incomplete-order", "edit"), incompleteOrderController.update)
+  .delete(authGuard, authorize("incomplete-order", "delete"), incompleteOrderController.remove);
+_.route("/incomplete-orders/:id/convert").post(authGuard, authorize("incomplete-order", "edit"), incompleteOrderController.convert);
 
 _.route("/createorder").post(authGuard, authorize("order", "add"), orderController.createOrder);
 

@@ -6,6 +6,7 @@ import { ChevronLeftIcon } from "@/components/ui/icons";
 import { BagIcon } from "@/components/ui/icons-nav";
 import { getStore, storeHostFrom } from "@/lib/store-api";
 import { AuthAside } from "./auth-aside";
+import { AuthBackdrop } from "./auth-backdrop";
 
 /**
  * The whole screen split in two: the form on the left, a quiet illustrated
@@ -54,8 +55,11 @@ export async function AuthShell({
   const storeName = store?.name || "ShoPzio";
 
   return (
-    <main className="grid min-h-screen bg-bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-      <div className="flex flex-col px-5 py-8 sm:px-10 lg:px-16 xl:px-24">
+    <main className="grid min-h-screen bg-bg-canvas lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:bg-bg-surface">
+      {/* isolate: the backdrop's -z-1 stays behind this column, not the page */}
+      <div className="relative isolate flex flex-col px-4 py-6 sm:px-10 sm:py-8 lg:px-16 xl:px-24">
+        <AuthBackdrop />
+
         {showBrand ? (
           <Link
             href="/"
@@ -83,39 +87,42 @@ export async function AuthShell({
         )}
 
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
-          {heading ? (
-            <div className="mb-7">{heading}</div>
-          ) : (
-            <div className="mb-7 space-y-2">
-              <h1 className="text-h1 font-bold tracking-tight text-balance text-text-primary">
-                {title}
-                {titleAccent ? (
-                  <span className="text-text-brand"> {titleAccent}</span>
-                ) : null}
-              </h1>
-              <p className="text-body text-text-secondary">{description}</p>
-              {storeNotice ? (
-                <p className="flex items-center gap-2 pt-2 text-caption text-text-tertiary">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-100 text-text-brand [&>svg]:size-3.5">
-                    <BagIcon />
-                  </span>
-                  <span className="min-w-0 truncate">
-                    For{" "}
-                    <span className="font-medium text-text-primary">
-                      {storeName}
+          {/* Below lg the form sits on a frosted card over the backdrop */}
+          <div className="rounded-2xl border border-border-subtle bg-bg-surface/90 p-5 shadow-lg backdrop-blur-sm sm:p-8 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+            {heading ? (
+              <div className="mb-7">{heading}</div>
+            ) : (
+              <div className="mb-7 space-y-2">
+                <h1 className="text-h1 font-bold tracking-tight text-balance text-text-primary">
+                  {title}
+                  {titleAccent ? (
+                    <span className="text-text-brand"> {titleAccent}</span>
+                  ) : null}
+                </h1>
+                <p className="text-body text-text-secondary">{description}</p>
+                {storeNotice ? (
+                  <p className="flex items-center gap-2 pt-2 text-caption text-text-tertiary">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-100 text-text-brand [&>svg]:size-3.5">
+                      <BagIcon />
                     </span>
-                    {host ? <span> · {host}</span> : null}
-                  </span>
-                </p>
-              ) : null}
-            </div>
-          )}
+                    <span className="min-w-0 truncate">
+                      For{" "}
+                      <span className="font-medium text-text-primary">
+                        {storeName}
+                      </span>
+                      {host ? <span> · {host}</span> : null}
+                    </span>
+                  </p>
+                ) : null}
+              </div>
+            )}
 
-          {children}
+            {children}
 
-          {footer ? (
-            <p className="mt-7 text-small text-text-secondary">{footer}</p>
-          ) : null}
+            {footer ? (
+              <p className="mt-7 text-small text-text-secondary">{footer}</p>
+            ) : null}
+          </div>
         </div>
       </div>
 

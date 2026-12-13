@@ -18,12 +18,15 @@ async function sendSMS(numbers, message) {
       number: numberList,
       message,
     });
-    // BulkSMSBD answers HTTP 200 even when it rejects the message; 202 is "accepted"
+    // BulkSMSBD answers HTTP 200 even when it rejects the message (low
+    // balance, bad sender ID, IP not whitelisted); 202 is "accepted". A
+    // rejection throws, so callers and the SMS log record a failure instead
+    // of a send that never happened.
     if (data?.response_code !== undefined && Number(data.response_code) !== 202) {
       console.error("❌ SMS rejected by provider:", data);
-    } else {
-      console.log("✅ SMS Sent Successfully:", data);
+      throw new Error(data.error_message || `SMS provider responded with ${data.response_code}`);
     }
+    console.log("✅ SMS Sent Successfully:", data);
     return data;
   } catch (error) {
     console.error("❌ Error sending SMS:", error.response?.data || error.message);

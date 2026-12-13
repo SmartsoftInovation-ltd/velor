@@ -43,6 +43,20 @@
   /* Brand text on a fixed white control, in either theme */
   --brand-ink: var(--brand-700);
 
+  /* Accent — the store's secondary color (Buy Now, sale badges, offer sections,
+     prices). Follows the brand until a store sets its own (lib/brand-theme.ts). */
+  --accent-50: var(--brand-50);
+  --accent-100: var(--brand-100);
+  --accent-200: var(--brand-200);
+  --accent-300: var(--brand-300);
+  --accent-400: var(--brand-400);
+  --accent-500: var(--brand-500);
+  --accent-600: var(--brand-600);
+  --accent-700: var(--brand-700);
+  --accent-800: var(--brand-800);
+  --accent-900: var(--brand-900);
+  --accent-ink: var(--brand-ink);
+
   /* Neutrals — a warm grey ramp. Every step carries a trace of the brand hue
      so orange never reads cold against it. This is the whole reason not to use
      a pure grey. */
@@ -71,8 +85,6 @@
   --amber-100: #fef3c7;
   --amber-500: #d97706;
   --amber-600: #b45309;
-  /* Buy Now on the buy product card: the same orange for every shop */
-  --buy-now: #ff6a0c;
   --blue-100: #dbeafe;
   --blue-500: #2563eb;
   --blue-600: #1d4ed8;
@@ -121,6 +133,19 @@
   --color-brand-700: var(--brand-700);
   --color-brand-800: var(--brand-800);
   --color-brand-900: var(--brand-900);
+
+  --color-on-accent: var(--color-on-brand);
+  --color-text-accent: var(--color-text-brand);
+  --color-accent-50: var(--accent-50);
+  --color-accent-100: var(--accent-100);
+  --color-accent-200: var(--accent-200);
+  --color-accent-300: var(--accent-300);
+  --color-accent-400: var(--accent-400);
+  --color-accent-500: var(--accent-500);
+  --color-accent-600: var(--accent-600);
+  --color-accent-700: var(--accent-700);
+  --color-accent-800: var(--accent-800);
+  --color-accent-900: var(--accent-900);
 
   /* Each status is a trio: a tint for backgrounds, a solid for fills and dots,
      and a text colour that clears 4.5:1 on its own tint. */
@@ -191,6 +216,20 @@
   --color-brand-800: var(--brand-200);
   --color-brand-900: var(--brand-100);
 
+  /* Accent inverts like the brand ramp; 50-400 follow the brand's dark tints
+     until a store sets its own secondary color */
+  --color-text-accent: var(--color-text-brand);
+  --color-accent-50: var(--color-brand-50);
+  --color-accent-100: var(--color-brand-100);
+  --color-accent-200: var(--color-brand-200);
+  --color-accent-300: var(--color-brand-300);
+  --color-accent-400: var(--color-brand-400);
+  --color-accent-500: var(--accent-500);
+  --color-accent-600: var(--accent-400);
+  --color-accent-700: var(--accent-300);
+  --color-accent-800: var(--accent-200);
+  --color-accent-900: var(--accent-100);
+
   --color-success-subtle: #0d2818;
   --color-success-solid: #22c55e;
   --color-success-text: #4ade80;
@@ -250,6 +289,19 @@
   --color-brand-700: var(--color-brand-700);
   --color-brand-800: var(--color-brand-800);
   --color-brand-900: var(--color-brand-900);
+
+  --color-on-accent: var(--color-on-accent);
+  --color-text-accent: var(--color-text-accent);
+  --color-accent-50: var(--color-accent-50);
+  --color-accent-100: var(--color-accent-100);
+  --color-accent-200: var(--color-accent-200);
+  --color-accent-300: var(--color-accent-300);
+  --color-accent-400: var(--color-accent-400);
+  --color-accent-500: var(--color-accent-500);
+  --color-accent-600: var(--color-accent-600);
+  --color-accent-700: var(--color-accent-700);
+  --color-accent-800: var(--color-accent-800);
+  --color-accent-900: var(--color-accent-900);
 
   --color-success-subtle: var(--color-success-subtle);
   --color-success-solid: var(--color-success-solid);
@@ -326,6 +378,81 @@
   --container-content: 1280px;
 }
 
+/* Nothing may widen the page sideways. `clip`, not `hidden`: hidden would make
+   body a scroll container and break every position: sticky below it. */
+html,
+body {
+  overflow-x: clip;
+}
+
+/* The sticky header's height at each breakpoint, for anything that must sit
+   or scroll-stop below it (sticky asides, anchor targets, the search panel).
+   Phone: logo row + search row. md: one 64px row. lg: plus the 56px nav band. */
+:root {
+  --header-h: 8.5rem;
+}
+
+@media (width >= 48rem) {
+  :root {
+    --header-h: 4.0625rem;
+  }
+}
+
+@media (width >= 64rem) {
+  :root {
+    --header-h: 7.625rem;
+  }
+}
+
+/* The phone's bottom tab bar (MobileTabBar): 64px tabs + a 1px top border,
+   safe area excluded. Zero wherever the bar is not in the page — md and up,
+   and the sign-in pages, which carry no shop chrome — so anything floating
+   above it (chat button, toasts) can always add it. */
+:root {
+  --tab-bar-h: 0rem;
+}
+
+@media (width < 48rem) {
+  :root:has([data-tab-bar]) {
+    --tab-bar-h: 4.0625rem;
+  }
+}
+
+/* MobileTabBar rises into place on first paint; the cart badge pops each time
+   the count changes (it is re-keyed on the count). */
+@keyframes tab-bar-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes tab-badge-pop {
+  0% {
+    transform: scale(0.4);
+  }
+  60% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.tab-bar-in {
+  animation: tab-bar-in 450ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.tab-badge-pop {
+  animation: tab-badge-pop 380ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-bar-in,
+  .tab-badge-pop {
+    animation: none;
+  }
+}
+
 body {
   background-color: var(--color-bg-canvas);
   color: var(--color-text-primary);
@@ -350,6 +477,17 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
   box-shadow: none;
+}
+
+/* iOS Safari zooms the page into any field under 16px when it takes focus.
+   Below sm every text field reads at 16px; from sm up the components' own
+   sizes apply. Unlayered, so it outranks a field's text-* utility on a phone. */
+@media (width < 40rem) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
 }
 
 /* Tabular figures for prices and quantities, so digits never jitter. */
@@ -406,8 +544,6 @@ select:focus-visible {
   color: var(--nav-fg);
 }
 
-[data-nav-tone="brand"] nav :is(a, button):not([role="menu"] *):hover,
-[data-nav-tone="inverse"] nav :is(a, button):not([role="menu"] *):hover,
 [data-nav-tone="brand"] nav a[aria-current="page"]:not([role="menu"] *),
 [data-nav-tone="inverse"] nav a[aria-current="page"]:not([role="menu"] *) {
   color: var(--nav-fg-strong);
@@ -442,6 +578,165 @@ select:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .search-panel {
+    animation: none;
+  }
+}
+
+/* Modal (components/ui/modal.tsx): the panel rises in over a fading backdrop,
+   and the page behind it stops scrolling while it is open. */
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.modal[open] {
+  animation: modal-in 220ms var(--ease-out);
+}
+
+.modal[open]::backdrop {
+  animation: backdrop-in 200ms var(--ease-out);
+}
+
+/* Drawer (components/ui/drawer.tsx): slides in from the right edge. */
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes drawer-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* A drawer's own curve: fast off the mark, a long soft settle, the way a
+   native sheet moves. */
+.drawer {
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.drawer[open] {
+  animation: drawer-in 420ms var(--ease-drawer);
+}
+
+.drawer[open][data-side="left"] {
+  animation-name: drawer-in-left;
+}
+
+.drawer[open]::backdrop {
+  backdrop-filter: blur(2px);
+  animation: backdrop-in 300ms var(--ease-out);
+}
+
+/* Closing (Drawer's data-closing): the panel slides back out and the page
+   un-dims; Drawer unmounts on the panel's animationend. */
+.drawer[open][data-closing] {
+  animation: drawer-out 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.drawer[open][data-closing][data-side="left"] {
+  animation-name: drawer-out-left;
+}
+
+.drawer[open][data-closing]::backdrop {
+  animation: backdrop-out 260ms ease-in forwards;
+}
+
+@keyframes drawer-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes drawer-out-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* A drawer's list items rise in one after another as the panel lands. */
+@keyframes drawer-item-in {
+  from {
+    opacity: 0;
+    transform: translateX(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* `drawer-stagger-deep` staggers grandchildren: the sections of a component
+   passed in as one child (the filter sidebar). */
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *) {
+  animation: drawer-item-in 380ms var(--ease-drawer) both;
+}
+
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(1) { animation-delay: 80ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(2) { animation-delay: 115ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(3) { animation-delay: 150ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(4) { animation-delay: 185ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(5) { animation-delay: 220ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(6) { animation-delay: 255ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(n + 7) { animation-delay: 290ms; }
+
+html:has(.modal[open]),
+html:has(.drawer[open]) {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal[open],
+  .modal[open]::backdrop,
+  .drawer[open],
+  .drawer[open]::backdrop,
+  .drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *) {
+    animation: none;
+  }
+}
+
+/* AuthBackdrop's glyphs drift up and down. `translate`, not `transform`, so
+   each glyph keeps its own rotate-* tilt. */
+@keyframes auth-float {
+  50% {
+    translate: 0 -0.5rem;
+  }
+}
+
+.auth-float {
+  animation: auth-float 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-float {
     animation: none;
   }
 }
@@ -672,18 +967,32 @@ select:focus-visible {
   border-radius: 9999px;
 }
 
+/* On the phone's boxed card the dots are smaller, still bottom centre */
+@media (width < 40rem) {
+  .hero-swiper .swiper-pagination {
+    bottom: 0.625rem;
+  }
+
+  .hero-swiper .swiper-pagination-bullet {
+    width: 0.375rem;
+    height: 0.375rem;
+    margin: 0 0.1875rem;
+    transition: width 300ms var(--ease-out), opacity 300ms;
+  }
+
+  .hero-swiper .swiper-pagination-bullet-active {
+    width: 1.125rem;
+  }
+}
+
 /* A store's product columns. Left out of @layer so it beats the grid's own
    lg:grid-cols-*. Beside the shop's filters there is less room, so that grid
-   only grows for the widest choice. */
+   only grows for the widest choice. Five columns wait for xl: at 1024px they
+   would leave each card ~170px wide, so a 5-column store shows 4 until then
+   (and 3 beside the filters, the grid's own lg default). */
 @media (min-width: 1024px) {
   [data-grid="3"] .product-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  [data-grid="5"] .product-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  [data-grid="5"] .product-grid-filtered {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   /* With the filters in a popup, the shop's grid has the whole width */
@@ -693,6 +1002,15 @@ select:focus-visible {
   [data-filter="popup"][data-grid="3"] .product-grid-filtered {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+@media (min-width: 1280px) {
+  [data-grid="5"] .product-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  [data-grid="5"] .product-grid-filtered {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   [data-filter="popup"][data-grid="5"] .product-grid-filtered {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
@@ -700,7 +1018,8 @@ select:focus-visible {
 
 /* A store's button style. Every solid brand button is a link or button carrying
    these two utilities; badges and chips are spans, so they keep their fill. */
-[data-button="flat"] :is(a, button).bg-brand-500.text-on-brand {
+[data-button="flat"] :is(a, button).bg-brand-500.text-on-brand,
+[data-button="flat"] :is(a, button).bg-accent-500.text-on-accent {
   box-shadow: none;
 }
 
@@ -713,6 +1032,17 @@ select:focus-visible {
 [data-button="outline"] :is(a, button).bg-brand-500.text-on-brand:hover {
   background-color: var(--color-brand-500);
   color: var(--color-on-brand);
+}
+
+[data-button="outline"] :is(a, button).bg-accent-500.text-on-accent {
+  background-color: transparent;
+  color: var(--color-text-accent);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent-500);
+}
+
+[data-button="outline"] :is(a, button).bg-accent-500.text-on-accent:hover {
+  background-color: var(--color-accent-500);
+  color: var(--color-on-accent);
 }
 
 /* A store's menu band. Only the storefront's own header carries data-nav-bar, so
@@ -740,7 +1070,6 @@ select:focus-visible {
   color: color-mix(in srgb, var(--menu-ink) 80%, transparent);
 }
 
-:is([data-menu="brand"], [data-menu="inverse"]) [data-nav-bar] nav :is(a, button):not([role="menu"] *):hover,
 :is([data-menu="brand"], [data-menu="inverse"]) [data-nav-bar] nav a[aria-current="page"]:not([role="menu"] *) {
   color: var(--menu-strong);
 }
@@ -757,4 +1086,19 @@ select:focus-visible {
 
 :is([data-menu="brand"], [data-menu="inverse"]) [data-nav-bar] [data-nav-tone] > div > span {
   background-color: color-mix(in srgb, var(--menu-ink) 25%, transparent);
+}
+
+/* A light footer color picked in the Platform Console: the footer's white
+   text and hairlines turn dark so they stay readable (site-footer.tsx) */
+[data-footer-tone="light"] :is(.text-white, .text-white\/90) {
+  color: rgb(28 25 23);
+}
+[data-footer-tone="light"] .border-white\/10 {
+  border-color: rgb(0 0 0 / 0.12);
+}
+[data-footer-tone="light"] .border-white\/15 {
+  border-color: rgb(0 0 0 / 0.18);
+}
+[data-footer-tone="light"] .bg-white\/5 {
+  background-color: rgb(0 0 0 / 0.05);
 }

@@ -23,10 +23,13 @@ const statusCodes = {
 // registration, admin-created users, password change, and password reset.
 const PASSWORD_MIN_LENGTH = 4;
 const PASSWORD_MIN_MESSAGE = `Password must be at least ${PASSWORD_MIN_LENGTH} characters long`;
+// Platform operators (Platform Console): sign-in also needs an SMS code
+const PLATFORM_PASSWORD_MIN_LENGTH = 6;
 
 module.exports = {
   dbConfig,
   statusCodes,
   PASSWORD_MIN_LENGTH,
   PASSWORD_MIN_MESSAGE,
+  PLATFORM_PASSWORD_MIN_LENGTH,
 };

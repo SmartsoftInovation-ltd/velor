@@ -81,10 +81,11 @@ const stableSuffix = (obj) => {
 /**
  * Generate a collision-safe barcode — Date.now() alone collides under load.
  */
+// 13 digits: the clock's last 9 and 4 random ones (barcodes are digits only)
 const generateBarcode = () => {
   const ts = Date.now().toString();
-  const rand = crypto.randomBytes(2).toString("hex").toUpperCase();
-  return `${ts.slice(-9)}${rand}`.slice(0, 13);
+  const rand = String(crypto.randomInt(0, 10000)).padStart(4, "0");
+  return `${ts.slice(-9)}${rand}`;
 };
 
 /**

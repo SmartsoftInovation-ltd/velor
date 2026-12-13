@@ -1,26 +1,24 @@
 import { AppImage } from "@/components/ui/app-image";
-import { taka, type TrackedOrderDetails } from "@/lib/track";
+import type { TrackedOrder } from "@/lib/track-order";
+import { taka } from "@/lib/money";
 
-const FALLBACK = "/image-fallback.svg";
 
-/** The parcel's contents plus totals — read-only, mirrors the checkout review. */
-export function OrderItems({ order }: { order: TrackedOrderDetails }) {
-  const paid = order.paymentMethod === "sslcommerz" && order.paymentStatus === "success";
+/** The parcel's contents and totals, as the shop priced them at checkout */
+export function OrderItems({ order }: { order: TrackedOrder }) {
+  const paid = order.paymentStatus === "Paid";
 
   return (
     <section className="rounded-xl border border-border-subtle bg-bg-surface p-5 shadow-xs sm:p-6">
-      <h2 className="mb-4 text-body font-semibold text-text-primary">
-        Items in this parcel
-      </h2>
+      <h2 className="mb-4 text-body font-semibold text-text-primary">Items in this parcel</h2>
 
       <ul className="space-y-3">
-        {order.items.map((line) => {
-          const variant = [line.color, line.size && `Size ${line.size}`].filter(Boolean).join(" · ");
+        {order.lines.map((line) => {
+          const details = [line.option, line.color, line.size ? `Size ${line.size}` : ""].filter(Boolean);
           return (
             <li key={line.id} className="flex items-center gap-3">
               <div className="relative size-14 shrink-0 overflow-hidden rounded-md bg-bg-sunken">
                 <AppImage
-                  src={line.image || FALLBACK}
+                  src={line.image || "/image-fallback.svg"}
                   alt={line.name}
                   fill
                   sizes="56px"
@@ -31,24 +29,21 @@ export function OrderItems({ order }: { order: TrackedOrderDetails }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-small font-medium text-text-primary">{line.name}</p>
                 <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-text-tertiary">
-                  {variant ? (
+                  {details.length ? (
                     <>
-                      <span>{variant}</span>
+                      <span>{details.join(" · ")}</span>
                       <span aria-hidden="true" className="text-border-default">
                         |
                       </span>
                     </>
                   ) : null}
                   <span>
-                    Qty{" "}
-                    <span className="font-medium tabular text-text-secondary">{line.quantity}</span>
+                    Qty <span className="font-medium tabular text-text-secondary">{line.quantity}</span>
                   </span>
                 </p>
               </div>
 
-              <p className="shrink-0 text-small font-semibold tabular text-text-primary">
-                {taka(line.lineTotal)}
-              </p>
+              <p className="shrink-0 text-small font-semibold tabular text-text-primary">{taka(line.total)}</p>
             </li>
           );
         })}
@@ -59,7 +54,7 @@ export function OrderItems({ order }: { order: TrackedOrderDetails }) {
           <dt className="text-text-secondary">Subtotal</dt>
           <dd className="font-medium tabular text-text-primary">{taka(order.subtotal)}</dd>
         </div>
-        {order.discount ? (
+        {order.discount > 0 ? (
           <div className="flex justify-between">
             <dt className="text-text-secondary">Discount</dt>
             <dd className="font-medium tabular text-success-text">−{taka(order.discount)}</dd>
@@ -67,9 +62,7 @@ export function OrderItems({ order }: { order: TrackedOrderDetails }) {
         ) : null}
         <div className="flex justify-between">
           <dt className="text-text-secondary">Delivery</dt>
-          <dd className="font-medium tabular text-text-primary">
-            {order.delivery ? taka(order.delivery) : "Free"}
-          </dd>
+          <dd className="font-medium tabular text-text-primary">{order.delivery ? taka(order.delivery) : "Free"}</dd>
         </div>
         <div className="flex items-baseline justify-between border-t border-border-subtle pt-3">
           <dt className="text-body font-semibold text-text-primary">{paid ? "Total paid" : "Total to pay"}</dt>

@@ -215,7 +215,7 @@ const PickerSelect = ({
                     setActiveIndex(0);
                   }}
                   placeholder="Search..."
-                  className="w-full bg-transparent text-xs text-gray-700 outline-none placeholder:text-gray-400 dark:text-gray-200"
+                  className="w-full bg-transparent text-base md:text-xs text-gray-700 outline-none placeholder:text-gray-400 dark:text-gray-200"
                 />
               </div>
             )}

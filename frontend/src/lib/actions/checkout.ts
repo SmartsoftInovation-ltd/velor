@@ -11,6 +11,7 @@ import {
   type CheckoutField,
   type CheckoutInput,
 } from "@/lib/checkout";
+import { isPhone, normalizePhone } from "@/lib/shopper-auth";
 import { ApiError, apiFetch, storeHostFrom } from "@/lib/store-api";
 
 const ID = /^[a-f0-9]{24}$/i;
@@ -117,5 +118,48 @@ export async function placeOrderAction(
   } catch (error) {
     unstable_rethrow(error);
     return { error: message(error, "Your order could not be placed just now. Please try again.") };
+  }
+}
+
+/**
+ * Keeps the checkout as typed so far on the shop's side, as an incomplete order
+ * staff can follow up if the shopper leaves without ordering. Needs a phone
+ * number; quiet on failure, because the shopper is only filling in a form.
+ */
+export async function saveIncompleteAction(
+  lines: CheckoutLine[],
+  guestId: string,
+  input: Pick<CheckoutInput, "fullName" | "phone" | "email" | "city" | "address" | "deliveryChargeId">,
+): Promise<{ saved: boolean }> {
+  if (!input || typeof input !== "object" || !lines.length) return { saved: false };
+  // Saved only once the number is complete, so staff never get a half-typed one
+  const phone = typeof input.phone === "string" ? normalizePhone(input.phone) : "";
+  if (!isPhone(phone)) return { saved: false };
+
+  const shopper = await asShopper(lines, guestId);
+  if ("error" in shopper) return { saved: false };
+
+  const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+  try {
+    await callAsShopper(shopper.host, shopper.who, (as) =>
+      apiFetch(shopper.host, "/shop/order/incomplete", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...as },
+        body: JSON.stringify({
+          shippingInfo: {
+            fullName: text(input.fullName, 120),
+            phone: text(phone, 20),
+            email: text(input.email, 120),
+            city: text(input.city, 60),
+            address: text(input.address, 300),
+          },
+          deliveryChargeId: ID.test(input.deliveryChargeId ?? "") ? input.deliveryChargeId : undefined,
+        }),
+      }),
+    );
+    return { saved: true };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { saved: false };
   }
 }

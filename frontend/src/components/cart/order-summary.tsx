@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRightIcon, ShieldCheckIcon } from "@/components/ui/icons";
+import { taka } from "@/lib/money";
 
 /**
  * The cart's totals. Delivery and coupons depend on the address and are
@@ -28,14 +29,14 @@ export function OrderSummary({
           <div className="flex justify-between">
             <dt className="text-text-secondary">Subtotal</dt>
             <dd className="font-medium tabular text-text-primary">
-              ৳{subtotal.toLocaleString()}
+              {taka(subtotal)}
             </dd>
           </div>
           {saved > 0 ? (
             <div className="flex justify-between">
               <dt className="text-text-secondary">You save</dt>
               <dd className="font-medium tabular text-success-text">
-                −৳{saved.toLocaleString()}
+                −{taka(saved)}
               </dd>
             </div>
           ) : null}
@@ -48,7 +49,7 @@ export function OrderSummary({
         <div className="flex items-baseline justify-between border-t border-border-subtle pt-4">
           <p className="text-body font-semibold text-text-primary">Total</p>
           <p className="text-h2 font-semibold tabular text-text-primary">
-            ৳{subtotal.toLocaleString()}
+            {taka(subtotal)}
           </p>
         </div>
 

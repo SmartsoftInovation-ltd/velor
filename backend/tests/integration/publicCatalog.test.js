@@ -7,7 +7,6 @@ const { invalidateTenantCache } = require("../../src/tenancy/tenantResolver");
 const TenantDomain = require("../../src/models/platform/tenantDomain.model");
 const Product = require("../../src/models/product.model");
 const Category = require("../../src/models/category.model");
-const Variant = require("../../src/models/variant.model");
 const SizeChart = require("../../src/models/sizeChart.model");
 const service = require("../../src/settings/settings.service");
 const { cache } = require("../../src/config/redis.config");
@@ -198,42 +197,51 @@ describe("public catalogue for storefront visitors", () => {
       }
     });
 
-    it("gives each variant its own photos and the size chart that applies to it", async () => {
-      const ids = await runForTenant(velor.tenant._id, async () => {
-        const category = await Category.findOne({ slug: "drinks" });
-        const product = await Product.create({ name: "Panjabi", slug: "panjabi", category: category._id, variantType: "multipleVariant" });
-        const photo = (name) => ({ url: `https://img.test/${name}.jpg`, publicId: name, status: "uploaded" });
-        const base = { product: product._id, retailPrice: 900, purchasePrice: 400, stockVariant: 3, color: "Red" };
-        const small = await Variant.create({ ...base, variantName: "Panjabi S", size: "S", sku: "1001", barCode: "2001", thumbnail: photo("s-thumb"), image: [photo("s-1"), photo("s-2")] });
-        const large = await Variant.create({ ...base, variantName: "Panjabi L", size: "L", sku: "1002", barCode: "2002", thumbnail: photo("l-thumb") });
-        await Product.updateOne({ _id: product._id }, { variant: [small._id, large._id] });
-        const table = { columns: [{ key: "chest", label: "Chest", unit: "inch" }], rows: [{ label: "S", values: ["38"] }, { label: "L", values: ["42"] }] };
-        const categoryChart = await SizeChart.create({ name: "Drinks chart", applicableLevel: "category", applicableCategories: [category._id], ...table });
-        const variantChart = await SizeChart.create({ name: "Small chart", applicableLevel: "variant", applicableVariants: [small._id], ...table });
-        await SizeChart.create({ name: "Off chart", applicableLevel: "category", applicableCategories: [category._id], isActive: false, ...table });
-        return { small: String(small._id), large: String(large._id), categoryChart: String(categoryChart._id), variantChart: String(variantChart._id) };
-      });
-
-      const res = await request(app.server).get("/api/v1/shop/products/panjabi").set({ "x-tenant-host": "velor.com" }).expect(200);
-      const product = res.body.data.product;
-      const byId = Object.fromEntries(product.variants.map((v) => [v._id, v]));
-
-      expect(byId[ids.small].gallery).toEqual(["https://img.test/s-thumb.jpg", "https://img.test/s-1.jpg", "https://img.test/s-2.jpg"]);
-      expect(byId[ids.large].gallery).toEqual(["https://img.test/l-thumb.jpg"]);
-
-      // The variant's own chart wins; the other falls back to the category's
-      expect(byId[ids.small].sizeChartId).toBe(ids.variantChart);
-      expect(byId[ids.large].sizeChartId).toBe(ids.categoryChart);
-      expect(product.sizeChartId).toBe(ids.categoryChart);
-      expect(product.sizeCharts.map((c) => c._id).sort()).toEqual([ids.categoryChart, ids.variantChart].sort());
-      expect(product.sizeCharts[0]).toMatchObject({ columns: [{ label: "Chest", unit: "inch" }], rows: [{ label: "S", values: ["38"] }, { label: "L", values: ["42"] }] });
-    });
-
     it("serves one product by slug and 404s an unknown one", async () => {
       const res = await request(app.server).get("/api/v1/shop/products/cola").set({ "x-tenant-host": "pizzashop.com" }).expect(200);
       expect(res.body.data.product).toMatchObject({ slug: "cola", price: 500 });
 
       await request(app.server).get("/api/v1/shop/products/nope").set({ "x-tenant-host": "velor.com" }).expect(404);
+    });
+
+    it("sends the most specific active size chart with a product", async () => {
+      const chart = (name, extra) =>
+        runForTenant(velor.tenant._id, () =>
+          SizeChart.create({
+            name,
+            applicableLevel: "category",
+            applicableCategories: [new Product()._id],
+            columns: [{ key: "chest", label: "Chest", unit: "inch" }, { key: "len", label: "Length" }],
+            rows: [{ label: "M", values: ["40", "28"] }],
+            ...extra,
+          }),
+        );
+      const detail = async () =>
+        (await request(app.server).get("/api/v1/shop/products/cola").set({ "x-tenant-host": "velor.com" }).expect(200)).body.data.product;
+
+      expect((await detail()).sizeChart).toBeNull();
+
+      const forCategory = await chart("Drinks chart");
+      const forProduct = await chart("Cola chart", { isActive: false });
+      await runForTenant(velor.tenant._id, async () => {
+        await Category.updateOne({ slug: "drinks" }, { sizeChart: forCategory._id });
+        await Product.updateOne({ slug: "cola" }, { sizeChart: forProduct._id });
+      });
+      // A chart edit bumps its namespace, which the detail cache key carries
+      await runForTenant(velor.tenant._id, () => require("../../src/utils/cache.util").bumpNsVersion("sizechart"));
+
+      // The product's own chart is inactive, so the category's shows
+      expect((await detail()).sizeChart).toEqual({
+        name: "Drinks chart",
+        description: "",
+        columns: [{ label: "Chest", unit: "inch" }, { label: "Length", unit: "" }],
+        rows: [{ label: "M", values: ["40", "28"] }],
+        videoUrl: "",
+      });
+
+      await runForTenant(velor.tenant._id, () => SizeChart.updateOne({ _id: forProduct._id }, { isActive: true }));
+      await runForTenant(velor.tenant._id, () => require("../../src/utils/cache.util").bumpNsVersion("sizechart"));
+      expect((await detail()).sizeChart.name).toBe("Cola chart");
     });
   });
 });

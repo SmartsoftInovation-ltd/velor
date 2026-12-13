@@ -21,8 +21,6 @@ const {
   bumpNsVersion,
   buildCacheKey,
 } = require("@/utils/cache.util");
-const fs = require("fs");
-const path = require("path");
 const { imageQueue } = require("@/queues/image.queue");
 
 const NS = "variant";
@@ -81,30 +79,12 @@ exports.createVariant = asynchandeler(async (req, res) => {
     );
   }
 
-  // Validate the whole batch before saving any of it. Saving as we went left
-  // the earlier variants in the database when a later one failed, and the
-  // error response then deleted their uploaded images before they were
-  // queued: those variants stayed "pending" with no image, for good.
-  const validated = [];
-  for (let i = 0; i < variants.length; i++) {
-    validated.push(await validateVariant({ ...variants[i], index: i }, allFiles));
-  }
-  for (const field of ["variantName", "sku", "barCode"]) {
-    const seen = new Set();
-    for (const value of validated.map((v) => v[field]).filter(Boolean)) {
-      if (seen.has(value)) {
-        const label = { variantName: "Variant name", sku: "SKU", barCode: "Barcode" }[field];
-        throw new customError(`${label} "${value}" is used twice in this batch`, statusCodes.BAD_REQUEST);
-      }
-      seen.add(value);
-    }
-  }
-
   const savedVariants = [];
+  const jobs = [];
 
-  for (let i = 0; i < validated.length; i++) {
-    const jobs = [];
-    const validatedData = validated[i];
+  for (let i = 0; i < variants.length; i++) {
+    const v = variants[i];
+    const validatedData = await validateVariant({ ...v, index: i }, allFiles);
     for (const field of SERVER_COUNTERS) delete validatedData[field];
 
     if (
@@ -216,11 +196,11 @@ exports.createVariant = asynchandeler(async (req, res) => {
       });
     }
 
-    // Queue this variant's images now: once queued, the worker owns the files
-    // and a later failure in the batch can no longer delete them
-    if (jobs.length > 0) await imageQueue.addBulk(jobs);
-
     savedVariants.push(newVariant);
+  }
+
+  if (jobs.length > 0) {
+    await imageQueue.addBulk(jobs);
   }
 
   await bumpNsVersion(NS);
@@ -583,14 +563,14 @@ exports.addVariantImage = asynchandeler(async (req, res) => {
 // @desc delete variant gallery image(s) or thumbnail by publicId
 exports.deleteVariantImage = asynchandeler(async (req, res) => {
   const { slug } = req.params;
-  // `publicId`: uploaded images. `index`: gallery positions of images that
-  // never uploaded and so have no publicId to name them by. An empty publicId
-  // used to match every such image at once, and the thumbnail with them.
-  const publicIds = [].concat(req.body.publicId ?? []).filter(Boolean);
-  const indexes = new Set([].concat(req.body.index ?? []).map(Number).filter(Number.isInteger));
+  let { publicId } = req.body;
 
-  if (publicIds.length === 0 && indexes.size === 0) {
-    throw new customError("publicId or index is required", statusCodes.BAD_REQUEST);
+  if (!publicId) {
+    throw new customError("publicId is required", statusCodes.BAD_REQUEST);
+  }
+
+  if (!Array.isArray(publicId)) {
+    publicId = [publicId];
   }
 
   const variantToUpdate = await variant.findOne({ slug });
@@ -599,59 +579,43 @@ exports.deleteVariantImage = asynchandeler(async (req, res) => {
   }
 
   const toDelete = [];
-  let removedUnuploaded = 0;
 
-  const thumbId = variantToUpdate.thumbnail?.publicId;
-  if (thumbId && publicIds.includes(thumbId)) {
-    toDelete.push({ publicId: thumbId, cloudName: variantToUpdate.thumbnail.cloudName });
+  if (publicId.includes(variantToUpdate.thumbnail?.publicId)) {
+    toDelete.push(variantToUpdate.thumbnail.publicId);
     variantToUpdate.thumbnail = { status: "pending" };
   }
 
-  // The worker writes an upload back by its gallery position, so nothing may
-  // leave the gallery while one is running: it would shift where it lands
-  const stillUploading = (img) =>
-    ["pending", "processing"].includes(img.status) &&
-    img.localPath &&
-    fs.existsSync(path.resolve(img.localPath));
-  if (variantToUpdate.image.some(stillUploading)) {
-    throw new customError(
-      "Images are still uploading. Try again once the upload finishes.",
-      statusCodes.CONFLICT,
-    );
-  }
-
-  variantToUpdate.image = variantToUpdate.image.filter((img, i) => {
-    if (img.publicId && publicIds.includes(img.publicId)) {
-      toDelete.push({ publicId: img.publicId, cloudName: img.cloudName });
-      return false;
-    }
-    if (!img.publicId && indexes.has(i)) {
-      removedUnuploaded += 1;
+  variantToUpdate.image = variantToUpdate.image.filter((img) => {
+    if (publicId.includes(img.publicId)) {
+      toDelete.push(img.publicId);
       return false;
     }
     return true;
   });
 
-  const deletedCount = toDelete.length + removedUnuploaded;
-  if (deletedCount === 0) {
-    throw new customError("No matching images found", statusCodes.NOT_FOUND);
+  if (toDelete.length === 0) {
+    throw new customError(
+      "No matching images found with provided publicIds",
+      statusCodes.NOT_FOUND,
+    );
   }
 
   await variantToUpdate.save();
   await bumpNsVersion(NS);
   await bumpNsVersion("product");
 
-  if (toDelete.length > 0) {
-    await imageQueue.addBulk(
-      toDelete.map((data) => ({ name: "delete-cloudinary-image", data })),
-    );
-  }
+  const jobs = toDelete.map((pid) => ({
+    name: "delete-cloudinary-image",
+    data: { publicId: pid },
+  }));
+
+  await imageQueue.addBulk(jobs);
 
   return apiResponse.sendSuccess(
     res,
     statusCodes.OK,
-    `${deletedCount} image(s) removal started in background`,
-    { slug, deletedCount },
+    `${toDelete.length} image(s) removal started in background`,
+    { slug, deletedCount: toDelete.length },
   );
 });
 

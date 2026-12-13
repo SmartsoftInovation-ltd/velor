@@ -167,7 +167,7 @@ const SmsCampaignTable = ({ campaigns }: Props) => {
       {/* Preview modal */}
       {preview && (
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-[100020] flex items-center justify-center bg-black/40 p-4"
           onClick={() => setPreview(null)}
         >
           <div

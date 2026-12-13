@@ -214,13 +214,13 @@ const AddSiteInfo = () => {
                 <div className="md:col-span-2">
                   <Label><span>Address</span><Req /></Label>
                   <textarea name="adress" placeholder="Enter full address" value={formData.adress} onChange={handleChange} rows={3}
-                    className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-3 focus:ring-accent-500/20 focus:border-accent-500 text-sm" />
+                    className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-3 focus:ring-accent-500/20 focus:border-accent-500 text-base md:text-sm" />
                   {errors.adress && <p className="text-red-500 text-xs mt-1">{errors.adress}</p>}
                 </div>
                 <div className="md:col-span-2">
                   <Label>Footer Text</Label>
                   <textarea name="footer" placeholder="Enter footer text" value={formData.footer} onChange={handleChange} rows={2}
-                    className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-3 focus:ring-accent-500/20 focus:border-accent-500 text-sm" />
+                    className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-3 focus:ring-accent-500/20 focus:border-accent-500 text-base md:text-sm" />
                 </div>
               </div>
             </SectionCard>

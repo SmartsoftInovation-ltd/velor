@@ -4,16 +4,25 @@ import { cn } from "@/lib/cn";
 /**
  * Focus is a single 1px brand border — no outline, no glow ring. The border
  * colour swaps in place, so the control never changes size on focus.
+ *
+ * text-body is 15px; below sm a global rule in globals.css lifts every field
+ * to 16px, the size under which iOS Safari zooms the page on focus.
  */
 export function Input({
   className,
   icon,
+  pill = false,
   ...props
-}: { icon?: ReactNode } & ComponentProps<"input">) {
+}: {
+  icon?: ReactNode;
+  /** Fully rounded ends instead of the default corner radius */
+  pill?: boolean;
+} & ComponentProps<"input">) {
   const field = (
     <input
       className={cn(
-        "h-10 w-full rounded-md border border-border-default bg-bg-surface text-body text-text-primary shadow-xs transition-colors duration-150 ease-out",
+        "h-10 w-full border border-border-default bg-bg-surface text-body text-text-primary shadow-xs transition-colors duration-150 ease-out",
+        pill ? "rounded-full" : "rounded-md",
         icon ? "pr-3 pl-10" : "px-3",
         "placeholder:text-text-tertiary hover:border-border-strong",
         // focus-visible, not focus: it must also win over the hover rule above,

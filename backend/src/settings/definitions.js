@@ -14,9 +14,14 @@ const SECTIONS = {
       invoicePrefix: { type: "string", pattern: /^[A-Z0-9]{2,8}$/, uppercase: true, default: "INV" },
       // The storefront's brand color; empty keeps the storefront's own default
       primaryColor: { type: "string", pattern: /^#[0-9a-fA-F]{6}$/, default: "" },
+      // Second storefront color (Buy Now, sale badges, offer sections, prices);
+      // empty follows the primary color
+      secondaryColor: { type: "string", pattern: /^#[0-9a-fA-F]{6}$/, default: "" },
+      // The storefront footer's background; empty keeps it black
+      footerColor: { type: "string", pattern: /^#[0-9a-fA-F]{6}$/, default: "" },
       // How the storefront lays out its banner, product cards and product grids
       bannerLayout: { type: "enum", values: ["split", "full", "boxed"], default: "split" },
-      cardLayout: { type: "enum", values: ["standard", "minimal", "overlay", "buy"], default: "standard" },
+      cardLayout: { type: "enum", values: ["standard", "minimal", "overlay", "buy"], default: "buy" },
       gridColumns: { type: "enum", values: ["3", "4", "5"], default: "4" },
       categoryLayout: { type: "enum", values: ["image", "round", "card", "name"], default: "image" },
       galleryPosition: { type: "enum", values: ["left", "right"], default: "left" },

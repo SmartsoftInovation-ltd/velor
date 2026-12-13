@@ -1,40 +1,41 @@
+import { socialLinksOf } from "@/components/info/social-icons";
+import { cn } from "@/lib/cn";
+import type { Store } from "@/lib/store-api";
 import { Logo } from "./logo";
-import {
-  FacebookIcon,
-  InstagramIcon,
-  TwitterIcon,
-} from "@/components/ui/icons-footer";
 
-const SOCIALS = [
-  { label: "Facebook", href: "https://facebook.com", Icon: FacebookIcon },
-  { label: "Instagram", href: "https://instagram.com", Icon: InstagramIcon },
-  { label: "Twitter", href: "https://twitter.com", Icon: TwitterIcon },
-];
+const DEFAULT_TAGLINE = "Discover quality products with convenience. Shop confidently with us.";
 
-export function FooterBrand() {
+/**
+ * Logo and name, with the slogan from Site Information under them, then the
+ * store's social pages (Site Information too). No links set, no icon row.
+ */
+export function FooterBrand({ store, className }: { store: Store | null; className?: string }) {
+  const links = socialLinksOf(store, { messenger: true });
+
   return (
-    <div className="max-w-sm space-y-4">
-      <Logo />
+    <div className={cn("max-w-xs space-y-4", className)}>
+      <Logo onDark />
 
-      <p className="text-small text-text-secondary">
-        Quality clothing without the markup — everyday staples, seasonal edits and
-        limited drops, delivered across Bangladesh.
-      </p>
+      <p className="text-small text-white/90">{store?.slogan?.trim() || DEFAULT_TAGLINE}</p>
 
-      <div className="flex items-center gap-2">
-        {SOCIALS.map(({ label, href, Icon }) => (
-          <a
-            key={label}
-            href={href}
-            aria-label={label}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex size-9 items-center justify-center rounded-full border border-border-default bg-bg-surface text-text-secondary shadow-xs transition-colors duration-200 hover:border-border-brand hover:bg-brand-100 hover:text-text-brand"
-          >
-            <Icon className="size-4" />
-          </a>
-        ))}
-      </div>
+      {links.length > 0 && (
+        <ul aria-label="Follow us" className="flex flex-wrap gap-2 pt-1">
+          {links.map(({ id, label, href, Icon }) => (
+            <li key={id}>
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={label}
+                title={label}
+                className="flex size-9 items-center justify-center rounded-full border border-white/15 text-white/90 transition-colors duration-150 hover:border-brand-500 hover:bg-brand-500 hover:text-on-brand"
+              >
+                <Icon className="size-4" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

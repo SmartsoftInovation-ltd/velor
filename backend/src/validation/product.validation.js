@@ -3,6 +3,13 @@ const { customError } = require("../lib/CustomError");
 const { statusCodes } = require("../constant/constant");
 const { expandBracketKeys } = require("../utils/parseFormData.util");
 
+// Barcodes are digits only, so a typed or scanned code always matches the same way
+const barcodeString = joi
+  .string()
+  .trim()
+  .pattern(/^\d+$/)
+  .messages({ "string.pattern.base": "Barcode must contain only numbers" });
+
 // ─── Reusable schemas ─────────────────────────────────────────────────────────
 
 const objectIdRegex = /^[0-9a-fA-F]{24}$/;
@@ -55,7 +62,7 @@ const productCreateSchema = joi
       then: joi.required(),
       otherwise: joi.any().strip(),
     }),
-    barCode: joi.string().trim().when("variantType", {
+    barCode: barcodeString.when("variantType", {
       is: "singleVariant",
       then: joi.required(),
       otherwise: joi.any().strip(),
@@ -132,7 +139,7 @@ const productUpdateSchema = joi
     discount: objectId,
 
     sku: joi.string().trim(),
-    barCode: joi.string().trim(),
+    barCode: barcodeString,
     qrCode: joi.string().trim(),
 
     warrantyInformation: joi.string().trim().allow(""),

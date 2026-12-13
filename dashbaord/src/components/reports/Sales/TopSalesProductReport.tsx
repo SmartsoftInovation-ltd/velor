@@ -14,6 +14,7 @@ import { LuFileDown } from "react-icons/lu";
 import ReportDateField from "../../form/ReportDateField";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface ProductRow {
@@ -155,6 +156,9 @@ const COLUMN_DEFS = [
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
 
+// Purchase-price columns, hidden from a user without "Allow to Buy price".
+const BUY_KEYS: ColumnKey[] = ["buyPrice"];
+
 // Product details the row shows as text; a missing one reads "N/A".
 const DETAIL_COLUMNS = ["productName", "barcode", "color", "size"] as const;
 type DetailKey = (typeof DETAIL_COLUMNS)[number];
@@ -215,9 +219,16 @@ const TopSalesProductReport = () => {
   const printAllCtl = useReportPrintAll(previewOpen, { sheetRef: printRef, thermalRef });
   const { printAll } = printAllCtl;
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+  const [columnPrefs, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     Object.fromEntries(COLUMN_DEFS.map((c) => [c.key, true])) as Record<ColumnKey, boolean>,
   );
+  const { visible: visibleColumns, columnDefs: drawerColumns, canSeeBuyPrice } = useBuyPriceColumns(
+    columnPrefs,
+    COLUMN_DEFS,
+    BUY_KEYS,
+  );
+  // The 80mm slip lists every number column; drop the buy-price ones when not allowed.
+  const thermalNumberColumns = NUMBER_COLUMNS.filter((k) => canSeeBuyPrice || !BUY_KEYS.includes(k));
 
   const applyPreset = (preset: DatePreset) => {
     setDatePreset(preset);
@@ -359,7 +370,7 @@ const TopSalesProductReport = () => {
   if (!portalTarget) return null;
 
   return createPortal(
-    <div className="flex h-[calc(100vh-72px)] gap-0 print:block print:h-auto">
+    <div className="flex h-[calc(100dvh-72px-1.5rem)] gap-0 md:h-[calc(100dvh-72px-2rem)] print:block print:h-auto">
       <PageMeta title="Top Sales Product Report - Baig Ecommerce" description="Best-selling products with buy price, sales price, quantity, total and profit" />
 
       {/* Toolbar */}
@@ -634,7 +645,7 @@ const TopSalesProductReport = () => {
 
             {/* Pagination — always shown */}
             {pagination && (
-              <div className="mt-4 flex items-center justify-between print:hidden">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   Page {pagination.page} of {pagination.totalPages} · {pagination.total} records
                 </p>
@@ -711,8 +722,8 @@ const TopSalesProductReport = () => {
 
           {previewOpen && !isThermal && (
             <div
-              className="no-scrollbar min-h-0 flex-1 overflow-y-auto"
-              onClick={(e) => e.stopPropagation()}
+              className="no-scrollbar min-h-0 w-full flex-1 overflow-auto px-3"
+              onClick={(e) => { if (e.target !== e.currentTarget) e.stopPropagation(); }}
             >
               <div
                 className="mx-auto bg-white shadow-lg"
@@ -767,7 +778,7 @@ const TopSalesProductReport = () => {
                 <span className="th-label">Barcode</span>
                 <span className="th-value">{row.barcode || NA}</span>
               </div>
-              {NUMBER_COLUMNS.map((k) => (
+              {thermalNumberColumns.map((k) => (
                 <div key={k} className="th-row">
                   <span className="th-label">{COLUMN_DEFS.find((c) => c.key === k)?.label}</span>
                   <span className="th-value">{k === "qty" ? "" : "৳"}{cell(k, row[k])}</span>
@@ -778,7 +789,7 @@ const TopSalesProductReport = () => {
 
           {totals && (
             <div className="th-summary">
-              {NUMBER_COLUMNS.map((k) => (
+              {thermalNumberColumns.map((k) => (
                 <div key={k} className={`th-summary-row ${k === "profit" ? "th-grand" : ""}`}>
                   <span>{COLUMN_DEFS.find((c) => c.key === k)?.label}</span>
                   <span>{k === "qty" ? "" : "৳"}{cell(k, totals[TOTAL_FIELD[k]])}</span>
@@ -903,7 +914,7 @@ const TopSalesProductReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

@@ -53,6 +53,9 @@ const tenantSchema = new mongoose.Schema(
       startedAt: { type: Date, default: null },
       renewsAt: { type: Date, default: null },
     },
+    // Workspaces this store had before a rename. They still open the store, so
+    // staff signed in under an old name and saved links keep working.
+    formerSlugs: { type: [String], default: [] },
     // Identifies the tenant in webhook/callback URLs; the provider secret proves the caller
     webhookKey: {
       type: String,
@@ -64,6 +67,8 @@ const tenantSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+tenantSchema.index({ formerSlugs: 1 });
 
 module.exports =
   mongoose.models.Tenant || mongoose.model("Tenant", tenantSchema);

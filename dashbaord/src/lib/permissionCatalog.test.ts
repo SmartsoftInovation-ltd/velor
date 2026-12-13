@@ -62,7 +62,7 @@ describe("permission catalog", () => {
   it("has a Settings module with every settings screen", () => {
     expect(group("Settings")).toEqual(["Store Information"]);
     expect(group("Website Settings")).toEqual([
-      "Site Information", "Outlet Information", "Create Banner", "Discount Banner", "Size Chart", "Delivery Charge",
+      "Site Information", "Outlet Information", "Create Banner", "Discount Banner", "Limited Offer", "Size Chart", "Delivery Charge",
     ]);
   });
 
@@ -104,6 +104,30 @@ describe("permission catalog", () => {
     const runs = MODULE_GROUPS.map((g) => g.section).filter((x, i, all) => i === 0 || all[i - 1] !== x);
     expect(runs).toEqual(sections);
     const website = MODULE_GROUPS.filter((g) => g.section === "Website Management").map((g) => g.label);
-    expect(website).toEqual(["Web Order", "Courier & Merchant", "Website Settings", "Limited Offer", "Flash Sale"]);
+    expect(website).toEqual(["Web Order", "Courier & Merchant", "Website Settings", "Flash Sale"]);
+  });
+
+  // Report groups list their reports in the All Reports hub's order
+  it("orders the Customer and Accounts reports as the hub does", () => {
+    expect(group("Customer Report")).toEqual([
+      "Customer Sales Invoice Report", "Customer Invoice Profit Report", "Top Customer Report",
+      "Customer Sales Product Report", "Customer Sales Summary Report", "Customer Payment Report",
+      "Customer Balance Summary Report", "Customer Ledger Report", "Customer Due List Report",
+    ]);
+    expect(group("Accounts Report").slice(0, 8)).toEqual([
+      "Transaction Report", "Transaction Summary", "All Transaction Summary", "Accounts Ledger", "Account Day Transaction",
+      "Account Transaction Summary", "Account Balance", "Fund Handover",
+    ]);
+  });
+
+  // Dashboard widgets in the order the boxes sit on the page
+  it("orders the dashboard widgets as the dashboard page does", () => {
+    expect(group("Dashboard").slice(0, 8)).toEqual([
+      "Dashboard", "Dashboard Total Invoices", "Dashboard Total Sale", "Dashboard Total Transaction",
+      "Dashboard Accounts Balance", "Dashboard Inventory Items", "Dashboard Employee", "Dashboard Supplier",
+    ]);
+    expect(group("Dashboard").slice(-3)).toEqual([
+      "Dashboard Accounts Balance List", "Dashboard Low Stock Alert", "Dashboard Payment Status",
+    ]);
   });
 });

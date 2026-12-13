@@ -242,22 +242,104 @@ const couponLimiter = rateLimit({
   handler: tooMany("Too many coupon attempts. Please try again in 15 minutes."),
 });
 
-// Wrong invoice/phone pairs on order tracking, counted per invoice: storefront
-// calls share the shop server's IP, and the phone is what is being guessed.
-const trackLimiter = rateLimit({
+// The checkout page saves what is typed as an incomplete order, a few times a
+// minute at most while a shopper types; this only stops a script hammering it
+const incompleteLimiter = rateLimit({
   store: newStore(),
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
+  windowMs: 10 * 60 * 1000,
+  limit: 60,
   standardHeaders: true,
   legacyHeaders: false,
-  skipSuccessfulRequests: true,
   statusCode: statusCodes.TOO_MANY_REQUESTS,
-  keyGenerator: (req) => `track:${String(req.body?.invoiceId ?? "").trim().toLowerCase() || clientIp(req)}`,
-  handler: tooMany("Too many tracking attempts for this invoice. Please try again in 15 minutes."),
+  keyGenerator: (req) => `incomplete:${req.user?._id || req.guestId || clientIp(req)}`,
+  handler: tooMany("Too many requests. Please wait a moment."),
 });
 
+// Public order tracking, failed lookups only: a shopper checking their own
+// parcel never burns quota. The storefront calls from its own server, so the
+// IP is shared by every shopper; the limits are therefore per looked-up key,
+// one for phone numbers and one for invoice numbers.
+const trackKey = (part) => String(part || "").replace(/\s+/g, "").toLowerCase().slice(-32) || "-";
+const trackLimiter = (name, pick) =>
+  rateLimit({
+    store: newStore(),
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    statusCode: statusCodes.TOO_MANY_REQUESTS,
+    // A lookup by the other key is not counted here, or every such lookup
+    // would share one bucket
+    skip: (req) => !String(pick(req.body) || "").trim(),
+    keyGenerator: (req) => `track-${name}:${clientIp(req)}:${trackKey(pick(req.body))}`,
+    handler: tooMany("Too many lookups. Please try again in 15 minutes."),
+  });
+const trackOrderLimiter = [
+  trackLimiter("phone", (body) => String(body?.phone || "").replace(/\D/g, "").slice(-10)),
+  trackLimiter("invoice", (body) => body?.invoice),
+];
+
+// Storefront Contact page. Calls arrive from the shop's server (one shared IP),
+// so the caps are per store: a few messages per sender email, and a ceiling
+// for the whole store so a flood cannot bury real messages.
+const contactStore = (req) => String(req.tenant?._id || clientIp(req));
+const contactLimiter = [
+  rateLimit({
+    store: newStore(),
+    windowMs: 60 * 60 * 1000,
+    limit: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    statusCode: statusCodes.TOO_MANY_REQUESTS,
+    keyGenerator: (req) =>
+      `contact-email:${contactStore(req)}:${String(req.body?.email || "").trim().toLowerCase().slice(0, 254) || "-"}`,
+    handler: tooMany("You have sent several messages already. Please try again in an hour."),
+  }),
+  rateLimit({
+    store: newStore(),
+    windowMs: 60 * 60 * 1000,
+    limit: 100,
+    standardHeaders: true,
+    legacyHeaders: false,
+    statusCode: statusCodes.TOO_MANY_REQUESTS,
+    keyGenerator: (req) => `contact-store:${contactStore(req)}`,
+    handler: tooMany("We are receiving a lot of messages right now. Please try again later."),
+  }),
+];
+
+// Storefront footer Subscribe box. Like the contact form, calls arrive from the
+// shop's server, so the caps are per store: a few tries per address, and a
+// ceiling for the whole store so a script cannot fill the list.
+const subscribeLimiter = [
+  rateLimit({
+    store: newStore(),
+    windowMs: 60 * 60 * 1000,
+    limit: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    statusCode: statusCodes.TOO_MANY_REQUESTS,
+    keyGenerator: (req) =>
+      `subscribe-email:${contactStore(req)}:${String(req.body?.email || "").trim().toLowerCase().slice(0, 254) || "-"}`,
+    handler: tooMany("Too many attempts for this email. Please try again in an hour."),
+  }),
+  rateLimit({
+    store: newStore(),
+    windowMs: 60 * 60 * 1000,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    statusCode: statusCodes.TOO_MANY_REQUESTS,
+    keyGenerator: (req) => `subscribe-store:${contactStore(req)}`,
+    handler: tooMany("We are receiving a lot of sign-ups right now. Please try again later."),
+  }),
+];
+
 module.exports = {
-  trackLimiter,
+  contactLimiter,
+  incompleteLimiter,
+  subscribeLimiter,
+  trackOrderLimiter,
   couponLimiter,
   searchLimiter,
   reportLimiter,

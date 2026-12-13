@@ -14,6 +14,7 @@ import { LuFileDown } from "react-icons/lu";
 import ReportDateField from "../../form/ReportDateField";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface ProductRow {
@@ -157,6 +158,12 @@ const COLUMN_DEFS = [
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
 
+// Purchase-price columns, hidden from a user without "Allow to Buy price".
+const BUY_KEYS: ColumnKey[] = ["buyPrice", "buyStockValue"];
+
+// Summary tile row width; the buy tile drops out when buy price is hidden.
+const TILE_GRID_SM: Record<3 | 4, string> = { 3: "sm:grid-cols-3", 4: "sm:grid-cols-4" };
+
 // Product details the row shows as text; a missing one reads "N/A".
 const DETAIL_COLUMNS = ["productName", "barcode", "color", "size"] as const;
 type DetailKey = (typeof DETAIL_COLUMNS)[number];
@@ -228,11 +235,18 @@ const PushSalesProductReport = () => {
   const printAllCtl = useReportPrintAll(previewOpen, { sheetRef: printRef, thermalRef });
   const { printAll } = printAllCtl;
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+  const [columnPrefs, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     Object.fromEntries(
       COLUMN_DEFS.map((c) => [c.key, !HIDDEN_BY_DEFAULT.includes(c.key)]),
     ) as Record<ColumnKey, boolean>,
   );
+  const { visible: visibleColumns, columnDefs: drawerColumns, canSeeBuyPrice } = useBuyPriceColumns(
+    columnPrefs,
+    COLUMN_DEFS,
+    BUY_KEYS,
+  );
+  // The 80mm slip lists every number column; drop the buy-price ones when not allowed.
+  const thermalNumberColumns = NUMBER_COLUMNS.filter((k) => canSeeBuyPrice || !BUY_KEYS.includes(k));
 
   const applyPreset = (preset: DatePreset) => {
     setDatePreset(preset);
@@ -376,7 +390,7 @@ const PushSalesProductReport = () => {
   if (!portalTarget) return null;
 
   return createPortal(
-    <div className="flex h-[calc(100vh-72px)] gap-0 print:block print:h-auto">
+    <div className="flex h-[calc(100dvh-72px-1.5rem)] gap-0 md:h-[calc(100dvh-72px-2rem)] print:block print:h-auto">
       <PageMeta title="Push Sales Product Report - Baig Ecommerce" description="In-stock products that are not selling, with their stock value" />
 
       {/* Toolbar */}
@@ -496,11 +510,11 @@ const PushSalesProductReport = () => {
 
             {/* Summary tiles */}
             {totals && (
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 print:hidden">
+              <div className={`mt-4 grid grid-cols-2 gap-3 ${TILE_GRID_SM[canSeeBuyPrice ? 4 : 3]} print:hidden`}>
                 {([
                   { label: "Products", value: totals.count, isCount: true },
                   { label: "Stock Qty", value: totals.totalStockQty, isCount: true },
-                  { label: "Buy Stock Value", value: totals.totalBuyStockValue },
+                  ...(canSeeBuyPrice ? [{ label: "Buy Stock Value", value: totals.totalBuyStockValue }] : []),
                   { label: "Profit Value", value: totals.totalProfitValue, isProfit: true },
                 ] as { label: string; value: number; isProfit?: boolean; isCount?: boolean }[]).map((s) => (
                   <div key={s.label} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-center dark:border-gray-700 dark:bg-gray-800">
@@ -651,7 +665,7 @@ const PushSalesProductReport = () => {
 
             {/* Pagination — always shown */}
             {pagination && (
-              <div className="mt-4 flex items-center justify-between print:hidden">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   Page {pagination.page} of {pagination.totalPages} · {pagination.total} records
                 </p>
@@ -728,8 +742,8 @@ const PushSalesProductReport = () => {
 
           {previewOpen && !isThermal && (
             <div
-              className="no-scrollbar min-h-0 flex-1 overflow-y-auto"
-              onClick={(e) => e.stopPropagation()}
+              className="no-scrollbar min-h-0 w-full flex-1 overflow-auto px-3"
+              onClick={(e) => { if (e.target !== e.currentTarget) e.stopPropagation(); }}
             >
               <div
                 className="mx-auto bg-white shadow-lg"
@@ -784,7 +798,7 @@ const PushSalesProductReport = () => {
                 <span className="th-label">Barcode</span>
                 <span className="th-value">{row.barcode || NA}</span>
               </div>
-              {NUMBER_COLUMNS.map((k) => (
+              {thermalNumberColumns.map((k) => (
                 <div key={k} className="th-row">
                   <span className="th-label">{COLUMN_DEFS.find((c) => c.key === k)?.label}</span>
                   <span className="th-value">{isQty(k) ? "" : "৳"}{cell(k, row[k])}</span>
@@ -795,7 +809,7 @@ const PushSalesProductReport = () => {
 
           {totals && (
             <div className="th-summary">
-              {NUMBER_COLUMNS.map((k) => (
+              {thermalNumberColumns.map((k) => (
                 <div key={k} className={`th-summary-row ${k === "profitValue" ? "th-grand" : ""}`}>
                   <span>{COLUMN_DEFS.find((c) => c.key === k)?.label}</span>
                   <span>{isQty(k) ? "" : "৳"}{cell(k, totals[TOTAL_FIELD[k]])}</span>
@@ -920,7 +934,7 @@ const PushSalesProductReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

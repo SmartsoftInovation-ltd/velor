@@ -8,6 +8,8 @@ const {
   queryTransaction,
 } = require("../integrations/sslcommerz");
 const { claimCouponUse, releaseCouponUse } = require("../utils/coupon.util");
+const { bumpNsVersion } = require("../utils/cache.util");
+const { enqueueOrderNotifications } = require("./orderNotification.service");
 
 /**
  * Online payment (SSLCommerz) for an order, from opening the gateway session
@@ -63,11 +65,18 @@ const stockOf = (item) =>
     ? { model: Variant, id: idOf(item.variant), field: "stockVariant" }
     : { model: Product, id: idOf(item.product), field: "stock" };
 
+// The storefront's stock and "best sellers" are cached in these namespaces
+const refreshCatalogue = async () => {
+  await bumpNsVersion("product");
+  await bumpNsVersion("variant");
+};
+
 const restoreStock = async (items = []) => {
   for (const item of items) {
     const { model, id, field } = stockOf(item);
     await model.updateOne({ _id: id }, { $inc: { [field]: item.quantity, totalSales: -item.quantity } });
   }
+  if (items.length) await refreshCatalogue();
 };
 
 // Takes the order's stock again; all or nothing. False when a line is short.
@@ -85,6 +94,7 @@ const retakeStock = async (items = []) => {
     }
     taken.push(item);
   }
+  if (taken.length) await refreshCatalogue();
   return true;
 };
 
@@ -188,6 +198,8 @@ const settlePayment = async (valId) => {
   }
 
   await Order.updateOne({ _id: order._id }, { $set: { orderStatus } });
+  // Paid: now the shopper gets the order SMS and email (once; this caller won the update)
+  await enqueueOrderNotifications(order);
   return { result: "success", order };
 };
 
@@ -258,6 +270,9 @@ const reconcilePayment = async (order, unpaidAs = "failed") => {
 };
 
 module.exports = {
+  restoreStock,
+  retakeStock,
+  refreshCatalogue,
   startPayment,
   settlePayment,
   releasePayment,

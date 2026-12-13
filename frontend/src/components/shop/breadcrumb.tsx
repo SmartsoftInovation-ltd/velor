@@ -13,7 +13,7 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
           const first = index === 0;
 
           return (
-            <li key={item.label} className="flex items-center gap-1">
+            <li key={item.label} className="flex min-w-0 max-w-full items-center gap-1">
               {item.href && !last ? (
                 <Link
                   href={item.href}
@@ -28,7 +28,8 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
               ) : (
                 <span
                   aria-current={last ? "page" : undefined}
-                  className="rounded-md bg-bg-sunken px-2 py-1 font-medium text-text-primary"
+                  title={item.label}
+                  className="block max-w-full truncate rounded-md bg-bg-sunken px-2 py-1 font-medium text-text-primary sm:max-w-md"
                 >
                   {item.label}
                 </span>

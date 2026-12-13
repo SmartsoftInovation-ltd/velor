@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { FiArrowUpRight, FiClock, FiPackage, FiRepeat, FiShoppingCart } from "react-icons/fi";
+import { FiArrowUpRight, FiClock, FiGlobe, FiPackage, FiRepeat, FiShoppingCart } from "react-icons/fi";
 import { useAuth } from "../../../context/AuthContext";
 
 interface QuickAction {
@@ -23,6 +23,9 @@ const QUICK_ACTIONS: QuickAction[] = [
 const WelcomeBar = ({ subtitle, toolbar }: { subtitle?: ReactNode; toolbar?: ReactNode }) => {
   const { tenant, can } = useAuth();
   const actions = QUICK_ACTIONS.filter((a) => can(a.module, a.action));
+  // Same fallback as the Platform Console preview link: local dev has no store domain
+  const websiteUrl = tenant?.storefrontUrl || import.meta.env.VITE_STOREFRONT_PREVIEW_URL || null;
+  const hasShortcuts = actions.length > 0 || !!websiteUrl;
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-accent-100 bg-gradient-to-r from-accent-50 via-white to-white px-5 py-4 shadow-theme-xs dark:border-accent-500/20 dark:from-accent-500/10 dark:via-white/[0.03] dark:to-white/[0.03]">
@@ -46,7 +49,7 @@ const WelcomeBar = ({ subtitle, toolbar }: { subtitle?: ReactNode; toolbar?: Rea
         </div>
 
         <div className="flex flex-wrap items-center gap-3 xl:justify-end">
-          {actions.length > 0 && (
+          {hasShortcuts && (
             <nav aria-label="Quick actions" className="flex flex-wrap items-center gap-2">
               {actions.map((a) => (
                 <Link
@@ -61,9 +64,23 @@ const WelcomeBar = ({ subtitle, toolbar }: { subtitle?: ReactNode; toolbar?: Rea
                   <FiArrowUpRight aria-hidden className="size-3.5 opacity-60 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100" />
                 </Link>
               ))}
+              {websiteUrl && (
+                <a
+                  href={websiteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group inline-flex h-10 items-center gap-2 rounded-xl bg-white pl-2 pr-3.5 text-sm font-semibold text-accent-700 shadow-theme-xs ring-1 ring-inset ring-accent-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-accent-50 focus:outline-none focus-visible:ring-3 focus-visible:ring-accent-500/40 active:translate-y-0 active:scale-[0.97] dark:bg-white/5 dark:text-accent-400 dark:ring-accent-500/30 dark:hover:bg-accent-500/10"
+                >
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-accent-50 text-[15px] transition-colors group-hover:bg-accent-100 dark:bg-accent-500/15">
+                    <FiGlobe />
+                  </span>
+                  Website
+                  <FiArrowUpRight aria-hidden className="size-3.5 opacity-60 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100" />
+                </a>
+              )}
             </nav>
           )}
-          {actions.length > 0 && toolbar && <span aria-hidden className="hidden h-8 w-px bg-gray-200 xl:block dark:bg-white/10" />}
+          {hasShortcuts && toolbar && <span aria-hidden className="hidden h-8 w-px bg-gray-200 xl:block dark:bg-white/10" />}
           {toolbar && <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">{toolbar}</div>}
         </div>
       </div>

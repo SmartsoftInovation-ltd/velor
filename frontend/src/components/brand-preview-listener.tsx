@@ -47,7 +47,8 @@ export function BrandPreviewListener({ parentOrigin }: { parentOrigin: string })
         return;
       }
       if (event.data?.type !== "brand-preview:color") return;
-      const css = brandThemeCss(event.data.color);
+      // An empty or missing secondary keeps it following the primary
+      const css = brandThemeCss(event.data.color, event.data.secondary);
       if (!css) return;
 
       let style = document.getElementById(STYLE_ID);

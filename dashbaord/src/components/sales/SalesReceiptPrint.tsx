@@ -745,7 +745,7 @@ const SalesReceiptPrint = () => {
       {/* Settings modal */}
       {showSettings && (
         <div
-          className="fixed inset-0 z-9999 flex items-center justify-center bg-black/50 print:hidden"
+          className="fixed inset-0 z-[100020] flex items-center justify-center bg-black/50 print:hidden"
           onClick={() => setShowSettings(false)}
         >
           <div

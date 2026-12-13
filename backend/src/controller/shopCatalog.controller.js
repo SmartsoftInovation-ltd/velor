@@ -7,7 +7,7 @@ const { asynchandeler } = require("../lib/asyncHandeler");
 const { apiResponse } = require("../utils/apiResponse");
 const { statusCodes } = require("../constant/constant");
 const { getTenantId } = require("../tenancy/context");
-const { buildCacheKey, getCache, setCache } = require("../utils/cache.util");
+const { buildCacheKey, getCache, getNsVersion, setCache } = require("../utils/cache.util");
 
 /**
  * The storefront's view of the catalogue.
@@ -42,7 +42,7 @@ const url = (image) => image?.url || "";
 const urls = (images) => (images || []).map(url).filter(Boolean);
 // "N/A" is the dashboard's placeholder for "no size" / "no colour"
 const real = (value) => (value && value !== "N/A" ? value : "");
-const ref = (doc) => (doc ? { _id: doc._id, name: doc.name, slug: doc.slug } : null);
+const ref = (doc) => (doc ? { name: doc.name, slug: doc.slug } : null);
 const unique = (values) => [...new Set(values.filter(Boolean))];
 
 const toVariant = (v) => ({
@@ -55,9 +55,22 @@ const toVariant = (v) => ({
   price: v.retailPrice ?? 0,
   stock: v.stockVariant ?? 0,
   image: url(v.thumbnail) || urls(v.image)[0] || "",
-  // The option's own photos, shown when the shopper picks it
-  gallery: unique([url(v.thumbnail), ...urls(v.image)]),
+  // Read by withSale to price it, never sent to the shop
+  discount: v.discount ?? null,
 });
+
+/**
+ * Units sold, for "best sellers". A counter sale counts in posSold and a web
+ * order in totalSales (taken at checkout, given back when the order is
+ * cancelled or deleted). A product with variants is sold through them, so its
+ * own counters stay 0 (or double up a variant line): it sums its variants,
+ * inactive ones included since their units were still sold.
+ */
+const unitsSold = (doc) => Math.max(0, (doc?.posSold ?? 0) + (doc?.totalSales ?? 0));
+const soldOf = (p) =>
+  p.variantType === "multipleVariant"
+    ? (p.variant || []).reduce((sum, v) => sum + unitsSold(v), 0)
+    : unitsSold(p);
 
 const toStorefront = (p) => {
   const variants = p.variantType === "multipleVariant"
@@ -84,40 +97,44 @@ const toStorefront = (p) => {
     variants,
     sku: p.sku || "",
     rating: p.rating ?? 0,
-    sold: (p.posSold ?? 0) + (p.webSold ?? 0),
+    reviewCount: p.reviewCount ?? 0,
+    sold: soldOf(p),
     specifications: p.specifications || "",
     warrantyInformation: p.warrantyInformation || "",
     shippingInformation: p.shippingInformation || "",
     createdAt: p.createdAt,
+    discount: p.discount ?? null,
   };
 };
 
 const PRODUCT_FIELDS =
   "slug name description brand category subcategory variant variantType thumbnail image size color " +
-  "stock retailPrice sku rating posSold webSold specifications warrantyInformation shippingInformation createdAt";
-const VARIANT_FIELDS = "slug variantName sku size color stockVariant retailPrice thumbnail image isActive";
+  "stock retailPrice sku rating reviewCount posSold totalSales specifications warrantyInformation shippingInformation createdAt sizeChart discount";
+const VARIANT_FIELDS =
+  "slug variantName sku size color stockVariant retailPrice thumbnail image isActive sizeChart posSold totalSales discount";
 
 const findProducts = (filter) =>
   Product.find({ ...filter, isActive: { $ne: false } })
     .select(PRODUCT_FIELDS)
-    .populate("brand category subcategory", "name slug")
+    .populate("brand category subcategory", "name slug sizeChart")
     .populate({ path: "variant", select: VARIANT_FIELDS })
     .sort({ createdAt: -1 })
     .lean();
 
 /**
- * Puts a running flash sale's prices on storefront products. Done per
- * response, after the cache, so a sale starts and ends on the minute. An item
- * on sale keeps its retail price as `compareAtPrice`.
+ * Puts a running flash sale's and the applicable catalogue discounts' prices
+ * on storefront products. Done per response, after the cache, so a sale or a
+ * discount starts, ends or is switched off on the next request. An item on
+ * sale keeps its retail price as `compareAtPrice`.
  */
 const withSale = (products, priceFor) =>
-  products.map((p) => {
+  products.map(({ discount, ...p }) => {
     if (!p.variants.length) {
-      const sale = priceFor({ productId: p._id, retailPrice: p.price });
+      const sale = priceFor({ productId: p._id, retailPrice: p.price, discountId: discount });
       return sale === null ? { ...p, compareAtPrice: null } : { ...p, price: sale, maxPrice: sale, compareAtPrice: p.price };
     }
-    const variants = p.variants.map((v) => {
-      const sale = priceFor({ productId: p._id, variantId: v._id, retailPrice: v.price });
+    const variants = p.variants.map(({ discount: variantDiscount, ...v }) => {
+      const sale = priceFor({ productId: p._id, variantId: v._id, retailPrice: v.price, discountId: variantDiscount });
       return sale === null ? { ...v, compareAtPrice: null } : { ...v, price: sale, compareAtPrice: v.price };
     });
     // The card shows the cheapest option, struck through when that option is on sale
@@ -165,80 +182,57 @@ exports.products = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.OK, "Products", { products: withSale(products, priceFor) });
 });
 
-const toChart = (c) => ({
-  _id: c._id,
-  name: c.name,
-  description: c.description || "",
-  videoUrl: c.videoUrl || "",
-  columns: (c.columns || []).map((col) => ({ label: col.label, unit: col.unit === "unitless" ? "" : col.unit })),
-  rows: (c.rows || []).map((row) => ({ label: row.label, values: row.values })),
-});
-
-const has = (list, id) => Boolean(id) && (list || []).some((x) => String(x) === String(id));
-
 /**
- * The size charts that apply to a product, most specific first: a chart for
- * the variant, then the product, its subcategory, category and brand. Read per
- * request rather than cached with the product, so a chart saved in the
- * dashboard shows at once. Each variant gets `sizeChartId`, and the product
- * the one its variants fall back to.
+ * The size chart a shopper sees for a product. A chart is linked in the
+ * dashboard to a variant, the product, its subcategory, category or brand
+ * (sizeChart.controller writes the link onto that document); the most
+ * specific active one wins. Only the table goes out, not who made it.
  */
-const withSizeCharts = async (product) => {
-  const variantIds = product.variants.map((v) => v._id);
-  const ids = {
-    product: product._id,
-    subCategory: product.subcategory?._id,
-    category: product.category?._id,
-    brand: product.brand?._id,
-  };
-  const charts = await SizeChart.find({
-    isActive: true,
-    $or: [
-      { applicableLevel: "variant", applicableVariants: { $in: variantIds } },
-      { applicableLevel: "product", applicableProducts: ids.product },
-      ...(ids.subCategory ? [{ applicableLevel: "subCategory", applicableSubCategories: ids.subCategory }] : []),
-      ...(ids.category ? [{ applicableLevel: "category", applicableCategories: ids.category }] : []),
-      ...(ids.brand ? [{ applicableLevel: "brand", applicableBrands: ids.brand }] : []),
-    ],
-  })
-    .sort({ createdAt: -1 })
+const resolveSizeChart = async (p) => {
+  const candidates = [
+    ...(p.variant || []).filter((v) => v && v.isActive !== false).map((v) => v.sizeChart),
+    p.sizeChart,
+    p.subcategory?.sizeChart,
+    p.category?.sizeChart,
+    p.brand?.sizeChart,
+  ].filter(Boolean).map(String);
+  if (!candidates.length) return null;
+
+  const charts = await SizeChart.find({ _id: { $in: unique(candidates) }, isActive: true })
+    .select("name description columns rows videoUrl")
     .lean();
+  const byId = new Map(charts.map((c) => [String(c._id), c]));
+  const chart = candidates.map((id) => byId.get(id)).find(Boolean);
+  if (!chart) return null;
 
-  const listOf = { product: "applicableProducts", subCategory: "applicableSubCategories", category: "applicableCategories", brand: "applicableBrands" };
-  const productChart = ["product", "subCategory", "category", "brand"]
-    .map((level) => charts.find((c) => c.applicableLevel === level && has(c[listOf[level]], ids[level])))
-    .find(Boolean);
-
-  const used = new Map();
-  const use = (chart) => {
-    if (!chart) return null;
-    used.set(String(chart._id), toChart(chart));
-    return chart._id;
+  return {
+    name: chart.name,
+    description: chart.description || "",
+    columns: (chart.columns || []).map((c) => ({ label: c.label, unit: c.unit === "unitless" ? "" : c.unit })),
+    rows: (chart.rows || []).map((row) => ({ label: row.label, values: row.values || [] })),
+    videoUrl: chart.videoUrl || "",
   };
-  const variants = product.variants.map((v) => ({
-    ...v,
-    sizeChartId: use(charts.find((c) => c.applicableLevel === "variant" && has(c.applicableVariants, v._id)) || productChart),
-  }));
-  return { ...product, variants, sizeChartId: use(productChart), sizeCharts: [...used.values()] };
 };
 
-// GET /shop/products/:slug: one active product with its variants
+// GET /shop/products/:slug: one active product with its variants and size chart
 exports.product = asynchandeler(async (req, res) => {
   requireStore();
   const slug = String(req.params.slug || "").toLowerCase();
-  const cacheKey = await buildCacheKey(NS, `storefront:slug:${slug}`);
+  // A size chart edit bumps its own namespace, not the product one
+  const chartVersion = await getNsVersion("sizechart");
+  const cacheKey = await buildCacheKey(NS, `storefront:slug:${slug}:chart${chartVersion}`);
   let product = await getCache(cacheKey);
 
   if (!product) {
     const [found] = await findProducts({ slug }).limit(1);
     if (!found) throw new customError("Product not found", statusCodes.NOT_FOUND);
-    product = toStorefront(found);
+    product = { ...toStorefront(found), sizeChart: await resolveSizeChart(found) };
     await setCache(cacheKey, product, CACHE_TTL);
   }
 
   const { priceFor } = await currentPricing();
   const [priced] = withSale([product], priceFor);
-  return apiResponse.sendSuccess(res, statusCodes.OK, "Product", { product: await withSizeCharts(priced) });
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Product", { product: priced });
 });
 
 // GET /shop/limited-offers: the seller's picks under Website Management →

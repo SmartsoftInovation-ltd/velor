@@ -8,8 +8,21 @@ vi.mock("../context/AuthContext", () => ({ useAuth: () => ({ isSuperAdmin: true,
 vi.mock("./sidebarNav", () => ({
   useSidebarSections: () => [
     { title: "Menu", items: [{ name: "Dashboard", icon: <span />, path: "/" }], type: "main", menuType: "main" },
+    {
+      title: "Platform Console",
+      label: "Platform Console",
+      items: [{ name: "Platform Console", icon: <span />, subItems: [{ name: "Sellers", path: "/platform/sellers" }] }],
+      type: "platformConsole",
+    },
   ],
 }));
+
+// The submenu rail measures itself; jsdom has no ResizeObserver
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
 
 const Toggle = () => {
   const { toggleSidebar } = useSidebar();
@@ -72,5 +85,27 @@ describe("AppSidebar collapse and hover", () => {
     fireEvent.mouseLeave(aside);
 
     expect(aside.className).toContain("w-[232px]");
+  });
+});
+
+describe("AppSidebar inside the Platform Console", () => {
+  const renderAt = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <SidebarProvider>
+          <AppSidebar />
+        </SidebarProvider>
+      </MemoryRouter>,
+    );
+
+  it("shows only the Platform Console menu on a console page", () => {
+    renderAt("/platform/sellers");
+    expect(screen.getByText("Sellers")).toBeInTheDocument();
+    expect(screen.queryByText("Dashboard")).toBeNull();
+  });
+
+  it("shows the store's menu everywhere else", () => {
+    renderAt("/incomplete-order-list");
+    expect(screen.getByText("Dashboard")).toBeInTheDocument();
   });
 });

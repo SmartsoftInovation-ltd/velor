@@ -31,7 +31,7 @@ export default async function Home() {
       <JsonLd data={storeJsonLd(name, requestOrigin(requestHeaders) ?? "", store?.logo)} />
       {/* The one h1: the slides are promotions, there may be several or none */}
       <h1 className="sr-only">{name}</h1>
-      {slides.length > 0 && <HeroCarousel slides={slides} />}
+      {slides.length > 0 && <HeroCarousel slides={slides} bannerLayout={store?.bannerLayout} />}
       <TrustBadges />
       <CategoryGrid />
       <NewArrivals />

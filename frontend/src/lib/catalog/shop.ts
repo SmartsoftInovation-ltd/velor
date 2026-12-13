@@ -7,7 +7,7 @@ import type {
   SortOption,
 } from "./types";
 
-export const PAGE_SIZE = 9;
+export const PAGE_SIZE = 12;
 
 const AVAILABILITY_STATES: Availability[] = ["in-stock", "out-of-stock", "offer"];
 

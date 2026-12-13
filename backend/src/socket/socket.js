@@ -19,10 +19,12 @@ const authenticate = async (socket, next) => {
       const User = require("../models/user.model");
       const { resolveTokenSession } = require("../middleware/authMiddleware");
       const { user, tenant } = await resolveTokenSession(token, (id) =>
-        User.findById(id).select("_id tokenVersion isActive isBlocked roles"),
+        User.findById(id).select("_id tokenVersion isActive isBlocked roles accountType"),
       );
       if (!user.isActive || user.isBlocked) return next(unauthorized());
-      socket.data = { userId: String(user._id), tenantId: String(tenant._id), staff: user.roles?.length > 0 };
+      const { isStaff } = require("../utils/accountType.util");
+      // Only a dashboard account joins the staff rooms
+      socket.data = { userId: String(user._id), tenantId: String(tenant._id), staff: isStaff(user) };
       return next();
     }
 

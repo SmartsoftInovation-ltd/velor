@@ -391,7 +391,7 @@ const SalesInvoiceReport = () => {
   if (!portalTarget) return null;
 
   return createPortal(
-    <div className="flex h-[calc(100vh-72px)] gap-0 print:block print:h-auto">
+    <div className="flex h-[calc(100dvh-72px-1.5rem)] gap-0 md:h-[calc(100dvh-72px-2rem)] print:block print:h-auto">
       <PageMeta title="Sales Invoice Report - Baig Ecommerce" description="Sales invoice report" />
 
       {/* Toolbar */}
@@ -722,7 +722,7 @@ const SalesInvoiceReport = () => {
 
             {/* Pagination — always shown */}
             {pagination && (
-              <div className="mt-4 flex items-center justify-between print:hidden">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   Page {pagination.page} of {pagination.totalPages} · {pagination.total} records
                 </p>
@@ -840,8 +840,8 @@ const SalesInvoiceReport = () => {
 
           {previewOpen && !isThermal && (
             <div
-              className="no-scrollbar min-h-0 flex-1 overflow-y-auto"
-              onClick={(e) => e.stopPropagation()}
+              className="no-scrollbar min-h-0 w-full flex-1 overflow-auto px-3"
+              onClick={(e) => { if (e.target !== e.currentTarget) e.stopPropagation(); }}
             >
               <div
                 className="mx-auto bg-white shadow-lg"

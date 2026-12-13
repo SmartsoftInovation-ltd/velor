@@ -490,7 +490,7 @@ const CreateSizeGuide = () => {
                                 type="text" 
                                 value={col.label} 
                                 onChange={(e) => updateColumn(idx, "label", e.target.value)}
-                                className="bg-transparent font-black uppercase text-xs tracking-wider text-gray-700 dark:text-gray-200 outline-none border-b border-transparent focus:border-brand-500 py-0.5 w-full focus:bg-white dark:focus:bg-gray-900 px-1 rounded transition-colors"
+                                className="bg-transparent font-black uppercase text-base md:text-xs tracking-wider text-gray-700 dark:text-gray-200 outline-none border-b border-transparent focus:border-brand-500 py-0.5 w-full focus:bg-white dark:focus:bg-gray-900 px-1 rounded transition-colors"
                                 placeholder="Attribute"
                                 title="Click to rename attribute"
                               />
@@ -533,7 +533,7 @@ const CreateSizeGuide = () => {
                             type="text" 
                             value={row.label} 
                             onChange={(e) => updateRowLabel(rIdx, e.target.value)} 
-                            className="w-full h-9 px-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-bold text-center outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500/10 text-gray-700 dark:text-white"
+                            className="w-full h-9 px-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-base md:text-xs font-bold text-center outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500/10 text-gray-700 dark:text-white"
                             placeholder="e.g. S"
                           />
                         </td>
@@ -548,7 +548,7 @@ const CreateSizeGuide = () => {
                               onChange={(e) => updateRowValue(rIdx, cIdx, e.target.value)}
                               placeholder="0.0"
                               step="0.1"
-                              className="w-full h-9 px-3 rounded-xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 text-xs font-semibold outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500/10 text-gray-700 dark:text-white"
+                              className="w-full h-9 px-3 rounded-xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 text-base md:text-xs font-semibold outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500/10 text-gray-700 dark:text-white"
                               onFocus={() => setActiveHighlightCol(col.key)}
                               onBlur={() => setActiveHighlightCol(null)}
                             />
@@ -630,7 +630,7 @@ const CreateSizeGuide = () => {
                 <textarea 
                   value={formData.measurementGuide} 
                   onChange={(e) => setFormData(p => ({ ...p, measurementGuide: e.target.value }))}
-                  className="w-full h-24 p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs outline-none focus:ring-2 focus:ring-brand-500/10 text-gray-700 dark:text-gray-200 resize-none placeholder:text-gray-400"
+                  className="w-full h-24 p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-base md:text-xs outline-none focus:ring-2 focus:ring-brand-500/10 text-gray-700 dark:text-gray-200 resize-none placeholder:text-gray-400"
                   placeholder="Explain how users should measure chest/waist..."
                 />
               </div>
@@ -708,7 +708,7 @@ const CreateSizeGuide = () => {
                     value={userMeasurementChest} 
                     onChange={(e) => setUserMeasurementChest(e.target.value)} 
                     placeholder={previewUnit === "inch" ? "e.g. 38" : "e.g. 96"}
-                    className="w-full h-10 px-3 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-brand-400 text-xs text-white font-bold transition-all placeholder:text-white/20"
+                    className="w-full h-10 px-3 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-brand-400 text-base md:text-xs text-white font-bold transition-all placeholder:text-white/20"
                     onFocus={() => setActiveHighlightCol("chest")}
                     onBlur={() => setActiveHighlightCol(null)}
                   />
@@ -720,7 +720,7 @@ const CreateSizeGuide = () => {
                     value={userMeasurementWaist} 
                     onChange={(e) => setUserMeasurementWaist(e.target.value)} 
                     placeholder={previewUnit === "inch" ? "e.g. 32" : "e.g. 81"}
-                    className="w-full h-10 px-3 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-brand-400 text-xs text-white font-bold transition-all placeholder:text-white/20"
+                    className="w-full h-10 px-3 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-brand-400 text-base md:text-xs text-white font-bold transition-all placeholder:text-white/20"
                     onFocus={() => setActiveHighlightCol("waist")}
                     onBlur={() => setActiveHighlightCol(null)}
                   />

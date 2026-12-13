@@ -14,6 +14,13 @@ const RESEND_AFTER_SECONDS = 60;
 
 const key = (challengeId) => `platform:otp:${challengeId}`;
 
+// What a code is for. A sign-in code never resets a password, nor the other way round.
+const PURPOSES = {
+  login: (code) => `Your Platform Console code is ${code}. It expires in 5 minutes. Do not share it with anyone.`,
+  reset: (code) =>
+    `Your Platform Console password reset code is ${code}. It expires in 5 minutes. If you did not ask for it, ignore this message.`,
+};
+
 // The operator's own phone. PLATFORM_ADMIN_PHONE only covers accounts saved
 // before operators had a phone, so they can still sign in and add one.
 const operatorPhone = (user) => user?.phone?.trim() || process.env.PLATFORM_ADMIN_PHONE?.trim() || null;
@@ -30,7 +37,7 @@ const maskPhone = (phone) => `${phone.slice(0, 2)}${"*".repeat(Math.max(0, phone
  * client needs to show the code screen. Throws when there is no phone to send to
  * or the SMS provider rejects the message.
  */
-const startChallenge = async (user) => {
+const startChallenge = async (user, { purpose = "login" } = {}) => {
   const phone = operatorPhone(user);
   if (!phone) throw new Error("The operator has no phone and PLATFORM_ADMIN_PHONE is not configured");
 
@@ -39,13 +46,13 @@ const startChallenge = async (user) => {
 
   await cache.set(
     key(challengeId),
-    JSON.stringify({ sub: user._id.toString(), hash: hashCode(challengeId, code), attempts: 0, createdAt: Date.now() }),
+    JSON.stringify({ sub: user._id.toString(), purpose, hash: hashCode(challengeId, code), attempts: 0, createdAt: Date.now() }),
     "EX",
     TTL_SECONDS,
   );
 
   try {
-    await sendPlatformSms(phone, `Your Platform Console code is ${code}. It expires in 5 minutes. Do not share it with anyone.`);
+    await sendPlatformSms(phone, PURPOSES[purpose](code));
   } catch (error) {
     await cache.del(key(challengeId));
     throw error;
@@ -62,13 +69,15 @@ const VERIFY_FAILED = { ok: false };
  *
  * @returns {Promise<{ ok: true, sub: string } | { ok: false }>}
  */
-const verifyChallenge = async (challengeId, code) => {
+const verifyChallenge = async (challengeId, code, purpose = "login") => {
   if (!challengeId || !/^\d{6}$/.test(String(code || ""))) return VERIFY_FAILED;
 
   const raw = await cache.get(key(challengeId));
   if (!raw) return VERIFY_FAILED;
 
   const challenge = JSON.parse(raw);
+  // Challenges saved before purposes existed were all sign-ins
+  if ((challenge.purpose || "login") !== purpose) return VERIFY_FAILED;
   const expected = Buffer.from(challenge.hash, "hex");
   const given = Buffer.from(hashCode(challengeId, code), "hex");
 
@@ -99,6 +108,20 @@ const isTooSoonToResend = async (challengeId) => {
   return Date.now() - createdAt < RESEND_AFTER_SECONDS * 1000;
 };
 
+/**
+ * What a reset request answers for a phone no operator has: the same shape as
+ * a real challenge, so the answer never tells whether the number is on file.
+ * Nothing is stored, so no code can ever match it.
+ */
+const decoyChallenge = (phone) => ({ challengeId: crypto.randomUUID(), phone: maskPhone(phone), expiresInSeconds: TTL_SECONDS });
+
+/**
+ * One password reset text per phone per RESEND_AFTER_SECONDS, whether or not
+ * the phone is on file. False when one went out too recently.
+ */
+const claimResetSlot = async (phone) =>
+  (await cache.set(`platform:reset-cooldown:${phone}`, "1", "EX", RESEND_AFTER_SECONDS, "NX")) === "OK";
+
 const discardChallenge = (challengeId) => (challengeId ? cache.del(key(challengeId)) : Promise.resolve(0));
 
 module.exports = {
@@ -106,6 +129,8 @@ module.exports = {
   verifyChallenge,
   isTooSoonToResend,
   discardChallenge,
+  decoyChallenge,
+  claimResetSlot,
   operatorPhone,
   TTL_SECONDS,
   RESEND_AFTER_SECONDS,

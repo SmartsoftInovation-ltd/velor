@@ -6,6 +6,7 @@ const { asynchandeler } = require("../lib/asyncHandeler");
 const { statusCodes } = require("../constant/constant");
 const { runForTenant, runAsPlatform, getTenantId } = require("../tenancy/context");
 const { getTenantById, assertTenantActive } = require("../tenancy/tenantResolver");
+const { isStaff, isShopper } = require("../utils/accountType.util");
 
 const unauthorized = (message = "Unauthorized") => new customError(message, statusCodes.UNAUTHORIZED);
 
@@ -108,6 +109,11 @@ exports.authGuard = asynchandeler(async (req, res, next) => {
     throw new customError("Your account is no longer active", 401);
   }
 
+  // The account decides, not only the token: a website account never reaches
+  // the dashboard, even with a token issued before tokens carried an audience
+  // (those read as "staff" above) or any other way it got one.
+  if (!isStaff(user)) throw unauthorized("This session cannot be used here");
+
   req.user = user;
   if (tenant) req.tenant = tenant;
   continueInTenant(tenant, next);
@@ -135,7 +141,7 @@ const optionalAuth = asynchandeler(async (req, res, next) => {
   try {
     session = await resolveTokenSession(token, (id) =>
       // roles tells staff from a shopper (forAudience in utils/publicProduct.js)
-      User.findById(id).select("_id tokenVersion isActive isBlocked roles"),
+      User.findById(id).select("_id tokenVersion isActive isBlocked roles accountType"),
     );
   } catch {
     return next(); // anonymous, not rejected
@@ -169,6 +175,9 @@ const shopperGuard = asynchandeler(async (req, res, next) => {
   if (user.isBlocked || !user.isActive) {
     throw new customError("Your account is no longer active", 401);
   }
+
+  // A dashboard account never acts as a shopper, whatever its token says
+  if (!isShopper(user)) throw unauthorized("This session cannot be used here");
 
   req.user = user;
   if (tenant) req.tenant = tenant;

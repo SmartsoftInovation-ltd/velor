@@ -81,6 +81,9 @@ export type Store = {
   name: string;
   logo: string;
   primaryColor: string;
+  secondaryColor: string;
+  /** The footer band's color; empty keeps it black */
+  footerColor?: string;
   bannerLayout: string;
   cardLayout: string;
   gridColumns: string;
@@ -94,6 +97,30 @@ export type Store = {
   menuAlign: string;
   announcementEnabled: string;
   announcementText: string;
+} & Partial<StoreContact>;
+
+/**
+ * What the seller filled in under Settings → Site Information. Optional: a
+ * field the API does not send, or the seller left empty, is simply not shown.
+ */
+export type StoreContact = {
+  slogan: string;
+  businessType: string;
+  address: string;
+  phone: string;
+  secondaryPhone: string;
+  email: string;
+  businessHours: string;
+  googleMapLink: string;
+  facebookLink: string;
+  instagramLink: string;
+  whatsappLink: string;
+  messengerLink: string;
+  youtubeLink: string;
+  twitterLink: string;
+  linkedinLink: string;
+  /** Site Information's "Footer Text", for the copyright line */
+  footerText: string;
 };
 
 /**

@@ -380,6 +380,12 @@ const FlashSaleForm = lazy(() => import("./pages/WebsiteManagement/FlashSaleForm
 const AddSiteInfo = lazy(
   () => import("./pages/Settings/siteinformation/AddSiteInfo.tsx"),
 );
+const ReturnPolicy = lazy(
+  () => import("./pages/Settings/returnpolicy/ReturnPolicy.tsx"),
+);
+const AnnouncementBar = lazy(
+  () => import("./pages/Settings/announcement/AnnouncementBar.tsx"),
+);
 const SiteInfoList = lazy(
   () => import("./pages/Settings/siteinformation/SiteInfoList.tsx"),
 );
@@ -408,6 +414,12 @@ const SiteInfoView = lazy(
 );
 const OutletView = lazy(
   () => import("./pages/Settings/outletinformation/OutletView.tsx"),
+);
+const ContactMessageList = lazy(
+  () => import("./pages/Settings/contactmessage/ContactMessageList.tsx"),
+);
+const NewsletterSubscriberList = lazy(
+  () => import("./pages/Settings/newslettersubscriber/NewsletterSubscriberList.tsx"),
 );
 const OutletInfoList = lazy(
   () => import("./pages/Settings/outletinformation/OutletList.tsx"),
@@ -941,6 +953,8 @@ export default function App() {
 
                 {/* Side Information site info */}
                 <Route path="/add-site-info" element={<ProtectedRoute module="site-information" action="add"><AddSiteInfo /></ProtectedRoute>} />
+                <Route path="/return-policy" element={<ProtectedRoute module="site-information" action="view"><ReturnPolicy /></ProtectedRoute>} />
+                <Route path="/announcement-bar" element={<ProtectedRoute module="site-information" action="view"><AnnouncementBar /></ProtectedRoute>} />
                 <Route path="/site-info-list" element={<ProtectedRoute module="site-information" action="view"><SiteInfoList /></ProtectedRoute>} />
                 <Route
                   path="/update-site-info/:slug"
@@ -954,6 +968,8 @@ export default function App() {
                 {/* outlet information */}
                 <Route path="/add-outlet" element={<ProtectedRoute module="outlet-information" action="add"><AddOutletInfo /></ProtectedRoute>} />
                 <Route path="/outlet-list" element={<ProtectedRoute module="outlet-information" action="view"><OutletInfoList /></ProtectedRoute>} />
+                <Route path="/contact-messages" element={<ProtectedRoute module="site-information" action="view"><ContactMessageList /></ProtectedRoute>} />
+                <Route path="/newsletter-subscribers" element={<ProtectedRoute module="site-information" action="view"><NewsletterSubscriberList /></ProtectedRoute>} />
                 <Route
                   path="/update-outlet-info/:slug"
                   element={<OutletInformationUpdate />}

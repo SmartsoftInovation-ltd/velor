@@ -86,8 +86,12 @@ describe("sidebar order", () => {
     expect(links("Website Settings")).toEqual([
       "Create Website Info",
       "Website Info List",
+      "Return Policy",
+      "Announcement Bar",
       "Create Outlet Info",
       "Outlet Info List",
+      "Contact Messages",
+      "Newsletter Subscribers",
       "Create Web Banner",
       "Web Banner List",
       "Create Discount Banner",

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { FiEye, FiEyeOff, FiLock, FiShield, FiUser } from "react-icons/fi";
+import { FiEye, FiLock, FiShield, FiUser } from "react-icons/fi";
 import PageMeta from "../../components/common/PageMeta";
 import { errorMessage } from "../../platform/api";
 import { usePlatformAuth } from "../../platform/PlatformAuthContext";
@@ -13,43 +13,10 @@ import {
   Field,
   formatDate,
   inputClass,
+  MIN_OPERATOR_PASSWORD,
+  PasswordInput,
   primaryButtonClass,
 } from "./ui";
-
-const MIN_PASSWORD = 12;
-
-const PasswordInput = ({ id, value, onChange, autoComplete, placeholder }: {
-  id: string;
-  value: string;
-  onChange: (value: string) => void;
-  autoComplete: string;
-  placeholder?: string;
-}) => {
-  const [visible, setVisible] = useState(false);
-
-  return (
-    <div className="relative">
-      <FiLock className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-      <input
-        id={id}
-        type={visible ? "text" : "password"}
-        autoComplete={autoComplete}
-        placeholder={placeholder}
-        className={`${inputClass} pl-10 pr-11`}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      <button
-        type="button"
-        onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? "Hide password" : "Show password"}
-        className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 transition hover:text-gray-700 dark:hover:text-gray-300"
-      >
-        {visible ? <FiEyeOff className="size-4" /> : <FiEye className="size-4" />}
-      </button>
-    </div>
-  );
-};
 
 // An operator's own account. Separate from /platform/operators, which is a
 // superadmin managing other people: this page is every operator's own, support
@@ -86,7 +53,7 @@ const ProfilePage = () => {
     if (!name.trim()) return "Your name cannot be empty";
     if (!email.trim()) return "Your email cannot be empty";
     if (phoneChanged && !/^(\+?88)?01[3-9]\d{8}$/.test(phone.trim())) return "Enter a valid Bangladeshi mobile number (01XXXXXXXXX)";
-    if (password && password.length < MIN_PASSWORD) return `A new password needs at least ${MIN_PASSWORD} characters`;
+    if (password && password.length < MIN_OPERATOR_PASSWORD) return `A new password needs at least ${MIN_OPERATOR_PASSWORD} characters`;
     if (password && password !== confirmPassword) return "The two passwords do not match";
     if (needsCurrentPassword && !currentPassword) return "Enter your current password to confirm this change";
     if (!nameChanged && !emailChanged && !phoneChanged && !password) return "Nothing to save yet";
@@ -176,7 +143,7 @@ const ProfilePage = () => {
           </p>
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <Field id="profile-new-password" label="New password" hint={`At least ${MIN_PASSWORD} characters.`}>
+            <Field id="profile-new-password" label="New password" hint={`At least ${MIN_OPERATOR_PASSWORD} characters.`}>
               <PasswordInput id="profile-new-password" value={password} onChange={setPassword} autoComplete="new-password" />
             </Field>
             <Field id="profile-confirm-password" label="Repeat new password">

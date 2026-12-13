@@ -7,7 +7,16 @@ import { ApiError, apiFetch } from "@/lib/store-api";
  * different shops.
  */
 
-export type Shopper = { _id: string; name: string; email?: string; phone?: string; image?: string | null };
+export type Shopper = {
+  _id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  /** The photo's URL, or null when there is none (or it is still uploading) */
+  image?: string | null;
+  /** A new photo is on its way to the store's image storage */
+  imagePending?: boolean;
+};
 
 // The session cookies live on the shop's own domain, so each store keeps its own
 export const SESSION_COOKIE = "shop_session";
@@ -46,6 +55,41 @@ export const getMe = async (tenantHost: string, accessToken: string) =>
   ).user;
 
 export type SessionTokens = Pick<ShopperSession, "accessToken" | "refreshToken">;
+
+export type ProfileInput = { name: string; email: string; phone: string };
+
+// PATCH /shop/me — a blank email or phone removes it; one of them must stay
+export const updateShopper = async (tenantHost: string, who: Record<string, string>, input: ProfileInput) =>
+  (
+    await apiFetch<{ user: Shopper }>(tenantHost, "/shop/me", {
+      method: "PATCH",
+      headers: { ...who, "content-type": "application/json" },
+      body: JSON.stringify(input),
+    })
+  ).user;
+
+// POST /shop/me/photo — multipart field "image"; stored in the background
+export const uploadShopperPhoto = async (tenantHost: string, who: Record<string, string>, photo: Blob) => {
+  const body = new FormData();
+  body.append("image", photo, "photo.jpg");
+  return (await apiFetch<{ user: Shopper }>(tenantHost, "/shop/me/photo", { method: "POST", headers: who, body })).user;
+};
+
+// DELETE /shop/me/photo
+export const removeShopperPhoto = async (tenantHost: string, who: Record<string, string>) =>
+  (await apiFetch<{ user: Shopper }>(tenantHost, "/shop/me/photo", { method: "DELETE", headers: who })).user;
+
+// POST /shop/me/password — ends every other session and hands this one a fresh pair
+export const changeShopperPassword = (
+  tenantHost: string,
+  who: Record<string, string>,
+  input: { currentPassword: string; newPassword: string },
+) =>
+  apiFetch<SessionTokens>(tenantHost, "/shop/me/password", {
+    method: "POST",
+    headers: { ...who, "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
 
 // POST /shop/auth/refresh — a fresh pair for a refresh token the store still honours
 export const refreshShopper = (tenantHost: string, refreshToken: string) =>

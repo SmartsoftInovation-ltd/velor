@@ -7,6 +7,7 @@ import { Section } from "./section";
 import { SectionHeading } from "./section-heading";
 
 export async function CategoryGrid() {
+  // Every active category, however many the store has
   const categories = await getShopCategories(storeHostFrom(await headers()));
   // A store with no active categories (or an unreachable API) shows no section
   if (!categories.length) return null;
@@ -18,7 +19,6 @@ export async function CategoryGrid() {
         icon={<GridIcon />}
         title="Shop by category"
         description="Find what you need, one category at a time."
-        viewAllHref="/shop"
       />
 
       <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">

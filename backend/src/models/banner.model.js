@@ -26,7 +26,6 @@ const bannerSchema = new mongoose.Schema(
   {
     title: {
       type: String,
-      required: [true, "Banner title is required"],
       trim: true,
     },
     slug: {
@@ -68,8 +67,12 @@ const bannerSchema = new mongoose.Schema(
 //  Generate slug before saving
 
 bannerSchema.pre("save", function (next) {
-  if (this.isModified("title")) {
-    this.slug = slugify(this.title, { lower: true, strict: true });
+  // Title is optional: an untitled banner still needs a slug, since the
+  // dashboard views, edits and deletes banners by slug.
+  if (!this.slug || this.isModified("title")) {
+    this.slug =
+      slugify(this.title || "", { lower: true, strict: true }) ||
+      `banner-${this._id}`;
   }
   next();
 });

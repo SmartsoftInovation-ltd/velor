@@ -66,6 +66,10 @@ export interface DailyPoint {
 
 export interface TopProduct {
   name: string;
+  /** null when the line, its variant and its product all have none */
+  barcode: string | null;
+  size: string | null;
+  color: string | null;
   quantity: number;
   revenue: number;
 }
@@ -244,7 +248,8 @@ export interface DashboardSalesSummary {
   total: number;
   received: number;
   due: number;
-  profit: number;
+  /** Left out when the user lacks the "Allow to Total Sale Profit" option */
+  profit?: number;
   orders: number;
 }
 

@@ -14,6 +14,7 @@ import { LuFileDown } from "react-icons/lu";
 import ReportDateField from "../../form/ReportDateField";
 import { useReportPrintAll, useRunWhenAllRowsReady } from "../../../hooks/useReportPrintAll";
 import { sheetToPdf } from "../../../utils/sheetPdf";
+import { useBuyPriceColumns } from "../../../hooks/useBuyPriceColumns";
 
 // ---------- Types ----------
 interface LineRow {
@@ -162,6 +163,9 @@ const COLUMN_DEFS = [
 ] as const;
 
 type ColumnKey = (typeof COLUMN_DEFS)[number]["key"];
+
+// Purchase-price columns, hidden from a user without the "Allow to Buy price" option.
+const BUY_KEYS: ColumnKey[] = ["buyPrice"];
 
 // Product details the row shows as text; a missing one reads "N/A".
 const DETAIL_COLUMNS = ["productName", "barcode", "color", "size"] as const;
@@ -314,9 +318,14 @@ const SalesmanSalesProductReport = () => {
 
   // With one salesman chosen every row would repeat his name, so the column
   // only shows while the sheet covers all of them.
+  const { visible: allowedColumns, columnDefs: drawerColumns } = useBuyPriceColumns(
+    columnPrefs,
+    COLUMN_DEFS,
+    BUY_KEYS,
+  );
   const visibleColumns = useMemo(
-    () => ({ ...columnPrefs, salesman: columnPrefs.salesman && !salesMenId }),
-    [columnPrefs, salesMenId],
+    () => ({ ...allowedColumns, salesman: allowedColumns.salesman && !salesMenId }),
+    [allowedColumns, salesMenId],
   );
 
   const filters = { startDate, endDate, salesType, salesMenId, search };
@@ -419,7 +428,7 @@ const SalesmanSalesProductReport = () => {
   if (!portalTarget) return null;
 
   return createPortal(
-    <div className="flex h-[calc(100vh-72px)] gap-0 print:block print:h-auto">
+    <div className="flex h-[calc(100dvh-72px-1.5rem)] gap-0 md:h-[calc(100dvh-72px-2rem)] print:block print:h-auto">
       <PageMeta title="Salesman Sales Product Report - Baig Ecommerce" description="Every product line on a salesman's sales, with prices, discount and total" />
 
       {/* Toolbar */}
@@ -714,7 +723,7 @@ const SalesmanSalesProductReport = () => {
 
             {/* Pagination — always shown */}
             {pagination && (
-              <div className="mt-4 flex items-center justify-between print:hidden">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   Page {pagination.page} of {pagination.totalPages} · {pagination.total} records
                 </p>
@@ -791,8 +800,8 @@ const SalesmanSalesProductReport = () => {
 
           {previewOpen && !isThermal && (
             <div
-              className="no-scrollbar min-h-0 flex-1 overflow-y-auto"
-              onClick={(e) => e.stopPropagation()}
+              className="no-scrollbar min-h-0 w-full flex-1 overflow-auto px-3"
+              onClick={(e) => { if (e.target !== e.currentTarget) e.stopPropagation(); }}
             >
               <div
                 className="mx-auto bg-white shadow-lg"
@@ -856,7 +865,7 @@ const SalesmanSalesProductReport = () => {
                 <span className="th-label">Barcode</span>
                 <span className="th-value">{row.barcode || NA}</span>
               </div>
-              {NUMBER_COLUMNS.map((k) => (
+              {NUMBER_COLUMNS.filter((k) => visibleColumns[k]).map((k) => (
                 <div key={k} className="th-row">
                   <span className="th-label">{COLUMN_DEFS.find((c) => c.key === k)?.label}</span>
                   <span className="th-value">{k === "qty" ? "" : "৳"}{cell(k, row[k])}</span>
@@ -867,7 +876,7 @@ const SalesmanSalesProductReport = () => {
 
           {totals && (
             <div className="th-summary">
-              {NUMBER_COLUMNS.map((k) => (
+              {NUMBER_COLUMNS.filter((k) => visibleColumns[k]).map((k) => (
                 <div key={k} className={`th-summary-row ${k === "total" ? "th-grand" : ""}`}>
                   <span>{COLUMN_DEFS.find((c) => c.key === k)?.label}</span>
                   <span>{k === "qty" ? "" : "৳"}{cell(k, totals[TOTAL_FIELD[k]])}</span>
@@ -955,7 +964,7 @@ const SalesmanSalesProductReport = () => {
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Product name, barcode or invoice#..."
-              className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-base md:text-xs text-gray-700 outline-none focus:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
             />
           </div>
 
@@ -1006,7 +1015,7 @@ const SalesmanSalesProductReport = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              {COLUMN_DEFS.map((c) => (
+              {drawerColumns.map((c) => (
                 <label
                   key={c.key}
                   className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

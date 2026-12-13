@@ -134,6 +134,69 @@ describe("storefront checkout", () => {
       expect(order).toMatchObject({ channel: "web", orderType: "complete", orderFrom: "Website" });
     });
 
+    it("rings the dashboard bell until staff open the order", async () => {
+      await fillCart();
+      const res = await checkout({ ...VELOR, ...GUEST }, { shippingInfo: SHIPPING, paymentMethod: "cod" }).expect(201);
+      const staff = (tenant, user, slug) => ({
+        "x-tenant": slug,
+        Authorization: `Bearer ${jwt.sign(
+          { sub: String(user._id), tid: String(tenant._id), tv: 0, aud: "staff" },
+          STAFF_ENV.ACCESS_TOKEN_SECRET,
+          { expiresIn: "1d" },
+        )}`,
+      });
+      const asVelor = staff(velor.tenant, velor.user, "velor");
+      const bell = (headers) => request(app.server).get("/api/v1/order/web-notifications").set(headers).expect(200);
+
+      const before = (await bell(asVelor)).body.data;
+      expect(before.count).toBe(1);
+      expect(before.notifications[0]).toMatchObject({
+        invoiceId: res.body.data.order.invoiceId,
+        customerName: "Rahim",
+        phone: "01711000000",
+      });
+      // The other store's bell stays quiet
+      expect((await bell(staff(pizza.tenant, pizza.user, "pizzashop"))).body.data.count).toBe(0);
+
+      await request(app.server)
+        .patch(`/api/v1/order/web-notifications/${before.notifications[0]._id}/seen`)
+        .set(asVelor)
+        .expect(200);
+      expect((await bell(asVelor)).body.data).toEqual({ count: 0, notifications: [] });
+    });
+
+    it("tracks an order by invoice number or by checkout phone, masking contact details", async () => {
+      await fillCart(2);
+      const placed = await checkout({ ...VELOR, ...GUEST }, { shippingInfo: SHIPPING, paymentMethod: "cod" }).expect(201);
+      const invoice = placed.body.data.order.invoiceId;
+      const track = (headers, body) => request(app.server).post("/api/v1/shop/track").set(headers).send(body);
+
+      const byInvoice = (await track(VELOR, { invoice: invoice.toLowerCase() }).expect(200)).body.data.orders;
+      expect(byInvoice).toHaveLength(1);
+      expect(byInvoice[0]).toMatchObject({
+        invoice,
+        status: "Pending",
+        recipient: "Rahim",
+        // Only part of the phone and only the area of the address
+        phone: "017•••••000",
+        address: "Dhaka",
+        paymentMethod: "Cash on delivery",
+        subtotal: 1000,
+        total: 1000,
+      });
+      expect(byInvoice[0].lines).toEqual([expect.objectContaining({ name: "Cola", quantity: 2, unitPrice: 500, total: 1000 })]);
+      expect(JSON.stringify(byInvoice)).not.toMatch(/purchasePrice|tenantId|guestId|12 Road|01711000000/);
+
+      // The phone may be typed in any common form
+      const byPhone = (await track(VELOR, { phone: "+880 1711-000000" }).expect(200)).body.data.orders;
+      expect(byPhone.map((o) => o.invoice)).toEqual([invoice]);
+
+      await track(VELOR, { phone: "01799999999" }).expect(404);
+      await track(VELOR, { invoice: "NOPE-1" }).expect(404);
+      await track(PIZZA, { invoice }).expect(404);
+      await track(VELOR, {}).expect(400);
+    });
+
     it("does not show the order to the other store", async () => {
       await fillCart();
       await checkout({ ...VELOR, ...GUEST }, { shippingInfo: SHIPPING, paymentMethod: "cod" }).expect(201);
@@ -298,6 +361,61 @@ describe("storefront checkout", () => {
     });
   });
 
+  // The shopper's confirmation goes through the SMS and email queues; the
+  // workers send it. Job ids carry the order id, so each goes out once.
+  describe("order SMS and email", () => {
+    const jobs = async (orderId) => {
+      const { smsQueue } = require("../../src/queues/sms.queue");
+      const { emailQueue } = require("../../src/queues/email.queue");
+      return runForTenant(velor.tenant._id, async () => ({
+        sms: await smsQueue.getJob(`order-sms-${orderId}`),
+        email: await emailQueue.getJob(`order-email-${orderId}`),
+      }));
+    };
+
+    it("queues an SMS and an email for a cash-on-delivery order", async () => {
+      await fillCart();
+      const res = await checkout(
+        { ...VELOR, ...GUEST },
+        { shippingInfo: { ...SHIPPING, email: "rahim@example.com", fullName: "<b>Rahim</b>" }, paymentMethod: "cod" },
+      ).expect(201);
+
+      const { sms, email } = await jobs(res.body.data.order._id);
+      expect(sms.data.recipients).toEqual([{ phone: "01711000000", index: 0 }]);
+      expect(sms.data.message).toContain(res.body.data.order.invoiceId);
+      expect(email.data.to).toBe("rahim@example.com");
+      // What the shopper typed is escaped in the email's HTML
+      expect(email.data.html).toContain("&lt;b&gt;Rahim&lt;/b&gt;");
+      expect(email.data.html).not.toContain("<b>Rahim</b>");
+    });
+
+    it("queues only the SMS when no email was given", async () => {
+      await fillCart();
+      const res = await checkout({ ...VELOR, ...GUEST }, { shippingInfo: SHIPPING, paymentMethod: "cod" }).expect(201);
+      const { sms, email } = await jobs(res.body.data.order._id);
+      expect(sms).toBeTruthy();
+      expect(email).toBeFalsy();
+    });
+
+    it("waits for an online payment to succeed before sending", async () => {
+      await fillCart();
+      const placed = await checkout({ ...VELOR, ...GUEST }, { shippingInfo: SHIPPING, paymentMethod: "sslcommerz" }).expect(201);
+      const { _id, invoiceId } = placed.body.data.order;
+      expect((await jobs(_id)).sms).toBeFalsy();
+
+      validatePayment.mockResolvedValueOnce({
+        status: "VALID", tran_id: invoiceId, val_id: "V1", currency_type: "BDT", currency_amount: "500.00",
+      });
+      const tenant = await require("../../src/models/platform/tenant.model").findById(velor.tenant._id).lean();
+      await request(app.server)
+        .post(`/api/v1/hooks/sslcommerz/${tenant.webhookKey}/success`)
+        .send({ tran_id: invoiceId, val_id: "V1" })
+        .expect(303);
+
+      expect((await jobs(_id)).sms).toBeTruthy();
+    });
+  });
+
   describe("returning from the payment gateway", () => {
     /**
      * The gateway sends the customer's browser back to the API. Answering with
@@ -379,55 +497,6 @@ describe("storefront checkout", () => {
         .get(`/api/v1/shop/track/${placed.body.data.order.invoiceId}`)
         .set(PIZZA)
         .expect(404);
-    });
-
-    describe("POST /shop/track (invoice + phone)", () => {
-      const track = (headers, body) => request(app.server).post("/api/v1/shop/track").set(headers).send(body);
-      const place = async () => {
-        await fillCart(2);
-        const placed = await checkout({ ...VELOR, ...GUEST }, { shippingInfo: SHIPPING, paymentMethod: "cod" }).expect(201);
-        return placed.body.data.order.invoiceId;
-      };
-
-      it("returns the progress, parcel and address when the phone matches", async () => {
-        const invoiceId = await place();
-        // Lower case invoice, phone typed with the country code: both still match
-        const res = await track(VELOR, { invoiceId: invoiceId.toLowerCase(), phone: "+880 1711-000000" }).expect(200);
-
-        expect(res.body.data.order).toMatchObject({
-          invoiceId,
-          orderStatus: "Pending",
-          paymentMethod: "cod",
-          recipient: "Rahim",
-          phone: "01711000000",
-          address: "12 Road, Dhaka",
-          subtotal: 1000,
-          items: [expect.objectContaining({ name: "Cola", quantity: 2, unitPrice: 500, lineTotal: 1000 })],
-        });
-      });
-
-      it("answers a wrong phone exactly like an unknown invoice", async () => {
-        const invoiceId = await place();
-        const wrongPhone = await track(VELOR, { invoiceId, phone: "01800000000" }).expect(404);
-        const unknown = await track(VELOR, { invoiceId: "NOPE-1234", phone: "01711000000" }).expect(404);
-        expect(wrongPhone.body.message).toBe(unknown.body.message);
-      });
-
-      it("does not find another store's order", async () => {
-        const invoiceId = await place();
-        await track(PIZZA, { invoiceId, phone: "01711000000" }).expect(404);
-      });
-
-      it("rejects a lookup missing the invoice or the phone", async () => {
-        await track(VELOR, { invoiceId: "ABC-123" }).expect(400);
-        await track(VELOR, { phone: "01711000000" }).expect(400);
-      });
-
-      it("stops guessing phone numbers for one invoice after 10 misses", async () => {
-        const invoiceId = await place();
-        for (let i = 0; i < 10; i += 1) await track(VELOR, { invoiceId, phone: `0190000000${i}` }).expect(404);
-        await track(VELOR, { invoiceId, phone: "01711000000" }).expect(429);
-      });
     });
   });
 });

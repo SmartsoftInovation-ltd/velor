@@ -26,7 +26,7 @@ const CreateWholeSales = () => {
           </Link>
         }
       />
-      <div className="flex h-auto md:h-[calc(100vh-9.6rem)] md:min-h-[520px] flex-col">
+      <div className="flex h-auto lg:h-[calc(100vh-9.6rem)] lg:min-h-[520px] flex-col">
         <ComponentCard
           className="flex flex-1 min-h-0 flex-col"
           bodyClassName="!p-0"

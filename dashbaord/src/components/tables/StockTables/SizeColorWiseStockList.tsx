@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import {
   FaSync,
   FaTimes,
@@ -198,7 +198,7 @@ const FilterDropdown = ({
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search…"
-              className="w-full h-8 rounded-lg border border-gray-200 dark:border-white/[0.08] bg-gray-50 dark:bg-white/[0.05] px-2.5 text-xs text-gray-700 dark:text-gray-300 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20"
+              className="w-full h-8 rounded-lg border border-gray-200 dark:border-white/[0.08] bg-gray-50 dark:bg-white/[0.05] px-2.5 text-base md:text-xs text-gray-700 dark:text-gray-300 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-accent-500/20"
             />
           </div>
           <div className="max-h-48 overflow-y-auto">
@@ -394,18 +394,18 @@ const SizeColorWiseStockList = () => {
   };
 
   // ── Virtualizer ───────────────────────────────────────────────────────────
-  const virtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: virtualizer, offset: listOffset } = useWindowListVirtualizer(scrollRef, {
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_H,
     overscan: 12,
   });
   const virtualItems = virtualizer.getVirtualItems();
   const totalVH = virtualizer.getTotalSize();
-  const paddingTop = virtualItems[0]?.start ?? 0;
+  const paddingTop = (virtualItems[0]?.start ?? listOffset) - listOffset;
   const paddingBottom =
     virtualItems.length > 0
-      ? totalVH - (virtualItems[virtualItems.length - 1]?.end ?? 0)
+      ? totalVH - ((virtualItems[virtualItems.length - 1]?.end ?? listOffset) - listOffset)
       : 0;
 
   const totalStock = rows.reduce((s, r) => s + r.total, 0);
@@ -481,7 +481,7 @@ const SizeColorWiseStockList = () => {
               }
             }}
             autoComplete="off"
-            className="h-10 w-full rounded-xl border border-gray-200 dark:border-white/[0.08] bg-gray-50 dark:bg-white/[0.03] pl-9 pr-8 text-sm text-gray-700 dark:text-gray-300 placeholder:text-gray-400 focus:border-accent-500 focus:bg-white dark:focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-accent-500/20 transition-colors"
+            className="h-10 w-full rounded-xl border border-gray-200 dark:border-white/[0.08] bg-gray-50 dark:bg-white/[0.03] pl-9 pr-8 text-base md:text-sm text-gray-700 dark:text-gray-300 placeholder:text-gray-400 focus:border-accent-500 focus:bg-white dark:focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-accent-500/20 transition-colors"
           />
           {busy && search.trim() && (
             <span
@@ -539,10 +539,10 @@ const SizeColorWiseStockList = () => {
             )}
           </div>
         ) : (
-          <div ref={scrollRef} className="no-scrollbar overflow-auto" style={{ maxHeight: 580 }}>
+          <div ref={scrollRef} className="overflow-x-auto">
             {/* Fixed column widths (w-full is needed for table-fixed to apply) and one-line,
                 measured rows keep columns and rows still while the list virtualizes */}
-            <table className="w-full border-collapse table-fixed max-md:min-w-[950px]">
+            <table className="w-full border-collapse table-fixed min-w-[950px]">
               <colgroup>
                 <col style={{ width: "12%" }} />
                 <col style={{ width: "14%" }} />
@@ -641,7 +641,7 @@ const SizeColorWiseStockList = () => {
 
       {/* ── Pagination ── */}
       {totalPages > 1 && !hasFilter && (
-        <div className="flex items-center justify-between pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <p className="text-xs text-gray-400 dark:text-gray-500">
             Page {page} of {totalPages} · {total} total records
           </p>

@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/user.model");
-const StoreInformation = require("../models/storeInformation.model");
+const SiteInformation = require("../models/siteInformation.model");
+const OutletInformation = require("../models/outletInformationModel");
 const Banner = require("../models/banner.model");
 const DiscountBanner = require("../models/discountbanner.model");
 const { buildCacheKey, getCache, setCache } = require("../utils/cache.util");
@@ -11,7 +12,9 @@ const { apiResponse } = require("../utils/apiResponse");
 const { signInIdentifier } = require("../utils/signInIdentifier.util");
 const { statusCodes, PASSWORD_MIN_LENGTH, PASSWORD_MIN_MESSAGE } = require("../constant/constant");
 const { getTenantId } = require("../tenancy/context");
+const { SHOPPER, isShopper } = require("../utils/accountType.util");
 const { getSettings, getFeatures } = require("../settings/settings.service");
+const { imageQueue } = require("../queues/image.queue");
 const { RESET_CODE_TTL_SECONDS, findByEmailOrPhone, sendResetCode, checkResetCode } = require("../service/passwordReset.service");
 
 /**
@@ -46,7 +49,11 @@ const shopperSummary = (user) => ({
   name: user.name,
   email: user.email,
   phone: user.phone,
-  image: user.image ?? null,
+  // The photo's URL once the image worker has uploaded it
+  image: user.image?.url || null,
+  // True while a new photo is still on its way to image storage
+  // (an empty image also carries the schema's default status, so a file must be waiting)
+  imagePending: Boolean(user.image?.localPath) && ["pending", "processing"].includes(user.image?.status),
 });
 
 const issueSession = (user) => ({
@@ -56,7 +63,7 @@ const issueSession = (user) => ({
 
 /**
  * Who this storefront belongs to: the store resolved from the hostname, with
- * the name and logo the seller set in Store Information. Public, because the
+ * the name and logo the seller set in Site Information. Public, because the
  * shop header needs it before anyone signs in, and limited to branding.
  */
 // The look a seller picked in the Platform Console; the storefront reads it here
@@ -76,20 +83,50 @@ const STOREFRONT_DESIGN_FIELDS = [
   "announcementText",
 ];
 
+/**
+ * Site Information fields the storefront shows, as it names them. Public by
+ * nature: the seller enters them to be found (footer, contact page, chat).
+ */
+const CONTACT_FIELDS = {
+  slogan: "propiterSlogan",
+  businessType: "businessType",
+  address: "adress",
+  phone: "phone",
+  secondaryPhone: "secondaryPhone",
+  email: "email",
+  businessHours: "businessHours",
+  googleMapLink: "googleMapLink",
+  facebookLink: "facebookLink",
+  instagramLink: "instagramLink",
+  whatsappLink: "whatsappLink",
+  messengerLink: "messengerLink",
+  youtubeLink: "youtubeLink",
+  twitterLink: "twitterLink",
+  linkedinLink: "linkedinLink",
+  footerText: "footer",
+};
+
 exports.store = asynchandeler(async (req, res) => {
   requireStore();
-  const [info, settings] = await Promise.all([
-    StoreInformation.findOne().select("storeName image").lean(),
+  // Site Information (Settings → Site Information) is the only source of what
+  // the storefront shows. Store Information is never read here.
+  const [site, settings] = await Promise.all([
+    SiteInformation.findOne().select(`storeName image ${Object.values(CONTACT_FIELDS).join(" ")}`).lean(),
     getSettings(getTenantId()),
   ]);
+  const pick = (field) => site?.[field] || "";
   return apiResponse.sendSuccess(res, statusCodes.OK, "Store", {
     // The storefront keys the browser's cart and wishlist by it. Safe to show:
     // no storefront endpoint accepts it, the store always comes from the domain.
     id: String(getTenantId()),
-    name: info?.storeName || req.tenant?.name || "",
-    logo: info?.image?.url || "",
+    name: pick("storeName") || req.tenant?.name || "",
+    logo: site?.image?.url || "",
     primaryColor: settings.general.primaryColor || "",
+    secondaryColor: settings.general.secondaryColor || "",
+    footerColor: settings.general.footerColor || "",
     ...Object.fromEntries(STOREFRONT_DESIGN_FIELDS.map((field) => [field, settings.general[field]])),
+    // Contact details and social links, for the footer and the chat button
+    ...Object.fromEntries(Object.entries(CONTACT_FIELDS).map(([out, field]) => [out, pick(field)])),
   });
 });
 
@@ -149,6 +186,32 @@ exports.promoBanner = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.OK, "Promo banner", { banner: banner || null });
 });
 
+/**
+ * The store's branches for the Outlets page: active outlets from the
+ * dashboard's Outlet Information, oldest first. Only what a shopper needs to
+ * find and reach a branch; the seller enters these details to be shown.
+ */
+exports.outlets = asynchandeler(async (req, res) => {
+  requireStore();
+  const rows = await OutletInformation.find({ isActive: true })
+    .sort({ createdAt: 1 })
+    .select("locationName slug address managerName managerMobile email businessHour offDay image")
+    .lean();
+  const outlets = rows.map((o) => ({
+    _id: o._id,
+    slug: o.slug,
+    name: o.locationName,
+    address: o.address || "",
+    managerName: o.managerName || "",
+    managerMobile: o.managerMobile || "",
+    email: o.email || "",
+    businessHour: o.businessHour || "",
+    offDay: o.offDay || "",
+    image: o.image || "",
+  }));
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Outlets", { outlets });
+});
+
 exports.register = asynchandeler(async (req, res) => {
   requireStore();
 
@@ -174,8 +237,8 @@ exports.register = asynchandeler(async (req, res) => {
     throw new customError("An account with these details already exists", statusCodes.CONFLICT);
   }
 
-  // roles is left empty: that is what makes this a shopper rather than staff
-  const user = await User.create({ name, email, phone, password, roles: [] });
+  // A shopper: these credentials work on the storefront only, never the dashboard
+  const user = await User.create({ name, email, phone, password, accountType: SHOPPER, roles: [] });
 
   return apiResponse.sendSuccess(res, statusCodes.CREATED, "Account created", {
     user: shopperSummary(user),
@@ -208,11 +271,12 @@ exports.login = asynchandeler(async (req, res) => {
   }
 
   /**
-   * Staff accounts are refused here even with the right password. Their tokens
-   * would carry `aud: "staff"`, so signing in on the storefront would hand a
-   * dashboard session to whatever page the shopper is on.
+   * Dashboard accounts are refused here even with the right password, role or
+   * no role: dashboard credentials do not work on the storefront. Their tokens
+   * would also carry `aud: "staff"`, handing a dashboard session to whatever
+   * page the shopper is on.
    */
-  if (user.roles?.length) {
+  if (!isShopper(user)) {
     throw invalid;
   }
 
@@ -253,7 +317,7 @@ exports.refresh = asynchandeler(async (req, res) => {
 
   // Scoped to this store by the tenancy plugin
   const user = await User.findById(claims.sub).populate("roles");
-  if (!user || user.roles?.length || user.isBlocked || !user.isActive) throw refused;
+  if (!isShopper(user) || user.isBlocked || !user.isActive) throw refused;
   if ((claims.tv ?? 0) !== (user.tokenVersion ?? 0)) throw refused;
 
   return apiResponse.sendSuccess(res, statusCodes.OK, "Session renewed", issueSession(user));
@@ -281,7 +345,7 @@ const resetPhoneOf = (body) => {
 // The shopper who may reset with this number, or null
 const resettableShopper = async (phone) => {
   const user = await findByEmailOrPhone({ phone })?.populate("roles");
-  if (!user || user.roles?.length || user.isBlocked || !user.isActive) return null;
+  if (!isShopper(user) || user.isBlocked || !user.isActive) return null;
   return user;
 };
 
@@ -345,6 +409,118 @@ exports.resetPassword = asynchandeler(async (req, res) => {
 exports.me = asynchandeler(async (req, res) =>
   apiResponse.sendSuccess(res, statusCodes.OK, "Profile", { user: shopperSummary(req.user) }),
 );
+
+/**
+ * The shopper changes their own name, email and phone. At least one of email
+ * or phone must remain, since one of them is how they sign in. Both are
+ * unique within the store, so a value another account holds is refused (409)
+ * without saying whose it is.
+ */
+exports.updateMe = asynchandeler(async (req, res) => {
+  const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+  const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const phone = typeof req.body.phone === "string" ? req.body.phone.trim() : "";
+
+  if (name.length < 2) throw new customError("Enter your full name", statusCodes.BAD_REQUEST);
+  if (!email && !phone) {
+    throw new customError("Keep an email or a phone number to sign in with", statusCodes.BAD_REQUEST);
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new customError("Enter a valid email address", statusCodes.BAD_REQUEST);
+  }
+
+  const taken = await User.findOne({
+    _id: { $ne: req.user._id },
+    $or: [...(email ? [{ email }] : []), ...(phone ? [{ phone }] : [])],
+  })
+    .select("email phone")
+    .lean();
+  if (taken) {
+    const field = email && taken.email === email ? "email" : "phone number";
+    throw new customError(`Another account here already uses this ${field}`, statusCodes.CONFLICT);
+  }
+
+  const user = await User.findById(req.user._id);
+  user.name = name;
+  // Blank becomes absent: the unique indexes only skip accounts with no value at all
+  user.email = email || undefined;
+  user.phone = phone || undefined;
+  await user.save();
+
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Profile updated", { user: shopperSummary(user) });
+});
+
+/**
+ * Changes the password after checking the current one. Every other session
+ * ends (tokenVersion is bumped, as on a reset); this device gets a fresh pair
+ * so the shopper stays signed in where they made the change.
+ */
+exports.changePassword = asynchandeler(async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+  if (typeof currentPassword !== "string" || !currentPassword) {
+    throw new customError("Enter your current password", statusCodes.BAD_REQUEST);
+  }
+  if (typeof newPassword !== "string" || newPassword.length < PASSWORD_MIN_LENGTH) {
+    throw new customError(PASSWORD_MIN_MESSAGE, statusCodes.BAD_REQUEST);
+  }
+
+  const user = await User.findById(req.user._id).select("+password");
+  if (!(await user.comparePassword(currentPassword))) {
+    throw new customError("Your current password is not correct", statusCodes.BAD_REQUEST, "WRONG_PASSWORD");
+  }
+  if (await user.comparePassword(newPassword)) {
+    throw new customError("Choose a password different from your current one", statusCodes.BAD_REQUEST);
+  }
+
+  user.password = newPassword;
+  user.refreshToken = null;
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  await user.save();
+
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Password changed", issueSession(user));
+});
+
+const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * The shopper's profile photo (multipart field "image"). The file goes to the
+ * store's image storage in the background, as staff photos do; until then the
+ * account reports `imagePending` and the storefront shows the initials.
+ */
+exports.updatePhoto = asynchandeler(async (req, res) => {
+  if (!req.file) throw new customError("Choose a photo to upload", statusCodes.BAD_REQUEST);
+  if (req.file.size > PHOTO_MAX_BYTES) {
+    throw new customError("The photo must be 2 MB or smaller", statusCodes.BAD_REQUEST);
+  }
+
+  const user = await User.findById(req.user._id);
+  const oldPublicId = user.image?.publicId || null;
+  const oldCloudName = user.image?.cloudName || null;
+  user.image = { ...(user.image?.toObject?.() ?? {}), status: "pending", localPath: req.file.path, tries: 0, lastError: "" };
+  await user.save();
+
+  await imageQueue.add("update-user-image", {
+    modelName: "user",
+    documentId: user._id,
+    localPath: req.file.path,
+    oldPublicId,
+    oldCloudName,
+  });
+
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Photo uploading", { user: shopperSummary(user) });
+});
+
+// Removes the photo; the account shows initials again
+exports.removePhoto = asynchandeler(async (req, res) => {
+  const user = await User.findById(req.user._id);
+  const publicId = user.image?.publicId;
+  if (publicId) {
+    await imageQueue.add("delete-cloudinary-image", { publicId, cloudName: user.image?.cloudName });
+  }
+  user.image = {};
+  await user.save();
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Photo removed", { user: shopperSummary(user) });
+});
 
 /**
  * The shopper's own orders. Filtered by `user` as well as being tenant-scoped

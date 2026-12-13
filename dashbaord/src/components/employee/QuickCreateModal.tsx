@@ -68,7 +68,7 @@ const QuickCreateModal = ({ type, isOpen, onClose, onCreated }: QuickCreateModal
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center">
+    <div className="fixed inset-0 z-[100020] flex items-center justify-center">
       <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm" onClick={onClose} />
       <div
         className="relative w-full max-w-sm mx-4 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-xl"

@@ -3,6 +3,7 @@ import { AppImage } from "@/components/ui/app-image";
 import { Badge } from "@/components/ui/badge";
 import { CartIcon, EyeIcon, TrashIcon } from "@/components/ui/icons";
 import type { WishlistItem } from "@/lib/cart/types";
+import { taka } from "@/lib/money";
 
 function savedOn(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {
@@ -13,7 +14,7 @@ function savedOn(iso: string) {
 }
 
 const PRIMARY =
-  "shine relative inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-brand-500 px-4 text-small font-medium text-on-brand shadow-brand transition-[background-color,transform] duration-200 ease-[var(--ease-hover)] hover:bg-brand-600 active:scale-[0.98]";
+  "shine relative inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-md bg-brand-500 px-4 @max-[11rem]:gap-1.5 @max-[11rem]:px-2 text-small font-medium text-on-brand shadow-brand transition-[background-color,transform] duration-200 ease-[var(--ease-hover)] hover:bg-brand-600 active:scale-[0.98]";
 
 /**
  * A saved product. Close to the shop card, but the hover actions are replaced
@@ -41,14 +42,14 @@ export function WishlistCard({
             src={item.image}
             alt={item.name}
             fill
-            sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
+            sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, 50vw"
             className="transform-gpu object-cover transition-transform duration-300 ease-[var(--ease-hover)] group-hover:scale-[1.06]"
           />
         </Link>
 
         <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
           {discountPct !== null ? (
-            <Badge tone="brand" variant="solid">
+            <Badge tone="accent" variant="solid">
               {discountPct}% OFF
             </Badge>
           ) : (
@@ -59,15 +60,15 @@ export function WishlistCard({
             type="button"
             onClick={onRemove}
             aria-label={`Remove ${item.name} from wishlist`}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bg-surface/90 text-text-tertiary shadow-xs backdrop-blur-sm transition-colors duration-150 hover:bg-danger-subtle hover:text-danger-text"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-bg-surface/90 sm:size-8 text-text-tertiary shadow-xs backdrop-blur-sm transition-colors duration-150 hover:bg-danger-subtle hover:text-danger-text"
           >
             <TrashIcon className="size-4" />
           </button>
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <h3 className="line-clamp-2 text-small font-semibold text-text-primary">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 p-3 sm:p-4">
+        <h3 className="line-clamp-2 text-small font-semibold break-words text-text-primary">
           <Link href={item.href} className="hover:text-text-brand">
             {item.name}
           </Link>
@@ -76,25 +77,27 @@ export function WishlistCard({
 
         <div className="flex flex-wrap items-baseline gap-2">
           <p className="text-body font-semibold tabular text-text-primary">
-            {item.needsOption ? "From " : ""}৳{item.unitPrice.toLocaleString()}
+            {item.needsOption ? "From " : ""}{taka(item.unitPrice)}
           </p>
           {onSale && item.compareAtPrice ? (
-            <p className="text-caption tabular text-text-tertiary line-through">৳{item.compareAtPrice.toLocaleString()}</p>
+            <p className="text-caption tabular text-text-tertiary line-through">{taka(item.compareAtPrice)}</p>
           ) : null}
         </div>
 
         <div className="mt-auto space-y-2 pt-2">
-          <div className="flex gap-2">
+          {/* A container: in a phone's two columns the view link steps aside so
+              the main action keeps its label, and at 320px the cart icon too */}
+          <div className="@container flex gap-2">
             {item.needsOption ? (
               <Link href={item.href} className={PRIMARY}>
-                <span className="relative z-2">Choose options</span>
+                <span className="relative z-2 truncate">Choose options</span>
               </Link>
             ) : (
               <button type="button" onClick={onMove} disabled={item.maxQuantity < 1} className={`${PRIMARY} disabled:pointer-events-none disabled:opacity-45`}>
-                <span className="relative z-2 flex shrink-0 [&>svg]:size-4" aria-hidden="true">
+                <span className="relative z-2 flex shrink-0 @max-[7.5rem]:hidden [&>svg]:size-4" aria-hidden="true">
                   <CartIcon />
                 </span>
-                <span className="relative z-2">{item.maxQuantity < 1 ? "Sold out" : "Move to bag"}</span>
+                <span className="relative z-2 truncate">{item.maxQuantity < 1 ? "Sold out" : "Move to bag"}</span>
               </button>
             )}
 
@@ -104,7 +107,7 @@ export function WishlistCard({
             <Link
               href={item.href}
               aria-label={`View ${item.name}`}
-              className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border-default bg-bg-surface text-text-primary shadow-xs transition-colors duration-200 ease-[var(--ease-hover)] hover:border-border-strong hover:bg-bg-hover"
+              className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border-default @max-[10rem]:hidden bg-bg-surface text-text-primary shadow-xs transition-colors duration-200 ease-[var(--ease-hover)] hover:border-border-strong hover:bg-bg-hover"
             >
               <EyeIcon className="size-4" />
             </Link>

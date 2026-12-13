@@ -186,7 +186,7 @@ export default function CourierTable() {
             <select
               value={selectedCourier}
               onChange={(e) => setSelectedCourier(e.target.value)}
-              className="border-2 rounded-md px-3 py-2.5 text-sm focus:outline-none w-full"
+              className="border-2 rounded-md px-3 py-2.5 text-base md:text-sm focus:outline-none w-full"
             >
               <option value="">Select Courier</option>
               <option value="steadfast">SteadFast</option>

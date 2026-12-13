@@ -238,13 +238,13 @@ const SiteInformationUpdate = () => {
                 <div className="md:col-span-2">
                   <Label>Address<Req /></Label>
                   <textarea name="adress" value={formData.adress} onChange={handleChange} rows={3} placeholder="Enter full address"
-                    className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 text-sm focus:outline-none focus:ring-3 focus:ring-accent-500/20 focus:border-accent-500" />
+                    className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 text-base md:text-sm focus:outline-none focus:ring-3 focus:ring-accent-500/20 focus:border-accent-500" />
                   {errors.adress && <p className="text-red-500 text-xs mt-1">{errors.adress}</p>}
                 </div>
                 <div className="md:col-span-2">
                   <Label>Footer Text</Label>
                   <textarea name="footer" value={formData.footer} onChange={handleChange} rows={2} placeholder="Enter footer text"
-                    className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 text-sm focus:outline-none focus:ring-3 focus:ring-accent-500/20 focus:border-accent-500" />
+                    className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 text-base md:text-sm focus:outline-none focus:ring-3 focus:ring-accent-500/20 focus:border-accent-500" />
                 </div>
               </div>
             </SectionCard>

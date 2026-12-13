@@ -19,32 +19,30 @@ export type CatalogProduct = Product & {
   searchText?: string;
   /** What the cart and wishlist store for this card; see lib/cart/types.ts */
   item: ItemSnapshot;
-  /** What Buy Now adds when `item` still needs an option picked. */
-  buyNowItem?: ItemSnapshot;
 };
 
 /** One buyable option of a product, e.g. "Navy / M", with its own price and stock. */
+/** A size chart from the dashboard: one row per size, one value per column. */
+export type SizeChart = {
+  name: string;
+  description: string;
+  /** `unit` is empty for a unitless column */
+  columns: { label: string; unit: string }[];
+  rows: { label: string; values: string[] }[];
+  videoUrl: string;
+};
+
 export type ProductVariant = {
   id: string;
   label: string;
+  /** As typed in the dashboard; empty when the option has none */
+  color: string;
+  size: string;
   price: number;
   /** Retail price while this option is in a flash sale */
   compareAtPrice?: number;
   stock: number;
   image: string;
-  /** The option's own photos; the page shows them when it is picked */
-  gallery?: string[];
-  /** The size chart that applies to this option, from ProductDetail.sizeCharts */
-  sizeChartId?: string | null;
-};
-
-/** A seller's size chart: one row per size, one value per measurement column. */
-export type SizeChart = {
-  id: string;
-  name: string;
-  description: string;
-  columns: { label: string; unit: string }[];
-  rows: { label: string; values: string[] }[];
 };
 
 /**
@@ -54,7 +52,8 @@ export type SizeChart = {
 export type ProductDetail = CatalogProduct & {
   sku: string;
   description: string;
-  highlights: string[];
+  /** The dashboard's rich-text specifications, cleaned (lib/rich-text.ts); empty when none */
+  specificationsHtml: string;
   specs: { label: string; value: string }[];
   gallery: { src: string; alt: string }[];
   stockCount: number;
@@ -63,10 +62,8 @@ export type ProductDetail = CatalogProduct & {
   /** Highest variant price; above `price` when variants are priced differently. */
   maxPrice: number;
   variants: ProductVariant[];
-  /** Every size chart a variant or the product refers to */
-  sizeCharts: SizeChart[];
-  /** The chart for the product as a whole (its category, brand…), if any */
-  sizeChartId: string | null;
+  /** The most specific active chart for this product, or null */
+  sizeChart: SizeChart | null;
   /** For the breadcrumb; `categoryId` is the slug. */
   categoryName: string;
 };

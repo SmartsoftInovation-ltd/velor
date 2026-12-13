@@ -16,6 +16,9 @@ const roleSchema = new mongoose.Schema(
         actions: [{ type: String }],
       },
     ],
+    // Extra switches from the permission page's "Additional Options" box
+    // (e.g. "Allow to Buy price"); a user gets the union of theirs and their roles'
+    Options: [{ type: String }],
   },
   { timestamps: true },
 );

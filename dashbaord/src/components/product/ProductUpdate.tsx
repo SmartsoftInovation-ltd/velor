@@ -14,6 +14,7 @@ import Label from "../form/Label";
 import Button from "../ui/button/Button";
 import Select from "../form/Select";
 import SearchableSelect from "../form/SearchableSelect";
+import CollapsibleCard from "../form/CollapsibleCard";
 import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
 import { showApiError } from "../../utils/apiError";
@@ -325,7 +326,9 @@ const UpdateProductForm = () => {
     ];
 
     if (name === "barCode") {
-      setFormData(p => ({ ...p, barCode: value, sku: value.trim().slice(-6) }));
+      // Barcodes are digits only: anything else typed or pasted is dropped
+      const digits = value.replace(/\D/g, "");
+      setFormData(p => ({ ...p, barCode: digits, sku: digits.slice(-6) }));
       return;
     }
 
@@ -542,7 +545,7 @@ const UpdateProductForm = () => {
           {!isMultiple && (
             <SectionCard icon={<FaCubes />} title="Pricing & Inventory">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5 mb-8 items-end">
-                <div className="md:col-span-4"><Label>Barcode<RequiredAsterisk /></Label><Input name="barCode" value={formData.barCode} onChange={handleInputChange} placeholder="e.g. 1234567890123" /><FieldError msg={errors.barCode} /></div>
+                <div className="md:col-span-4"><Label>Barcode<RequiredAsterisk /></Label><Input name="barCode" inputMode="numeric" value={formData.barCode} onChange={handleInputChange} placeholder="e.g. 1234567890123" /><FieldError msg={errors.barCode} /></div>
                 <div className="md:col-span-1"><button type="button" onClick={generateBarcode} className="w-full h-11 rounded-xl bg-orange-500 hover:bg-orange-600 transition-all flex items-center justify-center shadow-sm group"><FaBarcode className="text-white text-xl group-hover:scale-110 transition-transform" /></button></div>
                 <div className="md:col-span-4"><Label>SKU<RequiredAsterisk /></Label><Input name="sku" value={formData.sku} onChange={handleInputChange} placeholder="e.g. AZU-TEW-14" /><FieldError msg={errors.sku} /></div>
                 <div className="md:col-span-3"><Label>Stock</Label><Input type="number" name="stock" value={formData.stock} onChange={handleInputChange} disabled placeholder="e.g. 50" /><FieldError msg={errors.stock} /></div>
@@ -595,7 +598,7 @@ const UpdateProductForm = () => {
                 <div className="md:col-span-3">
                   <div className="p-4 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/30 dark:bg-gray-800/20">
                     <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-2"><FaRulerCombined className="text-brand-500" /> Product Dimension</h4>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div><Label>Width</Label><Input type="number" name="dimensions.width" value={formData.dimensions.width} onChange={handleInputChange} placeholder="e.g. 10" /></div>
                       <div><Label>Height</Label><Input type="number" name="dimensions.height" value={formData.dimensions.height} onChange={handleInputChange} placeholder="e.g. 20" /></div>
                       <div><Label>Depth</Label><Input type="number" name="dimensions.depth" value={formData.dimensions.depth} onChange={handleInputChange} placeholder="e.g. 5" /></div>
@@ -605,7 +608,7 @@ const UpdateProductForm = () => {
               </div>
             </SectionCard>
 
-            <SectionCard icon={<FaGlobe />} title="SEO & Metadata" className="mt-6">
+            <CollapsibleCard icon={<FaGlobe />} title="SEO & Metadata" className="mt-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="md:col-span-2"><Label>Meta Title</Label><Input name="seo.metaTitle" value={formData.seo.metaTitle} onChange={handleInputChange} placeholder="SEO optimized title" /></div>
                 <div className="md:col-span-2"><Label>Focus Keyword</Label><Input name="seo.focusKeyword" value={formData.seo.focusKeyword} onChange={handleInputChange} placeholder="Main focus keyword" /></div>
@@ -643,7 +646,7 @@ const UpdateProductForm = () => {
                 <div className="md:col-span-2"><Label>Meta Description</Label><textarea name="seo.metaDescription" value={formData.seo.metaDescription} onChange={handleInputChange} className="w-full h-[120px] p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white resize-y outline-none focus:ring-2 focus:ring-brand-500/20" placeholder="Meta description for search engines..." /></div>
                 <div className="md:col-span-2"><Label>SEO ogImage</Label><DropZone onDrop={onOgImageDrop} preview={ogImagePreview} onRemove={() => { setOgImage(null); setOgImagePreview(null); }} label="Upload Social Preview Image" /></div>
               </div>
-            </SectionCard>
+            </CollapsibleCard>
           </div>
         </div>
 

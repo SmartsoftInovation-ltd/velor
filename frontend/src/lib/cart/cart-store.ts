@@ -74,3 +74,10 @@ export const checkoutItems = (lines: CartLine[]) =>
   lines
     .filter((line) => !line.unavailable)
     .map((line) => ({ productId: line.productId, variantId: line.variantId, quantity: line.quantity }));
+
+/** The lines added after `orderedAt`: those before it went into an order the shop placed */
+export const dropOrderedLines = (lines: CartLine[], orderedAt: string) => {
+  const cutoff = Date.parse(orderedAt);
+  if (Number.isNaN(cutoff)) return lines;
+  return lines.filter((line) => Date.parse(line.addedAt) > cutoff);
+};

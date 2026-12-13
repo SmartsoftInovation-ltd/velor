@@ -25,7 +25,11 @@ export default function DatePicker({
   defaultDate,
   placeholder,
   inputClassName,
-  isStatic = true,
+  // false (default): the calendar is appended to <body> and placed under (or
+  // above) the field by flatpickr, like ReportDateField, so a modal's or a
+  // card's overflow can't clip it and it stays inside the viewport. true keeps
+  // the old in-place calendar.
+  isStatic = false,
 }: PropsType) {
   // Caller-supplied `onChange` is very often a fresh arrow function on every
   // render (e.g. an inline handler that calls setState). Putting it directly
@@ -37,7 +41,7 @@ export default function DatePicker({
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
-  // With `static: true` (the default), flatpickr doesn't just add a sibling
+  // With `static: true`, flatpickr doesn't just add a sibling
   // node — it wraps this <input> in its own <div>, moving the input inside
   // it (see flatpickr's `_.destroy` for the matching unwrap). React's virtual
   // DOM has no idea that wrapper exists; it still believes the input is a
