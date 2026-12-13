@@ -38,6 +38,13 @@ describe("helpers/sms", () => {
     await expect(sendSMS("01711000000", "hello")).rejects.toMatchObject({ code: "SMS_NOT_CONFIGURED" });
   });
 
+  it("throws when the provider rejects the message, so it is not logged as sent", async () => {
+    axios.post.mockResolvedValue({ data: { response_code: 1007, error_message: "Balance Insufficient" } });
+    await expect(sendSMS("01711000000", "hello")).rejects.toThrow("Balance Insufficient");
+    axios.post.mockResolvedValue({ data: { response_code: 1003 } });
+    await expect(sendSMS("01711000000", "hello")).rejects.toThrow(/responded with 1003/);
+  });
+
   it("reads the balance with the resolved key", async () => {
     await expect(getSmsBalance()).resolves.toEqual({ balance: 50 });
     expect(axios.get).toHaveBeenCalledWith("http://sms.pizza/balance", { params: { api_key: "pizza-key" } });

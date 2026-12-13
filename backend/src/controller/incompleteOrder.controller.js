@@ -8,6 +8,7 @@ const { statusCodes } = require("../constant/constant");
 const { emitToTenant } = require("../socket/socket");
 const { getTenantId } = require("../tenancy/context");
 const { refreshCatalogue } = require("../service/onlinePayment.service");
+const { enqueueOrderNotifications } = require("../service/orderNotification.service");
 const { commitOrder, priceCart, findDelivery } = require("./shopOrder.controller");
 const { editShipping } = require("../utils/shippingInfo.util");
 
@@ -132,6 +133,8 @@ exports.convert = asynchandeler(async (req, res) => {
   await clearConvertedCart(row, order.invoiceId);
   await refreshCatalogue();
   emitToTenant(getTenantId(), "orderPlaced", { invoiceId: order.invoiceId, finalAmount });
+  // The shopper's SMS and email, as if they had finished the checkout themselves
+  await enqueueOrderNotifications(order);
 
   return apiResponse.sendSuccess(res, statusCodes.CREATED, "Order created", {
     order: { _id: order._id, invoiceId: order.invoiceId, orderStatus: order.orderStatus, finalAmount },

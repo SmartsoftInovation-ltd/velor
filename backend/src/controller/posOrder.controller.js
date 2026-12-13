@@ -14,6 +14,7 @@ const { emitToTenant } = require("../socket/socket");
 const { getTenantId } = require("../tenancy/context");
 const OrderSource = require("../models/orderSource.model");
 const { refreshCatalogue } = require("../service/onlinePayment.service");
+const { enqueueOrderNotifications } = require("../service/orderNotification.service");
 
 /**
  * Counter orders: a staff member taking an order over the phone or in person.
@@ -230,6 +231,8 @@ exports.createPosOrder = asynchandeler(async (req, res) => {
   // Stock and units sold moved: the storefront shows them on the next visit
   await refreshCatalogue();
   emitToTenant(getTenantId(), "orderPlaced", { invoiceId: order.invoiceId, finalAmount });
+  // The customer's SMS and email, the same confirmation a website order sends
+  await enqueueOrderNotifications(order);
 
   return apiResponse.sendSuccess(res, statusCodes.CREATED, "Order placed", {
     order: {

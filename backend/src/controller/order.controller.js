@@ -355,9 +355,11 @@ exports.createOrder = asynchandeler(async (req, res) => {
     আমাদের সাথে থাকার জন্য ধন্যবাদ!
     ☎ সহায়তার জন্য কল করুন: ${general.orderHotline}`;
 
-      const data = await sendSMS(shippingInfo?.phone, message);
-      if (data.response_code == 202) {
-        console.log(" send sms sucessfully");
+      // Best effort: the order is already saved, a rejected SMS must not fail it
+      try {
+        await sendSMS(shippingInfo?.phone, message);
+      } catch (error) {
+        console.error(`[Order] SMS for ${order?.invoiceId} failed:`, error.message);
       }
     }
 
