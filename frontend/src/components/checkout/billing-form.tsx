@@ -14,9 +14,9 @@ type Props = { errors?: Partial<Record<CheckoutField, string>>; draft?: Checkout
 /** Who the order is for and where it goes. Plain inputs read by the form on submit; errors come back from the server. */
 export function BillingForm({ errors = {}, draft }: Props) {
   return (
-    <CheckoutCard title="ডেলিভারির তথ্য" className="h-full">
+    <CheckoutCard title="Delivery information" className="h-full">
       <div className="grid gap-4">
-        <Field label="পূর্ণ নাম" required htmlFor="checkout-full-name">
+        <Field label="Full name" required htmlFor="checkout-full-name">
           <Input
             id="checkout-full-name"
             name="fullName"
@@ -29,7 +29,7 @@ export function BillingForm({ errors = {}, draft }: Props) {
           <FieldError message={errors.fullName} />
         </Field>
 
-        <Field label="মোবাইল নাম্বার" required htmlFor="checkout-phone" hint="ডেলিভারির আগে কুরিয়ার এই নাম্বারে কল করবে।">
+        <Field label="Mobile number" required htmlFor="checkout-phone" hint="The courier will call this number before delivery.">
           <Input
             id="checkout-phone"
             name="phone"
@@ -43,7 +43,7 @@ export function BillingForm({ errors = {}, draft }: Props) {
           <FieldError message={errors.phone} />
         </Field>
 
-        <Field label="ইমেইল (ঐচ্ছিক)" htmlFor="checkout-email">
+        <Field label="Email (optional)" htmlFor="checkout-email">
           <Input
             id="checkout-email"
             name="email"
@@ -56,7 +56,7 @@ export function BillingForm({ errors = {}, draft }: Props) {
           <FieldError message={errors.email} />
         </Field>
 
-        <Field label="জেলা" required htmlFor="checkout-city">
+        <Field label="District" required htmlFor="checkout-city">
           {/* Native select: the browser owns the choice; the form reads it on submit */}
           <div className="relative">
             <select
@@ -77,7 +77,7 @@ export function BillingForm({ errors = {}, draft }: Props) {
           <FieldError message={errors.city} />
         </Field>
 
-        <Field label="সম্পূর্ণ ঠিকানা" required htmlFor="checkout-address">
+        <Field label="Full address" required htmlFor="checkout-address">
           <textarea
             id="checkout-address"
             name="address"
