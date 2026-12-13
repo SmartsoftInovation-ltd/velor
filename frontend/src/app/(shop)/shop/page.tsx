@@ -83,25 +83,32 @@ export default async function ShopPage({ searchParams }: PageProps<"/shop">) {
         <Breadcrumb items={crumbs(query, taxonomy.categories)} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[17rem_1fr] filter-right:lg:grid-cols-[1fr_17rem] filter-popup:lg:grid-cols-1">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[17rem_1fr] filter-right:lg:grid-cols-[1fr_17rem] filter-popup:lg:grid-cols-1">
         <div className="hidden lg:block filter-right:lg:order-2 filter-popup:lg:hidden">
           <FilterSidebar query={query} counts={counts} taxonomy={taxonomy} />
         </div>
 
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border-subtle bg-bg-surface px-4 py-3">
-            <MobileFilters activeCount={activeCount(query)}>
+        <div className="min-w-0 space-y-5">
+          {/* One row on a phone too: the filters button shrinks to its icon,
+              the sort fills what is left, and the count is shortened. */}
+          <div className="flex items-center gap-2 rounded-lg border border-border-subtle bg-bg-surface px-3 py-3 sm:flex-wrap sm:gap-3 sm:px-4">
+            <MobileFilters activeCount={activeCount(query)} resultCount={result.total}>
               <FilterSidebar query={query} counts={counts} taxonomy={taxonomy} bare />
             </MobileFilters>
 
             <SortSelect query={query} />
 
-            <p className="ml-auto text-small text-text-secondary">
-              {result.total
-                ? `Showing ${from}–${to} of ${result.total}`
-                : query.q
-                  ? `No products match “${query.q}”`
-                  : "No products match these filters"}
+            <p className="ml-auto shrink-0 text-caption whitespace-nowrap text-text-secondary max-[359px]:hidden sm:text-small">
+              {result.total ? (
+                <>
+                  <span className="hidden sm:inline">Showing </span>
+                  {`${from}–${to} of ${result.total}`}
+                </>
+              ) : query.q ? (
+                `No products match “${query.q}”`
+              ) : (
+                "No products match these filters"
+              )}
             </p>
 
             <ViewToggle query={query} />

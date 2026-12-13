@@ -52,7 +52,8 @@ export type ProductVariant = {
 export type ProductDetail = CatalogProduct & {
   sku: string;
   description: string;
-  highlights: string[];
+  /** The dashboard's rich-text specifications, cleaned (lib/rich-text.ts); empty when none */
+  specificationsHtml: string;
   specs: { label: string; value: string }[];
   gallery: { src: string; alt: string }[];
   stockCount: number;

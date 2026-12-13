@@ -24,7 +24,9 @@ export function CheckoutCart({
   return (
     <CheckoutCard
       title="Your Cart"
-      className="h-full"
+      // First on a phone or tablet (one column), so the shopper sees what
+      // they are buying before the form; in its grid cell from lg
+      className="h-full max-lg:order-first"
       action={
         <Link href="/cart" className="text-caption font-medium text-text-secondary transition-colors duration-150 hover:text-text-brand">
           Edit cart

@@ -14,7 +14,7 @@ export function SizeChartButton({ chart }: { chart: SizeChart }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        className="h-11 shrink-0 rounded-md border border-border-default bg-bg-surface px-6 text-body text-text-secondary transition-colors duration-200 ease-[var(--ease-hover)] hover:border-border-strong hover:bg-bg-hover hover:text-text-primary"
+        className="h-11 shrink-0 rounded-md border border-border-default bg-bg-surface px-6 text-body max-sm:h-9 max-sm:rounded-full max-sm:px-4 max-sm:text-small text-text-secondary transition-colors duration-200 ease-[var(--ease-hover)] hover:border-border-strong hover:bg-bg-hover hover:text-text-primary"
       >
         Size Chart
       </button>

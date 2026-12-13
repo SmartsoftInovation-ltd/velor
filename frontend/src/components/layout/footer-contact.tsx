@@ -33,19 +33,21 @@ export function FooterContact({ store }: { store: Store | null }) {
   if (!items.length) return null;
 
   return (
-    <ul aria-label="Get in touch" className={`grid gap-4 pt-12 sm:grid-cols-2 ${LG_COLUMNS[items.length]}`}>
+    // Two by two on a phone, icon above the words, so four boxes take two
+    // short rows instead of four tall ones
+    <ul aria-label="Get in touch" className={`grid grid-cols-2 gap-3 pt-10 sm:gap-4 sm:pt-12 ${LG_COLUMNS[items.length]}`}>
       {items.map(({ Icon, title, text, href }) => (
         <li
           key={title}
-          className="flex h-full items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-4 transition-colors duration-200 hover:border-brand-500/60"
+          className="flex h-full flex-col items-start gap-2.5 rounded-xl border border-white/10 bg-white/5 p-3 transition-colors duration-200 hover:border-brand-500/60 sm:flex-row sm:items-center sm:gap-3 sm:p-4"
         >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-500 text-on-brand">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-500 text-on-brand sm:size-10">
             <Icon className="size-4.5" />
           </span>
-          <p className="min-w-0 text-small text-white">
-            <span className="block">{title}</span>
+          <p className="min-w-0 text-caption text-white sm:text-small">
+            <span className="block font-medium text-white/70 sm:font-normal sm:text-white">{title}</span>
             {href ? (
-              <a href={href} className="break-words transition-colors duration-150 hover:text-brand-500">
+              <a href={href} className="wrap-anywhere transition-colors duration-150 hover:text-brand-500">
                 {text}
               </a>
             ) : (

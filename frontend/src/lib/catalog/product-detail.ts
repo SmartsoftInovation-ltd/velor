@@ -1,3 +1,4 @@
+import { cleanRichText, isBlankRichText } from "@/lib/rich-text";
 import { apiFetch, ApiError } from "@/lib/store-api";
 import { getStoreProducts, NO_IMAGE, toCatalogProduct, toVariant, type ApiProduct } from "./storefront";
 import type { CatalogProduct, ProductDetail, Review } from "./types";
@@ -25,8 +26,8 @@ function buildDetail(p: ApiProduct): ProductDetail {
     ...toCatalogProduct(p),
     sku: p.variants.length === 1 ? p.variants[0].sku || p.sku : p.sku,
     description: p.description,
-    // The dashboard's free-text specifications field, one highlight per line
-    highlights: p.specifications.split("\n").map((line) => line.trim()).filter(Boolean),
+    // Rich-text HTML from the dashboard; the API does not clean this field, so it is cleaned here
+    specificationsHtml: isBlankRichText(p.specifications) ? "" : cleanRichText(p.specifications),
     specs: specs(p),
     gallery,
     stockCount: p.stock,

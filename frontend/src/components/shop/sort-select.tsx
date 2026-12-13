@@ -71,9 +71,9 @@ export function SortSelect({ query }: { query: ShopQuery }) {
   };
 
   return (
-    <div ref={rootRef} className="relative max-sm:flex-1" onKeyDown={onKeyDown}>
-      {/* On a phone it fills the toolbar's row and its list opens from the
-          right edge, so the list never runs off the screen */}
+    <div ref={rootRef} className="relative max-sm:min-w-0 max-sm:flex-1" onKeyDown={onKeyDown}>
+      {/* On a phone it fills what the toolbar's row leaves, and its list
+          opens from its left edge, narrower, so it stays on screen */}
       <button
         type="button"
         onClick={() => {
@@ -107,7 +107,7 @@ export function SortSelect({ query }: { query: ShopQuery }) {
         <ul
           role="listbox"
           aria-label="Sort by"
-          className="absolute top-full left-0 z-20 mt-1.5 w-60 max-sm:right-0 max-sm:left-auto overflow-hidden rounded-md border border-border-subtle bg-bg-elevated p-1 shadow-lg"
+          className="absolute top-full left-0 z-20 mt-1.5 w-60 max-sm:w-56 overflow-hidden rounded-md border border-border-subtle bg-bg-elevated p-1 shadow-lg"
         >
           {OPTIONS.map((option, index) => {
             const isCurrent = option.value === current;

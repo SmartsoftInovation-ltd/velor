@@ -698,17 +698,19 @@ select:focus-visible {
   }
 }
 
-.drawer[open] .drawer-stagger > * {
+/* `drawer-stagger-deep` staggers grandchildren: the sections of a component
+   passed in as one child (the filter sidebar). */
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *) {
   animation: drawer-item-in 380ms var(--ease-drawer) both;
 }
 
-.drawer[open] .drawer-stagger > :nth-child(1) { animation-delay: 80ms; }
-.drawer[open] .drawer-stagger > :nth-child(2) { animation-delay: 115ms; }
-.drawer[open] .drawer-stagger > :nth-child(3) { animation-delay: 150ms; }
-.drawer[open] .drawer-stagger > :nth-child(4) { animation-delay: 185ms; }
-.drawer[open] .drawer-stagger > :nth-child(5) { animation-delay: 220ms; }
-.drawer[open] .drawer-stagger > :nth-child(6) { animation-delay: 255ms; }
-.drawer[open] .drawer-stagger > :nth-child(n + 7) { animation-delay: 290ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(1) { animation-delay: 80ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(2) { animation-delay: 115ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(3) { animation-delay: 150ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(4) { animation-delay: 185ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(5) { animation-delay: 220ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(6) { animation-delay: 255ms; }
+.drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *):nth-child(n + 7) { animation-delay: 290ms; }
 
 html:has(.modal[open]),
 html:has(.drawer[open]) {
@@ -720,7 +722,25 @@ html:has(.drawer[open]) {
   .modal[open]::backdrop,
   .drawer[open],
   .drawer[open]::backdrop,
-  .drawer[open] .drawer-stagger > * {
+  .drawer[open] :is(.drawer-stagger > *, .drawer-stagger-deep > * > *) {
+    animation: none;
+  }
+}
+
+/* AuthBackdrop's glyphs drift up and down. `translate`, not `transform`, so
+   each glyph keeps its own rotate-* tilt. */
+@keyframes auth-float {
+  50% {
+    translate: 0 -0.5rem;
+  }
+}
+
+.auth-float {
+  animation: auth-float 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-float {
     animation: none;
   }
 }
@@ -951,19 +971,16 @@ html:has(.drawer[open]) {
   border-radius: 9999px;
 }
 
-/* On the phone's boxed card the dots sit bottom-left, under the words */
+/* On the phone's boxed card the dots are smaller, still bottom centre */
 @media (width < 40rem) {
   .hero-swiper .swiper-pagination {
-    left: 1rem;
-    bottom: 0.75rem;
-    width: auto;
-    display: flex;
-    gap: 0.125rem;
+    bottom: 0.625rem;
   }
 
   .hero-swiper .swiper-pagination-bullet {
     width: 0.375rem;
     height: 0.375rem;
+    margin: 0 0.1875rem;
     transition: width 300ms var(--ease-out), opacity 300ms;
   }
 

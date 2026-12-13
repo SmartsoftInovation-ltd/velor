@@ -53,7 +53,7 @@ export function MobileTabBar({ signedIn = false }: { signedIn?: boolean }) {
             aria-label={`Cart, ${totals.count} items`}
             aria-current={cartActive ? "page" : undefined}
             className={cn(
-              "group relative -mt-7 mb-2 flex size-14 items-center justify-center rounded-full bg-brand-500 text-on-brand shadow-lg ring-4 ring-bg-surface",
+              "group relative -mt-8 mb-3.5 flex size-14 items-center justify-center rounded-full bg-brand-500 text-on-brand shadow-lg ring-4 ring-bg-surface",
               "transition-[transform,background-color,box-shadow] duration-300 ease-[var(--ease-out)] active:scale-90",
               cartActive ? "-translate-y-1 bg-brand-600 shadow-xl" : "hover:-translate-y-0.5",
             )}

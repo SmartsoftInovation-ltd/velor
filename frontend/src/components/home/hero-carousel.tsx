@@ -32,8 +32,11 @@ export function HeroCarousel({
     <div className="relative mx-4 mt-4 overflow-hidden rounded-2xl shadow-md sm:mx-0 sm:mt-0 sm:overflow-visible sm:rounded-none sm:shadow-none banner-boxed:sm:mx-auto banner-boxed:sm:mt-6 banner-boxed:sm:w-[min(100%-2rem,var(--container-content))] banner-boxed:sm:overflow-hidden banner-boxed:sm:rounded-2xl">
       <Swiper
         modules={[Autoplay, Navigation, Pagination]}
-        autoplay={{ delay: 5500, disableOnInteraction: false }}
+        autoplay={{ delay: 5000, disableOnInteraction: false, pauseOnMouseEnter: true }}
         pagination={{ clickable: true }}
+        // Draggable with a mouse as well as a finger
+        grabCursor
+        speed={600}
         onBeforeInit={(swiper) => {
           swiperRef.current = swiper;
         }}
@@ -46,8 +49,9 @@ export function HeroCarousel({
                 usually carries its own words), and the whole card is the link.
                 The text panel stays in the page for screen readers. From sm the
                 words get their own brand panel beside the image. */}
-            <div className="relative flex aspect-12/5 h-full w-full flex-col bg-brand-500 sm:aspect-auto sm:flex-row">
-              <Link href={slide.ctaHref} tabIndex={-1} aria-hidden="true" className="absolute inset-0 z-3 sm:hidden" />
+            <div className="relative flex aspect-2/1 h-full w-full flex-col bg-brand-500 sm:aspect-auto sm:flex-row">
+              {/* draggable off: a native link drag would swallow the swipe */}
+              <Link href={slide.ctaHref} tabIndex={-1} aria-hidden="true" draggable={false} className="absolute inset-0 z-3 sm:hidden" />
               <div className="relative z-2 flex flex-1 flex-col justify-center gap-4 max-sm:sr-only sm:gap-5 sm:px-10 sm:py-10 lg:pl-[max(2rem,calc((100vw-var(--container-content))/2+2rem))] banner-boxed:lg:pl-16">
                 {slide.eyebrow && (
                   <span className="w-fit rounded-full bg-white/15 px-3 py-1 text-caption font-semibold uppercase tracking-wide text-on-brand banner-full:text-white">
@@ -86,7 +90,8 @@ export function HeroCarousel({
                   sizes={bannerLayout === "full" ? "100vw" : "(min-width: 640px) 45vw, 100vw"}
                   loading={index === 0 ? "eager" : "lazy"}
                   fetchPriority={index === 0 ? "high" : undefined}
-                  className="object-cover"
+                  draggable={false}
+                  className="object-cover select-none"
                 />
               </div>
             </div>

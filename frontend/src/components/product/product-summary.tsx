@@ -22,15 +22,18 @@ export function ProductSummary({
             <ShareButton productName={product.name} />
           </div>
         </div>
-        {product.brand ? <p className="text-small text-text-tertiary">{product.brand}</p> : null}
-        {product.sku ? (
-          <p className="flex items-center gap-2 text-small text-text-tertiary">
-            SKU
-            <span className="rounded-sm bg-bg-sunken px-1.5 py-0.5 font-mono text-caption text-text-secondary">
-              {product.sku}
-            </span>
-          </p>
-        ) : null}
+        {/* Brand and SKU share one line on a phone, stacked from sm */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:block sm:space-y-2">
+          {product.brand ? <p className="text-small text-text-tertiary">{product.brand}</p> : null}
+          {product.sku ? (
+            <p className="flex items-center gap-2 text-small text-text-tertiary">
+              SKU
+              <span className="rounded-sm bg-bg-sunken px-1.5 py-0.5 font-mono text-caption text-text-secondary">
+                {product.sku}
+              </span>
+            </p>
+          ) : null}
+        </div>
         {product.rating > 0 ? (
           <div className="flex items-center gap-2">
             <Stars rating={product.rating} className="size-4" />
