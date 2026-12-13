@@ -16,11 +16,21 @@ const SignUp = lazy(() => import("./pages/AuthPages/SignUp"));
 const NotFound = lazy(() => import("./pages/OtherPage/NotFound"));
 const Unauthorized = lazy(() => import("./pages/OtherPage/Unauthorized"));
 const StoreSuspended = lazy(() => import("./pages/OtherPage/StoreSuspended"));
-const PlatformDashboardPage = lazy(() => import("./pages/PlatformConsole/PlatformDashboardPage"));
-const PlatformSellersPage = lazy(() => import("./pages/PlatformConsole/SellersPage"));
-const PlatformSellerDetail = lazy(() => import("./pages/PlatformConsole/SellerDetailRoute"));
-const PlatformOperatorsPage = lazy(() => import("./pages/PlatformConsole/OperatorsPage"));
-const PlatformProfilePage = lazy(() => import("./pages/PlatformConsole/ProfilePage"));
+const PlatformDashboardPage = lazy(
+  () => import("./pages/PlatformConsole/PlatformDashboardPage"),
+);
+const PlatformSellersPage = lazy(
+  () => import("./pages/PlatformConsole/SellersPage"),
+);
+const PlatformSellerDetail = lazy(
+  () => import("./pages/PlatformConsole/SellerDetailRoute"),
+);
+const PlatformOperatorsPage = lazy(
+  () => import("./pages/PlatformConsole/OperatorsPage"),
+);
+const PlatformProfilePage = lazy(
+  () => import("./pages/PlatformConsole/ProfilePage"),
+);
 import PlatformGate from "./platform/PlatformGate";
 import FeatureGate from "./components/routes/FeatureGate";
 const UserProfiles = lazy(() => import("./pages/UserProfiles"));
@@ -170,7 +180,9 @@ const VariantView = lazy(() => import("./pages/Variant/VariantView"));
 // Components - Accounts
 const AccountList = lazy(() => import("./pages/Accounts/AccountList"));
 const AddAccount = lazy(() => import("./pages/Accounts/AddAccount"));
-const AddTransactionCategory = lazy(() => import("./pages/Accounts/AddTransactionCategory"));
+const AddTransactionCategory = lazy(
+  () => import("./pages/Accounts/AddTransactionCategory"),
+);
 const AccountTransactionHistory = lazy(
   () => import("./pages/Accounts/AccountTransactionHistory"),
 );
@@ -242,7 +254,9 @@ const PurchaseReturnReport = lazy(
 const PurchaseReturnSummaryReport = lazy(
   () => import("./components/reports/Purchase/PurchaseReturnSummaryReport"),
 );
-const StockReport = lazy(() => import("./components/reports/Stock/StockReport"));
+const StockReport = lazy(
+  () => import("./components/reports/Stock/StockReport"),
+);
 const StockDetailsReport = lazy(
   () => import("./components/reports/Stock/StockDetailsReport"),
 );
@@ -374,9 +388,15 @@ const BannerUpdate = lazy(
   () => import("./pages/Settings/banner/UpdateBanner.tsx"),
 );
 const BannerView = lazy(() => import("./pages/Settings/banner/BannerView.tsx"));
-const LimitedOffer = lazy(() => import("./pages/WebsiteManagement/LimitedOffer.tsx"));
-const FlashSaleList = lazy(() => import("./pages/WebsiteManagement/FlashSaleList.tsx"));
-const FlashSaleForm = lazy(() => import("./pages/WebsiteManagement/FlashSaleForm.tsx"));
+const LimitedOffer = lazy(
+  () => import("./pages/WebsiteManagement/LimitedOffer.tsx"),
+);
+const FlashSaleList = lazy(
+  () => import("./pages/WebsiteManagement/FlashSaleList.tsx"),
+);
+const FlashSaleForm = lazy(
+  () => import("./pages/WebsiteManagement/FlashSaleForm.tsx"),
+);
 const AddSiteInfo = lazy(
   () => import("./pages/Settings/siteinformation/AddSiteInfo.tsx"),
 );
@@ -419,7 +439,8 @@ const ContactMessageList = lazy(
   () => import("./pages/Settings/contactmessage/ContactMessageList.tsx"),
 );
 const NewsletterSubscriberList = lazy(
-  () => import("./pages/Settings/newslettersubscriber/NewsletterSubscriberList.tsx"),
+  () =>
+    import("./pages/Settings/newslettersubscriber/NewsletterSubscriberList.tsx"),
 );
 const OutletInfoList = lazy(
   () => import("./pages/Settings/outletinformation/OutletList.tsx"),
@@ -542,8 +563,12 @@ const CreateCustomerType = lazy(
   () => import("./pages/Customer/CreateCustomerType.tsx"),
 );
 const CustomerView = lazy(() => import("./pages/Customer/CustomerView.tsx"));
-const CustomerProfilePrint = lazy(() => import("./components/customer/CustomerProfilePrint.tsx"));
-const AccountVoucherPrint = lazy(() => import("./components/account/AccountVoucherPrint.tsx"));
+const CustomerProfilePrint = lazy(
+  () => import("./components/customer/CustomerProfilePrint.tsx"),
+);
+const AccountVoucherPrint = lazy(
+  () => import("./components/account/AccountVoucherPrint.tsx"),
+);
 const CustomerEdit = lazy(
   () => import("./components/customer/CustomerEdit.tsx"),
 );
@@ -561,9 +586,7 @@ const SalesHistoryList = lazy(
 const CreateSalesReturn = lazy(
   () => import("./pages/Sales/CreateSalesReturn.tsx"),
 );
-const SalesReturnList = lazy(
-  () => import("./pages/Sales/SalesReturnList.tsx"),
-);
+const SalesReturnList = lazy(() => import("./pages/Sales/SalesReturnList.tsx"));
 const SalesInvoicePrint = lazy(
   () => import("./components/sales/SalesInvoicePrint.tsx"),
 );
@@ -648,20 +671,48 @@ export default function App() {
                 {/* <Route path="/size-guide" element={<CreateSizeGuide />} /> */}
 
                 {/* Categories */}
-                <Route path="/create-category" element={<ProtectedRoute module="category" action="add"><CreateCategory /></ProtectedRoute>} />
-                <Route path="/category-list" element={<ProtectedRoute module="category" action="view"><CategoryList /></ProtectedRoute>} />
+                <Route
+                  path="/create-category"
+                  element={
+                    <ProtectedRoute module="category" action="add">
+                      <CreateCategory />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/category-list"
+                  element={
+                    <ProtectedRoute module="category" action="view">
+                      <CategoryList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-category/:slug"
                   element={<CategoryUpdate />}
                 />
-                <Route path="/category-view/:slug" element={<ProtectedRoute module="category" action="view"><CategoryView /></ProtectedRoute>} />
+                <Route
+                  path="/category-view/:slug"
+                  element={
+                    <ProtectedRoute module="category" action="view">
+                      <CategoryView />
+                    </ProtectedRoute>
+                  }
+                />
 
                 {/* Sub Categories */}
                 <Route
                   path="/create-subcategory"
                   element={<CreateSubCategory />}
                 />
-                <Route path="/subcategory-list" element={<ProtectedRoute module="sub-category" action="view"><SubCategoryList /></ProtectedRoute>} />
+                <Route
+                  path="/subcategory-list"
+                  element={
+                    <ProtectedRoute module="sub-category" action="view">
+                      <SubCategoryList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/subcategory-view/:slug"
                   element={<SubCategoryView />}
@@ -672,8 +723,22 @@ export default function App() {
                 />
 
                 {/* Brand */}
-                <Route path="/create-brand" element={<ProtectedRoute module="brand" action="add"><CreateBrand /></ProtectedRoute>} />
-                <Route path="/brand-list" element={<ProtectedRoute module="brand" action="view"><BrandList /></ProtectedRoute>} />
+                <Route
+                  path="/create-brand"
+                  element={
+                    <ProtectedRoute module="brand" action="add">
+                      <CreateBrand />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/brand-list"
+                  element={
+                    <ProtectedRoute module="brand" action="view">
+                      <BrandList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-brand/:slug"
                   element={
@@ -682,18 +747,60 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
-                <Route path="/brand-view/:slug" element={<ProtectedRoute module="brand" action="view"><BrandView /></ProtectedRoute>} />
+                <Route
+                  path="/brand-view/:slug"
+                  element={
+                    <ProtectedRoute module="brand" action="view">
+                      <BrandView />
+                    </ProtectedRoute>
+                  }
+                />
 
                 {/* Discount */}
-                <Route path="/create-discount" element={<ProtectedRoute module="discount" action="add"><CreateDiscount /></ProtectedRoute>} />
-                <Route path="/discount-list" element={<ProtectedRoute module="discount" action="view"><DiscountList /></ProtectedRoute>} />
+                <Route
+                  path="/create-discount"
+                  element={
+                    <ProtectedRoute module="discount" action="add">
+                      <CreateDiscount />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/discount-list"
+                  element={
+                    <ProtectedRoute module="discount" action="view">
+                      <DiscountList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-discount/:slug"
                   element={<DiscountUpdate />}
                 />
-                <Route path="/discount-view/:slug" element={<ProtectedRoute module="discount" action="view"><DiscountView /></ProtectedRoute>} />
-                <Route path="/create-coupon" element={<ProtectedRoute module="coupon" action="add"><CreateCoupon /></ProtectedRoute>} />
-                <Route path="/coupon-list" element={<ProtectedRoute module="coupon" action="view"><CouponList /></ProtectedRoute>} />
+                <Route
+                  path="/discount-view/:slug"
+                  element={
+                    <ProtectedRoute module="discount" action="view">
+                      <DiscountView />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/create-coupon"
+                  element={
+                    <ProtectedRoute module="coupon" action="add">
+                      <CreateCoupon />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/coupon-list"
+                  element={
+                    <ProtectedRoute module="coupon" action="view">
+                      <CouponList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-coupon/:slug"
                   element={
@@ -712,20 +819,76 @@ export default function App() {
                 />
 
                 {/* Product */}
-                <Route path="/create-product" element={<ProtectedRoute module="product" action="add"><CreateProduct /></ProtectedRoute>} />
-                <Route path="/product-list" element={<ProtectedRoute module="product" action="view"><ProductList /></ProtectedRoute>} />
+                <Route
+                  path="/create-product"
+                  element={
+                    <ProtectedRoute module="product" action="add">
+                      <CreateProduct />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/product-list"
+                  element={
+                    <ProtectedRoute module="product" action="view">
+                      <ProductList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-product/:slug"
                   element={<UpdateProduct />}
                 />
-                <Route path="/product-view/:slug" element={<ProtectedRoute module="product" action="view"><ProductView /></ProtectedRoute>} />
-                <Route path="/barcode-print" element={<ProtectedRoute module="barcode-print" action="view"><BarcodePrint /></ProtectedRoute>} />
+                <Route
+                  path="/product-view/:slug"
+                  element={
+                    <ProtectedRoute module="product" action="view">
+                      <ProductView />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/barcode-print"
+                  element={
+                    <ProtectedRoute module="barcode-print" action="view">
+                      <BarcodePrint />
+                    </ProtectedRoute>
+                  }
+                />
 
                 {/* Purchase */}
-                <Route path="/add-purchase" element={<ProtectedRoute module="purchase" action="add"><CreatePurchase /></ProtectedRoute>} />
-                <Route path="/purchase-list" element={<ProtectedRoute module="purchase" action="view"><PurchaseList /></ProtectedRoute>} />
-                <Route path="/purchase-view/:id" element={<ProtectedRoute module="purchase" action="view"><PurchaseView /></ProtectedRoute>} />
-                <Route path="/purchase-invoice-print/:id" element={<ProtectedRoute module="purchase" action="view"><PurchaseInvoicePrint /></ProtectedRoute>} />
+                <Route
+                  path="/add-purchase"
+                  element={
+                    <ProtectedRoute module="purchase" action="add">
+                      <CreatePurchase />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/purchase-list"
+                  element={
+                    <ProtectedRoute module="purchase" action="view">
+                      <PurchaseList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/purchase-view/:id"
+                  element={
+                    <ProtectedRoute module="purchase" action="view">
+                      <PurchaseView />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/purchase-invoice-print/:id"
+                  element={
+                    <ProtectedRoute module="purchase" action="view">
+                      <PurchaseInvoicePrint />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-purchase/:id"
                   element={<UpdatePurchase />}
@@ -748,7 +911,11 @@ export default function App() {
                 />
                 <Route
                   path="/purchase-return-invoice-print/:id"
-                  element={<ProtectedRoute module="purchase-return" action="view"><PurchaseReturnInvoicePrint /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="purchase-return" action="view">
+                      <PurchaseReturnInvoicePrint />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/create-delivery-charge"
@@ -764,18 +931,60 @@ export default function App() {
                 />
 
                 {/* Variant */}
-                <Route path="/create-variant" element={<ProtectedRoute module="variant" action="add"><CreateVariant /></ProtectedRoute>} />
-                <Route path="/variant-list" element={<ProtectedRoute module="variant" action="view"><VariantList /></ProtectedRoute>} />
+                <Route
+                  path="/create-variant"
+                  element={
+                    <ProtectedRoute module="variant" action="add">
+                      <CreateVariant />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/variant-list"
+                  element={
+                    <ProtectedRoute module="variant" action="view">
+                      <VariantList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-variant/:slug"
                   element={<UpdateVariant />}
                 />
-                <Route path="/variant-view/:slug" element={<ProtectedRoute module="variant" action="view"><VariantView /></ProtectedRoute>} />
+                <Route
+                  path="/variant-view/:slug"
+                  element={
+                    <ProtectedRoute module="variant" action="view">
+                      <VariantView />
+                    </ProtectedRoute>
+                  }
+                />
 
                 {/* Order */}
-                <Route path="/order-list" element={<ProtectedRoute module="order" action="view"><OrderList /></ProtectedRoute>} />
-                <Route path="/create-order" element={<ProtectedRoute module="order" action="add"><CreateOrder /></ProtectedRoute>} />
-                <Route path="/orderdetails/:id" element={<ProtectedRoute module="order" action="view"><OrderView /></ProtectedRoute>} />
+                <Route
+                  path="/order-list"
+                  element={
+                    <ProtectedRoute module="order" action="view">
+                      <OrderList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/create-order"
+                  element={
+                    <ProtectedRoute module="order" action="add">
+                      <CreateOrder />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/orderdetails/:id"
+                  element={
+                    <ProtectedRoute module="order" action="view">
+                      <OrderView />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/incomplete-order-list"
                   element={<IncompleteOrderList />}
@@ -801,7 +1010,11 @@ export default function App() {
                 />
                 <Route
                   path="/create-courier-delivery"
-                  element={<FeatureGate feature="couriers" label="Courier delivery"><CreateCourierDelivery /></FeatureGate>}
+                  element={
+                    <FeatureGate feature="couriers" label="Courier delivery">
+                      <CreateCourierDelivery />
+                    </FeatureGate>
+                  }
                 />
                 <Route
                   path="/courier-return-list"
@@ -809,9 +1022,30 @@ export default function App() {
                 />
 
                 {/* Stock */}
-                <Route path="/view-all-stock" element={<ProtectedRoute module="view-all-stock" action="view"><ViewAllStock /></ProtectedRoute>} />
-                <Route path="/stock-adjustment" element={<ProtectedRoute module="stock-adjustment" action="add"><CreateStock /></ProtectedRoute>} />
-                <Route path="/stock-adjustment-list" element={<ProtectedRoute module="stock-adjustment" action="view"><StockList /></ProtectedRoute>} />
+                <Route
+                  path="/view-all-stock"
+                  element={
+                    <ProtectedRoute module="view-all-stock" action="view">
+                      <ViewAllStock />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/stock-adjustment"
+                  element={
+                    <ProtectedRoute module="stock-adjustment" action="add">
+                      <CreateStock />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/stock-adjustment-list"
+                  element={
+                    <ProtectedRoute module="stock-adjustment" action="view">
+                      <StockList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/stock-adjustment-view/:id"
                   element={<StockAdjustView />}
@@ -824,19 +1058,35 @@ export default function App() {
                   path="/category-stock-detail"
                   element={<CategoryStockDetails />}
                 />
-                <Route path="/size-wise-stock" element={<ProtectedRoute module="size-wise-stock" action="view"><SizeWiseStock /></ProtectedRoute>} />
+                <Route
+                  path="/size-wise-stock"
+                  element={
+                    <ProtectedRoute module="size-wise-stock" action="view">
+                      <SizeWiseStock />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/size-color-wise-stock"
                   element={<SizeColorWiseStock />}
                 />
-                <Route path="/low-stock" element={<ProtectedRoute module="low-stock" action="view"><LowStock /></ProtectedRoute>} />
+                <Route
+                  path="/low-stock"
+                  element={
+                    <ProtectedRoute module="low-stock" action="view">
+                      <LowStock />
+                    </ProtectedRoute>
+                  }
+                />
 
                 {/* SMS Notification */}
                 <Route
                   path="/sendsms"
                   element={
                     <ProtectedRoute module="send-sms" action="view">
-                      <FeatureGate feature="sms" label="SMS"><SendSms /></FeatureGate>
+                      <FeatureGate feature="sms" label="SMS">
+                        <SendSms />
+                      </FeatureGate>
                     </ProtectedRoute>
                   }
                 />
@@ -844,7 +1094,9 @@ export default function App() {
                   path="/sendbluksms"
                   element={
                     <ProtectedRoute module="send-bulk-sms" action="view">
-                      <FeatureGate feature="sms" label="SMS"><SendBlukSms /></FeatureGate>
+                      <FeatureGate feature="sms" label="SMS">
+                        <SendBlukSms />
+                      </FeatureGate>
                     </ProtectedRoute>
                   }
                 />
@@ -852,7 +1104,9 @@ export default function App() {
                   path="/smsinfo"
                   element={
                     <ProtectedRoute module="sms-info" action="view">
-                      <FeatureGate feature="sms" label="SMS"><SmsInfo /></FeatureGate>
+                      <FeatureGate feature="sms" label="SMS">
+                        <SmsInfo />
+                      </FeatureGate>
                     </ProtectedRoute>
                   }
                 />
@@ -860,7 +1114,9 @@ export default function App() {
                   path="/due-sms"
                   element={
                     <ProtectedRoute module="due-sms" action="view">
-                      <FeatureGate feature="sms" label="SMS"><DueSms /></FeatureGate>
+                      <FeatureGate feature="sms" label="SMS">
+                        <DueSms />
+                      </FeatureGate>
                     </ProtectedRoute>
                   }
                 />
@@ -884,32 +1140,172 @@ export default function App() {
                 {/* Platform Console (platform store owner + access code): sellers and operators */}
 
                 {/* Role & Permission Layout */}
-                <Route path="/create-role" element={<ProtectedRoute module="create-role" action="add"><CreateRole /></ProtectedRoute>} />
-                <Route path="/role-list" element={<ProtectedRoute module="create-role" action="view"><RoleList /></ProtectedRoute>} />
-                <Route path="/update-role/:slug" element={<ProtectedRoute module="create-role" action="edit"><RoleUpdate /></ProtectedRoute>} />
-                <Route path="/userlist" element={<ProtectedRoute module="create-user" action="view"><UserList /></ProtectedRoute>} />
-                <Route path="/add-user" element={<ProtectedRoute module="create-user" action="add"><AddUser /></ProtectedRoute>} />
-                <Route path="/user-view/:id" element={<ProtectedRoute module="create-user" action="view"><UserView /></ProtectedRoute>} />
-                <Route path="/user-edit/:id" element={<ProtectedRoute module="create-user" action="edit"><UserEdit /></ProtectedRoute>} />
-                <Route path="/create-user-permission" element={<ProtectedRoute module="create-permission" action="add"><CreateUserPermission /></ProtectedRoute>} />
-                <Route path="/assign-role-permission" element={<ProtectedRoute module="assign-role" action="view"><AssignRolePermission /></ProtectedRoute>} />
-                <Route path="/audit-log" element={<ProtectedRoute module="audit-log" action="view"><AuditLogList /></ProtectedRoute>} />
+                <Route
+                  path="/create-role"
+                  element={
+                    <ProtectedRoute module="create-role" action="add">
+                      <CreateRole />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/role-list"
+                  element={
+                    <ProtectedRoute module="create-role" action="view">
+                      <RoleList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/update-role/:slug"
+                  element={
+                    <ProtectedRoute module="create-role" action="edit">
+                      <RoleUpdate />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/userlist"
+                  element={
+                    <ProtectedRoute module="create-user" action="view">
+                      <UserList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/add-user"
+                  element={
+                    <ProtectedRoute module="create-user" action="add">
+                      <AddUser />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/user-view/:id"
+                  element={
+                    <ProtectedRoute module="create-user" action="view">
+                      <UserView />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/user-edit/:id"
+                  element={
+                    <ProtectedRoute module="create-user" action="edit">
+                      <UserEdit />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/create-user-permission"
+                  element={
+                    <ProtectedRoute module="create-permission" action="add">
+                      <CreateUserPermission />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/assign-role-permission"
+                  element={
+                    <ProtectedRoute module="assign-role" action="view">
+                      <AssignRolePermission />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/audit-log"
+                  element={
+                    <ProtectedRoute module="audit-log" action="view">
+                      <AuditLogList />
+                    </ProtectedRoute>
+                  }
+                />
 
                 {/* Accounts  */}
-                <Route path="/account-list" element={<ProtectedRoute module="add-account" action="view"><AccountList /></ProtectedRoute>} />
-                <Route path="/add-account" element={<ProtectedRoute module="add-account" action="add"><AddAccount /></ProtectedRoute>} />
-                <Route path="/add-transaction-category" element={<ProtectedRoute module="transaction-category" action="add"><AddTransactionCategory /></ProtectedRoute>} />
-                <Route path="/account-history/:accountId" element={<ProtectedRoute module="add-account" action="view"><AccountTransactionHistory /></ProtectedRoute>} />
-                <Route path="/add-transaction" element={<ProtectedRoute module="add-transaction" action="add"><AddTransaction /></ProtectedRoute>} />
+                <Route
+                  path="/account-list"
+                  element={
+                    <ProtectedRoute module="add-account" action="view">
+                      <AccountList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/add-account"
+                  element={
+                    <ProtectedRoute module="add-account" action="add">
+                      <AddAccount />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/add-transaction-category"
+                  element={
+                    <ProtectedRoute module="transaction-category" action="add">
+                      <AddTransactionCategory />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/account-history/:accountId"
+                  element={
+                    <ProtectedRoute module="add-account" action="view">
+                      <AccountTransactionHistory />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/add-transaction"
+                  element={
+                    <ProtectedRoute module="add-transaction" action="add">
+                      <AddTransaction />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/transaction-category-list"
                   element={<TransactionCategoryList />}
                 />
-                <Route path="/transaction-list" element={<ProtectedRoute module="add-transaction" action="view"><TransactionList /></ProtectedRoute>} />
-                <Route path="/transaction-print/:id" element={<ProtectedRoute module="add-transaction" action="view"><AccountVoucherPrint kind="transaction" /></ProtectedRoute>} />
-                <Route path="/money-transfer-print/:id" element={<ProtectedRoute module="money-transfer" action="view"><AccountVoucherPrint kind="transfer" /></ProtectedRoute>} />
-                <Route path="/money-handover-print/:id" element={<ProtectedRoute module="money-handover" action="view"><AccountVoucherPrint kind="handover" /></ProtectedRoute>} />
-                <Route path="/add-money-transfer" element={<ProtectedRoute module="money-transfer" action="add"><MoneyTransfer /></ProtectedRoute>} />
+                <Route
+                  path="/transaction-list"
+                  element={
+                    <ProtectedRoute module="add-transaction" action="view">
+                      <TransactionList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/transaction-print/:id"
+                  element={
+                    <ProtectedRoute module="add-transaction" action="view">
+                      <AccountVoucherPrint kind="transaction" />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/money-transfer-print/:id"
+                  element={
+                    <ProtectedRoute module="money-transfer" action="view">
+                      <AccountVoucherPrint kind="transfer" />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/money-handover-print/:id"
+                  element={
+                    <ProtectedRoute module="money-handover" action="view">
+                      <AccountVoucherPrint kind="handover" />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/add-money-transfer"
+                  element={
+                    <ProtectedRoute module="money-transfer" action="add">
+                      <MoneyTransfer />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/money-transfer-list"
                   element={<MoneyTransferList />}
@@ -928,12 +1324,54 @@ export default function App() {
                 />
 
                 {/* Side Information banner */}
-                <Route path="/add-banner" element={<ProtectedRoute module="create-banner" action="add"><AddBanner /></ProtectedRoute>} />
-                <Route path="/banner-list" element={<ProtectedRoute module="create-banner" action="view"><BannerList /></ProtectedRoute>} />
-                <Route path="/limited-offer" element={<ProtectedRoute module="limited-offer" action="view"><LimitedOffer /></ProtectedRoute>} />
-                <Route path="/flash-sale" element={<ProtectedRoute module="flash-sale" action="view"><FlashSaleList /></ProtectedRoute>} />
-                <Route path="/flash-sale/new" element={<ProtectedRoute module="flash-sale" action="add"><FlashSaleForm /></ProtectedRoute>} />
-                <Route path="/flash-sale/:id" element={<ProtectedRoute module="flash-sale" action="edit"><FlashSaleForm /></ProtectedRoute>} />
+                <Route
+                  path="/add-banner"
+                  element={
+                    <ProtectedRoute module="create-banner" action="add">
+                      <AddBanner />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/banner-list"
+                  element={
+                    <ProtectedRoute module="create-banner" action="view">
+                      <BannerList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/limited-offer"
+                  element={
+                    <ProtectedRoute module="limited-offer" action="view">
+                      <LimitedOffer />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/flash-sale"
+                  element={
+                    <ProtectedRoute module="flash-sale" action="view">
+                      <FlashSaleList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/flash-sale/new"
+                  element={
+                    <ProtectedRoute module="flash-sale" action="add">
+                      <FlashSaleForm />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/flash-sale/:id"
+                  element={
+                    <ProtectedRoute module="flash-sale" action="edit">
+                      <FlashSaleForm />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-banner/:slug"
                   element={
@@ -952,10 +1390,38 @@ export default function App() {
                 />
 
                 {/* Side Information site info */}
-                <Route path="/add-site-info" element={<ProtectedRoute module="site-information" action="add"><AddSiteInfo /></ProtectedRoute>} />
-                <Route path="/return-policy" element={<ProtectedRoute module="site-information" action="view"><ReturnPolicy /></ProtectedRoute>} />
-                <Route path="/announcement-bar" element={<ProtectedRoute module="site-information" action="view"><AnnouncementBar /></ProtectedRoute>} />
-                <Route path="/site-info-list" element={<ProtectedRoute module="site-information" action="view"><SiteInfoList /></ProtectedRoute>} />
+                <Route
+                  path="/add-site-info"
+                  element={
+                    <ProtectedRoute module="site-information" action="add">
+                      <AddSiteInfo />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/return-policy"
+                  element={
+                    <ProtectedRoute module="site-information" action="view">
+                      <ReturnPolicy />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/announcement-bar"
+                  element={
+                    <ProtectedRoute module="site-information" action="view">
+                      <AnnouncementBar />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/site-info-list"
+                  element={
+                    <ProtectedRoute module="site-information" action="view">
+                      <SiteInfoList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-site-info/:slug"
                   element={<SiteInformationUpdate />}
@@ -966,10 +1432,38 @@ export default function App() {
                 />
 
                 {/* outlet information */}
-                <Route path="/add-outlet" element={<ProtectedRoute module="outlet-information" action="add"><AddOutletInfo /></ProtectedRoute>} />
-                <Route path="/outlet-list" element={<ProtectedRoute module="outlet-information" action="view"><OutletInfoList /></ProtectedRoute>} />
-                <Route path="/contact-messages" element={<ProtectedRoute module="site-information" action="view"><ContactMessageList /></ProtectedRoute>} />
-                <Route path="/newsletter-subscribers" element={<ProtectedRoute module="site-information" action="view"><NewsletterSubscriberList /></ProtectedRoute>} />
+                <Route
+                  path="/add-outlet"
+                  element={
+                    <ProtectedRoute module="outlet-information" action="add">
+                      <AddOutletInfo />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/outlet-list"
+                  element={
+                    <ProtectedRoute module="outlet-information" action="view">
+                      <OutletInfoList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/contact-messages"
+                  element={
+                    <ProtectedRoute module="site-information" action="view">
+                      <ContactMessageList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/newsletter-subscribers"
+                  element={
+                    <ProtectedRoute module="site-information" action="view">
+                      <NewsletterSubscriberList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-outlet-info/:slug"
                   element={<OutletInformationUpdate />}
@@ -1014,18 +1508,37 @@ export default function App() {
                 />
 
                 {/* Discount information */}
-                <Route path="/add-discount" element={<ProtectedRoute module="discount-banner" action="add"><AddDiscountBanner /></ProtectedRoute>} />
+                <Route
+                  path="/add-discount"
+                  element={
+                    <ProtectedRoute module="discount-banner" action="add">
+                      <AddDiscountBanner />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/discount-banner-list"
-                  element={<ProtectedRoute module="discount-banner" action="view"><DiscountBannerList /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="discount-banner" action="view">
+                      <DiscountBannerList />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/update-discount-banner/:slug"
-                  element={<ProtectedRoute module="discount-banner" action="edit"><DiscountBannerUpdate /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="discount-banner" action="edit">
+                      <DiscountBannerUpdate />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/view-discount-banner/:slug"
-                  element={<ProtectedRoute module="discount-banner" action="view"><DiscountBannerView /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="discount-banner" action="view">
+                      <DiscountBannerView />
+                    </ProtectedRoute>
+                  }
                 />
 
                 {/* All Report */}
@@ -1040,7 +1553,10 @@ export default function App() {
                 <Route
                   path="/purchase-product"
                   element={
-                    <ProtectedRoute module="purchase-product-report" action="view">
+                    <ProtectedRoute
+                      module="purchase-product-report"
+                      action="view"
+                    >
                       <PurchaseProductReport />
                     </ProtectedRoute>
                   }
@@ -1056,7 +1572,10 @@ export default function App() {
                 <Route
                   path="/purchase-return-invoice"
                   element={
-                    <ProtectedRoute module="purchase-return-report" action="view">
+                    <ProtectedRoute
+                      module="purchase-return-report"
+                      action="view"
+                    >
                       <PurchaseReturnReport />
                     </ProtectedRoute>
                   }
@@ -1064,7 +1583,10 @@ export default function App() {
                 <Route
                   path="/purchase-return-summary"
                   element={
-                    <ProtectedRoute module="purchase-return-summary" action="view">
+                    <ProtectedRoute
+                      module="purchase-return-summary"
+                      action="view"
+                    >
                       <PurchaseReturnSummaryReport />
                     </ProtectedRoute>
                   }
@@ -1080,15 +1602,27 @@ export default function App() {
                 />
                 <Route
                   path="/order-invoice/view"
-                  element={<ProtectedRoute module="order-invoice" action="view"><OrderInvoiceView /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="order-invoice" action="view">
+                      <OrderInvoiceView />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/order-status-report"
-                  element={<ProtectedRoute module="order-status-report" action="view"><OrderStatusReport /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="order-status-report" action="view">
+                      <OrderStatusReport />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/order-status-report/view"
-                  element={<ProtectedRoute module="order-status-report" action="view"><OrderStatusReportView /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="order-status-report" action="view">
+                      <OrderStatusReportView />
+                    </ProtectedRoute>
+                  }
                 />
 
                 <Route
@@ -1112,7 +1646,10 @@ export default function App() {
                 <Route
                   path="/product-ledger"
                   element={
-                    <ProtectedRoute module="product-ledger-report" action="view">
+                    <ProtectedRoute
+                      module="product-ledger-report"
+                      action="view"
+                    >
                       <ProductLedgerReport />
                     </ProtectedRoute>
                   }
@@ -1121,7 +1658,10 @@ export default function App() {
                 <Route
                   path="/size-color-stock-report"
                   element={
-                    <ProtectedRoute module="size-color-stock-report" action="view">
+                    <ProtectedRoute
+                      module="size-color-stock-report"
+                      action="view"
+                    >
                       <SizeColorStockReport />
                     </ProtectedRoute>
                   }
@@ -1130,7 +1670,10 @@ export default function App() {
                 <Route
                   path="/size-wise-stock-report"
                   element={
-                    <ProtectedRoute module="size-wise-stock-report" action="view">
+                    <ProtectedRoute
+                      module="size-wise-stock-report"
+                      action="view"
+                    >
                       <SizeWiseStockReport />
                     </ProtectedRoute>
                   }
@@ -1139,7 +1682,10 @@ export default function App() {
                 <Route
                   path="/stock-adjustment-report"
                   element={
-                    <ProtectedRoute module="stock-adjustment-report" action="view">
+                    <ProtectedRoute
+                      module="stock-adjustment-report"
+                      action="view"
+                    >
                       <StockAdjustmentReport />
                     </ProtectedRoute>
                   }
@@ -1174,7 +1720,10 @@ export default function App() {
                 <Route
                   path="/customer-sales-invoice"
                   element={
-                    <ProtectedRoute module="customer-sales-invoice-report" action="view">
+                    <ProtectedRoute
+                      module="customer-sales-invoice-report"
+                      action="view"
+                    >
                       <CustomerSalesInvoiceReport />
                     </ProtectedRoute>
                   }
@@ -1182,7 +1731,10 @@ export default function App() {
                 <Route
                   path="/customer-invoice-profit"
                   element={
-                    <ProtectedRoute module="customer-invoice-profit-report" action="view">
+                    <ProtectedRoute
+                      module="customer-invoice-profit-report"
+                      action="view"
+                    >
                       <CustomerInvoiceProfitReport />
                     </ProtectedRoute>
                   }
@@ -1198,7 +1750,10 @@ export default function App() {
                 <Route
                   path="/customer-sales-product"
                   element={
-                    <ProtectedRoute module="customer-sales-product-report" action="view">
+                    <ProtectedRoute
+                      module="customer-sales-product-report"
+                      action="view"
+                    >
                       <CustomerSalesProductReport />
                     </ProtectedRoute>
                   }
@@ -1206,7 +1761,10 @@ export default function App() {
                 <Route
                   path="/customer-sales-summary"
                   element={
-                    <ProtectedRoute module="customer-sales-summary-report" action="view">
+                    <ProtectedRoute
+                      module="customer-sales-summary-report"
+                      action="view"
+                    >
                       <CustomerSalesSummaryReport />
                     </ProtectedRoute>
                   }
@@ -1214,7 +1772,10 @@ export default function App() {
                 <Route
                   path="/customer-payment-report"
                   element={
-                    <ProtectedRoute module="customer-payment-report" action="view">
+                    <ProtectedRoute
+                      module="customer-payment-report"
+                      action="view"
+                    >
                       <CustomerPaymentReport />
                     </ProtectedRoute>
                   }
@@ -1233,7 +1794,10 @@ export default function App() {
                 <Route
                   path="/customer-ledger"
                   element={
-                    <ProtectedRoute module="customer-ledger-report" action="view">
+                    <ProtectedRoute
+                      module="customer-ledger-report"
+                      action="view"
+                    >
                       <CustomerLedgerReport />
                     </ProtectedRoute>
                   }
@@ -1241,7 +1805,10 @@ export default function App() {
                 <Route
                   path="/customer-due-list"
                   element={
-                    <ProtectedRoute module="customer-due-list-report" action="view">
+                    <ProtectedRoute
+                      module="customer-due-list-report"
+                      action="view"
+                    >
                       <CustomerDueListReport />
                     </ProtectedRoute>
                   }
@@ -1249,7 +1816,10 @@ export default function App() {
                 <Route
                   path="/supplier-purchase-invoice"
                   element={
-                    <ProtectedRoute module="supplier-purchase-invoice-report" action="view">
+                    <ProtectedRoute
+                      module="supplier-purchase-invoice-report"
+                      action="view"
+                    >
                       <SupplierPurchaseInvoiceReport />
                     </ProtectedRoute>
                   }
@@ -1257,7 +1827,10 @@ export default function App() {
                 <Route
                   path="/supplier-payment-report"
                   element={
-                    <ProtectedRoute module="supplier-payment-report" action="view">
+                    <ProtectedRoute
+                      module="supplier-payment-report"
+                      action="view"
+                    >
                       <SupplierPaymentReport />
                     </ProtectedRoute>
                   }
@@ -1265,7 +1838,10 @@ export default function App() {
                 <Route
                   path="/supplier-ledger"
                   element={
-                    <ProtectedRoute module="supplier-ledger-report" action="view">
+                    <ProtectedRoute
+                      module="supplier-ledger-report"
+                      action="view"
+                    >
                       <SupplierLedgerReport />
                     </ProtectedRoute>
                   }
@@ -1273,7 +1849,10 @@ export default function App() {
                 <Route
                   path="/supplier-balance-summary"
                   element={
-                    <ProtectedRoute module="supplier-balance-summary-report" action="view">
+                    <ProtectedRoute
+                      module="supplier-balance-summary-report"
+                      action="view"
+                    >
                       <SupplierBalanceSummaryReport />
                     </ProtectedRoute>
                   }
@@ -1297,7 +1876,10 @@ export default function App() {
                 <Route
                   path="/invoice-profit"
                   element={
-                    <ProtectedRoute module="invoice-profit-report" action="view">
+                    <ProtectedRoute
+                      module="invoice-profit-report"
+                      action="view"
+                    >
                       <InvoiceProfitReport />
                     </ProtectedRoute>
                   }
@@ -1305,7 +1887,10 @@ export default function App() {
                 <Route
                   path="/salesman-sales-product"
                   element={
-                    <ProtectedRoute module="salesman-sales-product-report" action="view">
+                    <ProtectedRoute
+                      module="salesman-sales-product-report"
+                      action="view"
+                    >
                       <SalesmanSalesProductReport />
                     </ProtectedRoute>
                   }
@@ -1313,7 +1898,10 @@ export default function App() {
                 <Route
                   path="/salesman-sales-invoice"
                   element={
-                    <ProtectedRoute module="salesman-sales-invoice-report" action="view">
+                    <ProtectedRoute
+                      module="salesman-sales-invoice-report"
+                      action="view"
+                    >
                       <SalesmanSalesInvoiceReport />
                     </ProtectedRoute>
                   }
@@ -1329,7 +1917,10 @@ export default function App() {
                 <Route
                   path="/upcoming-delivery-order"
                   element={
-                    <ProtectedRoute module="upcoming-delivery-order-report" action="view">
+                    <ProtectedRoute
+                      module="upcoming-delivery-order-report"
+                      action="view"
+                    >
                       <UpcomingDeliveryOrderReport />
                     </ProtectedRoute>
                   }
@@ -1345,7 +1936,10 @@ export default function App() {
                 <Route
                   path="/user-sales-product"
                   element={
-                    <ProtectedRoute module="user-sales-product-report" action="view">
+                    <ProtectedRoute
+                      module="user-sales-product-report"
+                      action="view"
+                    >
                       <UserSalesProductReport />
                     </ProtectedRoute>
                   }
@@ -1353,7 +1947,10 @@ export default function App() {
                 <Route
                   path="/user-sales-invoice"
                   element={
-                    <ProtectedRoute module="user-sales-invoice-report" action="view">
+                    <ProtectedRoute
+                      module="user-sales-invoice-report"
+                      action="view"
+                    >
                       <UserSalesInvoiceReport />
                     </ProtectedRoute>
                   }
@@ -1361,7 +1958,10 @@ export default function App() {
                 <Route
                   path="/product-sales-return-summary"
                   element={
-                    <ProtectedRoute module="product-sales-return-summary-report" action="view">
+                    <ProtectedRoute
+                      module="product-sales-return-summary-report"
+                      action="view"
+                    >
                       <ProductSalesReturnSummaryReport />
                     </ProtectedRoute>
                   }
@@ -1369,7 +1969,10 @@ export default function App() {
                 <Route
                   path="/product-sales-return"
                   element={
-                    <ProtectedRoute module="product-sales-return-report" action="view">
+                    <ProtectedRoute
+                      module="product-sales-return-report"
+                      action="view"
+                    >
                       <ProductSalesReturnReport />
                     </ProtectedRoute>
                   }
@@ -1377,7 +1980,10 @@ export default function App() {
                 <Route
                   path="/push-sales-product"
                   element={
-                    <ProtectedRoute module="push-sales-product-report" action="view">
+                    <ProtectedRoute
+                      module="push-sales-product-report"
+                      action="view"
+                    >
                       <PushSalesProductReport />
                     </ProtectedRoute>
                   }
@@ -1385,7 +1991,10 @@ export default function App() {
                 <Route
                   path="/top-sales-product"
                   element={
-                    <ProtectedRoute module="top-sales-product-report" action="view">
+                    <ProtectedRoute
+                      module="top-sales-product-report"
+                      action="view"
+                    >
                       <TopSalesProductReport />
                     </ProtectedRoute>
                   }
@@ -1393,7 +2002,10 @@ export default function App() {
                 <Route
                   path="/product-profit"
                   element={
-                    <ProtectedRoute module="product-profit-report" action="view">
+                    <ProtectedRoute
+                      module="product-profit-report"
+                      action="view"
+                    >
                       <ProductProfitReport />
                     </ProtectedRoute>
                   }
@@ -1401,35 +2013,76 @@ export default function App() {
 
                 <Route
                   path="/transaction-report"
-                  element={<ProtectedRoute module="transaction-report" action="view"><TransactionReport /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="transaction-report" action="view">
+                      <TransactionReport />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/transaction-summary"
-                  element={<ProtectedRoute module="transaction-summary" action="view"><TransactionSummary /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="transaction-summary" action="view">
+                      <TransactionSummary />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/all-transaction-summary"
-                  element={<ProtectedRoute module="all-transaction-summary" action="view"><AllTransactionSummary /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute
+                      module="all-transaction-summary"
+                      action="view"
+                    >
+                      <AllTransactionSummary />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/accounts-ledger"
-                  element={<ProtectedRoute module="accounts-ledger" action="view"><AccountsLedger /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="accounts-ledger" action="view">
+                      <AccountsLedger />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/account-day-transaction"
-                  element={<ProtectedRoute module="account-day-transaction" action="view"><AccountDayTransaction /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute
+                      module="account-day-transaction"
+                      action="view"
+                    >
+                      <AccountDayTransaction />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/account-transaction-summary"
-                  element={<ProtectedRoute module="account-transaction-summary" action="view"><AccountTransactionSummary /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute
+                      module="account-transaction-summary"
+                      action="view"
+                    >
+                      <AccountTransactionSummary />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/account-balance"
-                  element={<ProtectedRoute module="account-balance" action="view"><AccountBalance /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="account-balance" action="view">
+                      <AccountBalance />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/fund-handover"
-                  element={<ProtectedRoute module="fund-handover" action="view"><FundHandoverReport /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="fund-handover" action="view">
+                      <FundHandoverReport />
+                    </ProtectedRoute>
+                  }
                 />
 
                 <Route
@@ -1443,14 +2096,31 @@ export default function App() {
                 <Route
                   path="/employee-payment-report"
                   element={
-                    <ProtectedRoute module="employee-payment-report" action="view">
+                    <ProtectedRoute
+                      module="employee-payment-report"
+                      action="view"
+                    >
                       <EmployeePaymentReport />
                     </ProtectedRoute>
                   }
                 />
 
-                <Route path="/create-employee" element={<ProtectedRoute module="employee" action="add"><CreateEmployee /></ProtectedRoute>} />
-                <Route path="/employee-list" element={<ProtectedRoute module="employee" action="view"><EmployeeList /></ProtectedRoute>} />
+                <Route
+                  path="/create-employee"
+                  element={
+                    <ProtectedRoute module="employee" action="add">
+                      <CreateEmployee />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/employee-list"
+                  element={
+                    <ProtectedRoute module="employee" action="view">
+                      <EmployeeList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/employee-view/:id"
                   element={
@@ -1459,7 +2129,14 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
-                <Route path="/employee-invoice-print/:id" element={<ProtectedRoute module="employee" action="view"><EmployeeInvoicePrint /></ProtectedRoute>} />
+                <Route
+                  path="/employee-invoice-print/:id"
+                  element={
+                    <ProtectedRoute module="employee" action="view">
+                      <EmployeeInvoicePrint />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/employee-edit/:id"
                   element={
@@ -1517,8 +2194,22 @@ export default function App() {
                   }
                 />
 
-                <Route path="/create-supplier" element={<ProtectedRoute module="supplier" action="add"><CreateSupplier /></ProtectedRoute>} />
-                <Route path="/supplier-list" element={<ProtectedRoute module="supplier" action="view"><SupplierList /></ProtectedRoute>} />
+                <Route
+                  path="/create-supplier"
+                  element={
+                    <ProtectedRoute module="supplier" action="add">
+                      <CreateSupplier />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/supplier-list"
+                  element={
+                    <ProtectedRoute module="supplier" action="view">
+                      <SupplierList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/supplier-view/:supplierId"
                   element={<SupplierView />}
@@ -1541,27 +2232,60 @@ export default function App() {
                 />
                 <Route
                   path="/supplier-payment-invoice-print/:id"
-                  element={<ProtectedRoute module="supplier-payment" action="view"><SupplierPaymentInvoicePrint /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="supplier-payment" action="view">
+                      <SupplierPaymentInvoicePrint />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/supplier-profile-print/:supplierId"
-                  element={<ProtectedRoute module="supplier" action="view"><SupplierProfilePrint /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="supplier" action="view">
+                      <SupplierProfilePrint />
+                    </ProtectedRoute>
+                  }
                 />
 
                 <Route
                   path="/customer-type-list"
                   element={<CustomerTypeList />}
                 />
-                <Route path="/create-customer-type" element={<ProtectedRoute module="customer-type" action="add"><CreateCustomerType /></ProtectedRoute>} />
-                <Route path="/create-customer" element={<ProtectedRoute module="customer" action="add"><CreateCustomer /></ProtectedRoute>} />
-                <Route path="/customer-list" element={<ProtectedRoute module="customer" action="view"><CustomerList /></ProtectedRoute>} />
+                <Route
+                  path="/create-customer-type"
+                  element={
+                    <ProtectedRoute module="customer-type" action="add">
+                      <CreateCustomerType />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/create-customer"
+                  element={
+                    <ProtectedRoute module="customer" action="add">
+                      <CreateCustomer />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/customer-list"
+                  element={
+                    <ProtectedRoute module="customer" action="view">
+                      <CustomerList />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/customer-view/:customerId"
                   element={<CustomerView />}
                 />
                 <Route
                   path="/customer-profile-print/:customerId"
-                  element={<ProtectedRoute module="customer" action="view"><CustomerProfilePrint /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="customer" action="view">
+                      <CustomerProfilePrint />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/customer-edit/:customerId"
@@ -1602,28 +2326,107 @@ export default function App() {
 
                 <Route
                   path="/create-retail-sales"
-                  element={<ProtectedRoute module="retail-sales" action="add"><CreateRetailSales /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="retail-sales" action="add">
+                      <CreateRetailSales />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/create-whole-sales"
-                  element={<ProtectedRoute module="wholesale-sales" action="add"><CreateWholeSales /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="wholesale-sales" action="add">
+                      <CreateWholeSales />
+                    </ProtectedRoute>
+                  }
                 />
-                <Route path="/sales-history" element={<ProtectedRoute module="sales-history" action="view"><SalesHistoryList /></ProtectedRoute>} />
-                <Route path="/sales-invoice-print/:invoiceNumber" element={<ProtectedRoute module="sales-history" action="view"><SalesInvoicePrint /></ProtectedRoute>} />
-                <Route path="/sales-receipt-print/:invoiceNumber" element={<ProtectedRoute module="sales-history" action="view"><SalesReceiptPrint /></ProtectedRoute>} />
-                <Route path="/sales-challan-print/:invoiceNumber" element={<ProtectedRoute module="sales-history" action="view"><SalesChallanPrint /></ProtectedRoute>} />
-                <Route path="/sales-view/:invoiceNumber" element={<ProtectedRoute module="sales-history" action="view"><SalesView /></ProtectedRoute>} />
-                <Route path="/sales-edit/:invoiceNumber" element={<ProtectedRoute module="sales-history" action="edit"><SalesEdit /></ProtectedRoute>} />
-                <Route path="/sales-return" element={<ProtectedRoute module="sales-return" action="add"><CreateSalesReturn /></ProtectedRoute>} />
-                <Route path="/sales-return-list" element={<ProtectedRoute module="sales-return" action="view"><SalesReturnList /></ProtectedRoute>} />
-                <Route path="/sales-return-invoice-print/:id" element={<ProtectedRoute module="sales-return" action="view"><SalesReturnInvoicePrint /></ProtectedRoute>} />
+                <Route
+                  path="/sales-history"
+                  element={
+                    <ProtectedRoute module="sales-history" action="view">
+                      <SalesHistoryList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/sales-invoice-print/:invoiceNumber"
+                  element={
+                    <ProtectedRoute module="sales-history" action="view">
+                      <SalesInvoicePrint />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/sales-receipt-print/:invoiceNumber"
+                  element={
+                    <ProtectedRoute module="sales-history" action="view">
+                      <SalesReceiptPrint />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/sales-challan-print/:invoiceNumber"
+                  element={
+                    <ProtectedRoute module="sales-history" action="view">
+                      <SalesChallanPrint />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/sales-view/:invoiceNumber"
+                  element={
+                    <ProtectedRoute module="sales-history" action="view">
+                      <SalesView />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/sales-edit/:invoiceNumber"
+                  element={
+                    <ProtectedRoute module="sales-history" action="edit">
+                      <SalesEdit />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/sales-return"
+                  element={
+                    <ProtectedRoute module="sales-return" action="add">
+                      <CreateSalesReturn />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/sales-return-list"
+                  element={
+                    <ProtectedRoute module="sales-return" action="view">
+                      <SalesReturnList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/sales-return-invoice-print/:id"
+                  element={
+                    <ProtectedRoute module="sales-return" action="view">
+                      <SalesReturnInvoicePrint />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/retail-sale-order"
-                  element={<ProtectedRoute module="retail-sale-order" action="add"><CreateRetailSaleOrder /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="retail-sale-order" action="add">
+                      <CreateRetailSaleOrder />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/retail-sale-order-list"
-                  element={<ProtectedRoute module="retail-sale-order" action="view"><RetailSaleOrderList /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="retail-sale-order" action="view">
+                      <RetailSaleOrderList />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/sale-order-list"
@@ -1638,20 +2441,46 @@ export default function App() {
                 />
                 <Route
                   path="/whole-sale-order"
-                  element={<ProtectedRoute module="whole-sale-order" action="add"><CreateWholeSaleOrder /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="whole-sale-order" action="add">
+                      <CreateWholeSaleOrder />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/whole-sale-order-list"
-                  element={<ProtectedRoute module="whole-sale-order" action="view"><WholeSaleOrderList /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="whole-sale-order" action="view">
+                      <WholeSaleOrderList />
+                    </ProtectedRoute>
+                  }
                 />
                 <Route
                   path="/draft-order-list"
-                  element={<ProtectedRoute module="draft-order" action="view"><DraftOrderList /></ProtectedRoute>}
+                  element={
+                    <ProtectedRoute module="draft-order" action="view">
+                      <DraftOrderList />
+                    </ProtectedRoute>
+                  }
                 />
 
                 {/* SizeChart */}
-                <Route path="/sizechart-list" element={<ProtectedRoute module="size-chart" action="view"><SizeChartList /></ProtectedRoute>} />
-                <Route path="/create-sizechart" element={<ProtectedRoute module="size-chart" action="add"><CreateSizeChart /></ProtectedRoute>} />
+                <Route
+                  path="/sizechart-list"
+                  element={
+                    <ProtectedRoute module="size-chart" action="view">
+                      <SizeChartList />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/create-sizechart"
+                  element={
+                    <ProtectedRoute module="size-chart" action="add">
+                      <CreateSizeChart />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/update-sizechart/:slug"
                   element={<SizeChartUpdate />}
@@ -1671,13 +2500,34 @@ export default function App() {
                     per route unmounts and remounts on each submenu click, and the
                     fresh gate has no operator yet — so it painted the sign-in
                     form again on every navigation inside the console. */}
-                <Route element={<PlatformGate><Outlet /></PlatformGate>}>
-                  <Route path="/platform/dashboard" element={<PlatformDashboardPage />} />
-                  <Route path="/platform/sellers" element={<PlatformSellersPage />} />
-                  <Route path="/platform/sellers/:tenantId" element={<PlatformSellerDetail />} />
-                  <Route path="/platform/operators" element={<PlatformOperatorsPage />} />
+                <Route
+                  element={
+                    <PlatformGate>
+                      <Outlet />
+                    </PlatformGate>
+                  }
+                >
+                  <Route
+                    path="/platform/dashboard"
+                    element={<PlatformDashboardPage />}
+                  />
+                  <Route
+                    path="/platform/sellers"
+                    element={<PlatformSellersPage />}
+                  />
+                  <Route
+                    path="/platform/sellers/:tenantId"
+                    element={<PlatformSellerDetail />}
+                  />
+                  <Route
+                    path="/platform/operators"
+                    element={<PlatformOperatorsPage />}
+                  />
                   {/* An operator's own account — the store /profile page belongs to a store session */}
-                  <Route path="/platform/profile" element={<PlatformProfilePage />} />
+                  <Route
+                    path="/platform/profile"
+                    element={<PlatformProfilePage />}
+                  />
                 </Route>
               </Route>
 
