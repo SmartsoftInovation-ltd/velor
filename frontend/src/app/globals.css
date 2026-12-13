@@ -470,7 +470,15 @@ body {
 :focus-visible {
   outline: none;
   box-shadow: 0 0 0 1px var(--color-border-brand);
-  border-radius: var(--radius-xs);
+}
+
+/* The ring's corner for an element with no rounding of its own. In the base
+   layer, so a rounded-* utility (a pill search box or button) keeps its shape
+   on focus instead of turning square. */
+@layer base {
+  :focus-visible {
+    border-radius: var(--radius-xs);
+  }
 }
 
 input:focus-visible,

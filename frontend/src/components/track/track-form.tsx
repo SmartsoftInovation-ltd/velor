@@ -43,7 +43,7 @@ export function TrackForm({ mode: initialMode = "invoice", value = "" }: { mode?
 
   return (
     <form action="/track-order" method="get" className="rounded-xl border border-border-subtle bg-bg-surface p-4 shadow-sm sm:p-6">
-      <div role="tablist" aria-label="Look up by" className="mb-5 flex rounded-lg bg-bg-sunken p-1 sm:inline-flex">
+      <div role="tablist" aria-label="Look up by" className="mb-5 flex rounded-full bg-bg-sunken p-1 sm:inline-flex">
         {MODES.map((item) => (
           <button
             key={item.id}
@@ -52,7 +52,7 @@ export function TrackForm({ mode: initialMode = "invoice", value = "" }: { mode?
             aria-selected={mode === item.id}
             onClick={() => setMode(item.id)}
             className={cn(
-              "min-h-10 flex-1 rounded-md px-2 py-2 text-small font-medium whitespace-nowrap sm:flex-none sm:px-3 transition-colors duration-150",
+              "min-h-10 flex-1 rounded-full px-2 py-2 text-small font-medium whitespace-nowrap sm:flex-none sm:px-3 transition-colors duration-150",
               mode === item.id ? "bg-bg-surface text-text-primary shadow-xs" : "text-text-secondary hover:text-text-primary",
             )}
           >
@@ -69,6 +69,7 @@ export function TrackForm({ mode: initialMode = "invoice", value = "" }: { mode?
           </label>
           <Input
             id="track-input"
+            pill
             key={active.id}
             name={active.id}
             type={active.type}
