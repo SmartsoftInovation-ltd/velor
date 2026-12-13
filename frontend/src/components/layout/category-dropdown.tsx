@@ -2,23 +2,24 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import type { NavLink } from "@/lib/nav-links";
+import { CategoryMenuPanel } from "./category-menu-panel";
 import { NavIcon } from "./nav-icons";
 
-// Matches w-56 on the panel; the gap keeps it off the viewport's edges
-const PANEL_WIDTH = 224;
+// Match w-64 and w-[36rem] on the panel; the gap keeps it off the viewport's edges
+const PANEL_WIDTH = 256;
+const NESTED_WIDTH = 576;
 const EDGE = 8;
 
 type Place = { top: number; left: number; maxHeight: number };
 
 /** Under the trigger, slid back in from the right edge when it would overflow */
-function placeUnder(trigger: HTMLElement): Place {
+function placeUnder(trigger: HTMLElement, width: number): Place {
   const rect = trigger.getBoundingClientRect();
   const top = rect.bottom + EDGE;
-  const left = Math.max(EDGE, Math.min(rect.left, window.innerWidth - PANEL_WIDTH - EDGE));
+  const left = Math.max(EDGE, Math.min(rect.left, window.innerWidth - width - EDGE));
   return { top, left, maxHeight: Math.max(160, window.innerHeight - top - EDGE) };
 }
 
@@ -33,6 +34,8 @@ export function CategoryDropdown({ link }: { link: NavLink }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const items = link.children ?? [];
+  const nested = items.some((item) => item.children?.length);
 
   const openNow = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -44,8 +47,8 @@ export function CategoryDropdown({ link }: { link: NavLink }) {
   };
 
   const measure = useCallback(() => {
-    if (triggerRef.current) setPlace(placeUnder(triggerRef.current));
-  }, []);
+    if (triggerRef.current) setPlace(placeUnder(triggerRef.current, nested ? NESTED_WIDTH : PANEL_WIDTH));
+  }, [nested]);
 
   // Measured before paint, so the panel never flashes at a stale spot
   useLayoutEffect(() => {
@@ -125,19 +128,12 @@ export function CategoryDropdown({ link }: { link: NavLink }) {
               onMouseEnter={openNow}
               onMouseLeave={closeSoon}
               style={place}
-              className="fixed z-40 w-56 overflow-y-auto overscroll-contain rounded-xl border border-border-subtle bg-bg-elevated p-2 shadow-lg"
+              className={cn(
+                "fixed z-40 flex flex-col rounded-xl border border-border-subtle bg-bg-elevated shadow-lg",
+                nested ? "min-h-80 w-[36rem]" : "w-64",
+              )}
             >
-              {link.children?.map((child) => (
-                <Link
-                  key={child.href}
-                  href={child.href}
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                  className="block rounded-lg px-3 py-2 text-small text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
-                >
-                  {child.label}
-                </Link>
-              ))}
+              <CategoryMenuPanel items={items} onPick={() => setOpen(false)} />
             </div>,
             document.body,
           )

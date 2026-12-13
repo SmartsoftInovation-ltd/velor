@@ -108,11 +108,7 @@ const BannerUpdate = () => {
   // ---------- Validate ----------
   const validate = () => {
     const e: typeof errors = {};
-    if (!formData.title.trim()) e.title = "Title is required.";
-    if (!formData.headLine.trim()) e.headLine = "Headline is required.";
-    if (!formData.description.trim()) e.description = "Description is required.";
     if (!formData.link.trim()) e.link = "Redirect link is required.";
-    if (!formData.priority.trim()) e.priority = "Priority is required.";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -128,7 +124,7 @@ const BannerUpdate = () => {
       data.append("headLine", formData.headLine);
       data.append("description", formData.description);
       data.append("link", formData.link);
-      data.append("priority", formData.priority);
+      if (formData.priority.trim()) data.append("priority", formData.priority);
       if (image) data.append("image", image);
 
       await axiosSecure.put(`/banner/update-banner/${slug}`, data, {
@@ -184,7 +180,7 @@ const BannerUpdate = () => {
             <SectionCard icon={<FaBullhorn />} title="Banner Content">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <Label>Title <Req /></Label>
+                  <Label>Title</Label>
                   <Input
                     type="text"
                     name="title"
@@ -195,7 +191,7 @@ const BannerUpdate = () => {
                   {errors.title && <p className="text-red-500 text-xs mt-1 font-medium">{errors.title}</p>}
                 </div>
                 <div>
-                  <Label>Headline <Req /></Label>
+                  <Label>Headline</Label>
                   <Input
                     type="text"
                     name="headLine"
@@ -206,7 +202,7 @@ const BannerUpdate = () => {
                   {errors.headLine && <p className="text-red-500 text-xs mt-1 font-medium">{errors.headLine}</p>}
                 </div>
                 <div className="md:col-span-2">
-                  <Label>Description <Req /></Label>
+                  <Label>Description</Label>
                   <textarea
                     name="description"
                     placeholder="Enter banner description"
@@ -234,7 +230,7 @@ const BannerUpdate = () => {
                   {errors.link && <p className="text-red-500 text-xs mt-1 font-medium">{errors.link}</p>}
                 </div>
                 <div>
-                  <Label>Priority <Req /></Label>
+                  <Label>Priority</Label>
                   <Input
                     type="number"
                     name="priority"

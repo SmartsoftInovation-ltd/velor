@@ -83,7 +83,7 @@ export function TrackForm({ mode: initialMode = "invoice", value = "" }: { mode?
           <p className="mt-1.5 text-micro text-text-tertiary">{active.hint}</p>
         </div>
 
-        <Button type="submit" variant="primary" size="md" className="sm:w-32">
+        <Button type="submit" variant="primary" size="md" pill className="sm:w-32">
           Track
         </Button>
       </div>

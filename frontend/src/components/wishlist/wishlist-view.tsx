@@ -16,7 +16,7 @@ export function WishlistView() {
 
   if (!ready) {
     return (
-      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4" aria-busy="true">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4" aria-busy="true">
         {[0, 1, 2, 3].map((cell) => (
           <div key={cell} className="aspect-3/4 animate-pulse rounded-lg bg-bg-sunken" />
         ))}
@@ -52,7 +52,7 @@ export function WishlistView() {
     <>
       <WishlistToolbar count={items.length} onClear={clear} onMoveAll={moveAll} />
 
-      <ul className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4">
         {items.map((item) => (
           <li key={item.key}>
             <WishlistCard item={item} onMove={() => moveOne(item)} onRemove={() => remove(item.key)} />

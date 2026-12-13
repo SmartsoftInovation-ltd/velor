@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Table,
@@ -180,9 +180,9 @@ export default function ProductTable({
     }, 150);
   };
 
-  const virtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: virtualizer, offset: listOffset } = useWindowListVirtualizer(parentRef, {
     count: products.length,
-    getScrollElement: () => parentRef.current,
     estimateSize: () => 65, // a one-line row; each rendered row is then measured
     overscan: 10,
   });
@@ -190,10 +190,10 @@ export default function ProductTable({
   const virtualRows = virtualizer.getVirtualItems();
   const totalSize = virtualizer.getTotalSize();
 
-  const paddingTop = virtualRows.length > 0 ? virtualRows?.[0]?.start || 0 : 0;
+  const paddingTop = virtualRows.length > 0 ? (virtualRows?.[0]?.start ?? listOffset) - listOffset : 0;
   const paddingBottom =
     virtualRows.length > 0
-      ? totalSize - (virtualRows?.[virtualRows.length - 1]?.end || 0)
+      ? totalSize - ((virtualRows?.[virtualRows.length - 1]?.end ?? listOffset) - listOffset)
       : 0;
 
   // Infinite scroll: fetch the next page once the last rendered row is within
@@ -410,7 +410,7 @@ export default function ProductTable({
       <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03] overflow-hidden shadow-theme-sm">
         <div
           ref={parentRef}
-          className="no-scrollbar max-w-full overflow-auto max-h-[600px]"
+          className="max-w-full overflow-x-auto"
         >
           {/* w-full matters: browsers ignore table-fixed while the width is auto */}
           <Table className="w-full table-fixed" style={{ minWidth: TABLE_MIN_WIDTH }}>

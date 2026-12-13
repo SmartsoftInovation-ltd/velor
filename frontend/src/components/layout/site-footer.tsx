@@ -48,19 +48,16 @@ export async function SiteFooter() {
           {/* Its own row under the link columns, set off by a rule */}
           <div className="space-y-4 border-t border-white/10 pt-8 pb-8 footer-compact:border-t-0">
             <h3 className="text-body font-medium text-white">Payment Method</h3>
-            {/* Spans the footer's full width; height follows the strip's ratio.
-                Below sm that would shrink the logos to ~10px, so a phone gets
-                the strip at a legible height and swipes along it instead. */}
-            <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] sm:mx-0 sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden">
-              <AppImage
-                src="/payment-methods.png"
-                alt="Accepted payment methods: Visa, Mastercard, bKash, Nagad, Rocket and more"
-                width={1493}
-                height={54}
-                sizes="(max-width: 639px) 830px, 100vw"
-                className="h-7.5 w-auto max-w-none sm:h-auto sm:w-full sm:max-w-full"
-              />
-            </div>
+            {/* Spans the footer's full width at every size, height following
+                the strip's ratio, so a phone sees every logo without scrolling. */}
+            <AppImage
+              src="/payment-methods.png"
+              alt="Accepted payment methods: Visa, Mastercard, bKash, Nagad, Rocket and more"
+              width={1493}
+              height={54}
+              sizes="100vw"
+              className="h-auto w-full max-w-full"
+            />
           </div>
 
           {/* The end padding keeps the last line clear of the corner chat
@@ -71,7 +68,17 @@ export async function SiteFooter() {
               {/* Site Information's Footer Text, when the seller wrote one */}
               {store?.footerText?.trim() || `© ${new Date().getFullYear()} ${store?.name || "ShoPzio"}. All rights reserved.`}
             </p>
-            <p>Design &amp; Developed By : Smartsoft Innovation</p>
+            <p>
+              Design &amp; Developed By :{" "}
+              <a
+                href="https://smartsoftinnovation.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium underline-offset-4 transition-colors duration-150 hover:text-brand-300 hover:underline"
+              >
+                Smartsoft Innovation
+              </a>
+            </p>
           </div>
         </div>
       </div>

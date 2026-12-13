@@ -1,5 +1,6 @@
 import { TruckIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
+import type { MenuCategory } from "@/lib/shop-categories";
 import { PrimaryNav } from "./primary-nav";
 
 /**
@@ -34,9 +35,12 @@ const DIVIDERS: Record<NavTone, string> = {
 
 export function NavBar({
   tone = "surface",
+  categories,
   className,
 }: {
   tone?: NavTone;
+  /** For the Categories dropdown; left out, the nav has none */
+  categories?: MenuCategory[];
   className?: string;
 }) {
   return (
@@ -45,7 +49,7 @@ export function NavBar({
         {/* The nav scrolls rather than wraps when the viewport can't hold every
             pill — a second row would double the band's height. py-1 keeps the
             active pill's shadow inside the scroll box instead of clipped. */}
-        <PrimaryNav className="min-w-0 flex-1 overflow-x-auto py-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" />
+        <PrimaryNav categories={categories} className="min-w-0 flex-1 overflow-x-auto py-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" />
 
         <span
           aria-hidden="true"

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { TagIcon } from "@/components/ui/icons-nav";
-import { SlidersIcon } from "@/components/ui/icons-section";
+import { FilterIcon } from "@/components/ui/icons-section";
 import type { FacetCounts } from "@/lib/catalog/shop";
 import type { ShopQuery, Taxonomy } from "@/lib/catalog/types";
 import { AvailabilityFilter } from "./availability-filter";
@@ -43,7 +43,7 @@ export function FilterSidebar({
       {bare ? null : (
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-body font-semibold text-text-primary">
-            <SlidersIcon className="size-5 text-text-secondary" />
+            <FilterIcon className="size-5 text-text-secondary" />
             Filters
           </h2>
           {hasFilters ? (

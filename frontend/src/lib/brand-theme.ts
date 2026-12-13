@@ -78,8 +78,6 @@ function rampVars(ramp: Ramp, color: string) {
     [`--color-on-${ramp}`]: onFill,
     [`--${ramp}-ink`]: readableOn(mix(base, BLACK, 0.3), WHITE, BLACK),
     [`--color-text-${ramp}`]: readableOn(mix(base, BLACK, 0.12), WHITE, BLACK),
-    // The card's Buy Now keeps its fixed orange until a secondary color is set
-    ...(ramp === "accent" ? { "--buy-now": base, "--on-buy-now": onFill } : {}),
   });
 
   // The stylesheet's dark ramp is fixed values for these steps, not primitives
@@ -97,7 +95,7 @@ function rampVars(ramp: Ramp, color: string) {
 
 /**
  * The CSS for a store's colors, or "" to keep the stylesheet's own defaults.
- * `primary` paints the main brand ramp; `secondary` the accent ramp (Buy Now,
+ * `primary` paints the main brand ramp; `secondary` the accent ramp (Add to cart,
  * sale badges, offer sections, prices), which follows the primary until set.
  */
 export function brandThemeCss(primary?: string | null, secondary?: string | null): string {

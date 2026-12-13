@@ -2,13 +2,15 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useDropzone } from "react-dropzone";
 import toast from "react-hot-toast";
-import { FaTrashAlt, FaCloudUploadAlt, FaInfoCircle, FaCube, FaCubes, FaPercent, FaGlobe, FaSearchPlus, FaBarcode, FaTimesCircle, FaRulerCombined } from "react-icons/fa";
+import { FaTrashAlt, FaCloudUploadAlt, FaInfoCircle, FaCube, FaCubes, FaGlobe, FaSearchPlus, FaBarcode, FaTimesCircle, FaRulerCombined } from "react-icons/fa";
 import { MdOutlineQrCodeScanner } from "react-icons/md";
 import axiosSecure from "../../hooks/useAxiosSecure";
 import Input from "../form/input/InputField";
 import Label from "../form/Label";
 import Button from "../ui/button/Button";
 import SearchableSelect from "../form/SearchableSelect";
+import CollapsibleCard from "../form/CollapsibleCard";
+import { PRICE_TYPES, SegmentedPicker } from "../form/SegmentedPicker";
 import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
 import { showApiError } from "../../utils/apiError";
@@ -89,53 +91,6 @@ const RequiredAsterisk = () => <span className="text-red-500 ml-0.5 font-bold">*
 const VARIANT_TYPES: { value: FormValues["variantType"]; label: string; hint: string; icon: React.ReactNode }[] = [
   { value: "multipleVariant", label: "Multiple Variant", hint: "Sizes and colors are added as variants, each with its own price and stock.", icon: <FaCubes /> },
   { value: "singleVariant", label: "Single Variant", hint: "One item with a single price and stock.", icon: <FaCube /> },
-];
-
-// Segmented choice instead of a dropdown: every option is visible at once
-function SegmentedPicker<T extends string>({ label, value, options, onChange, hint }: {
-  label: string;
-  value: T;
-  options: { value: T; label: string; icon?: React.ReactNode }[];
-  onChange: (value: T) => void;
-  hint?: React.ReactNode;
-}) {
-  return (
-    <div>
-      <div
-        role="radiogroup"
-        aria-label={label}
-        className="grid h-11 gap-1 rounded-xl border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-white/[0.03]"
-        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-      >
-        {options.map((option) => {
-          const selected = value === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => onChange(option.value)}
-              className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 text-sm font-semibold transition-all ${
-                selected
-                  ? "bg-white text-accent-700 shadow-theme-xs ring-1 ring-accent-500/30 dark:bg-accent-500/15 dark:text-accent-400"
-                  : "text-gray-500 hover:bg-white/60 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-white/5"
-              }`}
-            >
-              {option.icon && <span className={`shrink-0 ${selected ? "text-accent-500" : "text-gray-400"}`}>{option.icon}</span>}
-              <span className="truncate">{option.label}</span>
-            </button>
-          );
-        })}
-      </div>
-      {hint && <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{hint}</p>}
-    </div>
-  );
-}
-
-const PRICE_TYPES: { value: "Percentage" | "TK"; label: string; icon: React.ReactNode }[] = [
-  { value: "Percentage", label: "Percent", icon: <FaPercent className="size-3" /> },
-  { value: "TK", label: "TK", icon: <span className="text-sm font-bold leading-none">৳</span> },
 ];
 
 const UNITS: { value: string; label: string }[] = [
@@ -868,7 +823,7 @@ const CreateProductForm = () => {
               </div>
             </SectionCard>
 
-            <SectionCard icon={<FaGlobe />} title="SEO & Metadata" className="mt-6">
+            <CollapsibleCard icon={<FaGlobe />} title="SEO & Metadata" className="mt-6" forceOpen={Boolean(errors.metaTitle || errors.focusKeyword || errors.metaKeywords || errors.metaDescription || errors.ogImage)}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="md:col-span-2"><Label>Meta Title</Label><Input name="seo.metaTitle" value={formData.seo.metaTitle} onChange={handleInputChange} placeholder="e.g. Best Smartphones for Photography in 2024" /><FieldError msg={errors.metaTitle} /></div>
                 
@@ -907,7 +862,7 @@ const CreateProductForm = () => {
                   <FieldError msg={errors.ogImage} />
                 </div>
               </div>
-            </SectionCard>
+            </CollapsibleCard>
           </div>
         </div>
 

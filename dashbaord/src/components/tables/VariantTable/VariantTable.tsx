@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import { keepPreviousData, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import {
   Table,
@@ -213,9 +213,9 @@ const VariantTable = () => {
     searchTerm.trim() !== debouncedSearch.trim() || (isFetching && isPlaceholderData);
   const rawVariants: Variant[] = variantPages?.pages.flatMap((p) => p?.variants ?? []) ?? [];
 
-  const virtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: virtualizer, offset: listOffset } = useWindowListVirtualizer(parentRef, {
     count: rawVariants.length,
-    getScrollElement: () => parentRef.current,
     estimateSize: () => 57, // a one-line row; each rendered row is then measured
     overscan: 10,
   });
@@ -223,10 +223,10 @@ const VariantTable = () => {
   const virtualRows = virtualizer.getVirtualItems();
   const totalSize = virtualizer.getTotalSize();
 
-  const paddingTop = virtualRows.length > 0 ? virtualRows?.[0]?.start || 0 : 0;
+  const paddingTop = virtualRows.length > 0 ? (virtualRows?.[0]?.start ?? listOffset) - listOffset : 0;
   const paddingBottom =
     virtualRows.length > 0
-      ? totalSize - (virtualRows?.[virtualRows.length - 1]?.end || 0)
+      ? totalSize - ((virtualRows?.[virtualRows.length - 1]?.end ?? listOffset) - listOffset)
       : 0;
 
   // Infinite scroll: fetch the next page once the last rendered row is within
@@ -479,7 +479,7 @@ const VariantTable = () => {
         <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03] overflow-hidden shadow-theme-sm">
           <div
             ref={parentRef}
-            className="custom-scrollbar max-w-full overflow-auto max-h-[600px]"
+            className="custom-scrollbar max-w-full overflow-x-auto"
           >
             {/* w-full matters: browsers ignore table-fixed while the width is auto */}
             <Table className="w-full table-fixed" style={{ minWidth: TABLE_MIN_WIDTH }}>

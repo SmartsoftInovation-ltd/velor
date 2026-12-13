@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import {
   FaSync, FaTimes, FaExclamationTriangle,
   FaBoxOpen, FaChevronDown,
@@ -253,17 +253,17 @@ const LowStockList = () => {
   };
 
   // ── Virtualizer ───────────────────────────────────────────────────────────
-  const virtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: virtualizer, offset: listOffset } = useWindowListVirtualizer(scrollRef, {
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_H,
     overscan: 12,
   });
   const virtualItems  = virtualizer.getVirtualItems();
   const totalVH       = virtualizer.getTotalSize();
-  const paddingTop    = virtualItems[0]?.start ?? 0;
+  const paddingTop    = (virtualItems[0]?.start ?? listOffset) - listOffset;
   const paddingBottom = virtualItems.length > 0
-    ? totalVH - (virtualItems[virtualItems.length - 1]?.end ?? 0)
+    ? totalVH - ((virtualItems[virtualItems.length - 1]?.end ?? listOffset) - listOffset)
     : 0;
 
   // Infinite scroll: fetch the next page once the last rendered row is within
@@ -445,7 +445,7 @@ const LowStockList = () => {
             )}
           </div>
         ) : (
-          <div ref={scrollRef} className="no-scrollbar overflow-auto" style={{ maxHeight: 580 }}>
+          <div ref={scrollRef} className="overflow-x-auto">
             {/* Fixed column widths and one-line, measured rows keep columns and rows still
                 while the list virtualizes; narrow screens scroll instead of crushing */}
             <table className="w-full border-collapse table-fixed" style={{ minWidth: 960 }}>

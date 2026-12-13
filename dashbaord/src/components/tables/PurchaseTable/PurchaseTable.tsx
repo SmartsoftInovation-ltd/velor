@@ -8,7 +8,7 @@ import { IoIosPrint } from "react-icons/io";
 import { usePermission } from "../../../hooks/usePermission";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import axiosSecure from "../../../hooks/useAxiosSecure";
 import Button from "../../ui/button/Button";
 import { Modal } from "../../ui/modal";
@@ -180,9 +180,9 @@ const PurchaseTable = () => {
     return invoice.includes(q) || serial.includes(q) || supplier.includes(q);
   });
 
-  const rowVirtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: rowVirtualizer, offset: listOffset } = useWindowListVirtualizer(parentRef, {
     count: filtered.length,
-    getScrollElement: () => parentRef.current,
     estimateSize: () => 72,
     overscan: 10,
   });
@@ -425,7 +425,7 @@ const PurchaseTable = () => {
 
             <div
               ref={parentRef}
-              className="no-scrollbar max-w-full overflow-y-auto overflow-x-hidden max-h-162.5 relative"
+              className="no-scrollbar max-w-full overflow-x-hidden relative"
               style={{ minHeight: filtered.length === 0 ? "400px" : "auto" }}
             >
               {filtered.length === 0 ? (
@@ -473,7 +473,7 @@ const PurchaseTable = () => {
                         className="absolute top-0 left-0 w-full flex items-center px-4 py-4 hover:bg-gray-50 dark:hover:bg-white/2 transition-colors border-b border-gray-100 dark:border-white/5"
                         style={{
                           height: `${virtualRow.size}px`,
-                          transform: `translateY(${virtualRow.start}px)`,
+                          transform: `translateY(${virtualRow.start - listOffset}px)`,
                         }}
                       >
                         <div className="flex-1 min-w-0 px-2">

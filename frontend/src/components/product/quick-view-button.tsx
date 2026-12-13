@@ -10,7 +10,7 @@ import type { CatalogProduct } from "@/lib/catalog/types";
 const QuickView = dynamic(() => import("./quick-view").then((mod) => mod.QuickView), { ssr: false });
 
 /**
- * The card's Add to cart. It opens the quick view, where the shopper picks the
+ * The card's Add to cart, in the store's secondary color. It opens the quick view, where the shopper picks the
  * option and quantity before anything reaches the cart.
  */
 export function QuickViewButton({ product, className }: { product: CatalogProduct; className?: string }) {
@@ -21,6 +21,7 @@ export function QuickViewButton({ product, className }: { product: CatalogProduc
   return (
     <>
       <Button
+        variant="accent"
         fullWidth
         className={className}
         aria-label={label}

@@ -4,16 +4,13 @@ const { statusCodes } = require("../constant/constant");
 
 const bannerSchema = joi.object(
   {
-    title: joi.string().trim().required().messages({
-      "string.empty": "Banner title is required.",
-      "any.required": "Banner title is required.",
-    }),
+    title: joi.string().trim().allow("").optional(),
     headLine: joi.string().trim().allow("").optional(),
     description: joi.string().trim().allow("").optional(),
     link: joi.string().uri().trim().allow("").optional().messages({
       "string.uri": "Please provide a valid link URL.",
     }),
-    priority: joi.number().min(0).max(100).optional(),
+    priority: joi.number().min(0).max(100).empty("").optional(),
     isActive: joi.boolean().optional(),
   },
   {

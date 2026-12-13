@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { AppImage } from "@/components/ui/app-image";
 import { Badge, StatusDot } from "@/components/ui/badge";
-import { AddToCartButton } from "@/components/cart/add-to-cart-button";
 import { WishlistToggle } from "@/components/cart/wishlist-toggle";
+import { QuickViewButton } from "@/components/product/quick-view-button";
+import { buttonClassName } from "@/components/ui/button";
 import { Stars } from "@/components/ui/stars";
 import type { CatalogProduct } from "@/lib/catalog/types";
 import { taka } from "@/lib/money";
@@ -24,13 +25,13 @@ export function ProductRow({ product }: { product: CatalogProduct }) {
     // A grid so the actions row can span the card on a phone (beside the image
     // there is no room for both buttons) and sit under the text from sm up
     <article className="group grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-3 overflow-hidden rounded-lg border border-border-subtle bg-bg-surface p-3 shadow-sm sm:grid-rows-[1fr_auto] sm:gap-x-5 sm:p-4">
-      <div className="relative aspect-square w-24 shrink-0 self-start overflow-hidden min-[400px]:w-28 sm:row-span-2 rounded-md bg-bg-sunken sm:w-40">
+      <div className="relative aspect-square w-32 shrink-0 self-start overflow-hidden min-[400px]:w-36 sm:row-span-2 rounded-md bg-bg-sunken sm:w-48">
         <Link href={product.href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
           <AppImage
             src={product.image}
             alt={product.alt}
             fill
-            sizes="(min-width: 640px) 10rem, 7rem"
+            sizes="(min-width: 640px) 12rem, 9rem"
             className="transform-gpu object-cover transition-transform duration-300 ease-[var(--ease-hover)] group-hover:scale-[1.06]"
           />
         </Link>
@@ -41,6 +42,10 @@ export function ProductRow({ product }: { product: CatalogProduct }) {
             </Badge>
           </div>
         ) : null}
+        {/* On the image, as on the grid card: the bottom corner, clear of the badge */}
+        <div className="absolute right-2 bottom-2">
+          <WishlistToggle item={product.item} size="sm" className="rounded-full" />
+        </div>
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -82,9 +87,14 @@ export function ProductRow({ product }: { product: CatalogProduct }) {
         ) : null}
         {stock === "out" ? <StatusDot tone="danger">Out of stock</StatusDot> : null}
 
-        <div className="ml-auto flex gap-2">
-          <WishlistToggle item={product.item} />
-          <AddToCartButton item={product.item} />
+        {/* The grid card's two buttons: Add to cart opens the quick view to pick
+            the option and quantity; Buy now opens the product page. Side by
+            side across the card on a phone, at the row's end from sm up. */}
+        <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto">
+          <QuickViewButton product={product} className="min-w-0 sm:w-auto" />
+          <Link href={product.href} className={`${buttonClassName("primary", "md")} min-w-0`}>
+            <span className="relative z-2">Buy now</span>
+          </Link>
         </div>
       </div>
     </article>

@@ -159,7 +159,6 @@ const SITE_THEME = {
   "--surface": "#ffffff",
   "--sunken": "#f5f3f0",
   "--inverse": "#1c1917",
-  "--buy-now": "#ff6a0c",
   "--line": "#e8e5e0",
   "--line-strong": "#d6d2cb",
   "--ink": "#1c1917",
@@ -534,12 +533,12 @@ const ProductCard = ({
           <div className="flex gap-2">
             {layout === "buy" ? (
               <div data-buy-row className="@container flex min-w-0 flex-1 gap-2">
-                <span className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--inverse)] px-2.5 text-[13px] font-semibold text-white shadow-md @max-[13rem]:w-10 @max-[13rem]:flex-none @max-[13rem]:px-0 ${soldOut ? "opacity-45" : ""}`}>
+                <span className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--cart)] px-2.5 text-[13px] font-semibold text-[var(--on-cart)] shadow-md @max-[13rem]:w-10 @max-[13rem]:flex-none @max-[13rem]:px-0 ${soldOut ? "opacity-45" : ""}`}>
                   {(soldOut || !hasOptions) && <FiShoppingCart className="size-4 shrink-0" aria-hidden="true" />}
                   <span className="@max-[13rem]:hidden">{soldOut ? "Sold out" : hasOptions ? "Choose options" : "Add to cart"}</span>
                   {!soldOut && hasOptions && <FiArrowRight className="size-4 shrink-0 @min-[13rem]:hidden" aria-hidden="true" />}
                 </span>
-                <span className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-[var(--buy-now)] px-2.5 text-[13px] font-semibold text-[var(--on-buy-now,#fff)] shadow-md ${soldOut ? "opacity-45" : ""}`}>
+                <span className={`inline-flex h-10 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-[var(--brand)] px-2.5 text-[13px] font-semibold text-[var(--on-brand)] shadow-md ${soldOut ? "opacity-45" : ""}`}>
                   Buy Now
                 </span>
               </div>
@@ -841,7 +840,7 @@ const StorefrontPrototype = ({
 }: {
   url: string;
   color: string;
-  /** The store's secondary color; empty keeps Buy Now on the website's own orange */
+  /** The store's secondary color, for Add to cart; empty uses the main color */
   secondary?: string;
   /** The store's footer color; empty keeps the footer as it is */
   footer?: string;
@@ -897,7 +896,8 @@ const StorefrontPrototype = ({
     "--brand-50": ramp.light[50],
     "--brand-text": ramp.textLight,
     "--on-brand": ramp.onBrand,
-    ...(secondary ? { "--buy-now": secondary, "--on-buy-now": brandRamp(secondary).onBrand } : {}),
+    "--cart": secondary || color,
+    "--on-cart": secondary ? brandRamp(secondary).onBrand : ramp.onBrand,
     width: SITE_WIDTH,
     zoom,
   } as CSSProperties;

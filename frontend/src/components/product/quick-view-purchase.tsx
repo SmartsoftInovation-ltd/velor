@@ -78,22 +78,23 @@ export function QuickViewPurchase({
 
       <div className="flex flex-wrap gap-3 sm:pt-1">
         {waiting ? (
-          <Button size="lg" disabled className={`${PILL} bg-bg-inverse! text-text-inverse!`}>
+          <Button variant="accent" size="lg" disabled className={PILL}>
             Add to cart
           </Button>
         ) : (
           <AddToCartButton
             item={item}
             quantity={qty}
+            variant="accent"
             size="lg"
-            className={`${PILL} bg-bg-inverse! text-text-inverse!`}
+            className={PILL}
             onDone={onClose}
           />
         )}
         <Link
           href={detailsHref}
           onClick={onClose}
-          className={`${PILL} inline-flex items-center justify-center bg-[var(--buy-now)] text-[var(--on-buy-now)] transition-opacity duration-200`}
+          className={`${PILL} inline-flex items-center justify-center bg-brand-500 text-on-brand transition-opacity duration-200`}
         >
           Buy Now
         </Link>

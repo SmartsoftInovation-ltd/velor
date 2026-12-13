@@ -56,7 +56,7 @@ export function HeaderActions({ children }: { children: ReactNode }) {
       onBlur={(event) => {
         if (!listRef.current?.contains(event.relatedTarget as Node)) settle();
       }}
-      className="relative flex shrink-0 items-center gap-1 rounded-md border border-border-default bg-bg-surface p-1 shadow-xs"
+      className="relative flex shrink-0 items-center gap-1 rounded-full border border-border-default bg-bg-surface p-1 shadow-xs"
     >
       {/* Width and offset are measured, so they have to be inline styles. Only
           the transform animates — moving via left/width would lay out on every
@@ -78,7 +78,7 @@ export function HeaderActions({ children }: { children: ReactNode }) {
 
 function cnIndicator(visible: boolean) {
   return [
-    "pointer-events-none absolute top-1 bottom-1 left-1 rounded-sm",
+    "pointer-events-none absolute top-1 bottom-1 left-1 rounded-full",
     "bg-brand-50 ring-1 ring-brand-500/20",
     "transition-[transform,width,opacity] duration-300 ease-[var(--ease-out)]",
     visible ? "opacity-100" : "opacity-0",

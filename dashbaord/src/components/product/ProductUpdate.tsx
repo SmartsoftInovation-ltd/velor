@@ -14,6 +14,7 @@ import Label from "../form/Label";
 import Button from "../ui/button/Button";
 import Select from "../form/Select";
 import SearchableSelect from "../form/SearchableSelect";
+import CollapsibleCard from "../form/CollapsibleCard";
 import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
 import { showApiError } from "../../utils/apiError";
@@ -607,7 +608,7 @@ const UpdateProductForm = () => {
               </div>
             </SectionCard>
 
-            <SectionCard icon={<FaGlobe />} title="SEO & Metadata" className="mt-6">
+            <CollapsibleCard icon={<FaGlobe />} title="SEO & Metadata" className="mt-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="md:col-span-2"><Label>Meta Title</Label><Input name="seo.metaTitle" value={formData.seo.metaTitle} onChange={handleInputChange} placeholder="SEO optimized title" /></div>
                 <div className="md:col-span-2"><Label>Focus Keyword</Label><Input name="seo.focusKeyword" value={formData.seo.focusKeyword} onChange={handleInputChange} placeholder="Main focus keyword" /></div>
@@ -645,7 +646,7 @@ const UpdateProductForm = () => {
                 <div className="md:col-span-2"><Label>Meta Description</Label><textarea name="seo.metaDescription" value={formData.seo.metaDescription} onChange={handleInputChange} className="w-full h-[120px] p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white resize-y outline-none focus:ring-2 focus:ring-brand-500/20" placeholder="Meta description for search engines..." /></div>
                 <div className="md:col-span-2"><Label>SEO ogImage</Label><DropZone onDrop={onOgImageDrop} preview={ogImagePreview} onRemove={() => { setOgImage(null); setOgImagePreview(null); }} label="Upload Social Preview Image" /></div>
               </div>
-            </SectionCard>
+            </CollapsibleCard>
           </div>
         </div>
 

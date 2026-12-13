@@ -131,12 +131,12 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
           <div className="@container flex gap-2 @max-[8rem]:gap-1.5">
             <QuickViewButton
               product={product}
-              className="min-w-0 @max-[10rem]:gap-1.5 @max-[10rem]:px-2 @max-[7.5rem]:px-0 @max-[7.5rem]:[&>span:not(:has(svg))]:hidden card-buy:w-auto! card-buy:min-w-0 card-buy:flex-1 card-buy:gap-1.5 card-buy:rounded-full card-buy:bg-bg-inverse! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-text-inverse! card-buy:shadow-md! card-buy:hover:opacity-90 card-buy:@max-[13rem]:flex-none card-buy:@max-[13rem]:w-10! card-buy:@max-[13rem]:px-0 card-buy:@max-[13rem]:[&>span:not(:has(svg))]:hidden"
+              className="min-w-0 @max-[10rem]:gap-1.5 @max-[10rem]:px-2 @max-[7.5rem]:px-0 @max-[7.5rem]:[&>span:not(:has(svg))]:hidden card-buy:w-auto! card-buy:min-w-0 card-buy:flex-1 card-buy:gap-1.5 card-buy:rounded-full card-buy:bg-accent-500! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-on-accent! card-buy:shadow-md! card-buy:hover:opacity-90 card-buy:@max-[13rem]:flex-none card-buy:@max-[13rem]:w-10! card-buy:@max-[13rem]:px-0 card-buy:@max-[13rem]:[&>span:not(:has(svg))]:hidden"
             />
             {/* Opens the product page, where the shopper picks options and quantity */}
             <Link
               href={product.href}
-              className={`${buttonClassName("primary", "md")} hidden! card-buy:inline-flex! card-buy:min-w-0 card-buy:flex-1 card-buy:rounded-full card-buy:bg-[var(--buy-now)]! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-[var(--on-buy-now)]! card-buy:shadow-md! card-buy:hover:opacity-90 card-buy:@max-[9.5rem]:px-1 card-buy:@max-[9.5rem]:text-small`}
+              className={`${buttonClassName("primary", "md")} hidden! card-buy:inline-flex! card-buy:min-w-0 card-buy:flex-1 card-buy:rounded-full card-buy:bg-brand-500! card-buy:px-2.5 card-buy:h-11 card-buy:text-body card-buy:font-semibold card-buy:text-on-brand! card-buy:shadow-md! card-buy:hover:opacity-90 card-buy:@max-[9.5rem]:px-1 card-buy:@max-[9.5rem]:text-small`}
             >
               {/* "Now" steps out of sight on the narrowest cards; screen readers keep it */}
               <span className="relative z-2">

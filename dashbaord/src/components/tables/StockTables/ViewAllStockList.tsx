@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import { FaSync, FaTimes, FaBoxOpen, FaLayerGroup } from "react-icons/fa";
 import { MdOutlineQrCodeScanner } from "react-icons/md";
 import SearchableSelect from "../../form/SearchableSelect";
@@ -444,18 +444,18 @@ const ViewAllStockList = () => {
   }, [debSearch, categoryId, subcategoryId, brandId]);
 
   // ── Virtualizer ────────────────────────────────────────────────────────────
-  const virtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: virtualizer, offset: listOffset } = useWindowListVirtualizer(scrollRef, {
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_H,
     overscan: 10,
   });
 
   const virtualItems  = virtualizer.getVirtualItems();
   const totalVH       = virtualizer.getTotalSize();
-  const paddingTop    = virtualItems.length > 0 ? (virtualItems[0]?.start ?? 0) : 0;
+  const paddingTop    = virtualItems.length > 0 ? ((virtualItems[0]?.start ?? listOffset) - listOffset) : 0;
   const paddingBottom = virtualItems.length > 0
-    ? totalVH - (virtualItems[virtualItems.length - 1]?.end ?? 0)
+    ? totalVH - ((virtualItems[virtualItems.length - 1]?.end ?? listOffset) - listOffset)
     : 0;
 
   // Infinite scroll over the plain browse: ask for the next page once the last
@@ -684,8 +684,8 @@ const ViewAllStockList = () => {
             if (headerRef.current) headerRef.current.scrollLeft = e.currentTarget.scrollLeft;
           }}
           aria-busy={busy}
-          className={`overflow-x-auto overflow-y-auto transition-opacity duration-200 ${busy && !firstLoad ? "pointer-events-none opacity-50" : "opacity-100"}`}
-          style={{ maxHeight: 560, scrollbarGutter: "stable" }}
+          className={`overflow-x-auto transition-opacity duration-200 ${busy && !firstLoad ? "pointer-events-none opacity-50" : "opacity-100"}`}
+          style={{ scrollbarGutter: "stable" }}
         >
           {firstLoad ? (
             <div className="flex items-center justify-center" style={{ height: 300 }}>

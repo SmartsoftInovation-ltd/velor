@@ -52,8 +52,8 @@ export function BuyActions({
         <QuantityStepper value={qty} max={max} onChange={setQty} />
       </div>
 
-      <AddToCartButton item={item} quantity={qty} variant="secondary" size="lg" fullWidth className="max-sm:h-11 max-sm:px-3" />
-      <Button variant="accent" size="lg" disabled={soldOut || item.needsOption} fullWidth onClick={buyNow} className="col-span-2 sm:col-span-1">
+      <AddToCartButton item={item} quantity={qty} variant="accent" size="lg" fullWidth className="max-sm:h-11 max-sm:px-3" />
+      <Button variant="primary" size="lg" disabled={soldOut || item.needsOption} fullWidth onClick={buyNow} className="col-span-2 sm:col-span-1">
         Buy now
       </Button>
 

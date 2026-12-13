@@ -49,7 +49,7 @@ const OrderHistory = ({ active, onSelect, refreshKey = 0 }: OrderHistoryProps) =
         type="button"
         onClick={() => onSelect(selected && key !== null ? null : key)}
         aria-pressed={selected}
-        className={`shine group relative flex min-w-[150px] flex-1 flex-col items-start gap-1 rounded-xl border px-4 py-3 text-left transition-all active:scale-[0.98] ${
+        className={`shine group relative flex min-w-0 flex-col items-start gap-1 rounded-xl border px-4 py-3 text-left transition-all active:scale-[0.98] ${
           selected
             ? "border-accent-500 bg-accent-50 shadow-[0_0_0_3px] shadow-accent-500/15 dark:bg-accent-500/10"
             : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50 dark:border-white/[0.06] dark:bg-white/[0.02] dark:hover:bg-white/[0.04]"
@@ -68,7 +68,8 @@ const OrderHistory = ({ active, onSelect, refreshKey = 0 }: OrderHistoryProps) =
   };
 
   return (
-    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+    // Wraps onto more rows when the screen is narrow, never a sideways scroll
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
       {tile(null, "All orders", total, totalAmount, "bg-gray-900 dark:bg-white")}
       {ORDER_STATUSES.map((status) => {
         const stat = byStatus.get(status);

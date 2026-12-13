@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import {
   FaSync, FaTimes, FaBoxOpen, FaLayerGroup,
   FaChevronLeft, FaChevronRight, FaChevronDown,
@@ -358,16 +358,16 @@ const SizeWiseStockList = () => {
   };
 
   // ── Virtualizer ───────────────────────────────────────────────────────────
-  const virtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: virtualizer, offset: listOffset } = useWindowListVirtualizer(scrollRef, {
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_H,
     overscan: 12,
   });
   const virtualItems   = virtualizer.getVirtualItems();
   const totalVH        = virtualizer.getTotalSize();
-  const paddingTop     = virtualItems[0]?.start ?? 0;
-  const paddingBottom  = virtualItems.length > 0 ? totalVH - (virtualItems[virtualItems.length - 1]?.end ?? 0) : 0;
+  const paddingTop     = (virtualItems[0]?.start ?? listOffset) - listOffset;
+  const paddingBottom  = virtualItems.length > 0 ? totalVH - ((virtualItems[virtualItems.length - 1]?.end ?? listOffset) - listOffset) : 0;
 
   const totalStock = rows.reduce((s, r) => s + r.total, 0);
   const hasFilter  = !!(search || categoryId || subcategoryId || brandId);
@@ -494,7 +494,7 @@ const SizeWiseStockList = () => {
             {hasFilter && <button onClick={clearAll} className="text-accent-500 text-xs hover:underline">Clear filters</button>}
           </div>
         ) : (
-          <div ref={scrollRef} className="no-scrollbar overflow-auto" style={{ maxHeight: 580 }}>
+          <div ref={scrollRef} className="overflow-x-auto">
             {/* Fixed column widths (w-full is needed for table-fixed to apply) and one-line,
                 measured rows keep columns and rows still while the list virtualizes */}
             <table className="w-full border-collapse table-fixed min-w-[900px]">

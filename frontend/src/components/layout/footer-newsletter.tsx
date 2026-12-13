@@ -36,9 +36,10 @@ export function FooterNewsletter() {
             defaultValue={state.email}
             aria-invalid={Boolean(state.error)}
             aria-describedby="newsletter-message"
+            pill
             className="min-w-0 sm:flex-1"
           />
-          <Button type="submit" variant="primary" iconEnd={<ArrowRightIcon />} disabled={pending} aria-busy={pending}>
+          <Button type="submit" variant="primary" pill iconEnd={<ArrowRightIcon />} disabled={pending} aria-busy={pending}>
             {pending ? "Subscribing…" : "Subscribe"}
           </Button>
         </div>

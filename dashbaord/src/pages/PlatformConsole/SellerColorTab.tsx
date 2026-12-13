@@ -195,7 +195,7 @@ export const ColorStudio = ({
           <ColorPicker
             id="website-secondary-color"
             title="Sale color"
-            hint="Buy Now, sale badges"
+            hint="Add to cart, sale badges"
             prefix="Use secondary color"
             value={secondary}
             fallback={shownPrimary}

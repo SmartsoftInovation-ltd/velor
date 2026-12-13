@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Drawer, useDrawerClose } from "@/components/ui/drawer";
 import { DrawerCloseButton } from "@/components/ui/drawer-close-button";
-import { SlidersIcon } from "@/components/ui/icons-section";
+import { FilterIcon } from "@/components/ui/icons-section";
 
 /**
  * Wraps the sidebar in a drawer below lg. The filters themselves stay server
@@ -37,7 +37,7 @@ export function MobileFilters({
         aria-label={activeCount ? `Filters, ${activeCount} applied` : "Filters"}
         className="flex h-10 items-center gap-2 rounded-md border border-border-default bg-bg-surface px-3 text-small font-medium text-text-primary shadow-xs transition-colors duration-150 hover:border-border-strong hover:bg-bg-hover sm:px-4"
       >
-        <SlidersIcon className="size-4 shrink-0 text-text-secondary" />
+        <FilterIcon className="size-4 shrink-0 text-text-secondary" />
         {/* The icon carries it on the smallest phones, where the row is tight */}
         <span className="max-[399px]:hidden">Filters</span>
         {activeCount ? (
@@ -75,7 +75,7 @@ function FiltersPanel({
       <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-5 py-3">
         <p className="flex items-center gap-2.5 text-h3 font-semibold text-text-primary">
           <span className="flex size-9 items-center justify-center rounded-lg bg-brand-500 text-on-brand [&>svg]:size-[18px]" aria-hidden="true">
-            <SlidersIcon />
+            <FilterIcon />
           </span>
           Filters
           {activeCount ? (

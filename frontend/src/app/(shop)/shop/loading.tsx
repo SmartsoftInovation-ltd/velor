@@ -9,7 +9,7 @@ export default function ShopLoading() {
 
       <div className="grid gap-8 lg:grid-cols-[17rem_1fr]">
         <div className="h-[32rem] animate-pulse rounded-lg bg-bg-sunken" />
-        <ul className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-3 lg:gap-6">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 lg:gap-6">
           {Array.from({ length: 9 }, (_, index) => (
             <li
               key={index}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useNavigate } from "react-router";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useWindowListVirtualizer } from "../../../hooks/useWindowListVirtualizer";
 import {
   FaSync,
   FaTimes,
@@ -238,18 +238,18 @@ const StockAdjustmentList = () => {
   };
 
   // Virtualizer
-  const virtualizer = useVirtualizer({
+  // Scrolls with the page, not inside a box of its own
+  const { virtualizer: virtualizer, offset: listOffset } = useWindowListVirtualizer(scrollRef, {
     count: list.length,
-    getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_H,
     overscan: 8,
   });
   const virtualItems = virtualizer.getVirtualItems();
   const totalVH = virtualizer.getTotalSize();
-  const paddingTop = virtualItems[0]?.start ?? 0;
+  const paddingTop = (virtualItems[0]?.start ?? listOffset) - listOffset;
   const paddingBottom =
     virtualItems.length > 0
-      ? totalVH - (virtualItems[virtualItems.length - 1]?.end ?? 0)
+      ? totalVH - ((virtualItems[virtualItems.length - 1]?.end ?? listOffset) - listOffset)
       : 0;
 
   // Infinite scroll: ask for the next page once the last rendered row is
@@ -476,8 +476,7 @@ const StockAdjustmentList = () => {
             if (headerRef.current) headerRef.current.scrollLeft = e.currentTarget.scrollLeft;
           }}
           aria-busy={busy}
-          className={`no-scrollbar overflow-x-auto overflow-y-auto transition-opacity duration-200 ${busy && !firstLoad ? "pointer-events-none opacity-50" : "opacity-100"}`}
-          style={{ maxHeight: 560 }}
+          className={`no-scrollbar overflow-x-auto transition-opacity duration-200 ${busy && !firstLoad ? "pointer-events-none opacity-50" : "opacity-100"}`}
         >
           {firstLoad ? (
             <div

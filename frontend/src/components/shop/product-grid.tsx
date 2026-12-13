@@ -1,13 +1,18 @@
 import Link from "next/link";
-import { ProductCard } from "@/components/home/product-card";
 import type { CatalogProduct, ViewMode } from "@/lib/catalog/types";
-import { ProductRow } from "./product-row";
+import { InfiniteProductGrid } from "./infinite-product-grid";
 
+/** The shop's results: the first page, then more as the shopper scrolls. */
 export function ProductGrid({
   products,
+  total,
+  queryString,
   view = "grid",
 }: {
   products: CatalogProduct[];
+  total: number;
+  /** The shop filters, without `page`, for fetching the next pages */
+  queryString: string;
   view?: ViewMode;
 }) {
   if (!products.length) {
@@ -29,25 +34,5 @@ export function ProductGrid({
     );
   }
 
-  if (view === "list") {
-    return (
-      <ul className="space-y-4">
-        {products.map((product) => (
-          <li key={product.id}>
-            <ProductRow product={product} />
-          </li>
-        ))}
-      </ul>
-    );
-  }
-
-  return (
-    <ul className="product-grid-filtered grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-3 lg:gap-6">
-      {products.map((product) => (
-        <li key={product.id}>
-          <ProductCard product={product} />
-        </li>
-      ))}
-    </ul>
-  );
+  return <InfiniteProductGrid initial={products} total={total} queryString={queryString} view={view} />;
 }
