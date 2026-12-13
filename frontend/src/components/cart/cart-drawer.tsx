@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Drawer } from "@/components/ui/drawer";
-import { CartIcon, CloseIcon } from "@/components/ui/icons";
+import { DrawerCloseButton } from "@/components/ui/drawer-close-button";
+import { CartIcon } from "@/components/ui/icons";
 import { CartDrawerLine } from "./cart-drawer-line";
 import { useCart } from "./use-cart";
 import { taka } from "@/lib/money";
@@ -23,14 +24,7 @@ export function CartDrawer({ onClose }: { onClose: () => void }) {
             {totals.count}
           </span>
         </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close cart"
-          className="flex size-10 items-center justify-center rounded-full bg-bg-sunken text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
-        >
-          <CloseIcon className="size-4" />
-        </button>
+        <DrawerCloseButton label="Close cart" className="bg-bg-sunken" iconClassName="size-4" />
       </header>
 
       {lines.length ? (

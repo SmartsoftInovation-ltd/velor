@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 // Complete class strings per option, so Tailwind sees every one of them
@@ -21,6 +21,14 @@ const TONES = {
   elevated: "bg-bg-elevated",
 } as const;
 
+const DrawerCloseContext = createContext<() => void>(() => {});
+
+/**
+ * Closes the drawer around the caller with its slide-out, then calls the
+ * drawer's own `onClose`. For close buttons inside the panel.
+ */
+export const useDrawerClose = () => useContext(DrawerCloseContext);
+
 /**
  * A full-height panel that slides in from the side over a dimmed page. Like
  * Modal it is a native <dialog> opened with showModal(): the browser traps
@@ -30,6 +38,9 @@ const TONES = {
  *
  * The panel pads its foot by the device's safe-area inset, so a footer pinned
  * to the bottom clears the home indicator on a notched phone.
+ *
+ * Escape, a backdrop click and `useDrawerClose` play the slide-out before
+ * `onClose`; unmounting the drawer directly (a route change) skips it.
  */
 export function Drawer({
   label,
@@ -50,6 +61,13 @@ export function Drawer({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [closing, setClosing] = useState(false);
+
+  const requestClose = useCallback(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) onClose();
+    else setClosing(true);
+  }, [onClose]);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -63,13 +81,18 @@ export function Drawer({
       ref={ref}
       aria-label={label}
       data-side={side}
+      data-closing={closing || undefined}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        requestClose();
       }}
       // The panel covers the dialog box, so a click on the dialog itself is on the backdrop
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) requestClose();
+      }}
+      // The slide-out is the dialog's own animation; the panel's do not count
+      onAnimationEnd={(event) => {
+        if (closing && event.target === event.currentTarget) onClose();
       }}
       className={cn(
         "drawer fixed inset-y-0 m-0 h-dvh max-h-none bg-transparent p-0 text-text-primary backdrop:bg-black/55",
@@ -84,7 +107,7 @@ export function Drawer({
           className,
         )}
       >
-        {children}
+        <DrawerCloseContext.Provider value={requestClose}>{children}</DrawerCloseContext.Provider>
       </div>
     </dialog>
   );

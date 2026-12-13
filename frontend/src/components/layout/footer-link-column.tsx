@@ -1,12 +1,25 @@
 import Link from "next/link";
 import { MapPinIcon } from "@/components/ui/icons-footer";
 import type { FooterLinkGroup } from "@/lib/footer-links";
+import { cn } from "@/lib/cn";
 
-export function FooterLinkColumn({ group }: { group: FooterLinkGroup }) {
+export function FooterLinkColumn({
+  group,
+  inlineOnPhone = false,
+  className,
+}: {
+  group: FooterLinkGroup;
+  /** Lays the links out in one wrapping row below sm, for a short group */
+  inlineOnPhone?: boolean;
+  className?: string;
+}) {
   return (
-    <div className="space-y-5">
-      <h3 className="text-body font-medium text-white">{group.title}</h3>
-      <ul className="space-y-3">
+    <div className={cn("space-y-4 sm:space-y-5", className)}>
+      {/* A short brand rule under each title ties the columns together */}
+      <h3 className="relative pb-2.5 text-body font-medium text-white after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-8 after:rounded-full after:bg-brand-500">
+        {group.title}
+      </h3>
+      <ul className={inlineOnPhone ? "flex flex-wrap items-center gap-x-5 gap-y-3 sm:block sm:space-y-3" : "space-y-3"}>
         {group.links.map((link) => (
           <li key={link.label}>
             {link.button ? (

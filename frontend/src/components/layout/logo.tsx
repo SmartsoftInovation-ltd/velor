@@ -15,8 +15,10 @@ export async function Logo({ onDark = false }: { onDark?: boolean }) {
     <Link
       href="/"
       className={cn(
-        "flex min-w-0 items-center gap-2 rounded-md text-h3 font-bold tracking-tight transition-opacity duration-200 hover:opacity-90",
-        onDark ? "text-brand-500" : "text-text-primary",
+        "flex min-w-0 items-center gap-2 rounded-md font-bold tracking-tight transition-opacity duration-200 hover:opacity-90",
+        // The header's wordmark steps down on the smallest phones, where it
+        // shares the row with the wishlist, theme toggle and menu button
+        onDark ? "text-h3 text-brand-500" : "text-body text-text-primary min-[400px]:text-h3",
       )}
     >
       {/* The mark is above the fold in every route, so it loads eagerly. It
@@ -27,7 +29,7 @@ export async function Logo({ onDark = false }: { onDark?: boolean }) {
         width={40}
         height={40}
         loading="eager"
-        className={cn("shrink-0 object-contain", onDark ? "size-10" : "size-9 sm:size-10")}
+        className={cn("shrink-0 object-contain", onDark ? "size-10" : "size-8 min-[400px]:size-9 sm:size-10")}
       />
       {/* A long store name truncates instead of crowding the header's actions */}
       <span className="min-w-0 truncate">{store?.name || FALLBACK_NAME}</span>

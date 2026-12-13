@@ -11,9 +11,6 @@ import { cn } from "@/lib/cn";
 import { SearchPanel, searchOptionId } from "./search-panel";
 import { useProductSearch } from "./use-product-search";
 
-/** The field's id, so the phone's tab bar can focus it */
-export const HEADER_SEARCH_ID = "header-search";
-
 /**
  * The header's product search, a combobox: focus stays in the input and the
  * arrow keys move a highlight through the results. Enter opens the highlighted
@@ -91,7 +88,6 @@ export function HeaderSearch({ className }: { className?: string }) {
     >
       <Input
         ref={input}
-        id={HEADER_SEARCH_ID}
         type="search"
         name="q"
         role="combobox"

@@ -41,14 +41,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
     ) : null;
   const stockLine = (
     <>
-      {stock === "in" ? (
-        <>
-          <StatusDot tone="success" className="card-buy:hidden">
-            In stock
-          </StatusDot>
-          <span className="hidden text-small text-success-text card-buy:inline">In Stock</span>
-        </>
-      ) : null}
+      {stock === "in" ? <StatusDot tone="success">In stock</StatusDot> : null}
       {stock === "low" ? (
         <StatusDot tone="warning">
           {product.stockCount ? `Only ${product.stockCount} left` : "Low stock"}
@@ -122,9 +115,12 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
           ) : null}
         </div>
 
-        <div className="hidden flex-wrap items-center justify-between gap-x-3 gap-y-1 card-buy:flex">
+        {/* Rating and stock share a row only on a wide card. A narrow one (two
+            columns on a phone) stacks them, both flush left, rather than
+            letting the stock line wrap to a ragged right-aligned second row. */}
+        <div className="hidden flex-col items-start gap-1.5 card-buy:flex @min-[13rem]/card:flex-row @min-[13rem]/card:items-center @min-[13rem]/card:justify-between @min-[13rem]/card:gap-3">
           {buyRating}
-          <div className="ml-auto">{stockLine}</div>
+          {stockLine}
         </div>
 
         <div className="mt-auto space-y-3 card-buy:pt-1">

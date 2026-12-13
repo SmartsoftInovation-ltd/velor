@@ -29,15 +29,24 @@ export async function SiteFooter() {
           <div className="footer-compact:hidden">
             <FooterContact store={store} />
 
-            <div className="grid gap-10 py-16 sm:grid-cols-2 lg:grid-cols-[1.63fr_1fr_1.1fr_auto] lg:gap-0">
-              <FooterBrand store={store} />
+            {/* Phone: the brand, then Quick Links and Informations side by side,
+                then Help as one row of links. From lg, four columns in source
+                order (brand, Quick Links, Help, Informations). */}
+            <div className="grid grid-cols-2 gap-x-6 gap-y-10 py-12 sm:py-16 lg:grid-cols-[1.63fr_1fr_1.1fr_auto] lg:gap-0">
+              <FooterBrand store={store} className="col-span-2 lg:col-span-1" />
               {FOOTER_LINK_GROUPS.map((group) => (
-                <FooterLinkColumn key={group.title} group={group} />
+                <FooterLinkColumn
+                  key={group.title}
+                  group={group}
+                  inlineOnPhone={group.title === "Help"}
+                  className={group.title === "Help" ? "order-last col-span-2 sm:order-none sm:col-span-1" : undefined}
+                />
               ))}
             </div>
           </div>
 
-          <div className="space-y-4 pb-8 footer-compact:pt-8">
+          {/* Its own row under the link columns, set off by a rule */}
+          <div className="space-y-4 border-t border-white/10 pt-8 pb-8 footer-compact:border-t-0">
             <h3 className="text-body font-medium text-white">Payment Method</h3>
             {/* Spans the footer's full width; height follows the strip's ratio.
                 Below sm that would shrink the logos to ~10px, so a phone gets

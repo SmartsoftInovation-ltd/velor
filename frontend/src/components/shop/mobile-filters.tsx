@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Drawer } from "@/components/ui/drawer";
-import { CloseIcon } from "@/components/ui/icons";
+import { DrawerCloseButton } from "@/components/ui/drawer-close-button";
 
 /**
  * Wraps the sidebar in a drawer below lg. The filters themselves stay server
@@ -43,14 +43,7 @@ export function MobileFilters({
         <Drawer label="Filters" onClose={close} side="left" size="narrow" tone="elevated">
           <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
             <h2 className="text-body font-semibold text-text-primary">Filters</h2>
-            <button
-              type="button"
-              onClick={close}
-              aria-label="Close filters"
-              className="flex size-10 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
-            >
-              <CloseIcon className="size-5" />
-            </button>
+            <DrawerCloseButton label="Close filters" />
           </div>
           {/* Every control inside is a link. A filter only changes the query
               string, so the page (and this drawer) stays mounted: picking one

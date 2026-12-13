@@ -1,4 +1,5 @@
 import { socialLinksOf } from "@/components/info/social-icons";
+import { cn } from "@/lib/cn";
 import type { Store } from "@/lib/store-api";
 import { Logo } from "./logo";
 
@@ -8,11 +9,11 @@ const DEFAULT_TAGLINE = "Discover quality products with convenience. Shop confid
  * Logo and name, with the slogan from Site Information under them, then the
  * store's social pages (Site Information too). No links set, no icon row.
  */
-export function FooterBrand({ store }: { store: Store | null }) {
+export function FooterBrand({ store, className }: { store: Store | null; className?: string }) {
   const links = socialLinksOf(store, { messenger: true });
 
   return (
-    <div className="max-w-xs space-y-4">
+    <div className={cn("max-w-xs space-y-4", className)}>
       <Logo onDark />
 
       <p className="text-small text-white/90">{store?.slogan?.trim() || DEFAULT_TAGLINE}</p>

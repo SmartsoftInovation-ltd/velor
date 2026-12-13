@@ -422,6 +422,41 @@ body {
   }
 }
 
+/* MobileTabBar rises into place on first paint; the cart badge pops each time
+   the count changes (it is re-keyed on the count). */
+@keyframes tab-bar-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes tab-badge-pop {
+  0% {
+    transform: scale(0.4);
+  }
+  60% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.tab-bar-in {
+  animation: tab-bar-in 450ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.tab-badge-pop {
+  animation: tab-badge-pop 380ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-bar-in,
+  .tab-badge-pop {
+    animation: none;
+  }
+}
+
 body {
   background-color: var(--color-bg-canvas);
   color: var(--color-text-primary);
@@ -600,8 +635,14 @@ select:focus-visible {
   }
 }
 
+/* A drawer's own curve: fast off the mark, a long soft settle, the way a
+   native sheet moves. */
+.drawer {
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
 .drawer[open] {
-  animation: drawer-in 280ms var(--ease-out);
+  animation: drawer-in 420ms var(--ease-drawer);
 }
 
 .drawer[open][data-side="left"] {
@@ -609,8 +650,65 @@ select:focus-visible {
 }
 
 .drawer[open]::backdrop {
-  animation: backdrop-in 200ms var(--ease-out);
+  backdrop-filter: blur(2px);
+  animation: backdrop-in 300ms var(--ease-out);
 }
+
+/* Closing (Drawer's data-closing): the panel slides back out and the page
+   un-dims; Drawer unmounts on the panel's animationend. */
+.drawer[open][data-closing] {
+  animation: drawer-out 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.drawer[open][data-closing][data-side="left"] {
+  animation-name: drawer-out-left;
+}
+
+.drawer[open][data-closing]::backdrop {
+  animation: backdrop-out 260ms ease-in forwards;
+}
+
+@keyframes drawer-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes drawer-out-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* A drawer's list items rise in one after another as the panel lands. */
+@keyframes drawer-item-in {
+  from {
+    opacity: 0;
+    transform: translateX(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.drawer[open] .drawer-stagger > * {
+  animation: drawer-item-in 380ms var(--ease-drawer) both;
+}
+
+.drawer[open] .drawer-stagger > :nth-child(1) { animation-delay: 80ms; }
+.drawer[open] .drawer-stagger > :nth-child(2) { animation-delay: 115ms; }
+.drawer[open] .drawer-stagger > :nth-child(3) { animation-delay: 150ms; }
+.drawer[open] .drawer-stagger > :nth-child(4) { animation-delay: 185ms; }
+.drawer[open] .drawer-stagger > :nth-child(5) { animation-delay: 220ms; }
+.drawer[open] .drawer-stagger > :nth-child(6) { animation-delay: 255ms; }
+.drawer[open] .drawer-stagger > :nth-child(n + 7) { animation-delay: 290ms; }
 
 html:has(.modal[open]),
 html:has(.drawer[open]) {
@@ -621,7 +719,8 @@ html:has(.drawer[open]) {
   .modal[open],
   .modal[open]::backdrop,
   .drawer[open],
-  .drawer[open]::backdrop {
+  .drawer[open]::backdrop,
+  .drawer[open] .drawer-stagger > * {
     animation: none;
   }
 }
@@ -850,6 +949,27 @@ html:has(.drawer[open]) {
   background: white;
   width: 1.5rem;
   border-radius: 9999px;
+}
+
+/* On the phone's boxed card the dots sit bottom-left, under the words */
+@media (width < 40rem) {
+  .hero-swiper .swiper-pagination {
+    left: 1rem;
+    bottom: 0.75rem;
+    width: auto;
+    display: flex;
+    gap: 0.125rem;
+  }
+
+  .hero-swiper .swiper-pagination-bullet {
+    width: 0.375rem;
+    height: 0.375rem;
+    transition: width 300ms var(--ease-out), opacity 300ms;
+  }
+
+  .hero-swiper .swiper-pagination-bullet-active {
+    width: 1.125rem;
+  }
 }
 
 /* A store's product columns. Left out of @layer so it beats the grid's own

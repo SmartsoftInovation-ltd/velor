@@ -60,6 +60,8 @@ export function ThemeToggle({ bare = false }: { bare?: boolean }) {
       data-slot="theme"
       className={cn(
         "shine shine-dark group relative z-1 inline-flex size-10 items-center justify-center rounded-sm transition-colors duration-200 ease-[var(--ease-hover)]",
+        // In the header's pill it shrinks with its neighbours on a phone
+        bare && "max-sm:size-9",
         !bare &&
           "border border-border-default bg-bg-surface shadow-xs hover:border-border-strong hover:bg-bg-hover",
       )}
