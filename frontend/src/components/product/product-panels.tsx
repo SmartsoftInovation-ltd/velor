@@ -26,7 +26,12 @@ export function DescriptionPanel({ product }: { product: ProductDetail }) {
 const SPEC_PROSE =
   "max-w-2xl space-y-3 text-body break-words text-text-secondary [&_a]:font-medium [&_a]:text-text-brand [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-border-brand [&_blockquote]:pl-4 [&_h1]:text-h2 [&_h1]:font-semibold [&_h1]:text-text-primary [&_h2]:text-h3 [&_h2]:font-semibold [&_h2]:text-text-primary [&_h3]:font-semibold [&_h3]:text-text-primary [&_h4]:font-semibold [&_h4]:text-text-primary [&_li]:pl-1 [&_li]:marker:text-text-brand [&_li[data-list=bullet]]:list-disc [&_li[data-list=ordered]]:list-decimal [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_strong]:font-semibold [&_strong]:text-text-primary [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5";
 
+// Shows only what the seller wrote in the dashboard's Specifications editor
 export function SpecificationPanel({ product }: { product: ProductDetail }) {
+  if (!product.specificationsHtml && !product.variantSpecifications.length) {
+    return <p className="text-body text-text-secondary">The seller has not added specifications for this product yet.</p>;
+  }
+
   return (
     <div className="space-y-6">
       {product.specificationsHtml ? (
@@ -41,21 +46,6 @@ export function SpecificationPanel({ product }: { product: ProductDetail }) {
           <div className={SPEC_PROSE} dangerouslySetInnerHTML={{ __html: entry.html }} />
         </section>
       ))}
-
-      <dl className="max-w-2xl divide-y divide-border-subtle">
-        {product.specs.map((spec) => (
-          <div key={spec.label} className="flex gap-4 py-2.5 first:pt-0 last:pb-0">
-            <dt className="w-28 shrink-0 text-small text-text-tertiary sm:w-40">{spec.label}</dt>
-            <dd className="min-w-0 text-small break-words text-text-primary">{spec.value}</dd>
-          </div>
-        ))}
-        {product.sku ? (
-          <div className="flex gap-4 py-2.5">
-            <dt className="w-28 shrink-0 text-small text-text-tertiary sm:w-40">SKU</dt>
-            <dd className="min-w-0 font-mono text-small break-all text-text-primary">{product.sku}</dd>
-          </div>
-        ) : null}
-      </dl>
     </div>
   );
 }

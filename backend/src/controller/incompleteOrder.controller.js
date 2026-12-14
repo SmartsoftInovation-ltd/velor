@@ -11,6 +11,7 @@ const { refreshCatalogue } = require("../service/onlinePayment.service");
 const { enqueueOrderNotifications } = require("../service/orderNotification.service");
 const { commitOrder, priceCart, findDelivery } = require("./shopOrder.controller");
 const { editShipping } = require("../utils/shippingInfo.util");
+const { dateRangeMatch } = require("../utils/dateRange.util");
 
 // What a started checkout holds (shopper's own fields on the website)
 const INCOMPLETE_FIELDS = ["fullName", "phone", "email", "address", "city"];
@@ -27,13 +28,18 @@ const findIncomplete = async (id) => {
 /**
  * Checkouts shoppers started on the website and left without ordering, newest
  * first. One still being typed in (changed in the last minute) is not listed yet.
+ * `from` / `to` narrow it to checkouts last changed in that range; `total` and
+ * `totalAmount` cover the whole filtered set, not just this page.
  */
 exports.list = asynchandeler(async (req, res) => {
   const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
   const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit)) || 50));
-  const filter = { updatedAt: { $lte: new Date(Date.now() - QUIET_MS) } };
+  const quietBefore = new Date(Date.now() - QUIET_MS);
+  const range = dateRangeMatch(req.query) ?? {};
+  const before = range.$lte && range.$lte < quietBefore ? range.$lte : quietBefore;
+  const filter = { updatedAt: { ...range, $lte: before } };
 
-  const [items, total] = await Promise.all([
+  const [items, total, [sum]] = await Promise.all([
     IncompleteOrder.find(filter)
       .sort({ updatedAt: -1, _id: -1 })
       .skip((page - 1) * limit)
@@ -41,11 +47,13 @@ exports.list = asynchandeler(async (req, res) => {
       .populate("deliveryCharge", "name")
       .lean(),
     IncompleteOrder.countDocuments(filter),
+    IncompleteOrder.aggregate([{ $match: filter }, { $group: { _id: null, amount: { $sum: "$finalAmount" } } }]),
   ]);
 
   return apiResponse.sendSuccess(res, statusCodes.OK, "Incomplete orders", {
     items: items.map((row) => ({ ...row, orderStatus: "Incomplete" })),
     total,
+    totalAmount: sum?.amount ?? 0,
     page,
     hasMore: page * limit < total,
   });

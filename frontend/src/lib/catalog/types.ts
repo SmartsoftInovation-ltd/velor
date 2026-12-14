@@ -56,7 +56,6 @@ export type ProductDetail = CatalogProduct & {
   specificationsHtml: string;
   /** Variants' own specifications, cleaned; variants with the same text share one entry */
   variantSpecifications: { label: string; html: string }[];
-  specs: { label: string; value: string }[];
   gallery: { src: string; alt: string }[];
   stockCount: number;
   /** A subset of `sizes` that is currently unavailable, not a separate list. */

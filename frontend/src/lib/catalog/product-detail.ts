@@ -4,18 +4,6 @@ import { getStoreProducts, NO_IMAGE, toCatalogProduct, toVariant, type ApiProduc
 import { variantLabel } from "./item-snapshot";
 import type { CatalogProduct, ProductDetail, Review } from "./types";
 
-function specs(p: ApiProduct) {
-  const rows = [
-    { label: "Brand", value: p.brand?.name ?? "" },
-    { label: "Category", value: [p.category?.name, p.subcategory?.name].filter(Boolean).join(" / ") },
-    { label: "Colours", value: p.colors.join(", ") },
-    { label: "Sizes", value: p.sizes.join(", ") },
-    { label: "Warranty", value: p.warrantyInformation },
-    { label: "Shipping", value: p.shippingInformation },
-  ];
-  return rows.filter((row) => row.value);
-}
-
 /**
  * Each variant's specifications, cleaned. Variants with the same text share one
  * entry, and text the product already shows is not repeated.
@@ -46,7 +34,6 @@ function buildDetail(p: ApiProduct): ProductDetail {
     description: p.description,
     specificationsHtml,
     variantSpecifications: variantSpecifications(p, specificationsHtml),
-    specs: specs(p),
     gallery,
     stockCount: p.stock,
     // Sizes that every variant carrying them has sold out of

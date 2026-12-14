@@ -1,5 +1,6 @@
 // required modules
 const Order = require("../models/order.model");
+const { dateRangeMatch } = require("../utils/dateRange.util");
 const DeliveryCharge = require("../models/delivery.model");
 const Product = require("../models/product.model");
 const Coupon = require("../models/coupon.model");
@@ -744,8 +745,13 @@ exports.getOrderStatusCount = asynchandeler(async (req, res) => {
 });
 
 // get total order amount pending order  shipped order hold order  deliverd order canclled order courier pending order
+// Order count and value per status, for the order list's tiles. `from` / `to`
+// narrow it to orders placed in that range; without them it covers every order.
 exports.getOrderCountAndAmount = asynchandeler(async (req, res) => {
+  const createdAt = dateRangeMatch(req.query);
+  const match = createdAt ? { createdAt } : {};
   const orderCountAndAmount = await Order.aggregate([
+    { $match: match },
     {
       $group: {
         _id: "$orderStatus",
@@ -754,13 +760,8 @@ exports.getOrderCountAndAmount = asynchandeler(async (req, res) => {
       },
     },
   ]);
-  if (!orderCountAndAmount) {
-    throw new customError("Order not found", statusCodes.NOT_FOUND);
-  }
-  const totalOrder = await Order.countDocuments();
-  if (!totalOrder) {
-    throw new customError("Order not found", statusCodes.NOT_FOUND);
-  }
+  // A range with no orders is zero, not an error
+  const totalOrder = orderCountAndAmount.reduce((sum, row) => sum + row.count, 0);
   apiResponse.sendSuccess(
     res,
     statusCodes.OK,

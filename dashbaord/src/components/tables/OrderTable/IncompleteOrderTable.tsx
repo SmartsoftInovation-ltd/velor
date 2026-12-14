@@ -15,6 +15,8 @@ import Tooltip from "../../common/Tooltip";
 import MobileCardList from "../../common/MobileCardList";
 import MobileCardRow from "../../common/MobileCardRow";
 import EditShippingInfoModal from "./EditShippingInfoModal";
+import OrderDateFilter from "./OrderDateFilter";
+import { dateRangeParams, NO_DATES, type DateRange } from "./orderDates";
 
 interface IncompleteLine {
   name: string;
@@ -49,6 +51,20 @@ const StatusPill = () => (
     <span className="size-1.5 rounded-full bg-warning-500" />
     Incomplete
   </span>
+);
+
+// A summary box above the list, matching the order list's tiles
+const SummaryTile = ({ label, value, sub, dot, loading }: { label: string; value: number; sub?: string; dot: string; loading: boolean }) => (
+  <div className="flex min-w-0 flex-col items-start gap-1 rounded-xl border border-gray-200 bg-white px-4 py-3 dark:border-white/[0.06] dark:bg-white/[0.02]">
+    <span className="flex items-center gap-2 text-xs font-medium text-gray-500 dark:text-gray-400">
+      <span className={`size-2 rounded-full ${dot}`} />
+      {label}
+    </span>
+    <span className="text-2xl font-semibold tabular-nums text-gray-900 dark:text-white/90">
+      {loading ? <span className="inline-block h-7 w-10 animate-pulse rounded bg-gray-200 dark:bg-gray-700" /> : value}
+    </span>
+    {sub ? <span className="font-mono text-[11px] text-gray-400 dark:text-gray-500">{sub}</span> : null}
+  </div>
 );
 
 const DateTime = ({ value }: { value: string }) =>
@@ -127,20 +143,28 @@ export default function IncompleteOrderTable() {
   const canConvert = can("incomplete-order", "edit");
   const canDelete = can("incomplete-order", "delete");
   const [search, setSearch] = useState("");
+  // Checkouts last changed in this range; no dates = every one
+  const [dates, setDates] = useState<DateRange>(NO_DATES);
   const [pending, setPending] = useState<{ row: IncompleteOrder; action: "convert" | "delete" } | null>(null);
   const [viewing, setViewing] = useState<IncompleteOrder | null>(null);
   const [editing, setEditing] = useState<IncompleteOrder | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: QUERY_KEY,
+  const { data: page, isLoading, isFetching } = useQuery({
+    queryKey: [...QUERY_KEY, dates.from, dates.to],
     queryFn: async () => {
-      const { data } = await axiosSecure.get("/order/incomplete-orders", { params: { limit: 100 } });
-      return (data?.data?.items ?? []) as IncompleteOrder[];
+      const { data } = await axiosSecure.get("/order/incomplete-orders", { params: { limit: 100, ...dateRangeParams(dates) } });
+      return {
+        items: (data?.data?.items ?? []) as IncompleteOrder[],
+        // Over the whole range, not just the 100 listed
+        total: Number(data?.data?.total ?? 0),
+        totalAmount: Number(data?.data?.totalAmount ?? 0),
+      };
     },
     // A shopper who left a minute ago shows up without a reload
     refetchInterval: 60 * 1000,
   });
 
+  const data = page?.items;
   const rows = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return data ?? [];
@@ -211,6 +235,22 @@ export default function IncompleteOrderTable() {
 
   return (
     <div className="space-y-4">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
+        <SummaryTile
+          label={dates.from || dates.to ? "Incomplete in range" : "All incomplete"}
+          value={page?.total ?? 0}
+          dot="bg-warning-500"
+          loading={isLoading || isFetching}
+        />
+        <SummaryTile
+          label="Total value"
+          value={Math.round(page?.totalAmount ?? 0)}
+          sub={taka(page?.totalAmount ?? 0)}
+          dot="bg-accent-500"
+          loading={isLoading || isFetching}
+        />
+      </div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div className="group relative w-full max-w-md">
         <FaSearch className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-gray-400 group-focus-within:text-accent-500" />
         <input
@@ -219,6 +259,8 @@ export default function IncompleteOrderTable() {
           placeholder="Search by name, phone or address"
           className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-4 text-base md:text-sm text-gray-800 outline-none focus:border-accent-500 focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
         />
+      </div>
+        <OrderDateFilter value={dates} onChange={setDates} />
       </div>
 
       {isLoading ? (

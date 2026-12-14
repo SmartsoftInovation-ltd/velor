@@ -105,6 +105,41 @@ describe("incomplete orders", () => {
       IncompleteOrder.collection.updateMany({}, { $set: { updatedAt: new Date(Date.now() - 2 * 60 * 1000) } }),
     );
 
+  it("narrows the list, count and value to a date range", async () => {
+    await addToCart({ productId: String(cola._id), quantity: 2 });
+    await saveIncomplete({ shippingInfo: { fullName: "Rahim", phone: "01711000000" } }).expect(200);
+    await ageAll();
+    const all = await list();
+    expect(all.total).toBe(1);
+    expect(all.totalAmount).toBe(all.items[0].finalAmount);
+
+    const at = (params) =>
+      request(app.server).get("/api/v1/order/incomplete-orders").query(params).set(staff());
+    const day = 24 * 60 * 60 * 1000;
+    const inRange = (await at({ from: new Date(Date.now() - day).toISOString(), to: new Date().toISOString() }).expect(200)).body.data;
+    expect(inRange.total).toBe(1);
+    const before = (await at({ to: new Date(Date.now() - day).toISOString() }).expect(200)).body.data;
+    expect(before).toMatchObject({ total: 0, totalAmount: 0, items: [] });
+    await at({ from: "not-a-date" }).expect(400);
+  });
+
+  it("counts orders per status for a date range, and an empty range is zero", async () => {
+    await addToCart({ productId: String(cola._id), quantity: 1 });
+    await request(app.server).post("/api/v1/shop/order").set({ ...VELOR, ...GUEST })
+      .send({ shippingInfo: SHIPPING, paymentMethod: "cod" }).expect(201);
+
+    const stats = (params = {}) =>
+      request(app.server).get("/api/v1/order/getordercountandamount").query(params).set(staff()).expect(200);
+    const day = 24 * 60 * 60 * 1000;
+
+    expect((await stats()).body.data.totalOrder).toBe(1);
+    const today = (await stats({ from: new Date(Date.now() - day).toISOString(), to: new Date(Date.now() + day).toISOString() })).body.data;
+    expect(today.totalOrder).toBe(1);
+    expect(today.orderCountAndAmount).toEqual([expect.objectContaining({ count: 1 })]);
+    const past = (await stats({ to: new Date(Date.now() - day).toISOString() })).body.data;
+    expect(past).toEqual({ orderCountAndAmount: [], totalOrder: 0 });
+  });
+
   it("needs a phone number", async () => {
     await addToCart({ productId: String(cola._id), quantity: 1 });
     await saveIncomplete({ shippingInfo: { fullName: "Rahim" } }).expect(400);

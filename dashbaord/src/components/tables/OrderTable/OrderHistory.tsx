@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import axiosSecure from "../../../hooks/useAxiosSecure";
 import { showApiError } from "../../../utils/apiError";
+import { dateRangeParams, NO_DATES, type DateRange } from "./orderDates";
 import { ORDER_STATUSES, STATUS_LABELS, taka, toneOf } from "./orderMeta";
 
 type Stat = { _id: string; count: number; amount: number };
@@ -11,21 +12,25 @@ interface OrderHistoryProps {
   onSelect: (status: string | null) => void;
   /** Bump to refetch, e.g. after a status change or a new order */
   refreshKey?: number;
+  /** Count only orders placed in this range; empty counts every order */
+  dates?: DateRange;
 }
 
 /**
  * The order pipeline: one tile per status, in the order an order moves
  * through them. Each tile is also the filter for the list below it.
  */
-const OrderHistory = ({ active, onSelect, refreshKey = 0 }: OrderHistoryProps) => {
+const OrderHistory = ({ active, onSelect, refreshKey = 0, dates = NO_DATES }: OrderHistoryProps) => {
   const [stats, setStats] = useState<Stat[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const { from, to } = dates;
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
     axiosSecure
-      .get("/order/getordercountandamount")
+      .get("/order/getordercountandamount", { params: dateRangeParams({ from, to }) })
       .then((res) => {
         if (!alive) return;
         setStats(res.data.data.orderCountAndAmount ?? []);
@@ -36,7 +41,7 @@ const OrderHistory = ({ active, onSelect, refreshKey = 0 }: OrderHistoryProps) =
     return () => {
       alive = false;
     };
-  }, [refreshKey]);
+  }, [refreshKey, from, to]);
 
   const byStatus = new Map(stats.map((s) => [s._id, s]));
   const totalAmount = stats.reduce((sum, s) => sum + (s.amount || 0), 0);

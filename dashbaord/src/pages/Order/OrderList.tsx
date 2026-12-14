@@ -6,12 +6,15 @@ import PageMeta from "../../components/common/PageMeta";
 import Button from "../../components/ui/button/Button";
 import OrderHistory from "../../components/tables/OrderTable/OrderHistory";
 import OrderTable from "../../components/tables/OrderTable/OrderTable";
+import { NO_DATES, type DateRange } from "../../components/tables/OrderTable/orderDates";
 import { usePermission } from "../../hooks/usePermission";
 
 const OrderList = () => {
   const canAdd = usePermission("order", "add");
   // The pipeline tiles filter the table; null shows every status
   const [status, setStatus] = useState<string | null>(null);
+  // Shared by the tiles and the table; no dates = every order
+  const [dates, setDates] = useState<DateRange>(NO_DATES);
   const [statsVersion, setStatsVersion] = useState(0);
   const refreshStats = useCallback(() => setStatsVersion((v) => v + 1), []);
 
@@ -33,9 +36,9 @@ const OrderList = () => {
         }
       />
       <div className="space-y-6">
-        <OrderHistory active={status} onSelect={setStatus} refreshKey={statsVersion} />
+        <OrderHistory active={status} onSelect={setStatus} refreshKey={statsVersion} dates={dates} />
         <ComponentCard>
-          <OrderTable statusFilter={status} onDataChanged={refreshStats} />
+          <OrderTable statusFilter={status} dates={dates} onDatesChange={setDates} onDataChanged={refreshStats} />
         </ComponentCard>
       </div>
     </>

@@ -19,6 +19,8 @@ import MobileCardList from "../../common/MobileCardList";
 import OrdersEmptyState from "./OrdersEmptyState";
 import { OptionsMenu, OptionsMenuItem, OptionsMenuSeparator } from "../../common/OptionsMenu";
 import FraudCheckModal from "./FraudCheckModal";
+import { inDateRange, NO_DATES, type DateRange } from "./orderDates";
+import OrderDateFilter from "./OrderDateFilter";
 import OrderStatusModal from "./OrderStatusModal";
 import OrderStickerModal from "./OrderStickerModal";
 import EditShippingInfoModal from "./EditShippingInfoModal";
@@ -205,8 +207,11 @@ const TableSkeleton = () => (
   </div>
 );
 
-export default function OrderTable({ statusFilter, onDataChanged }: {
+export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChange, onDataChanged }: {
   statusFilter: string | null;
+  /** Orders placed in this range; the page's date filter, shared with the tiles */
+  dates?: DateRange;
+  onDatesChange?: (dates: DateRange) => void;
   onDataChanged?: () => void;
 }) {
   const canDelete = usePermission("order", "delete");
@@ -251,13 +256,14 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
       .filter((order) => !statusFilter || order.orderStatus === statusFilter)
       .filter((order) => channel === "all" || (order.channel ?? "pos") === channel)
       .filter((order) => payment === "all" || (order.paymentMethod ?? "cod") === payment)
+      .filter((order) => inDateRange(order.createdAt, dates))
       .filter((order) => {
         if (!needle) return true;
         const info = order.shippingInfo ?? {};
         return [order.invoiceId, info.fullName, info.phone, info.address]
           .some((value) => String(value ?? "").toLowerCase().includes(needle));
       });
-  }, [data, search, statusFilter, channel, payment]);
+  }, [data, search, statusFilter, channel, payment, dates]);
 
   const toggle = (id: string) =>
     setExpanded((current) => {
@@ -289,9 +295,10 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
 
   const emptyState = (
     <OrdersEmptyState
-      filtered={Boolean(search) || channel !== "all" || payment !== "all"}
+      filtered={Boolean(search) || channel !== "all" || payment !== "all" || Boolean(dates.from || dates.to)}
       onClear={() => {
         setSearch("");
+        onDatesChange?.(NO_DATES);
         setChannel("all");
         setPayment("all");
       }}
@@ -318,6 +325,7 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onDatesChange ? <OrderDateFilter value={dates} onChange={onDatesChange} /> : null}
           <SegmentControl label="Channel" value={channel} onChange={setChannel}
             options={[{ value: "all", label: "All" }, { value: "web", label: "Web" }, { value: "pos", label: "POS" }]} />
           <SegmentControl label="Payment" value={payment} onChange={setPayment}
