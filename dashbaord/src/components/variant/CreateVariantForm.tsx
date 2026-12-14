@@ -956,7 +956,8 @@ const CreateVariantForm = ({
         if (fData.unit) formData.append("unit", fData.unit);
         if (fData.groupUnit) formData.append("groupUnit", fData.groupUnit);
         if (fData.groupUnitQuantity) formData.append("groupUnitQuantity", fData.groupUnitQuantity.toString());
-        if (fData.specifications) formData.append("specifications", fData.specifications);
+        // Always sent on edit, so clearing the editor clears the saved specifications
+        formData.append("specifications", fData.specifications || "");
 
         // Images
         if (fData.image && fData.image.length > 0) {

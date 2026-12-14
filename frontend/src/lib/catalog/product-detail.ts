@@ -1,6 +1,7 @@
 import { cleanRichText, isBlankRichText } from "@/lib/rich-text";
 import { apiFetch, ApiError } from "@/lib/store-api";
 import { getStoreProducts, NO_IMAGE, toCatalogProduct, toVariant, type ApiProduct } from "./storefront";
+import { variantLabel } from "./item-snapshot";
 import type { CatalogProduct, ProductDetail, Review } from "./types";
 
 function specs(p: ApiProduct) {
@@ -15,8 +16,25 @@ function specs(p: ApiProduct) {
   return rows.filter((row) => row.value);
 }
 
+/**
+ * Each variant's specifications, cleaned. Variants with the same text share one
+ * entry, and text the product already shows is not repeated.
+ */
+function variantSpecifications(p: ApiProduct, productHtml: string) {
+  const byHtml = new Map<string, string[]>();
+  for (const v of p.variants) {
+    if (!v.specifications || isBlankRichText(v.specifications)) continue;
+    const html = cleanRichText(v.specifications);
+    if (!html || html === productHtml) continue;
+    byHtml.set(html, [...(byHtml.get(html) ?? []), variantLabel(v)]);
+  }
+  return [...byHtml].map(([html, labels]) => ({ label: labels.join(", "), html }));
+}
+
 function buildDetail(p: ApiProduct): ProductDetail {
   const variants = p.variants.map(toVariant);
+  // Rich-text HTML from the dashboard; the API does not clean this field, so it is cleaned here
+  const specificationsHtml = isBlankRichText(p.specifications) ? "" : cleanRichText(p.specifications);
   const gallery = (p.gallery.length ? p.gallery : [NO_IMAGE]).map((src, i) => ({
     src,
     alt: i === 0 ? p.name : `${p.name}, photo ${i + 1}`,
@@ -26,8 +44,8 @@ function buildDetail(p: ApiProduct): ProductDetail {
     ...toCatalogProduct(p),
     sku: p.variants.length === 1 ? p.variants[0].sku || p.sku : p.sku,
     description: p.description,
-    // Rich-text HTML from the dashboard; the API does not clean this field, so it is cleaned here
-    specificationsHtml: isBlankRichText(p.specifications) ? "" : cleanRichText(p.specifications),
+    specificationsHtml,
+    variantSpecifications: variantSpecifications(p, specificationsHtml),
     specs: specs(p),
     gallery,
     stockCount: p.stock,

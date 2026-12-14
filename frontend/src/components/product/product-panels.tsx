@@ -34,6 +34,14 @@ export function SpecificationPanel({ product }: { product: ProductDetail }) {
         <div className={SPEC_PROSE} dangerouslySetInnerHTML={{ __html: product.specificationsHtml }} />
       ) : null}
 
+      {product.variantSpecifications.map((entry) => (
+        <section key={entry.label} className="space-y-2">
+          <h3 className="text-small font-semibold text-text-primary">{entry.label}</h3>
+          {/* Cleaned the same way as the product's own specifications */}
+          <div className={SPEC_PROSE} dangerouslySetInnerHTML={{ __html: entry.html }} />
+        </section>
+      ))}
+
       <dl className="max-w-2xl divide-y divide-border-subtle">
         {product.specs.map((spec) => (
           <div key={spec.label} className="flex gap-4 py-2.5 first:pt-0 last:pb-0">

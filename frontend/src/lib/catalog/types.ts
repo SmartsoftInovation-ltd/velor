@@ -54,6 +54,8 @@ export type ProductDetail = CatalogProduct & {
   description: string;
   /** The dashboard's rich-text specifications, cleaned (lib/rich-text.ts); empty when none */
   specificationsHtml: string;
+  /** Variants' own specifications, cleaned; variants with the same text share one entry */
+  variantSpecifications: { label: string; html: string }[];
   specs: { label: string; value: string }[];
   gallery: { src: string; alt: string }[];
   stockCount: number;

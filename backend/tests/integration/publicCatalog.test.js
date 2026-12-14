@@ -204,6 +204,25 @@ describe("public catalogue for storefront visitors", () => {
       await request(app.server).get("/api/v1/shop/products/nope").set({ "x-tenant-host": "velor.com" }).expect(404);
     });
 
+    it("sends each variant's specifications on the product page only", async () => {
+      const Variant = require("../../src/models/variant.model");
+      await runForTenant(velor.tenant._id, async () => {
+        const category = await Category.findOne({ slug: "drinks" });
+        const shirt = await Product.create({ name: "Shirt", slug: "shirt", category: category._id, variantType: "multipleVariant" });
+        const red = await Variant.create({
+          product: shirt._id, variantName: "Shirt Red", slug: "shirt-red", color: "Red", size: "M",
+          retailPrice: 900, purchasePrice: 400, stockVariant: 3, specifications: "<p>Cotton</p>",
+        });
+        await Product.updateOne({ _id: shirt._id }, { variant: [red._id] });
+      });
+
+      const detail = (await request(app.server).get("/api/v1/shop/products/shirt").set({ "x-tenant-host": "velor.com" }).expect(200)).body.data.product;
+      expect(detail.variants[0]).toMatchObject({ color: "Red", specifications: "<p>Cotton</p>" });
+
+      const list = (await shopList({ "x-tenant-host": "velor.com" }).expect(200)).body.data.products;
+      expect(list.find((p) => p.slug === "shirt").variants[0]).not.toHaveProperty("specifications");
+    });
+
     it("sends the most specific active size chart with a product", async () => {
       const chart = (name, extra) =>
         runForTenant(velor.tenant._id, () =>

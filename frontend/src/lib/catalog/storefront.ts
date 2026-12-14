@@ -24,6 +24,8 @@ export type ApiVariant = {
   compareAtPrice: number | null;
   stock: number;
   image: string;
+  /** Rich-text HTML from the dashboard; only on the single-product response */
+  specifications?: string;
 };
 
 export type ApiProduct = {
