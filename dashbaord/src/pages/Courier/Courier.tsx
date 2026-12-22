@@ -4,6 +4,7 @@ import PageBreadcrumb from "../../components/common/PageBreadCrumb";
 import PageMeta from "../../components/common/PageMeta";
 import Button from "../../components/ui/button/Button";
 import CourierForm from "../../components/courier/CourierForm";
+import SteadfastSettings from "../../components/courier/SteadfastSettings";
 
 const Courier = () => {
   return (
@@ -27,7 +28,8 @@ const Courier = () => {
         }
       />
       <div className="space-y-6">
-        <ComponentCard>
+        <SteadfastSettings />
+        <ComponentCard title="Other couriers">
           <CourierForm />
         </ComponentCard>
       </div>

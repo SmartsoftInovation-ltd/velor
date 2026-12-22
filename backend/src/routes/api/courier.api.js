@@ -3,6 +3,8 @@ const _ = express.Router();
 const courierController = require("../../controller/courier.controller");
 const { authGuard } = require("../../middleware/authMiddleware");
 const { authorize } = require("../../middleware/checkPermission.middleware");
+const courierSettingsController = require("../../controller/courierSettings.controller");
+const { courierTestLimiter } = require("../../middleware/rateLimit.middleware");
 
 // Pathao Routes
 _.route("/pathao-create-order").post(
@@ -46,6 +48,17 @@ _.route("/steadfast-bulk-create-orders").post(
   authGuard,
   authorize("courier-delivery", "add"),
   courierController.bulkSteadFastOrder,
+);
+
+// The store's own courier account (Courier Settings)
+_.route("/settings/:courier")
+  .get(authGuard, authorize("courier-merchant", "view"), courierSettingsController.getCourierSettings)
+  .patch(authGuard, authorize("courier-merchant", "edit"), courierSettingsController.saveCourierSettings);
+_.route("/settings/:courier/test").post(
+  authGuard,
+  authorize("courier-merchant", "edit"),
+  courierTestLimiter,
+  courierSettingsController.testCourierSettings,
 );
 
 module.exports = _;

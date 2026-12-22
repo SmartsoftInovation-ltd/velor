@@ -1,6 +1,7 @@
 const rateLimit = require("express-rate-limit");
 const { MemoryStore } = rateLimit;
 const { statusCodes } = require("../constant/constant");
+const { getTenantId } = require("../tenancy/context");
 
 // Brute-force protection for the authentication endpoints.
 //
@@ -193,6 +194,21 @@ const dashboardLimiter = rateLimit({
   handler: tooMany("Too many dashboard requests. Please wait a moment and try again."),
 });
 
+// Courier connection tests call the courier with the store's keys. Steadfast
+// locks a key for 60 minutes after 10 failures in 5 minutes, so a seller
+// clicking "Test connection" over and over must be stopped well before that.
+// Keyed per store and courier: one store's tests never block another's.
+const courierTestLimiter = rateLimit({
+  store: newStore(),
+  windowMs: 10 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: statusCodes.TOO_MANY_REQUESTS,
+  keyGenerator: (req) => `courier-test:${getTenantId() || clientIp(req)}:${req.path}`,
+  handler: tooMany("Too many connection tests. Please wait 10 minutes and try again."),
+});
+
 // Test hook: forget every counter so one suite's attempts cannot spill into the next
 /**
  * Domain verification performs a live DNS lookup, so an operator clicking
@@ -344,6 +360,7 @@ module.exports = {
   searchLimiter,
   reportLimiter,
   dashboardLimiter,
+  courierTestLimiter,
   domainVerifyLimiter,
   platformLoginLimiter,
   platformOtpLimiter,

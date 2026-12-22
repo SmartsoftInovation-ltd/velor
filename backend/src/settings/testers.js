@@ -10,6 +10,12 @@ const { SECTIONS } = require("./definitions");
 
 const isEmpty = (value) => value === undefined || value === null || value === "";
 
+const STEADFAST_REJECTIONS = {
+  401: "Steadfast rejected the API key or secret key. Check both in the Steadfast portal (Tools > API) before testing again.",
+  403: "Steadfast says this account is inactive or its KYC needs to be submitted. Finish it in the Steadfast portal.",
+  429: "Steadfast has paused this key after too many attempts. Wait 60 minutes, then test again.",
+};
+
 const TESTERS = {
   sms: async (s) => {
     const { data } = await axios.get(s.balanceUrl || "http://bulksmsbd.net/api/getBalanceApi", { params: { api_key: s.apiKey } });
@@ -58,9 +64,17 @@ const TESTERS = {
   },
 
   steadfast: async (s) => {
-    const { data } = await axios.get(`${s.baseUrl.replace(/\/+$/, "")}/get_balance`, {
-      headers: { "Api-Key": s.apiKey, "Secret-Key": s.secretKey },
-    });
+    let data;
+    try {
+      ({ data } = await axios.get(`${s.baseUrl.replace(/\/+$/, "")}/get_balance`, {
+        headers: { "Api-Key": s.apiKey, "Secret-Key": s.secretKey },
+      }));
+    } catch (error) {
+      // Steadfast locks a key for 60 minutes after 10 failures in 5 minutes,
+      // so a rejection must say "check the keys", never "try again"
+      const reason = STEADFAST_REJECTIONS[error.response?.status];
+      throw reason ? new Error(reason) : error;
+    }
     if (data?.status !== 200) throw new Error(data?.message || "Steadfast rejected the credentials");
     return { current_balance: data.current_balance };
   },

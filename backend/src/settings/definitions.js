@@ -100,10 +100,12 @@ const SECTIONS = {
     path: "couriers/steadfast",
     isActive: (s) => s.enabled,
     fields: {
-      enabled: { type: "boolean", default: false },
-      baseUrl: { type: "uri", default: "", required: true },
-      apiKey: { type: "secret", required: true },
-      secretKey: { type: "secret", required: true },
+      // The seller connects their own Steadfast account from Courier Settings;
+      // the base URL and webhook token stay with the platform
+      enabled: { type: "boolean", default: false, ownerEditable: true },
+      baseUrl: { type: "uri", default: "https://portal.packzy.com/api/v1", required: true },
+      apiKey: { type: "secret", required: true, ownerEditable: true },
+      secretKey: { type: "secret", required: true, ownerEditable: true },
       webhookToken: { type: "secret" },
     },
   },
