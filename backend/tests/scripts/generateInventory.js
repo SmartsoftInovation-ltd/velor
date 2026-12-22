@@ -188,6 +188,24 @@ y.push("  responses:");
 y.push("    Success: { description: OK, content: { application/json: { schema: { $ref: \"#/components/schemas/SuccessEnvelope\" } } } }");
 y.push("    Error: { description: Error, content: { application/json: { schema: { $ref: \"#/components/schemas/ErrorEnvelope\" } } } }");
 y.push("paths:");
+// Curated detail the code scan cannot infer, keyed "METHOD /path". Edit this
+// table (not docs/openapi.yaml) so a regeneration keeps it.
+// tag: replaces the file-derived tag; summary; query: extra query params (raw
+// flow-mapping text); body: JSON-schema text for the request body;
+// extraResponses: extra status codes documented as Error.
+const OVERRIDES = {
+  "GET /contact-messages": { tag: "contact-messages", query: [
+    '{ name: "page", in: query, required: false, schema: { type: integer } }',
+    '{ name: "status", in: query, required: false, schema: { type: string, enum: ["unread", "read"] } }'] },
+  "DELETE /contact-messages/{id}": { tag: "contact-messages" },
+  "PATCH /contact-messages/{id}/read": { tag: "contact-messages", body: "{ type: object, properties: { isRead: { type: boolean } } }" },
+  "POST /order/incomplete-orders/{id}/convert": { extraResponses: ["409"] },
+  "GET /shop/cart/status": { summary: "When staff last placed this shopper's incomplete order, so the storefront can drop those cart lines" },
+  "POST /shop/order/incomplete": { body: "{ type: object, properties: { shippingInfo: { type: object }, deliveryChargeId: { type: string } } }" },
+  "POST /shop/contact": { body: "{ type: object, properties: { name: { type: string }, email: { type: string }, subject: { type: string }, message: { type: string } } }" },
+  "POST /shop/subscribe": { body: "{ type: object, properties: { email: { type: string } } }" },
+  "POST /shop/products/{slug}/reviews": { body: "{ type: object, properties: { rating: { type: integer }, title: { type: string }, comment: { type: string } } }" },
+};
 const byPath = {};
 for (const r of rows) {
   const p = (r.fullPath.replace(/^\/api\/v1/, "") || "/").replace(/:(\w+)/g, "{$1}").replace(/\*/g, "{wildcard}");
@@ -198,7 +216,9 @@ for (const p of Object.keys(byPath).sort()) {
   for (const r of byPath[p]) {
     y.push(`    ${r.method.toLowerCase()}:`);
     y.push(`      operationId: ${q(`${r.method.toLowerCase()}_${p.replace(/[^\w]+/g, "_")}`)}`);
-    y.push(`      tags: [${q(r.file.replace(/^src\/routes\/(api|platform)\//, "").replace(/\.api\.js$|\.js$/, ""))}]`);
+    const ov = OVERRIDES[`${r.method} ${p}`] || {};
+    y.push(`      tags: [${q(ov.tag || r.file.replace(/^src\/routes\/(api|platform)\//, "").replace(/\.api\.js$|\.js$/, ""))}]`);
+    if (ov.summary) y.push(`      summary: ${q(ov.summary)}`);
     const sec = { staff: "staffBearer", shopper: "shopperBearer", platform: "platformBearer" }[r.auth];
     y.push(sec ? `      security: [{ ${sec}: [] }]` : "      security: []");
     if (r.permission) y.push(`      x-permission: ${q(`${r.permission[0]}:${r.permission[1]}`)}`);
@@ -207,9 +227,10 @@ for (const p of Object.keys(byPath).sort()) {
     y.push("      parameters:");
     y.push("        - $ref: \"#/components/parameters/Tenant\"");
     for (const name of params) y.push(`        - { name: ${q(name)}, in: path, required: true, schema: { type: string } }`);
+    for (const line of ov.query || []) y.push(`        - ${line}`);
     if (["POST", "PUT", "PATCH"].includes(r.method)) {
       y.push("      requestBody:");
-      y.push(`        content: { ${r.upload ? "multipart/form-data" : "application/json"}: { schema: { type: object } } }`);
+      y.push(`        content: { ${r.upload ? "multipart/form-data" : "application/json"}: { schema: ${ov.body && !r.upload ? ov.body : "{ type: object }"} } }`);
     }
     y.push("      responses:");
     y.push("        \"200\": { $ref: \"#/components/responses/Success\" }");
@@ -218,6 +239,7 @@ for (const p of Object.keys(byPath).sort()) {
     if (r.auth !== "public") y.push("        \"401\": { $ref: \"#/components/responses/Error\" }");
     if (r.permissionGuarded) y.push("        \"403\": { $ref: \"#/components/responses/Error\" }");
     y.push("        \"404\": { $ref: \"#/components/responses/Error\" }");
+    for (const code of ov.extraResponses || []) y.push(`        "${code}": { $ref: "#/components/responses/Error" }`);
     if (r.rateLimited.length) y.push("        \"429\": { $ref: \"#/components/responses/Error\" }");
   }
 }
