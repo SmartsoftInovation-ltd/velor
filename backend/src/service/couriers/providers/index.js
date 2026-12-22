@@ -5,8 +5,10 @@ const { customError } = require("../../../lib/CustomError");
 
 const registered = new Map();
 
-// name -> () => provider instance. Task 9 adds steadfast.
-const BUILT_IN = {};
+// name -> () => provider instance.
+const BUILT_IN = {
+  steadfast: () => require("./steadfast/steadfastProvider").steadfastProvider,
+};
 
 const key = (name) => String(name || "").trim().toLowerCase();
 
@@ -16,7 +18,7 @@ function registerProvider(provider) {
   }
   const name = key(provider.name);
   if (!name) throw new Error("Courier provider must have a non-empty name");
-  if (registered.has(name) || BUILT_IN[name]) {
+  if (registered.has(name) || Object.prototype.hasOwnProperty.call(BUILT_IN, name)) {
     throw new Error(`Courier provider already registered: ${name}`);
   }
   registered.set(name, provider);
