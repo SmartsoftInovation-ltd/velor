@@ -34,5 +34,15 @@ module.exports = {
     "./src/controller/sales.controller.js": { lines: 90 },
     "./src/controller/user.controller.js": { lines: 90 },
     "./src/controller/purchase.controller.js": { lines: 90 },
+    // Courier (Sprint 1): money, idempotency and secret-handling code
+    "./src/service/couriers/providers/steadfast/steadfastMapper.js": { lines: 95, branches: 90 },
+    "./src/service/couriers/providers/steadfast/steadfastStatus.js": { lines: 95, branches: 90 },
+    "./src/service/couriers/providers/steadfast/steadfastResponse.js": { lines: 95, branches: 90 },
+    "./src/service/couriers/providers/steadfast/steadfastClient.js": { lines: 95, branches: 85 },
+    "./src/service/couriers/providers/steadfast/steadfastProvider.js": { lines: 95, branches: 85 },
+    "./src/service/couriers/providers/CourierProvider.js": { lines: 95 },
+    "./src/service/couriers/providers/index.js": { lines: 95 },
+    "./src/service/couriers/courierLog.js": { lines: 95, branches: 90 },
+    "./src/service/couriers/courierPauseStore.js": { lines: 95, branches: 85 },
   },
 };

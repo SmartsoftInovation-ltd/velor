@@ -163,6 +163,25 @@ describe("steadfastClient", () => {
     expect(sleep).toHaveBeenCalledWith(10000);
   });
 
+  it("7b. honours a Retry-After HTTP date and falls back to backoff on an invalid header", async () => {
+    nock(HOST)
+      .get(`${P}/get_balance`)
+      .reply(503, { message: "down" }, { "Retry-After": new Date(T + 3000).toUTCString() })
+      .get(`${P}/get_balance`)
+      .reply(200, fx("balance").body);
+    await build().getBalance();
+    expect(sleep).toHaveBeenCalledWith(3000);
+
+    sleep.mockClear();
+    nock(HOST)
+      .get(`${P}/get_balance`)
+      .reply(503, { message: "down" }, { "Retry-After": "soon-ish" })
+      .get(`${P}/get_balance`)
+      .reply(200, fx("balance").body);
+    await build().getBalance();
+    expect(sleep).toHaveBeenCalledWith(500);
+  });
+
   it("8. 401 is never retried", async () => {
     const { hits, reply } = counted(401, fx("create_order.401").body);
     nock(HOST).get(`${P}/get_balance`).times(3).reply(reply);

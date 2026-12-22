@@ -123,3 +123,44 @@ describe("CourierProvider defaults", () => {
     });
   });
 });
+
+describe("CourierProvider base class defaults", () => {
+  const OPS = [
+    ["book", [{}, {}]], ["bookMany", [{}, []]], ["getStatus", [{}, {}]], ["getTracking", [{}, {}]],
+    ["findByInvoice", [{}, "INV"]], ["getReturnProgress", [{}, {}]], ["requestReturn", [{}, {}, "why"]],
+    ["listCancelRequests", [{}, 1]], ["listReturns", [{}, 1]], ["listPayouts", [{}, 1]],
+    ["getPayout", [{}, "p1"]], ["getBalance", [{}]],
+  ];
+
+  it.each(OPS)("%s rejects with ACTION_NOT_SUPPORTED", async (op, args) => {
+    await new Promise((resolve, reject) => {
+      load(async ({ Fake }) => {
+        try {
+          await expect(new Fake()[op](...args)).rejects.toMatchObject({ code: "ACTION_NOT_SUPPORTED", statusCode: 422 });
+          resolve();
+        } catch (e) { reject(e); }
+      });
+    });
+  });
+
+  it("webhook helpers throw ACTION_NOT_SUPPORTED synchronously", () => {
+    load(({ Fake }) => {
+      const p = new Fake();
+      expect(() => p.verifyWebhook({}, "", {})).toThrow(expect.objectContaining({ code: "ACTION_NOT_SUPPORTED" }));
+      expect(() => p.parseWebhook({}, {})).toThrow(expect.objectContaining({ code: "ACTION_NOT_SUPPORTED" }));
+    });
+  });
+
+  it("an unnamed subclass throws, validate passes, mapStatus lands in exception, capabilities are copies", () => {
+    load(({ CourierProvider, Fake }) => {
+      class Bare extends CourierProvider {}
+      expect(() => new Bare().name).toThrow("must define name");
+      const p = new Fake();
+      expect(p.validate({})).toEqual({ ok: true, fields: {} });
+      expect(p.mapStatus("whatever")).toMatchObject({ status: "exception", bucket: "exception", recognised: false });
+      const c = p.capabilities();
+      c.cancel = "mutated";
+      expect(p.capabilities().cancel).not.toBe("mutated");
+    });
+  });
+});

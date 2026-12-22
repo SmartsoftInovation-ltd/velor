@@ -209,3 +209,83 @@ describe("parseBulkItems", () => {
     expect(parseBulkItems(null)).toEqual([]);
   });
 });
+
+describe("normalizeResponse fallbacks", () => {
+  const norm = (operation, httpStatus, body) => normalizeResponse({ operation, httpStatus, body });
+
+  it("reads Steadfast's string error field as a classification signal", () => {
+    const r = norm("create_order", 200, { error: "SERVICE_TEMPORARILY_SUSPENDED" });
+    expect(r.ok).toBe(false);
+    expect(r.error.code).toBe("COURIER_SUSPENDED");
+    expect(r.error.message).toBe("Steadfast has suspended this service");
+  });
+
+  it("uses a default message for each error class when the body has none", () => {
+    expect(norm("create_order", 200, { code: "SERVICE_AVAILABILITY_UNAVAILABLE" }).error)
+      .toMatchObject({ code: "COURIER_UNAVAILABLE", retryable: true, message: "Steadfast is briefly unavailable" });
+    expect(norm("get_balance", 401, {}).error.message).toBe("Steadfast rejected the API keys");
+    expect(norm("get_balance", 503, {}).error.message).toBe("Steadfast had a server error");
+    expect(norm("get_status", 404, {}).error)
+      .toMatchObject({ code: "COURIER_NOT_FOUND", message: "Steadfast could not find it" });
+    expect(norm("create_order", 422, {}).error)
+      .toMatchObject({ code: "COURIER_VALIDATION_FAILED", message: "Steadfast rejected the request" });
+  });
+
+  it("falls back to the first field error as the validation message", () => {
+    const r = norm("create_order", 422, { errors: { recipient_phone: ["The recipient phone is invalid."] } });
+    expect(r.error.message).toBe("The recipient phone is invalid.");
+  });
+
+  it("names the error for a plain unexpected 2xx body", () => {
+    const r = norm("create_order", 200, { hello: "world" });
+    expect(r.ok).toBe(false);
+    expect(r.error.providerCode).toBe("UNEXPECTED_BODY");
+    expect(r.uncertain).toBe(true);
+  });
+
+  it("applies each operation's own success rule", () => {
+    expect(norm("payments", 200, { status: 1, data: [] }).ok).toBe(true);
+    expect(norm("payments", 200, { status: 200 }).ok).toBe(false);
+    expect(norm("payment", 200, { status: 1 }).ok).toBe(true);
+    expect(norm("payment", 200, { id: 4 }).ok).toBe(true);
+    expect(norm("payment", 200, { status: 7 }).ok).toBe(false);
+    expect(norm("create_return_request", 200, { id: 9 }).ok).toBe(true);
+    expect(norm("create_return_request", 200, {}).ok).toBe(false);
+    expect(norm("bulk_order_extended", 200, { status: 200, data: [] }).ok).toBe(true);
+    expect(norm("bulk_order_extended", 200, { status: 200, data: "x" }).ok).toBe(false);
+    expect(norm("get_balance", 200, { status: 200, current_balance: 5 }).ok).toBe(true);
+  });
+
+  it("passes a service_alert through as an object, whatever its shape", () => {
+    const body = { status: 200, consignment: { consignment_id: 1 } };
+    expect(norm("create_order", 200, { ...body, service_alert: "Heavy load" }).serviceAlert)
+      .toEqual({ code: null, message: "Heavy load" });
+    expect(norm("create_order", 200, { ...body, service_alert: { code: "X", message: "m" } }).serviceAlert)
+      .toEqual({ code: "X", message: "m" });
+  });
+
+  it("treats a missing http status as unknown rather than throwing", () => {
+    const r = norm("get_balance", undefined, "<html>");
+    expect(r.ok).toBe(false);
+    expect(r.error.providerCode).toBe("NON_JSON");
+    expect(r.httpStatus).toBeNull();
+  });
+});
+
+describe("parseBulkItems error field shapes", () => {
+  it("accepts a JSON array string, a plain string, an array and other scalars", () => {
+    const items = parseBulkItems({ data: [
+      { invoice: "A", status: "error", error: '["x","THIS_INVOICE_ALREADY_EXISTS"]' },
+      { invoice: "B", status: "error", error: "plain failure" },
+      { invoice: "C", status: "error", error: '{"not":"an array"}' },
+      { invoice: "D", status: "error", error: [1, 2] },
+      { invoice: "E", status: "error", error: 42 },
+      { invoice: "F", status: "error" },
+    ] });
+    expect(items.map((i) => i.errors)).toEqual([
+      ["x", "THIS_INVOICE_ALREADY_EXISTS"], ["plain failure"], ['{"not":"an array"}'], ["1", "2"], ["42"], [],
+    ]);
+    expect(items[0].duplicate).toBe(true);
+    expect(items[1].duplicate).toBe(false);
+  });
+});

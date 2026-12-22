@@ -86,3 +86,17 @@ describe("steadfastStatus", () => {
     expect(mapStatus("cancelled_return_received")).toEqual(ROWS.find((r) => r[0] === "cancelled_return_received")[1]);
   });
 });
+
+describe("steadfastStatus table guard", () => {
+  it("refuses to load when a row uses a status outside the provider contract", () => {
+    jest.isolateModules(() => {
+      jest.doMock("../../src/service/couriers/providers/CourierProvider", () => ({
+        SHIPMENT_STATUSES: ["booked"],
+        SHIPMENT_BUCKETS: ["booked"],
+      }));
+      expect(() => require("../../src/service/couriers/providers/steadfast/steadfastStatus"))
+        .toThrow(/outside the CourierProvider contract/);
+    });
+    jest.dontMock("../../src/service/couriers/providers/CourierProvider");
+  });
+});
