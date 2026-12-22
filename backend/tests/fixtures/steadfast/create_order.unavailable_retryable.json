@@ -1,0 +1,10 @@
+{
+  "source": "inferred",
+  "httpStatus": 503,
+  "body": {
+    "status": 503,
+    "code": "SERVICE_AVAILABILITY_UNAVAILABLE",
+    "retryable": true,
+    "message": "Service is briefly unavailable, please retry."
+  }
+}

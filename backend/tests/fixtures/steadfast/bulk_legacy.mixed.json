@@ -1,0 +1,24 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "body": {
+    "status": 200,
+    "message": "We have a response for you.",
+    "data": [
+      {
+        "invoice": "SL-0001",
+        "consignment_id": 1424107,
+        "tracking_code": "15BAEB8A",
+        "status": "success",
+        "tracking_link": "https://steadfast.com.bd/tl/a1b2c3d4"
+      },
+      {
+        "invoice": "SL-0002",
+        "consignment_id": null,
+        "tracking_code": null,
+        "status": null,
+        "error": "[\"THIS_INVOICE_ALREADY_EXISTS\"]"
+      }
+    ]
+  }
+}

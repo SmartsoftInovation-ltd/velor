@@ -1,0 +1,8 @@
+{
+  "source": "S4",
+  "httpStatus": 401,
+  "body": {
+    "status": 401,
+    "message": "Unauthorized Access (missing API credentials)"
+  }
+}

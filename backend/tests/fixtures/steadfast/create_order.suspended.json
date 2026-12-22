@@ -1,0 +1,9 @@
+{
+  "source": "inferred",
+  "httpStatus": 503,
+  "body": {
+    "status": 503,
+    "code": "SERVICE_TEMPORARILY_SUSPENDED",
+    "message": "Parcel booking is temporarily suspended."
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "body": {
+    "status": 200,
+    "message": "Processed bulk order entries.",
+    "data": [
+      {
+        "invoice": "SL-0002",
+        "status": "error",
+        "error": [
+          "The recipient phone format is invalid."
+        ],
+        "consignment_id": null,
+        "tracking_code": null
+      },
+      {
+        "invoice": "SL-0001",
+        "status": "success",
+        "consignment_id": 1424107,
+        "tracking_code": "15BAEB8A",
+        "tracking_link": "https://steadfast.com.bd/tl/a1b2c3d4"
+      }
+    ]
+  }
+}

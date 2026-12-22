@@ -1,0 +1,8 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "body": {
+    "status": 200,
+    "delivery_status": "pending"
+  }
+}

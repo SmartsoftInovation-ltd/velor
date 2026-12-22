@@ -1,0 +1,13 @@
+{
+  "source": "inferred",
+  "httpStatus": 422,
+  "body": {
+    "status": 422,
+    "message": "The given data was invalid.",
+    "errors": {
+      "cod_amount": [
+        "The cod amount must be a number."
+      ]
+    }
+  }
+}
