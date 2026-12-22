@@ -1,0 +1,48 @@
+# Pathao courier integration — environment variables (PROPOSAL)
+# Placeholders only. Never commit real values.
+#
+# IMPORTANT: a store's Pathao credentials are NOT environment variables. They live in
+# TenantSettings (section "pathao"), entered from Courier Settings. The variables below are
+# platform-wide switches, plus sandbox credentials for CI only.
+# Shared courier variables (timeouts, polling cron, worker concurrency, log retention) are in
+# plan/steadfast/03-credentials/environment-variables.example and apply to Pathao too.
+
+# --- Kill switch -------------------------------------------------------------------
+# false = no Pathao calls at all (booking returns 503 COURIER_DISABLED)
+COURIER_PATHAO_ENABLED=true
+
+# --- Base URLs (platform override only; sellers choose sandbox/live) ----------------
+PATHAO_LIVE_BASE_URL=https://api-hermes.pathao.com
+PATHAO_SANDBOX_BASE_URL=https://courier-api-sandbox.pathao.com
+
+# --- Tokens -------------------------------------------------------------------------
+# Refresh when less than this many seconds remain (token lifetime is 432000 s = 5 days)
+PATHAO_TOKEN_REFRESH_BEFORE_SEC=86400
+# Single-flight refresh lock (ms) and how long other callers wait for it (ms)
+PATHAO_TOKEN_LOCK_MS=10000
+PATHAO_TOKEN_WAIT_MS=5000
+
+# --- Limits (Pathao publishes none; conservative defaults) --------------------------
+PATHAO_RPM_PER_ACCOUNT=60
+PATHAO_BOOKING_CONCURRENCY_PER_TENANT=2
+PATHAO_MAX_COD=100000
+# Bulk endpoint mode (off unless the platform enables it per tenant): chunk size
+PATHAO_BULK_CHUNK_SIZE=50
+# Minutes to wait for order.created before an uncertain/bulk item needs staff
+PATHAO_AWAIT_WEBHOOK_MIN=30
+
+# --- Safety-net polling --------------------------------------------------------------
+PATHAO_POLL_STALE_HOURS=12
+PATHAO_POLL_INTERVAL_HOURS=6
+PATHAO_POLL_INTERVAL_UNHEALTHY_HOURS=2
+
+# --- Caches -------------------------------------------------------------------------
+PATHAO_LOCATION_CACHE_DAYS=7
+PATHAO_STORES_CACHE_MIN=10
+
+# --- Sandbox credentials for CI / local contract tests ONLY ---------------------------
+# Copy from the Pathao Developer's API page into your CI secret store. Leave empty here.
+PATHAO_SANDBOX_CLIENT_ID=
+PATHAO_SANDBOX_CLIENT_SECRET=
+PATHAO_SANDBOX_USERNAME=
+PATHAO_SANDBOX_PASSWORD=

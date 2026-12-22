@@ -1,0 +1,51 @@
+# Steadfast courier integration — environment variables (PROPOSAL)
+# Placeholders only. Never commit real values.
+#
+# IMPORTANT: Steadfast API keys are NOT environment variables. Each store has its own
+# Steadfast merchant account; its keys live in TenantSettings (section "steadfast"),
+# set from the dashboard. The variables below are platform-wide behaviour switches.
+
+# --- Existing variables the integration depends on -------------------------------
+# Public origin used to build webhook URLs shown to sellers
+API_PUBLIC_URL=https://api.example.com
+# API prefix (default /api/v1)
+BASE_URL=/api/v1
+# Redis for BullMQ, cache, settings pub/sub
+REDIS_URL=redis://<user>:<password>@<redis-host>:6379
+TENANCY_MODE=strict
+
+# --- New (proposed) ----------------------------------------------------------------
+# Global kill switch. false = no Steadfast calls at all (booking returns 503 COURIER_DISABLED)
+COURIER_STEADFAST_ENABLED=true
+
+# Default base URL offered when a store enables Steadfast (per-store value can override)
+STEADFAST_DEFAULT_BASE_URL=https://portal.packzy.com/api/v1
+
+# HTTP timeouts (ms)
+COURIER_HTTP_CONNECT_TIMEOUT_MS=5000
+COURIER_HTTP_READ_TIMEOUT_MS=15000
+COURIER_HTTP_WRITE_TIMEOUT_MS=30000
+COURIER_HTTP_BULK_TIMEOUT_MS=60000
+
+# Outbound rate limit per Steadfast API key (requests per minute; SF allows 1000, 6000 for booking)
+COURIER_STEADFAST_RPM_PER_KEY=800
+
+# Pause after a 429 (SF locks a key for 60 min after 10 failures in 5 min)
+COURIER_STEADFAST_LOCKOUT_PAUSE_MIN=60
+
+# Polling scheduler (node-cron, Asia/Dhaka). Set to "off" to disable polling.
+COURIER_POLL_CRON=*/5 * * * *
+COURIER_POLL_BATCH_PER_TENANT=200
+
+# Worker concurrency (npm run worker:courier)
+COURIER_WORKER_CONCURRENCY=5
+
+# Log retention (days) for CourierApiLog and CourierWebhookEvent TTL indexes
+COURIER_LOG_RETENTION_DAYS=30
+
+# Webhook: Steadfast waits 5 s; the handler stores and enqueues, then answers
+COURIER_WEBHOOK_MAX_BODY_KB=64
+
+# Bulk booking (POST /create_order/bulk-order/extended)
+COURIER_BULK_MAX_ORDERS=500
+COURIER_BULK_CHUNK_SIZE=100
