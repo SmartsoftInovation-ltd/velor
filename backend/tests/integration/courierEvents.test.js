@@ -14,6 +14,8 @@ const {
   EVENTS,
   shipmentUpdatedPayload,
   integrationStatusPayload,
+  batchProgressPayload,
+  publishBatchProgress,
   publish,
   publishShipmentUpdated,
   startCourierEventsBridge,
@@ -185,6 +187,47 @@ describe("courierEvents", () => {
     expect(sent()).toEqual([tenantA, tenantB]);
   });
 
+  const COUNTS = { booked: 2, failed: 1, skipped: 0, pending: 3, checking: 4 };
+
+  it("a batch-progress event carries only batchId, status and counts", async () => {
+    await start();
+    await publish(tenantA, EVENTS.BATCH_PROGRESS, { batchId: "b1", status: "running", counts: COUNTS, extra: "x" });
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
+    expect(emit).toHaveBeenCalledWith(tenantA, "courier:batch-progress", { batchId: "b1", status: "running", counts: COUNTS });
+  });
+
+  it("drops a nested counts key through publish() and through handleMessage", async () => {
+    await start();
+    await publish(tenantA, EVENTS.BATCH_PROGRESS, { batchId: "b1", status: "running", counts: { ...COUNTS, secret: 1 } });
+    const raw = new IORedis(process.env.REDIS_URL);
+    await raw.publish(
+      CHANNEL,
+      JSON.stringify({ tenantId: tenantA, event: EVENTS.BATCH_PROGRESS, payload: { batchId: "b2", status: "running", counts: { ...COUNTS, secret: 1, booked: "7" } } }),
+    );
+    await raw.quit();
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(2));
+    expect(emit.mock.calls[0][2].counts).toEqual(COUNTS);
+    expect(emit.mock.calls[1][2].counts).toEqual({ ...COUNTS, booked: 7 });
+  });
+
+  it("batchProgressPayload keeps the five counters as numbers", () => {
+    expect(
+      batchProgressPayload({ _id: "b9", status: "running", counts: { booked: 2, failed: "x", secret: 1 }, items: [1] }),
+    ).toEqual({ batchId: "b9", status: "running", counts: { booked: 2, failed: 0, skipped: 0, pending: 0, checking: 0 } });
+    expect(batchProgressPayload({ _id: "b9", status: "queued" }).counts).toEqual({ booked: 0, failed: 0, skipped: 0, pending: 0, checking: 0 });
+  });
+
+  it("publishBatchProgress uses the ambient store, else the batch's own, and never throws", async () => {
+    await start();
+    const lean = { _id: "b3", status: "running", counts: COUNTS, tenantId: tenantB };
+    await publishBatchProgress(lean);
+    await runForTenant(tenantA, () => publishBatchProgress(lean));
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(2));
+    expect(emit.mock.calls.map((c) => c[0])).toEqual([tenantB, tenantA]);
+    const redis = { publish: jest.fn().mockRejectedValue(new Error("down")) };
+    await expect(publishBatchProgress(lean, { redis })).resolves.toBe(false);
+  });
+
   it("ignores a message that arrives on another channel", async () => {
     const subscriber = await start();
     subscriber.emit("message", "other-channel", JSON.stringify({ tenantId: tenantA, event: EVENTS.SHIPMENT_UPDATED, payload: FIVE }));
@@ -267,6 +310,23 @@ describe("courierEvents over sockets", () => {
     await publish(pizza.tenant._id, EVENTS.SHIPMENT_UPDATED, { ...FIVE, extra: "x" });
 
     await eventually(() => expect(pizzaSeen).toEqual([FIVE]));
+    await settle(300);
+    expect(burgerSeen).toEqual([]);
+  });
+
+  it("a batch event for one store never reaches another store's socket", async () => {
+    const pizzaClient = await open(pizza.user);
+    const burgerClient = await open(burger.user);
+    const pizzaSeen = [];
+    const burgerSeen = [];
+    pizzaClient.on(EVENTS.BATCH_PROGRESS, (p) => pizzaSeen.push(p));
+    burgerClient.on(EVENTS.BATCH_PROGRESS, (p) => burgerSeen.push(p));
+
+    await startCourierEventsBridge();
+    const counts = { booked: 1, failed: 0, skipped: 0, pending: 2, checking: 0 };
+    await publish(pizza.tenant._id, EVENTS.BATCH_PROGRESS, { batchId: "b1", status: "running", counts, extra: "x" });
+
+    await eventually(() => expect(pizzaSeen).toEqual([{ batchId: "b1", status: "running", counts }]));
     await settle(300);
     expect(burgerSeen).toEqual([]);
   });

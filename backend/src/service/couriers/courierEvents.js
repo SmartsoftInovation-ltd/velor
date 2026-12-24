@@ -12,10 +12,13 @@ const CHANNEL = "courier-events";
 const EVENTS = Object.freeze({
   SHIPMENT_UPDATED: "courier:shipment-updated",
   INTEGRATION_STATUS: "courier:integration-status",
+  BATCH_PROGRESS: "courier:batch-progress",
 });
+const COUNT_FIELDS = ["booked", "failed", "skipped", "pending", "checking"];
 const PAYLOAD_FIELDS = {
   "courier:shipment-updated": ["shipmentId", "orderId", "status", "providerStatus", "trackingCode"],
   "courier:integration-status": ["provider", "authStatus", "pausedUntil", "pauseReason", "providerSuspended"],
+  "courier:batch-progress": ["batchId", "status", "counts"],
 };
 
 const WARN_DROPPED = "[Courier:events] dropped";
@@ -24,12 +27,20 @@ const WARN_FAILED = "[Courier:events] publish failed";
 
 const isKnownEvent = (event) => Object.prototype.hasOwnProperty.call(PAYLOAD_FIELDS, event);
 
+function countsOf(counts) {
+  const out = {};
+  for (const key of COUNT_FIELDS) out[key] = Number(counts?.[key]) || 0;
+  return out;
+}
+
 function pick(event, payload) {
   const source = payload && typeof payload === "object" ? payload : {};
   const out = {};
   for (const field of PAYLOAD_FIELDS[event]) {
     if (source[field] !== undefined) out[field] = source[field];
   }
+  // counts is rebuilt field by field: a nested extra key must not ride along
+  if (event === EVENTS.BATCH_PROGRESS && "counts" in out) out.counts = countsOf(out.counts);
   return out;
 }
 
@@ -55,6 +66,10 @@ function integrationStatusPayload(provider, health) {
   };
 }
 
+function batchProgressPayload(batch) {
+  return { batchId: String(batch._id), status: batch.status, counts: countsOf(batch.counts) };
+}
+
 // Never throws. Resolves true once the message went to Redis.
 async function publish(tenantId, event, payload, { redis } = {}) {
   if (!tenantId || !isKnownEvent(event)) {
@@ -74,6 +89,10 @@ async function publish(tenantId, event, payload, { redis } = {}) {
 
 function publishShipmentUpdated(shipment, opts) {
   return publish(getTenantId() ?? shipment.tenantId, EVENTS.SHIPMENT_UPDATED, shipmentUpdatedPayload(shipment), opts);
+}
+
+function publishBatchProgress(batch, opts) {
+  return publish(getTenantId() ?? batch.tenantId, EVENTS.BATCH_PROGRESS, batchProgressPayload(batch), opts);
 }
 
 let subscriberPromise = null;
@@ -132,8 +151,10 @@ module.exports = {
   EVENTS,
   shipmentUpdatedPayload,
   integrationStatusPayload,
+  batchProgressPayload,
   publish,
   publishShipmentUpdated,
+  publishBatchProgress,
   startCourierEventsBridge,
   stopCourierEventsBridge,
 };
