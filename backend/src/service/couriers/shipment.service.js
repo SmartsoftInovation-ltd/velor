@@ -474,7 +474,10 @@ const reconcile = async (shipmentId, { now = () => new Date() } = {}) => {
     result = "undetermined";
   }
 
-  if (SETTLEABLE.includes(shipment.status) && shipment.reconcile.tries >= reconcileMaxTries()) {
+  // Exhaustion is for checks that could not tell whether the parcel exists. A run whose lookup
+  // FOUND the invoice (only the consignment id was missing) proves the parcel is real: failing it
+  // would invite a second shipment. It stays unknown_booking with its lock (Rulings, data-flow §5).
+  if (found.found !== true && SETTLEABLE.includes(shipment.status) && shipment.reconcile.tries >= reconcileMaxTries()) {
     const tries = shipment.reconcile.tries;
     shipment = await markFailed(shipment, {
       code: "COURIER_UNAVAILABLE",

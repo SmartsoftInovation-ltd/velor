@@ -306,10 +306,11 @@ describe("shipment.service reconcile and retry", () => {
       nock(ORIGIN).get(STATUS).reply(...reply("status_by_invoice"));
       nock(ORIGIN).get(TRACKINGS).reply(200, { status: 200, tracking: [] });
     };
-    noConsignment();
+    // Exhaust the budget with lookups that cannot answer (a found invoice never exhausts, 4c)
+    nock(ORIGIN).get(STATUS).times(6).reply(503, { status: 503, message: "Service Unavailable" });
     expect((await reconcile(shipment._id)).result).toBe("undetermined");
-    noConsignment();
     expect((await reconcile(shipment._id)).result).toBe("failed");
+    nock.cleanAll();
 
     nock(ORIGIN).post(CREATE).reply(500, { status: 500, message: "Server Error" });
     const retried = await retry(shipment._id);
@@ -319,6 +320,25 @@ describe("shipment.service reconcile and retry", () => {
     noConsignment();
     expect((await reconcile(shipment._id)).result).toBe("undetermined");
     expect(await load(shipment._id)).toMatchObject({ status: "unknown_booking", reconcile: { tries: 1 } });
+  });
+
+  it("4c. a found invoice without a consignment id never exhausts: stays unknown_booking with its lock", async () => {
+    process.env.COURIER_RECONCILE_MAX_TRIES = "2";
+    const { shipment } = await unknownBooking();
+    process.env.COURIER_RECONCILE_MAX_TRIES = "2";
+    const noConsignment = () => {
+      nock(ORIGIN).get(STATUS).reply(...reply("status_by_invoice"));
+      nock(ORIGIN).get(TRACKINGS).reply(200, { status: 200, tracking: [] });
+    };
+    noConsignment();
+    expect((await reconcile(shipment._id)).result).toBe("undetermined");
+    noConsignment();
+    const out = await reconcile(shipment._id);
+    expect(out.result).toBe("undetermined");
+    const s = await load(shipment._id);
+    expect(s).toMatchObject({ status: "unknown_booking", active: true, reconcile: { tries: 2, lastResult: "undetermined" } });
+    expect(s.error).toEqual(shipment.error);
+    expect(out.shipment.status).toBe("unknown_booking");
   });
 
   it("5. a shipment stuck in booking is reconciled the same way", async () => {
