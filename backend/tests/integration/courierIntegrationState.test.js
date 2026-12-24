@@ -1,0 +1,213 @@
+const nock = require("nock");
+const cron = require("node-cron");
+const { useIntegrationApp } = require("../setup/integration");
+const { tenantFactory } = require("../factories");
+const { runForTenant } = require("../../src/tenancy/context");
+const settings = require("../../src/settings/settings.service");
+const { TEST_BASE_URL, TEST_KEYS, loadFixture } = require("../fixtures/steadfast");
+const { testRedis } = require("../helpers/redis");
+const CourierIntegrationState = require("../../src/models/courierIntegrationState.model");
+const state = require("../../src/service/couriers/courierIntegrationState.service");
+const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
+const { LOCK_KEY, probeProviderSuspension, scheduleProviderProbe } = require("../../src/jobs/courierProviderProbe.job");
+
+const ORIGIN = new URL(TEST_BASE_URL).origin;
+const P = "steadfast";
+const HOUR_MS = 60 * 60 * 1000;
+
+describe("courier integration state, pause logic and provider probe", () => {
+  const ctx = useIntegrationApp();
+  let A;
+  let B;
+  const inA = (fn) => runForTenant(A._id, fn);
+  const inB = (fn) => runForTenant(B._id, fn);
+  const pauseStore = createPauseStore();
+  const spies = [];
+  const spy = (obj, name) => {
+    const s = jest.spyOn(obj, name);
+    spies.push(s);
+    return s;
+  };
+
+  const connect = async (tenant) => {
+    await settings.updateSection(tenant._id, "steadfast", {
+      enabled: true,
+      baseUrl: TEST_BASE_URL,
+      apiKey: TEST_KEYS.apiKey,
+      secretKey: TEST_KEYS.secretKey,
+    });
+    settings.clearSettingsCache();
+  };
+  const suspend = () => pauseStore.setProviderSuspension(P, { message: "x", at: new Date() });
+
+  beforeAll(() => {
+    nock.disableNetConnect();
+    nock.enableNetConnect(/127\.0\.0\.1|localhost/);
+  });
+  afterAll(() => nock.enableNetConnect());
+
+  beforeEach(async () => {
+    A = await tenantFactory.create({ slug: "shop-a" });
+    B = await tenantFactory.create({ slug: "shop-b" });
+    await connect(A);
+    await CourierIntegrationState.init();
+  });
+  afterEach(() => {
+    nock.cleanAll();
+    // restoreAllMocks would also lift the harness's console silencing
+    spies.forEach((spy) => spy.mockRestore());
+    spies.length = 0;
+    delete process.env.COURIER_PROBE_CRON;
+  });
+
+  describe("state", () => {
+    it("1. returns the defaults and lets a call through", async () => {
+      const s = await inA(() => state.getState(P));
+      expect(s).toEqual({
+        provider: P, authStatus: "unknown", lastAuthErrorAt: null, lastSuccessAt: null, lastWebhookAt: null,
+        lastSignedWebhookAt: null, pausedUntil: null, pauseReason: null, consecutiveFailures: 0, lastError: null,
+      });
+      await expect(inA(() => state.assertCanCall(P))).resolves.toBeUndefined();
+    });
+
+    it("2. auth_failed refuses calls and shows in the health", async () => {
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      await expect(inA(() => state.assertCanCall(P))).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED", statusCode: 502 });
+      const health = state.toHealth(await inA(() => state.getState(P)));
+      expect(health).toMatchObject({ authStatus: "failed", pauseReason: "auth", providerSuspended: null });
+    });
+
+    it("3. restricted refuses calls", async () => {
+      await inA(() => state.recordAccountEvent(P, { type: "restricted" }));
+      await expect(inA(() => state.assertCanCall(P))).rejects.toMatchObject({ code: "COURIER_ACCOUNT_RESTRICTED", statusCode: 502 });
+    });
+
+    it("4. a lockout refuses calls until it expires", async () => {
+      const now = new Date();
+      const until = new Date(now.getTime() + HOUR_MS);
+      await inA(() => state.recordAccountEvent(P, { type: "lockout", until }, { now }));
+      const err = await inA(() => state.assertCanCall(P, { now })).catch((e) => e);
+      expect(err).toMatchObject({ code: "COURIER_RATE_LIMITED", statusCode: 503 });
+      expect(err.data.retryAt).toBe(until.toISOString());
+      const later = new Date(now.getTime() + 61 * 60 * 1000);
+      await expect(inA(() => state.assertCanCall(P, { now: later }))).resolves.toBeUndefined();
+      const s = await inA(() => state.getState(P));
+      expect(state.toHealth(s, { now: later }).pausedUntil).toBeNull();
+      expect(state.toHealth(s, { now }).pausedUntil).toBe(until.toISOString());
+    });
+
+    it("5. a success clears a lockout and is debounced", async () => {
+      const now = new Date();
+      await inA(() => state.recordAccountEvent(P, { type: "lockout", until: new Date(now.getTime() + HOUR_MS) }, { now }));
+      const updateSpy = spy(CourierIntegrationState, "updateOne");
+      await inA(() => state.recordSuccess(P, { now }));
+      const s = await inA(() => state.getState(P));
+      expect(s).toMatchObject({ authStatus: "ok", pausedUntil: null, pauseReason: null, consecutiveFailures: 0 });
+      await inA(() => state.recordSuccess(P, { now: new Date(now.getTime() + 10000) }));
+      expect(updateSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("5b. a success keeps a manual pause", async () => {
+      const until = new Date(Date.now() + HOUR_MS);
+      await inA(() => CourierIntegrationState.create({ provider: P, pausedUntil: until, pauseReason: "manual" }));
+      await inA(() => state.recordSuccess(P));
+      const s = await inA(() => state.getState(P));
+      expect(s).toMatchObject({ authStatus: "ok", pauseReason: "manual" });
+      expect(s.pausedUntil.toISOString()).toBe(until.toISOString());
+    });
+
+    it("6. new keys start clean", async () => {
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      await inA(() => state.resetForNewKeys(P));
+      expect((await inA(() => state.getState(P))).authStatus).toBe("unknown");
+      await expect(inA(() => state.assertCanCall(P))).resolves.toBeUndefined();
+    });
+
+    it("7. another store's failure does not leak", async () => {
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      expect((await inB(() => state.getState(P))).authStatus).toBe("unknown");
+      await expect(inB(() => state.assertCanCall(P))).resolves.toBeUndefined();
+    });
+
+    it("8. two concurrent first events leave one document", async () => {
+      await Promise.all([
+        inA(() => state.recordAccountEvent(P, { type: "auth_failed" })),
+        inA(() => state.recordAccountEvent(P, { type: "restricted" })),
+      ]);
+      expect(await CourierIntegrationState.collection.countDocuments({ tenantId: A._id })).toBe(1);
+    });
+
+    it("never throws when the write fails", async () => {
+      const warn = console.warn;
+      warn.mockClear();
+      spy(CourierIntegrationState, "updateOne").mockRejectedValue(new Error("db down"));
+      await expect(inA(() => state.recordAccountEvent(P, { type: "auth_failed" }))).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith("[Courier:state] write failed");
+    });
+
+    it("keeps a suspended event as the last error only", async () => {
+      await inA(() => state.accountEventHandler(P)({ type: "suspended", message: "down" }));
+      const s = await inA(() => state.getState(P));
+      expect(s.lastError).toMatchObject({ code: "COURIER_SUSPENDED", message: "down" });
+      expect(s.authStatus).toBe("unknown");
+    });
+  });
+
+  describe("provider probe", () => {
+    const redis = () => testRedis();
+
+    it("9. is idle without a suspension: no lock, no HTTP", async () => {
+      const scope = nock(ORIGIN).get("/api/v1/ping").reply(200, loadFixture("ping").body);
+      await expect(probeProviderSuspension()).resolves.toEqual({ result: "idle" });
+      expect(await redis().exists(LOCK_KEY)).toBe(0);
+      expect(scope.isDone()).toBe(false);
+      expect(nock.pendingMocks()).toHaveLength(1);
+    });
+
+    it("10. clears the suspension when Steadfast answers", async () => {
+      await suspend();
+      nock(ORIGIN).get("/api/v1/ping").reply(200, loadFixture("ping").body);
+      nock(ORIGIN).get("/api/v1/get_balance").reply(200, loadFixture("balance").body);
+      await expect(probeProviderSuspension()).resolves.toEqual({ result: "cleared" });
+      expect(await pauseStore.getProviderSuspension(P)).toBeNull();
+      const ttl = await redis().ttl(LOCK_KEY);
+      expect(ttl).toBeGreaterThan(0);
+      expect(ttl).toBeLessThanOrEqual(540);
+    });
+
+    it("11. a second probe in the same slot is locked out", async () => {
+      await suspend();
+      nock(ORIGIN).get("/api/v1/ping").reply(200, loadFixture("ping").body);
+      nock(ORIGIN).get("/api/v1/get_balance").reply(503, loadFixture("create_order.suspended").body);
+      await probeProviderSuspension();
+      nock.cleanAll();
+      await expect(probeProviderSuspension()).resolves.toEqual({ result: "locked" });
+    });
+
+    it("12. stays suspended while Steadfast still says so", async () => {
+      await suspend();
+      nock(ORIGIN).get("/api/v1/ping").reply(200, loadFixture("ping").body);
+      nock(ORIGIN).get("/api/v1/get_balance").reply(503, loadFixture("create_order.suspended").body);
+      await expect(probeProviderSuspension()).resolves.toEqual({ result: "still_suspended" });
+      expect(await pauseStore.getProviderSuspension(P)).not.toBeNull();
+    });
+
+    it("13. skips a store whose keys already failed", async () => {
+      await suspend();
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      const scope = nock(ORIGIN).get("/api/v1/ping").reply(200, loadFixture("ping").body);
+      await expect(probeProviderSuspension()).resolves.toEqual({ result: "no_tenant" });
+      expect(scope.isDone()).toBe(false);
+    });
+
+    it("14. the schedule honours COURIER_PROBE_CRON", () => {
+      const schedule = spy(cron, "schedule").mockReturnValue({});
+      process.env.COURIER_PROBE_CRON = "off";
+      scheduleProviderProbe();
+      expect(schedule).not.toHaveBeenCalled();
+      delete process.env.COURIER_PROBE_CRON;
+      scheduleProviderProbe();
+      expect(schedule).toHaveBeenCalledWith("*/10 * * * *", expect.any(Function), { timezone: "Asia/Dhaka" });
+    });
+  });
+});
