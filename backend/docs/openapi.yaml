@@ -6541,6 +6541,137 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shipments":
+    post:
+      operationId: "post__shipments"
+      tags: ["shipments"]
+      summary: "Book one order with Steadfast"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, overrides: { type: object } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  "/shipments/by-order/{orderId}":
+    get:
+      operationId: "get__shipments_by_order_orderId_"
+      tags: ["shipments"]
+      summary: "Shipments of one order"
+      security: [{ staffBearer: [] }]
+      x-permission: "order:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "orderId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/preview":
+    post:
+      operationId: "post__shipments_preview"
+      tags: ["shipments"]
+      summary: "Preview the Steadfast payload and validation for one order (no Steadfast call)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, overrides: { type: object } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  "/shipments/ready":
+    get:
+      operationId: "get__shipments_ready"
+      tags: ["shipments"]
+      summary: "Orders that can be booked with Steadfast (cursor)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}":
+    get:
+      operationId: "get__shipments_id_"
+      tags: ["shipments"]
+      summary: "One shipment"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/events":
+    get:
+      operationId: "get__shipments_id_events"
+      tags: ["shipments"]
+      summary: "Shipment timeline (stored events)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/retry":
+    post:
+      operationId: "post__shipments_id_retry"
+      tags: ["shipments"]
+      summary: "Retry a failed booking with the same invoice"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { overrides: { type: object } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   "/shop/auth/forgot-password":
     post:
       operationId: "post__shop_auth_forgot_password"

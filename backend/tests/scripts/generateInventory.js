@@ -192,7 +192,9 @@ y.push("paths:");
 // table (not docs/openapi.yaml) so a regeneration keeps it.
 // tag: replaces the file-derived tag; summary; query: extra query params (raw
 // flow-mapping text); body: JSON-schema text for the request body;
-// extraResponses: extra status codes documented as Error.
+// extraResponses: extra status codes documented as Error; successResponses: extra
+// 2xx codes documented as Success (e.g. 202 for a booking still being checked).
+const SHIPMENT_BOOK_BODY = "{ type: object, required: [orderId], properties: { orderId: { type: string }, overrides: { type: object } } }";
 const OVERRIDES = {
   "GET /contact-messages": { tag: "contact-messages", query: [
     '{ name: "page", in: query, required: false, schema: { type: integer } }',
@@ -205,6 +207,16 @@ const OVERRIDES = {
   "POST /shop/contact": { body: "{ type: object, properties: { name: { type: string }, email: { type: string }, subject: { type: string }, message: { type: string } } }" },
   "POST /shop/subscribe": { body: "{ type: object, properties: { email: { type: string } } }" },
   "POST /shop/products/{slug}/reviews": { body: "{ type: object, properties: { rating: { type: integer }, title: { type: string }, comment: { type: string } } }" },
+  // Courier (Sprint 2): booking and read routes, behind the courierV2 rollout flag
+  "GET /shipments/ready": { tag: "shipments", summary: "Orders that can be booked with Steadfast (cursor)", query: [
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  "POST /shipments/preview": { tag: "shipments", summary: "Preview the Steadfast payload and validation for one order (no Steadfast call)", body: SHIPMENT_BOOK_BODY, extraResponses: ["422"] },
+  "POST /shipments": { tag: "shipments", summary: "Book one order with Steadfast", body: SHIPMENT_BOOK_BODY, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
+  "GET /shipments/by-order/{orderId}": { tag: "shipments", summary: "Shipments of one order" },
+  "GET /shipments/{id}": { tag: "shipments", summary: "One shipment" },
+  "GET /shipments/{id}/events": { tag: "shipments", summary: "Shipment timeline (stored events)" },
+  "POST /shipments/{id}/retry": { tag: "shipments", summary: "Retry a failed booking with the same invoice", body: "{ type: object, properties: { overrides: { type: object } } }", successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
 };
 const byPath = {};
 for (const r of rows) {
@@ -235,6 +247,7 @@ for (const p of Object.keys(byPath).sort()) {
     y.push("      responses:");
     y.push("        \"200\": { $ref: \"#/components/responses/Success\" }");
     if (r.method === "POST") y.push("        \"201\": { $ref: \"#/components/responses/Success\" }");
+    for (const code of ov.successResponses || []) y.push(`        "${code}": { $ref: "#/components/responses/Success" }`);
     y.push("        \"400\": { $ref: \"#/components/responses/Error\" }");
     if (r.auth !== "public") y.push("        \"401\": { $ref: \"#/components/responses/Error\" }");
     if (r.permissionGuarded) y.push("        \"403\": { $ref: \"#/components/responses/Error\" }");

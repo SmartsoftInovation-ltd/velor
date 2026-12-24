@@ -44,7 +44,7 @@ error code on an edge case).
 | High     | BUG-070 | ~~Changing the advance used on a sale is never applied, but deleting credits it back~~ **Fixed** | `integration/salesIntegrity.test.js`     |
 | High     | BUG-071 | ~~A signed-in shopper sees cost prices on the catalogue~~ **Fixed**                              | `integration/salesIntegrity.test.js`     |
 | High     | BUG-072 | ~~Supplier payments: not transactional, and delete keeps the due cut~~ **Fixed**                 | `integration/salesIntegrity.test.js`     |
-| High     | BUG-073 | Every Steadfast booking fails after Steadfast accepts it                                         | `integration/courier.test.js`            |
+| High     | BUG-073 | Every Steadfast booking fails after Steadfast accepts it — fixed for `POST /shipments` (Sprint 2); the legacy route keeps the bug until it is proxied in Sprint 3 | `integration/courier.test.js`            |
 | Medium   | BUG-001 | ~~Joi validation errors answer 500 instead of 400~~ **Fixed**                                    | `contract/routeMatrix.test.js`           |
 | Medium   | BUG-002 | ~~Department/section create: `customError` arguments swapped~~ **Fixed**                         | `contract/routeMatrix.test.js`           |
 | Medium   | BUG-004 | ~~Pathao city/zone/area lookups use hard-coded sandbox credentials~~ **Fixed**                   | `integration/courier.test.js`            |
@@ -970,6 +970,7 @@ error code on an edge case).
 - **Effect:** the API answers 500, the tracking code is never stored, and a
   retry books a second consignment for the same order.
 - **Tests:** `tests/integration/courier.test.js` "[BUG-073]" (Steadfast mocked with nock).
+- **Fix (new path):** `POST /shipments` books through ShipmentService; the order save no longer writes `orderStatus`, and `tests/integration/shipments.test.js` "[BUG-073]" passes. The legacy `test.failing` in `courier.test.js` stays until the legacy route is proxied.
 
 ### BUG-074 — The IPN success answer swaps message and data (Low)
 

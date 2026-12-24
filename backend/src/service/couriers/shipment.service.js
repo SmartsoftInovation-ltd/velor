@@ -2,6 +2,8 @@
 // booking and finalize. Reconcile and retry build on prepareBooking and sendAndSettle so
 // the eligibility, mapping and settle rules live in one place.
 const { randomUUID } = require("crypto");
+const mongoose = require("mongoose");
+const { getTenantId } = require("../../tenancy/context");
 const Order = require("../../models/order.model");
 const Shipment = require("../../models/shipment.model");
 const ShipmentEvent = require("../../models/shipmentEvent.model");
@@ -555,8 +557,72 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
   return sendAndSettle(flipped, input, ctx, { actor, source: "dashboard", now });
 };
 
+/**
+ * H1: orders the store can book now, newest first, keyset-paged on _id. An order with an
+ * active shipment is left out; a failed one stays listed (staff retry it from the order).
+ * Returns { items: [{ order, codAmount }], nextCursor } with the lean orders.
+ */
+const listReady = async ({ cursor, limit = 25 } = {}) => {
+  const { ctx } = await loadContext();
+  const rows = await Order.aggregate([
+    {
+      $match: {
+        orderStatus: { $in: bookableStatuses(ctx.options.bookableFrom) },
+        ...(cursor ? { _id: { $lt: new mongoose.Types.ObjectId(cursor) } } : {}),
+      },
+    },
+    { $sort: { _id: -1 } },
+    {
+      $lookup: {
+        from: Shipment.collection.collectionName,
+        let: { oid: "$_id" },
+        // The tenant plugin scopes the outer pipeline; this sub-pipeline names its tenant itself (F13)
+        pipeline: [
+          { $match: { tenantId: getTenantId(), active: true, $expr: { $eq: ["$order", "$$oid"] } } },
+          { $limit: 1 },
+          { $project: { _id: 1 } },
+        ],
+        as: "active",
+      },
+    },
+    { $match: { active: { $size: 0 } } },
+    { $limit: limit + 1 },
+    { $project: { active: 0 } },
+  ]);
+  const page = rows.slice(0, limit);
+  const nextCursor = rows.length > limit ? String(page[page.length - 1]._id) : null;
+  const items = page.map((order) => {
+    const cod = computeCodAmount({
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      finalAmount: order.finalAmount,
+      paidAmount: 0,
+    });
+    return { order, codAmount: cod.ok ? cod.codAmount : null };
+  });
+  return { items, nextCursor };
+};
+
+// H9: one shipment of this store (the tenant plugin scopes the lookup, so another store's id is a 404)
+const getShipment = async (id) => {
+  const shipment = await Shipment.findById(id).populate("createdBy", "name").lean();
+  if (!shipment) throw new customError("Shipment not found", 404);
+  return shipment;
+};
+
+// H10: the stored timeline only, oldest first; tracking from Steadfast arrives in Sprint 5
+const listEvents = async (id) => {
+  await getShipment(id);
+  return ShipmentEvent.find({ shipment: id }).sort({ occurredAt: 1, _id: 1 }).lean();
+};
+
+// H11: every shipment of one order, newest first (failed and cancelled attempts included)
+const listByOrder = (orderId) =>
+  Shipment.find({ order: orderId }).sort({ createdAt: -1, _id: -1 }).populate("createdBy", "name").lean();
+
 module.exports = {
   loadContext, findBookingState, prepareBooking, previewBooking, providerCtx,
   bookOne, sendAndSettle, finalizeBooked, markFailed, markUnknown,
   reconcileMaxTries, reconcile, retry,
+  listReady, getShipment, listEvents, listByOrder,
 };

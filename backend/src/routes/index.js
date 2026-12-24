@@ -54,6 +54,7 @@ _.use("/payment", paymentRoutes);
 _.use("/sms", smsRoutes);
 _.use("/merchant", merchantRoutes);
 _.use("/courier", courierRoutes);
+_.use("/shipments", require("./api/shipment.api"));
 _.use("/stock", stockAdjustRoutes);
 _.use("/purchase", purchaseRoutes);
 _.use("/purchase-return", require("./api/purchase-return.api"));
