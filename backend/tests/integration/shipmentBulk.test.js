@@ -16,6 +16,9 @@ const Order = require("../../src/models/order.model");
 const Shipment = require("../../src/models/shipment.model");
 const CourierBatch = require("../../src/models/courierBatch.model");
 const CourierIntegrationState = require("../../src/models/courierIntegrationState.model");
+const ShipmentEvent = require("../../src/models/shipmentEvent.model");
+const shipmentService = require("../../src/service/couriers/shipment.service");
+const bulk = require("../../src/service/couriers/bulkBooking.service");
 const courierEvents = require("../../src/service/couriers/courierEvents");
 const { courierQueue, bulkChunkJobId } = require("../../src/queues/courier.queue");
 const { auditQueue } = require("../../src/queues/audit.queue");
@@ -182,6 +185,14 @@ describe("bulk booking API (H4, H5, H6)", () => {
     expect((await loadBatch(res.body.data.batchId)).items).toHaveLength(1);
   });
 
+  it("2c. a skipped id comes back spelled as the client sent it", async () => {
+    const unknown = String(new mongoose.Types.ObjectId()).toUpperCase();
+    const [order] = await inA(() => makeOrders(1));
+    const res = await asA().post("/shipments/bulk").send({ orderIds: [unknown, String(order._id)] });
+    expect(res.status).toBe(202);
+    expect(res.body.data.skipped).toEqual([{ orderId: unknown, reason: "NOT_FOUND" }]);
+  });
+
   it("3. nothing acceptable: 422 SHIPMENT_NOT_ELIGIBLE with data.skipped and no batch", async () => {
     const pending = await newOrder(0, { orderStatus: "Pending" });
     const unknown = new mongoose.Types.ObjectId();
@@ -286,6 +297,36 @@ describe("bulk booking API (H4, H5, H6)", () => {
       expect(unmatched).toEqual([]);
       expect((await loadBatch(batch._id)).status).toBe("failed");
     });
+
+    it("an item failed while its chunk is running is never sent: its shipment fails and the lease is released", async () => {
+      const orders = await inA(() => makeOrders(2));
+      const res = await startBulk(orders);
+      const { batchId } = res.body.data;
+      // The batch stops (as failUnqueued does) after the chunk read it, while it locks order 0
+      const prepare = shipmentService.prepareBooking;
+      jest.spyOn(shipmentService, "prepareBooking").mockImplementationOnce(async (...args) => {
+        await inA(() => CourierBatch.updateOne({ _id: batchId }, {
+          $set: { status: "failed", "items.0.status": "failed", "items.0.code": "COURIER_UNAVAILABLE" },
+          $inc: { "counts.pending": -1, "counts.failed": 1 },
+        }));
+        return prepare(...args);
+      });
+      const sent = [];
+      nock(ORIGIN).post(BULK).reply(bulkReply(undefined, sent));
+
+      const out = await inA(() => bulk.processBulkChunk(batchId, { chunk: 0, round: 0 }));
+      expect(out).toMatchObject({ result: "processed", booked: 1 });
+      expect(sent).toEqual([invoiceOf(1)]);
+      expect(unmatched).toEqual([]);
+      const [abandoned, ...rest] = await shipmentsOf(orders[0]._id);
+      expect(rest).toHaveLength(0);
+      expect(abandoned).toMatchObject({ status: "failed", invoice: invoiceOf(0) });
+      expect(abandoned.error).toMatchObject({ code: "COURIER_UNAVAILABLE", message: "The batch stopped before this order was sent." });
+      expect(abandoned.reconcile.leaseUntil).toBeNull();
+      const after = await loadBatch(batchId);
+      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "failed", code: "COURIER_UNAVAILABLE" });
+      expect(itemOf(after, orders[1]._id)).toMatchObject({ status: "booked" });
+    });
   });
 
   describe("8. H5 batch progress", () => {
@@ -375,9 +416,11 @@ describe("bulk booking API (H4, H5, H6)", () => {
       await inA(() => Order.updateMany({ _id: { $in: orders.slice(0, 2).map((o) => o._id) } }, { "shippingInfo.phone": "01712345678" }));
       const sent = [];
       nock(ORIGIN).post(BULK).reply(bulkReply(undefined, sent));
-      const retry = await retryFailed(batchId);
+      const staff = await createUserIn(A, { grants: { "courier-delivery": ["view", "add"] }, name: "Retrier" });
+      const retry = await retryFailed(batchId, tokenFor(staff));
       expect(retry.status).toBe(202);
       expect(retry.body.data).toEqual({ batchId, total: 2, accepted: 2, skipped: [], round: 1 });
+      expect(String((await loadBatch(batchId)).retriedBy)).toBe(String(staff._id));
 
       const { state } = await waitForJob(courierQueue, bulkChunkJobId(batchId, 1, 0));
       expect(state).toBe("completed");
@@ -394,6 +437,9 @@ describe("bulk booking API (H4, H5, H6)", () => {
         expect(itemOf(done, order._id)).toMatchObject({ status: "booked", round: 1, chunk: 0 });
         expect(String(itemOf(done, order._id).retryOf)).toBe(failedIds[n]);
       }
+      // Round 1 booked as the person who pressed Retry failed
+      const bookedEvent = await inA(() => ShipmentEvent.findOne({ shipment: failedIds[0], status: "booked" }).sort({ occurredAt: -1 }).lean());
+      expect(String(bookedEvent?.actor?.userId)).toBe(String(staff._id));
       // The booked item of round 0 was not touched
       expect(itemOf(done, orders[2]._id)).toMatchObject({ status: "booked", round: 0 });
 
@@ -424,6 +470,15 @@ describe("bulk booking API (H4, H5, H6)", () => {
         expect(res.body.code).toBe("SHIPMENT_NOT_ELIGIBLE");
         expect(res.body.data.reasons[0]).toEqual({ code: "BATCH_RUNNING", message: "This batch is still running." });
       }
+    });
+
+    it("a cancelled batch has nothing to retry", async () => {
+      const { batch } = await finishedWithFailures(1);
+      await inA(() => CourierBatch.updateOne({ _id: batch._id }, { status: "cancelled" }));
+      const res = await retryFailed(batch._id);
+      expect(res.status).toBe(422);
+      expect(res.body.data.reasons[0].code).toBe("NO_FAILED_ITEMS");
+      expect((await loadBatch(batch._id)).round).toBe(0);
     });
 
     const finishedWithFailures = async (n) => {
@@ -554,7 +609,6 @@ describe("bulk booking API (H4, H5, H6)", () => {
     expect(res.status).toBe(202);
     const done = await waitDone(res.body.data.batchId, 120000);
     const elapsed = Date.now() - started;
-    process.stdout.write(`[NFR-3] 500 orders: ${elapsed} ms\n`);
     expect(elapsed).toBeLessThan(120000);
 
     expect(done.status).toBe("completed");

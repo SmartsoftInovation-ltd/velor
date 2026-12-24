@@ -188,7 +188,8 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
     return done("blocked", { code: err.code });
   }
 
-  const actor = { id: batch.createdBy ?? null, name: null };
+  // A retry round books as the person who pressed Retry failed
+  const actor = { id: (round > 0 ? batch.retriedBy : null) ?? batch.createdBy ?? null, name: null };
   const opts = { source: "bulk", actor, now };
   const locked = [];
   try {
@@ -198,10 +199,17 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
         await record(item, outcome.to, { code: outcome.code, message: outcome.message });
         continue;
       }
-      locked.push(l);
-      await recordItem(batch._id, item.order, {
+      const claimed = await recordItem(batch._id, item.order, {
         from: PENDING, to: SENDING, shipment: l.shipment._id, invoice: l.input.invoice,
       });
+      if (!claimed) {
+        // The item left "pending" after this run read the batch (the batch stopped because its
+        // chunks could not all be queued): never send it. Its shipment fails, so the next H4 or
+        // H6 books it again on the same invoice.
+        await abandonLocked(l, { batchId: batch._id, opts });
+        continue;
+      }
+      locked.push(l);
     }
 
     if (locked.length > 0) await sendAndSettleChunk(locked, { ctx, provider, batchId: batch._id, opts, record });
@@ -211,6 +219,18 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
 
   await finishAndPublish(batch._id, { now });
   return done("processed");
+};
+
+const NOT_SENT = { code: "COURIER_UNAVAILABLE", message: "The batch stopped before this order was sent.", httpStatus: null };
+
+const abandonLocked = async (l, { batchId, opts }) => {
+  try {
+    await shipmentService.markFailed(l.shipment, NOT_SENT, opts);
+  } catch {
+    console.warn(`[Courier:bulk] abandon failed batch=${batchId} shipment=${l.shipment._id}`);
+  } finally {
+    await shipmentService.releaseLease(l.shipment._id, l.lease);
+  }
 };
 
 // The chunk's one bulk request and the settle of every locked shipment in it.
@@ -413,9 +433,14 @@ const startBulk = async (orderIds, { actor = null, now = () => new Date() } = {}
   // A paused or disabled store answers its own code, and no batch is made
   await shipmentService.assertCanBook(ctx);
 
-  // The same order twice is one item (an id may differ only in case)
-  const unique = [...new Set(orderIds.map((id) => String(id).toLowerCase()))];
-  const { accepted, skipped } = await precheck(unique, ctx);
+  // The same order twice is one item (an id may differ only in case); skipped ids keep the
+  // first spelling the client sent, so it can match them
+  const spelling = new Map();
+  for (const id of orderIds.map(String)) if (!spelling.has(id.toLowerCase())) spelling.set(id.toLowerCase(), id);
+  const unique = [...spelling.keys()];
+  const checked = await precheck(unique, ctx);
+  const { accepted } = checked;
+  const skipped = checked.skipped.map((s) => ({ ...s, orderId: spelling.get(s.orderId) }));
   if (accepted.length === 0) {
     throw withData(new customError("None of these orders can be booked.", 422, "SHIPMENT_NOT_ELIGIBLE"), { reasons: [], skipped });
   }
@@ -449,10 +474,13 @@ const getBatch = async (batchId) => {
  * One conditional update guarded by the status and round it read, so of two parallel calls
  * only one wins; the other answers BATCH_RUNNING. Returns { batch, accepted }.
  */
-const retryFailed = async (batchId, { now = () => new Date() } = {}) => {
+const RETRYABLE = [...FINISHED, "failed"];
+
+const retryFailed = async (batchId, { actor = null, now = () => new Date() } = {}) => {
   const batch = await getBatch(batchId);
   if (LIVE.includes(batch.status)) throw notEligible(BATCH_RUNNING);
-  const failed = batch.items.filter((i) => i.status === "failed");
+  const failed = RETRYABLE.includes(batch.status) ? batch.items.filter((i) => i.status === "failed") : [];
+  // A cancelled batch has nothing to retry either (no new reason code for it, Rulings)
   if (failed.length === 0) throw notEligible(NO_FAILED_ITEMS);
 
   const k = failed.length;
@@ -495,6 +523,7 @@ const retryFailed = async (batchId, { now = () => new Date() } = {}) => {
         round,
         chunks: Math.ceil(k / size),
         finishedAt: null,
+        retriedBy: actor?.id ?? null,
       },
     }],
     { new: true },

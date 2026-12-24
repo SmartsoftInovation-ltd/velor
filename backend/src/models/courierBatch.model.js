@@ -68,6 +68,8 @@ const courierBatchSchema = new mongoose.Schema(
     chunks: { type: Number, default: 0 },
     chunkSize: { type: Number, default: 100 },
     createdBy: { type: ObjectId, ref: "User" },
+    // who pressed Retry failed for the current round; its chunks book as this user
+    retriedBy: { type: ObjectId, ref: "User", default: null },
     startedAt: { type: Date, default: null },
     finishedAt: { type: Date, default: null },
   },

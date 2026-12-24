@@ -170,7 +170,7 @@ const toBatchDto = (batch) => {
       code: i.code ? publicErrorCode(i.code) : null,
       message: i.message ?? null,
     })),
-    skipped: withStatus("skipped").map((i) => ({ orderId: String(i.order), code: i.code ?? null })),
+    skipped: withStatus("skipped").map((i) => ({ orderId: String(i.order), code: i.code ? publicErrorCode(i.code) : null })),
     checking: withStatus("checking").map((i) => ({ orderId: String(i.order), invoice: i.invoice ?? null, shipmentId: idOrNull(i.shipment) })),
     startedAt: iso(batch.startedAt),
     finishedAt: iso(batch.finishedAt),
