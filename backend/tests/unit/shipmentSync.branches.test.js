@@ -60,21 +60,24 @@ describe("applyProviderStatus", () => {
 
   it("is a no-op for an unchanged status (no options given)", async () => {
     const unchanged = { ...SHIP, status: "exception", providerStatus: null };
-    await expect(sync.applyProviderStatus(unchanged)).resolves.toEqual({ shipment: unchanged, changed: false });
+    await expect(sync.applyProviderStatus(unchanged)).resolves.toMatchObject({ shipment: unchanged, changed: false, result: "unchanged" });
   });
 
-  it("never walks back from a final status", async () => {
+  it("never walks back from a final status; it only writes a note", async () => {
+    const insert = spyEvents();
     const done = { ...SHIP, status: "delivered", providerStatus: "delivered" };
     const r = await sync.applyProviderStatus(done, { providerStatus: "in_review" });
-    expect(r.changed).toBe(false);
+    expect(r).toMatchObject({ changed: false, result: "regression" });
+    expect(insert.mock.calls[0][0]).toHaveLength(1);
+    expect(insert.mock.calls[0][0][0]).toMatchObject({ type: "note", text: "Steadfast reported in_review after delivered; kept delivered" });
   });
 
   it("returns the fresh row when a concurrent change won, and the given one when it vanished", async () => {
     const fresh = { ...SHIP, status: "in_transit" };
     jest.spyOn(Shipment, "findOneAndUpdate").mockReturnValue(lean(null));
     jest.spyOn(Shipment, "findById").mockReturnValueOnce(lean(fresh)).mockReturnValueOnce(lean(null));
-    expect(await sync.applyProviderStatus(SHIP, { providerStatus: "delivered" })).toEqual({ shipment: fresh, changed: false });
-    expect(await sync.applyProviderStatus(SHIP, { providerStatus: "delivered" })).toEqual({ shipment: SHIP, changed: false });
+    expect(await sync.applyProviderStatus(SHIP, { providerStatus: "delivered" })).toMatchObject({ shipment: fresh, changed: false });
+    expect(await sync.applyProviderStatus(SHIP, { providerStatus: "delivered" })).toMatchObject({ shipment: SHIP, changed: false });
   });
 
   it("writes the status event, mirrors it onto the order and notifies; a missing actor is null", async () => {
@@ -84,7 +87,7 @@ describe("applyProviderStatus", () => {
     const orderUpdate = jest.spyOn(Order, "updateOne").mockResolvedValue({});
     const notify = jest.spyOn(shipmentService, "notify").mockResolvedValue();
     const r = await sync.applyProviderStatus(SHIP, { providerStatus: "delivered", actor: { id: "u1", name: "Ann" } });
-    expect(r).toEqual({ shipment: updated, changed: true });
+    expect(r).toMatchObject({ shipment: updated, changed: true, result: "applied" });
     expect(insert.mock.calls[0][0][0]).toMatchObject({ actor: { userId: "u1", name: "Ann" }, source: "poll" });
     expect(orderUpdate).toHaveBeenCalled();
     expect(notify).toHaveBeenCalledWith(updated);

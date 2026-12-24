@@ -284,7 +284,7 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
           serviceAlert: result.serviceAlert ? { ...result.serviceAlert, at } : null,
           error: null,
           bookedAt: at,
-          "sync.nextPollAt": new Date(at.getTime() + 60000),
+          "sync.nextPollAt": new Date(at.getTime() + 30 * 60000),
         },
       },
       { new: true, session },

@@ -148,6 +148,8 @@ const shipmentSchema = new mongoose.Schema(
           providerUpdatedAt: { type: Date, default: null },
           failures: { type: Number, default: 0 },
           stale: { type: Boolean, default: false },
+          // When the parcel reached a final status; the poll stops a week later
+          finalAt: { type: Date, default: null },
         },
         { _id: false },
       ),

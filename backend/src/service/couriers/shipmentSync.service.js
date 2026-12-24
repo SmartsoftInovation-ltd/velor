@@ -64,24 +64,132 @@ const insertEvents = async (docs) => {
   }
 };
 
+const MIN_GAP_MS = 60000;
+const INTERVAL_MS = {
+  booked: 30 * 60000,
+  in_transit: 60 * 60000,
+  on_hold: 60 * 60000,
+  awaiting_approval: 90 * 60000,
+  exception: 6 * 3600000,
+  returning: 6 * 3600000,
+  settled: 12 * 3600000,
+};
+const STOP_AFTER_FINAL_MS = 7 * 86400000;
+const STALE_AFTER_MS = 45 * 86400000;
+const HEALTHY_FACTOR = 3;
+const HEALTHY_WINDOW_MS = 24 * 3600000;
+const DEFERRED_MS = 10 * 60000;
+const FAILED_RETRY_MS = 15 * 60000;
+const RETURN_STATUSES = ["cancelled", "partially_delivered"];
+// Reconcile owns these; the poll leaves them alone
+const UNPOLLED_STATUSES = ["booking", "unknown_booking", "failed"];
+const ACCOUNT_CODES = ["COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED", "COURIER_SUSPENDED", "COURIER_NOT_CONFIGURED"];
+
+const ms = (d) => new Date(d).getTime();
+const isReturnReceived = (s) => String(s.returnProgress?.providerStatus ?? "").endsWith("_return_received");
+
 /**
- * Moves a shipment to what the provider reports. No regression from a final status; a
+ * When to poll a shipment next. Pure. { at: null } means stop polling; stale marks a parcel that
+ * has stayed open for 45 days. A settled parcel (delivered, or its return received) is read on
+ * a slow cadence until a week after it settled.
+ */
+const nextPollAt = (shipment, { webhookHealthy = false, now = new Date() } = {}) => {
+  if (UNPOLLED_STATUSES.includes(shipment.status)) return { at: null, stale: false };
+  const settled = shipment.status === "delivered" || isReturnReceived(shipment);
+  const finalAt = shipment.sync?.finalAt;
+  if (settled && finalAt && ms(now) - ms(finalAt) > STOP_AFTER_FINAL_MS) return { at: null, stale: false };
+  const since = shipment.bookedAt ?? shipment.createdAt;
+  if (!settled && since && ms(now) - ms(since) > STALE_AFTER_MS) return { at: null, stale: true };
+
+  let key = shipment.status;
+  if (settled) key = "settled";
+  else if (RETURN_STATUSES.includes(shipment.status)) key = "returning";
+  let interval = INTERVAL_MS[key] ?? INTERVAL_MS.in_transit;
+  if (webhookHealthy && shipment.status !== "awaiting_approval") interval *= HEALTHY_FACTOR;
+  let at = ms(now) + interval;
+  if (shipment.sync?.lastPolledAt) at = Math.max(at, ms(shipment.sync.lastPolledAt) + MIN_GAP_MS);
+  return { at: new Date(at), stale: false };
+};
+
+// An update that is not newer than the last one applied is old news (webhooks arrive out of order)
+const isStaleUpdate = (shipment, updatedAt) =>
+  Boolean(updatedAt && shipment.sync?.providerUpdatedAt && ms(updatedAt) <= ms(shipment.sync.providerUpdatedAt));
+
+// Task 3 replaces this with the automatic order status step
+const autoStatusHook = async () => {};
+
+const outcome = (shipment, changed, result) => ({ shipment, changed, result });
+
+/**
+ * Moves a shipment to what the provider reports. A final status never moves (a regression is
+ * only noted in the timeline); a return stage updates the return progress; every write is a
  * conditional update, so a concurrent change wins and this one is a no-op.
  */
-const applyProviderStatus = async (shipment, { providerStatus, source = "poll", actor = null, now = () => new Date() } = {}) => {
+const applyProviderStatus = async (
+  shipment,
+  { providerStatus, source = "poll", actor = null, updatedAt = null, now = () => new Date() } = {},
+) => {
+  if (isStaleUpdate(shipment, updatedAt)) return outcome(shipment, false, "stale");
   const mapped = getProvider(PROVIDER).mapStatus(providerStatus);
   const reported = mapped.providerStatus ?? providerStatus ?? null;
-  const regression = Shipment.FINAL_STATUSES.includes(shipment.status) && !mapped.final;
-  const unchanged = mapped.status === shipment.status && reported === (shipment.providerStatus ?? null);
-  if (regression || unchanged) return { shipment, changed: false };
+  const current = shipment.status;
+  const currentFinal = Shipment.FINAL_STATUSES.includes(current);
+  const guard = { _id: shipment._id, status: current, providerStatus: shipment.providerStatus ?? null };
+  const stamp = updatedAt ? { $max: { "sync.providerUpdatedAt": new Date(updatedAt) } } : {};
+  const lost = async () => outcome((await Shipment.findById(shipment._id).lean()) ?? shipment, false, "unchanged");
+
+  if (mapped.returnProgress && mapped.status === current) {
+    if (reported === (shipment.providerStatus ?? null)) return outcome(shipment, false, "unchanged");
+    const at = now();
+    const updated = await Shipment.findOneAndUpdate(
+      guard,
+      { $set: { providerStatus: reported, returnProgress: { providerStatus: reported, at } }, ...stamp },
+      { new: true },
+    ).lean();
+    if (!updated) return lost();
+    await insertEvents([{
+      shipment: updated._id,
+      order: updated.order,
+      type: "return_progress",
+      source,
+      status: current,
+      providerStatus: reported,
+      text: `Steadfast return: ${reported}`,
+      occurredAt: at,
+      dedupeKey: `return_progress:${reported}`,
+      actor: actorOf(actor),
+    }]);
+    await shipmentService.notify(updated);
+    return outcome(updated, true, "return_progress");
+  }
+
+  if (currentFinal && (!mapped.final || mapped.status !== current)) {
+    const at = now();
+    await insertEvents([{
+      shipment: shipment._id,
+      order: shipment.order,
+      type: "note",
+      source,
+      status: current,
+      providerStatus: reported,
+      text: `Steadfast reported ${reported} after ${current}; kept ${current}`,
+      occurredAt: at,
+      dedupeKey: `regression:${reported}:${current}`,
+      actor: actorOf(actor),
+    }]);
+    return outcome(shipment, false, "regression");
+  }
+
+  // A final status has nothing more to say once it is held (return stages are handled above)
+  if (mapped.status === current && (currentFinal || reported === (shipment.providerStatus ?? null))) {
+    return outcome(shipment, false, "unchanged");
+  }
 
   const at = now();
-  const updated = await Shipment.findOneAndUpdate(
-    { _id: shipment._id, status: shipment.status, providerStatus: shipment.providerStatus ?? null },
-    { $set: { status: mapped.status, active: Shipment.isActiveStatus(mapped.status), providerStatus: reported } },
-    { new: true },
-  ).lean();
-  if (!updated) return { shipment: (await Shipment.findById(shipment._id).lean()) ?? shipment, changed: false };
+  const $set = { status: mapped.status, active: Shipment.isActiveStatus(mapped.status), providerStatus: reported };
+  if (mapped.final) $set["sync.finalAt"] = at;
+  const updated = await Shipment.findOneAndUpdate(guard, { $set, ...stamp }, { new: true }).lean();
+  if (!updated) return lost();
 
   await insertEvents([{
     shipment: updated._id,
@@ -97,7 +205,8 @@ const applyProviderStatus = async (shipment, { providerStatus, source = "poll", 
   }]);
   await Order.updateOne({ _id: updated.order }, { $set: { "courier.status": mapped.status, "courier.updatedAt": at } });
   await shipmentService.notify(updated);
-  return { shipment: updated, changed: true };
+  await autoStatusHook(updated, { previous: current, at });
+  return outcome(updated, true, "applied");
 };
 
 const trackingDocs = (shipment, rows) =>
@@ -148,6 +257,92 @@ const refreshShipment = async (id, { actor = null, now = () => new Date() } = {}
   return { shipment: applied.shipment, changed: applied.changed, eventsAdded };
 };
 
+const webhookHealthyNow = async (now) => {
+  const state = await integrationState.getState(PROVIDER);
+  return Boolean(state.lastSignedWebhookAt && ms(now) - ms(state.lastSignedWebhookAt) < HEALTHY_WINDOW_MS);
+};
+
+/**
+ * One poll of one shipment: read Steadfast at most once a minute (the slot is claimed with a
+ * conditional update before the call, so parallel runs cannot both read), apply the answer and
+ * schedule the next poll. Used by the poll job and by webhooks.
+ */
+const syncShipment = async (id, { source = "poll", now = () => new Date(), webhookHealthy } = {}) => {
+  const setPoll = (at, extra = {}) => Shipment.updateOne({ _id: id }, { $set: { "sync.nextPollAt": at, ...extra } });
+  const skipUntilGap = async (polledAt) => {
+    await Shipment.updateOne({ _id: id }, { $max: { "sync.nextPollAt": new Date(ms(polledAt) + MIN_GAP_MS) } });
+  };
+
+  const shipment = await Shipment.findById(id).lean();
+  if (!shipment) return { result: "skipped", shipment: null };
+  if (!shipment.consignmentId || UNPOLLED_STATUSES.includes(shipment.status)) {
+    await setPoll(null);
+    return { result: "skipped", shipment };
+  }
+  const at = now();
+  const gapStart = new Date(ms(at) - MIN_GAP_MS);
+  if (shipment.sync?.lastPolledAt && ms(shipment.sync.lastPolledAt) > ms(gapStart)) {
+    await skipUntilGap(shipment.sync.lastPolledAt);
+    return { result: "skipped", shipment };
+  }
+
+  let ctx;
+  let provider;
+  try {
+    ({ ctx, provider } = await shipmentService.loadContext());
+    await integrationState.assertCanCall(PROVIDER, { now: at });
+  } catch (err) {
+    if (!(err instanceof customError) || typeof err.code !== "string") throw err;
+    await setPoll(new Date(ms(at) + DEFERRED_MS));
+    return { result: "deferred", shipment };
+  }
+
+  // Claim the 60 s slot. Only one parallel run gets it; the others read nothing.
+  const claimed = await Shipment.findOneAndUpdate(
+    { _id: id, $or: [{ "sync.lastPolledAt": null }, { "sync.lastPolledAt": { $lte: gapStart } }] },
+    { $set: { "sync.lastPolledAt": at } },
+    { new: true },
+  ).lean();
+  if (!claimed) {
+    const fresh = await Shipment.findById(id).lean();
+    if (fresh?.sync?.lastPolledAt) await skipUntilGap(fresh.sync.lastPolledAt);
+    return { result: "skipped", shipment: fresh ?? shipment };
+  }
+
+  const read = RETURN_STATUSES.includes(claimed.status) ? "getReturnProgress" : "getStatus";
+  let answer;
+  try {
+    answer = await provider[read](shipmentService.providerCtx(ctx, id), { consignmentId: claimed.consignmentId });
+  } catch (err) {
+    if (err instanceof customError && ACCOUNT_CODES.includes(err.code)) {
+      await setPoll(new Date(ms(at) + DEFERRED_MS));
+      return { result: "deferred", shipment: claimed };
+    }
+    console.warn(`[Courier:sync] read failed shipment=${id}`);
+    await Shipment.updateOne(
+      { _id: id },
+      { $inc: { "sync.failures": 1 }, $set: { "sync.nextPollAt": new Date(ms(at) + FAILED_RETRY_MS) } },
+    );
+    return { result: "failed", shipment: claimed };
+  }
+
+  const applied = await applyProviderStatus(claimed, { providerStatus: answer.providerStatus, source, now });
+  let latest = applied.shipment;
+  // A parcel that was final before finalAt existed gets it now, so it stops after a week
+  if (Shipment.FINAL_STATUSES.includes(latest.status) && !latest.sync?.finalAt) {
+    await Shipment.updateOne({ _id: id, "sync.finalAt": null }, { $set: { "sync.finalAt": at } });
+    latest = { ...latest, sync: { ...latest.sync, finalAt: at } };
+  }
+  const healthy = webhookHealthy ?? (await webhookHealthyNow(at));
+  const next = nextPollAt({ ...latest, sync: { ...latest.sync, lastPolledAt: at } }, { webhookHealthy: healthy, now: at });
+  await Shipment.updateOne(
+    { _id: id },
+    { $set: { "sync.lastPolledAt": at, "sync.failures": 0, "sync.stale": next.stale, "sync.nextPollAt": next.at } },
+  );
+  return { result: applied.result, shipment: (await Shipment.findById(id).lean()) ?? latest };
+};
+
 module.exports = {
-  REFRESH_WINDOW_MS, refreshKey, checkKey, takeSlot, releaseSlot, tooSoon, applyProviderStatus, refreshShipment,
+  REFRESH_WINDOW_MS, MIN_GAP_MS, INTERVAL_MS, refreshKey, checkKey, takeSlot, releaseSlot, tooSoon,
+  isStaleUpdate, nextPollAt, applyProviderStatus, syncShipment, refreshShipment,
 };
