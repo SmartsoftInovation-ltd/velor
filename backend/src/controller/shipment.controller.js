@@ -7,6 +7,7 @@ const { customError } = require("../lib/CustomError");
 const { statusCodes } = require("../constant/constant");
 const { hasPermission } = require("../middleware/checkPermission.middleware");
 const { logAudit } = require("../service/audit.service");
+const Order = require("../models/order.model");
 const shipmentService = require("../service/couriers/shipment.service");
 const bulkBooking = require("../service/couriers/bulkBooking.service");
 const { publicErrorCode, notEligible } = require("../service/couriers/courierErrors");
@@ -147,7 +148,9 @@ exports.retry = asynchandeler(async (req, res) => {
 // @desc  H9: one shipment
 exports.getOne = asynchandeler(async (req, res) => {
   const shipment = await shipmentService.getShipment(req.params.id);
-  return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment", dto(req, shipment));
+  // R16: an order removed after its parcel was delivered leaves the shipment behind
+  const orderDeleted = !(await Order.exists({ _id: shipment.order }));
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment", toShipmentDto(shipment, { provider: getProvider("steadfast"), can: can(req), orderDeleted }));
 });
 
 // @desc  H10: the stored timeline, oldest first (no Steadfast call)

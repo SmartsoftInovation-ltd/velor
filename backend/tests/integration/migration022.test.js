@@ -1,0 +1,167 @@
+const mongoose = require("mongoose");
+const { useIntegrationApp } = require("../setup/integration");
+const { api } = require("../helpers/api");
+const { tenantFactory } = require("../factories");
+const { createUserIn, tokenFor } = require("../helpers/auth");
+const settings = require("../../src/settings/settings.service");
+const migration = require("../../src/migrations/022-backfill-steadfast-shipments");
+const Order = require("../../src/models/order.model");
+const Shipment = require("../../src/models/shipment.model");
+const ShipmentEvent = require("../../src/models/shipmentEvent.model");
+const { runForTenant } = require("../../src/tenancy/context");
+const { runPollScheduler } = require("../../src/jobs/courierPollScheduler.job");
+
+const SHIP = { fullName: "Rahim Uddin", phone: "01712345678", address: "House 12, Dhanmondi, Dhaka" };
+
+describe("migration 022-backfill-steadfast-shipments", () => {
+  const ctx = useIntegrationApp();
+  let A;
+  let B;
+  const inA = (fn) => runForTenant(A._id, fn);
+  const inB = (fn) => runForTenant(B._id, fn);
+
+  // Orders are written raw, as the old courier screen left them
+  const rawOrder = (tenant, over = {}) => {
+    const doc = {
+      _id: new mongoose.Types.ObjectId(),
+      tenantId: tenant._id,
+      invoiceId: `SL-${new mongoose.Types.ObjectId().toString().slice(-8)}`,
+      orderStatus: "Confirmed",
+      paymentMethod: "cod",
+      paymentStatus: "Pending",
+      totalAmount: 1000,
+      finalAmount: 1060,
+      items: [],
+      shippingInfo: { ...SHIP },
+      createdAt: new Date("2026-01-01"),
+      updatedAt: new Date("2026-01-02"),
+      courier: { name: "Steadfast", trackingId: "TRK-1", status: "in_review", shipmentId: null },
+      ...over,
+    };
+    return Order.collection.insertOne(doc).then(() => doc);
+  };
+  const run = (tenant = A, opts) => migration.up({ tenant, ...(opts || {}) });
+
+  beforeEach(async () => {
+    A = await tenantFactory.create({ slug: "couriershop" });
+    B = await tenantFactory.create({ slug: "othershop" });
+    await Promise.all([Shipment.init(), ShipmentEvent.init()]);
+  });
+
+  it("1. makes one legacy Shipment per Steadfast order, links the order, and leaves other couriers alone", async () => {
+    const first = await rawOrder(A, {
+      courier: {
+        name: "Steadfast", trackingId: "15BAE3C5", status: "in_review", shipmentId: null,
+        rawResponse: { consignment: { consignment_id: 1424107, status: "in_review", cod_amount: 1060, tracking_link: "https://steadfast.com.bd/t/15BAE3C5", created_at: "2026-01-01T10:00:00.000Z" } },
+      },
+    });
+    const second = await rawOrder(A, { courier: { name: "steadfast", trackingId: "TRK-2", status: "delivered", shipmentId: null } });
+    const pathao = await rawOrder(A, { courier: { name: "Pathao", trackingId: "PTH-1", status: "pending", shipmentId: null } });
+
+    const result = await run();
+    expect(result).toMatchObject({ orders: 2, created: 2, skipped: { exists: 0, noInvoice: 0, duplicateInvoice: 0, noRecipient: 0 } });
+    expect(typeof result.down).toBe("string");
+
+    const ships = await inA(() => Shipment.find({}).sort({ createdAt: 1 }).lean());
+    expect(ships).toHaveLength(2);
+    const s1 = ships.find((s) => String(s.order) === String(first._id));
+    const s2 = ships.find((s) => String(s.order) === String(second._id));
+    expect(s1).toMatchObject({
+      source: "legacy", provider: "steadfast", invoice: first.invoiceId, attempt: 1, status: "booked", active: true,
+      consignmentId: "1424107", trackingCode: "15BAE3C5", trackingLink: "https://steadfast.com.bd/t/15BAE3C5",
+      codAmount: 1060, deliveryType: "home", createdBy: null,
+      recipient: { name: "Rahim Uddin", phone: "01712345678", address: "House 12, Dhanmondi, Dhaka" },
+    });
+    expect(s1.bookedAt).toEqual(new Date("2026-01-01T10:00:00.000Z"));
+    expect(s1.sync.nextPollAt).toBeInstanceOf(Date);
+    expect(s2).toMatchObject({ status: "delivered", active: true, trackingCode: "TRK-2", consignmentId: null, codAmount: 1060 });
+    expect(s2.sync.nextPollAt).toBeInstanceOf(Date);
+
+    const orders = await inA(() => Order.find({}).lean());
+    const byId = (id) => orders.find((o) => String(o._id) === String(id));
+    expect(String(byId(first._id).courier.shipmentId)).toBe(String(s1._id));
+    expect(byId(first._id).courier.consignmentId).toBe("1424107");
+    expect(String(byId(second._id).courier.shipmentId)).toBe(String(s2._id));
+    expect(byId(pathao._id).courier.shipmentId ?? null).toBeNull();
+
+    const events = await inA(() => ShipmentEvent.find({ shipment: s1._id }).lean());
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: "note", source: "system", text: "Imported from the old courier screen" });
+  });
+
+  it("2. a re-run creates nothing: the linked orders are counted under exists", async () => {
+    await rawOrder(A);
+    await rawOrder(A, { courier: { name: "Steadfast", trackingId: "TRK-2", status: "delivered", shipmentId: null } });
+    await run();
+    const again = await run();
+    expect(again).toMatchObject({ orders: 2, created: 0, skipped: { exists: 2, noInvoice: 0, duplicateInvoice: 0, noRecipient: 0 } });
+    expect(await inA(() => Shipment.countDocuments({}))).toBe(2);
+    expect(await inA(() => ShipmentEvent.countDocuments({}))).toBe(2);
+  });
+
+  it("3. skips an invoice a v2 shipment already uses, a missing recipient and a missing invoice, without throwing", async () => {
+    const taken = await rawOrder(A, { invoiceId: "SL-TAKEN" });
+    const other = await rawOrder(A, { invoiceId: "SL-OTHER", courier: { name: "Steadfast", trackingId: "T-O", status: "in_review", shipmentId: null } });
+    // A v2 shipment on another order already holds the invoice (provider + invoice is unique)
+    await inA(() => Shipment.create({
+      order: other._id, provider: "steadfast", invoice: "SL-TAKEN", status: "booked", consignmentId: "77",
+      recipient: { name: "X", phone: "01700000000", address: "Y" }, codAmount: 1,
+    }));
+    const noPhone = await rawOrder(A, { shippingInfo: { fullName: "No Phone", address: "Somewhere" } });
+    await rawOrder(A, { invoiceId: "" });
+    // The linked order (other) is also a legacy candidate: it has a shipment, so it counts as exists
+
+    const result = await run();
+    expect(result.skipped).toEqual({ exists: 1, noInvoice: 1, duplicateInvoice: 1, noRecipient: 1 });
+    expect(result.created).toBe(0);
+    expect(await inA(() => Order.findById(taken._id).lean()).then((o) => o.courier.shipmentId ?? null)).toBeNull();
+    expect(await inA(() => Order.findById(noPhone._id).lean()).then((o) => o.courier.shipmentId ?? null)).toBeNull();
+  });
+
+  it("3b. an adopted shipment already holding the consignment id counts as exists, not a crash", async () => {
+    const mine = await rawOrder(A, {
+      courier: { name: "Steadfast", trackingId: "T-C", status: "in_review", shipmentId: null,
+        rawResponse: { consignment: { consignment_id: 555 } } },
+    });
+    const elsewhere = await rawOrder(A, { courier: { name: "Pathao", trackingId: "P", status: "x", shipmentId: null } });
+    await inA(() => Shipment.create({
+      order: elsewhere._id, provider: "steadfast", invoice: "SL-ELSEWHERE", status: "booked", consignmentId: "555",
+      recipient: { name: "X", phone: "01700000000", address: "Y" }, codAmount: 1,
+    }));
+    const result = await run();
+    expect(result.created).toBe(0);
+    expect(result.skipped.exists).toBe(1);
+    expect(await inA(() => Order.findById(mine._id).lean()).then((o) => o.courier.shipmentId ?? null)).toBeNull();
+  });
+
+  it("4. one tenant's run touches nothing in another", async () => {
+    await rawOrder(A);
+    await rawOrder(B);
+    const result = await run(A);
+    expect(result.created).toBe(1);
+    expect(await inB(() => Shipment.countDocuments({}))).toBe(0);
+    expect((await run(B)).created).toBe(1);
+    expect(await inA(() => Shipment.countDocuments({}))).toBe(1);
+    expect(result.down).toMatch(/legacy/);
+  });
+
+  it("5. the backfilled orders hold the booking lock and the poll scheduler picks them up", async () => {
+    await settings.updateSection(A._id, "steadfast", { enabled: true, apiKey: "k-api-0001", secretKey: "k-sec-0002", courierV2: true });
+    settings.clearSettingsCache();
+    const owner = await createUserIn(A, { owner: true });
+    const legacy = await rawOrder(A, { invoiceId: "SL-LEGACY1" });
+    const fresh = await rawOrder(A, { invoiceId: "SL-FRESH001", courier: { name: null, trackingId: null, status: "pending", shipmentId: null } });
+    const now = new Date();
+    await run(A, { now });
+
+    const ready = await api(ctx.server, { token: tokenFor(owner), tenant: "couriershop" }).get("/shipments/ready").expect(200);
+    const ids = ready.body.data.items.map((i) => i.orderId);
+    expect(ids).toContain(String(fresh._id));
+    expect(ids).not.toContain(String(legacy._id));
+
+    const enqueue = jest.fn().mockResolvedValue(true);
+    const out = await runPollScheduler({ now: new Date(now.getTime() + 60000), enqueue });
+    expect(out.queued).toBe(1);
+    expect(String(enqueue.mock.calls[0][0]._id)).toBe(String((await inA(() => Shipment.findOne({ order: legacy._id }).lean()))._id));
+  });
+});

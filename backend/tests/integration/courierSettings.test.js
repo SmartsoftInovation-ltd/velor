@@ -348,4 +348,87 @@ describe("courier settings (/courier/settings/:courier)", () => {
       expect((await features(otherOwner, "othershop")).courierV2).toBe(false);
     });
   });
+  describe("one Steadfast key per store (R7)", () => {
+    const TenantSettings = require("../../src/models/platform/tenantSettings.model");
+    const { keyFingerprint } = require("../../src/service/couriers/courierPauseStore");
+    const K = "shared-api-key-777777";
+    let other;
+    let otherOwner;
+    let spies;
+    const logged = [];
+
+    beforeEach(async () => {
+      other = await tenantFactory.create({ slug: "othershop" });
+      otherOwner = await createUserIn(other, { owner: true });
+      logged.length = 0;
+      spies = ["log", "warn", "error", "info"].map((m) => jest.spyOn(console, m).mockImplementation((...a) => logged.push(a.map(String).join(" "))));
+    });
+    afterEach(() => spies.forEach((s) => s.mockRestore()));
+
+    const storedHash = async (t) => (await TenantSettings.findOne({ tenantId: t._id }).lean())?.data?.steadfast?.keyHash;
+    const saveB = (body) => as(otherOwner, "othershop").patch("/courier/settings/steadfast").send(body);
+
+    it("9. stores the key's hash on save, never shows or accepts it, and refuses the same key in another store", async () => {
+      const first = await as().patch("/courier/settings/steadfast").send({ ...KEYS, apiKey: K }).expect(200);
+      expect(await storedHash(tenant)).toBe(keyFingerprint(K));
+      expect(JSON.stringify(first.body)).not.toContain(keyFingerprint(K));
+      expect(Object.keys(first.body.data.values)).not.toContain("keyHash");
+      expect(Object.keys((await settings.getMaskedSettings(tenant._id)).steadfast)).not.toContain("keyHash");
+      await as().patch("/courier/settings/steadfast").send({ keyHash: "forged" }).expect(403);
+
+      const clash = await saveB({ enabled: true, apiKey: K, secretKey: "other-secret-0009" });
+      expect(clash.status).toBe(409);
+      expect(clash.body.code).toBe("COURIER_KEY_IN_USE");
+      expect(clash.body.message).toBe("These Steadfast keys are already connected to another store.");
+      const clashText = JSON.stringify(clash.body);
+      expect(clashText).not.toContain("couriershop");
+      expect(clashText).not.toContain(String(tenant._id));
+      expect(clashText).not.toContain(K);
+      expect(clashText).not.toContain(keyFingerprint(K));
+      // B's settings are unchanged
+      expect((await settings.getSettings(other._id)).steadfast).toMatchObject({ enabled: false, apiKey: null, secretKey: null });
+      expect(await storedHash(other)).toBeUndefined();
+
+      await saveB({ enabled: true, apiKey: "another-key-8888888", secretKey: "other-secret-0009" }).expect(200);
+      expect(await storedHash(other)).toBe(keyFingerprint("another-key-8888888"));
+      // A re-saving its own key is not a clash
+      await as().patch("/courier/settings/steadfast").send({ apiKey: K }).expect(200);
+
+      expect(logged.join("\n")).not.toContain(K);
+      expect(logged.join("\n")).not.toContain(keyFingerprint(K));
+    });
+
+    it("a store saved before R7 gets its hash the next time it saves the key, and clearing the key clears it", async () => {
+      await as().patch("/courier/settings/steadfast").send({ ...KEYS, apiKey: K }).expect(200);
+      await TenantSettings.updateOne({ tenantId: tenant._id }, { $unset: { "data.steadfast.keyHash": "" } });
+      settings.clearSettingsCache();
+      expect(await storedHash(tenant)).toBeUndefined();
+      await as().patch("/courier/settings/steadfast").send({ apiKey: K }).expect(200);
+      expect(await storedHash(tenant)).toBe(keyFingerprint(K));
+      await as().patch("/courier/settings/steadfast").send({ enabled: false, apiKey: null }).expect(200);
+      expect(await storedHash(tenant)).toBeUndefined();
+    });
+
+    it("a successful connection test stamps the hash of a key saved earlier", async () => {
+      await as().patch("/courier/settings/steadfast").send({ ...KEYS, apiKey: K }).expect(200);
+      await TenantSettings.updateOne({ tenantId: tenant._id }, { $unset: { "data.steadfast.keyHash": "" } });
+      settings.clearSettingsCache();
+      nock(STEADFAST).get("/api/v1/get_balance").reply(200, { status: 200, current_balance: 10 });
+      await as().post("/courier/settings/steadfast/test").send({}).expect(200);
+      expect(await storedHash(tenant)).toBe(keyFingerprint(K));
+    });
+
+    it("audits field names only", async () => {
+      await as().patch("/courier/settings/steadfast").send({ ...KEYS, apiKey: K }).expect(200);
+      await eventually(async () => {
+        const jobs = (await auditQueue.getJobs(["waiting", "delayed", "active", "completed", "failed"]))
+          .filter((j) => j.data.entity?.type === "courier-settings");
+        expect(jobs.length).toBeGreaterThan(0);
+        const text = JSON.stringify(jobs.map((j) => j.data));
+        expect(text).not.toContain(K);
+        expect(text).not.toContain(keyFingerprint(K));
+        expect(text).not.toContain("keyHash");
+      });
+    });
+  });
 });

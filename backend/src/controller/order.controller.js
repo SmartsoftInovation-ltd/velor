@@ -1,5 +1,6 @@
 // required modules
 const Order = require("../models/order.model");
+const Shipment = require("../models/shipment.model");
 const { dateRangeMatch } = require("../utils/dateRange.util");
 const DeliveryCharge = require("../models/delivery.model");
 const Product = require("../models/product.model");
@@ -628,6 +629,16 @@ exports.deleteOrder = asynchandeler(async (req, res) => {
   const singleOrder = await Order.findOne({ _id: id });
   if (!singleOrder) {
     throw new customError("Order not found", statusCodes.NOT_FOUND);
+  }
+
+  // R16: a parcel still with the courier keeps its order. A delivered one is over, a failed or
+  // cancelled one never left, so those do not block.
+  if (await Shipment.exists({ order: id, active: true, status: { $nin: Shipment.FINAL_STATUSES } })) {
+    throw new customError(
+      "This order has a live Steadfast shipment. Cancel or finish it with Steadfast first.",
+      statusCodes.CONFLICT,
+      "SHIPMENT_EXISTS",
+    );
   }
 
   // Rollback stock, unless cancelling the order already gave it back

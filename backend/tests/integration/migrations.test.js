@@ -114,6 +114,8 @@ describe("Velor migration", () => {
         ["019-user-account-type", "applied"],
         ["020-dashboard-sale-profit-option", "applied"],
         ["021-courier-indexes", "applied"],
+        ["022-backfill-steadfast-shipments", "applied"],
+        ["023-courier-permission-grants", "applied"],
       ]);
     });
 

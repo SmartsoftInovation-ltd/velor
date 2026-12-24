@@ -111,6 +111,9 @@ const SECTIONS = {
       // seller rotates through POST /courier/settings/steadfast/webhook-token, never through PATCH)
       webhookTokenPrevious: { type: "secret" },
       webhookTokenRotatedAt: { type: "string" },
+      // R7: one-way fingerprint of apiKey, so one key cannot connect two stores. `internal`: written only
+      // by code (courierSettings.controller), never read back, patched, masked or described to a client.
+      keyHash: { type: "string", internal: true },
       // The seller edits the three booking defaults (note, delivery type, earliest bookable status);
       // the rollout flag and the safety switch stay with the platform; the seller also owns the automatic order status switch
       courierV2: { type: "boolean", default: false }, // ADR-009 rollout flag; /shipments answers 404 while off

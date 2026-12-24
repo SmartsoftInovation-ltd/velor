@@ -82,9 +82,11 @@ const isEmpty = (value) => value === undefined || value === null || value === ""
 // A legacy encrypted secret whose key is not configured resolves to null and is
 // logged: the section then reads as unconfigured, which is the truth — the value
 // cannot be used — instead of failing every request that touches settings.
+const visibleFields = (definition) => Object.entries(definition.fields).filter(([, field]) => !field.internal);
+
 const resolveSection = (definition, stored = {}) =>
   Object.fromEntries(
-    Object.entries(definition.fields).map(([name, field]) => {
+    visibleFields(definition).map(([name, field]) => {
       if (field.type !== "secret") {
         return [name, isEmpty(stored[name]) && stored[name] !== "" ? field.default : stored[name]];
       }
@@ -103,7 +105,7 @@ const resolveSection = (definition, stored = {}) =>
 
 const maskSection = (definition, stored = {}, { ownerView = false } = {}) =>
   Object.fromEntries(
-    Object.entries(definition.fields).map(([name, field]) => {
+    visibleFields(definition).map(([name, field]) => {
       if (field.type !== "secret") return [name, isEmpty(stored[name]) && stored[name] !== "" ? field.default : stored[name]];
       const masked = maskSecret(stored[name]);
       return [name, ownerView ? { isSet: masked.isSet } : masked];
@@ -152,7 +154,7 @@ const fieldSchema = (field) => {
 };
 
 const patchSchema = (definition) =>
-  joi.object(Object.fromEntries(Object.entries(definition.fields).map(([name, field]) => [name, fieldSchema(field)])));
+  joi.object(Object.fromEntries(visibleFields(definition).map(([name, field]) => [name, fieldSchema(field)])));
 
 // ---------- public API ----------
 
@@ -189,7 +191,7 @@ const getFeatures = async (tenantId) => {
  * Applies a partial update to one section.
  * Omitted fields keep their value; null resets a field (clears a secret).
  */
-const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updatedBy = null, allowReadOnly = false } = {}) => {
+const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updatedBy = null, allowReadOnly = false, internalValues = {} } = {}) => {
   const definition = sectionOr404(sectionKey);
 
   if (allowedFields) {
@@ -235,6 +237,21 @@ const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updat
     changes.push(`${sectionKey}.${name}`);
   }
 
+  // Code-written fields (field.internal): never from a client patch, never listed in `changes`
+  let internalChanged = false;
+  for (const [name, value] of Object.entries(internalValues)) {
+    if (!definition.fields[name]?.internal) throw new Error(`${sectionKey}.${name} is not an internal field`);
+    if (value === null) {
+      if (name in next) {
+        delete next[name];
+        internalChanged = true;
+      }
+    } else if (next[name] !== value) {
+      next[name] = value;
+      internalChanged = true;
+    }
+  }
+
   const effective = resolveSection(definition, next);
   if (definition.isActive(effective)) {
     const missing = missingRequired(definition, effective);
@@ -243,7 +260,7 @@ const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updat
     }
   }
 
-  if (!changes.length) {
+  if (!changes.length && !internalChanged) {
     return { section: maskSection(definition, stored), version: doc?.version || 0, changes };
   }
 

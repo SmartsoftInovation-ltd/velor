@@ -430,8 +430,9 @@ describe("/shipments routes (H1, H2, H3, H9, H10, H11, H13)", () => {
 
       const one = await asA().get(`/shipments/${booked.id}`);
       expect(one.status).toBe(200);
-      expect(Object.keys(one.body.data).sort()).toEqual(DTO_KEYS);
-      expect(one.body.data).toEqual(booked);
+      // H9 alone carries orderDeleted (the order is checked here, not for every row of a list)
+      expect(Object.keys(one.body.data).sort()).toEqual([...DTO_KEYS, "orderDeleted"].sort());
+      expect(one.body.data).toEqual({ ...booked, orderDeleted: false });
 
       const ev = await asA().get(`/shipments/${booked.id}/events`);
       expect(ev.status).toBe(200);
@@ -513,5 +514,50 @@ describe("/shipments routes (H1, H2, H3, H9, H10, H11, H13)", () => {
     const ready = await asB().get("/shipments/ready");
     expect(ready.status).toBe(200);
     expect(ready.body.data.items).toEqual([]);
+  });
+  describe("R16 delete block and H9 orderDeleted", () => {
+    const del = (id) => asA().delete(`/order/order-delete/${id}`);
+    const rawShipment = (order, status, over = {}) => inA(() => Shipment.create({
+      order: order._id, provider: "steadfast", invoice: order.invoiceId, status, active: !["failed", "cancelled"].includes(status),
+      consignmentId: over.consignmentId ?? null, recipient: { name: "R", phone: "01712345678", address: "Addr" }, codAmount: 1060, ...over,
+    }));
+
+    it("7. an order with a live shipment cannot be deleted; failed, cancelled and delivered ones do not block", async () => {
+      const live = await newOrder({ invoiceId: "SL-LIVE0001" });
+      await bookOk(live._id);
+      const res = await del(live._id);
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("SHIPMENT_EXISTS");
+      expect(await inA(() => Order.exists({ _id: live._id }))).toBeTruthy();
+
+      for (const [invoiceId, status] of [["SL-FAILED001", "failed"], ["SL-CANCEL001", "cancelled"], ["SL-DELIV0001", "delivered"]]) {
+        const order = await newOrder({ invoiceId });
+        const shipment = await rawShipment(order, status);
+        await del(order._id).expect(200);
+        expect(await inA(() => Order.exists({ _id: order._id }))).toBeNull();
+        if (status === "delivered") {
+          const h9 = await asA().get(`/shipments/${shipment._id}`).expect(200);
+          expect(h9.body.data.orderDeleted).toBe(true);
+        }
+      }
+      // A shipped (booked, in transit) parcel still blocks
+      const transit = await newOrder({ invoiceId: "SL-TRANSIT01" });
+      await rawShipment(transit, "in_transit");
+      expect((await del(transit._id)).status).toBe(409);
+    });
+
+    it("8. H9 says orderDeleted false normally and true for an orphan; lists never carry it", async () => {
+      const order = await newOrder({ invoiceId: "SL-ORPHAN001" });
+      const booked = await bookOk(order._id);
+      const normal = await asA().get(`/shipments/${booked.id}`).expect(200);
+      expect(normal.body.data.orderDeleted).toBe(false);
+
+      await inA(() => Order.collection.deleteOne({ _id: order._id }));
+      const orphan = await asA().get(`/shipments/${booked.id}`).expect(200);
+      expect(orphan.body.data.orderDeleted).toBe(true);
+
+      const list = await asA().get(`/shipments/by-order/${order._id}`).expect(200);
+      expect(list.body.data.items[0]).not.toHaveProperty("orderDeleted");
+    });
   });
 });

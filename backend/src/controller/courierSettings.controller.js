@@ -2,14 +2,15 @@ const { asynchandeler } = require("../lib/asyncHandeler");
 const { apiResponse } = require("../utils/apiResponse");
 const { customError } = require("../lib/CustomError");
 const { statusCodes } = require("../constant/constant");
-const { getTenantId } = require("../tenancy/context");
+const { getTenantId, runAsPlatform } = require("../tenancy/context");
+const TenantSettings = require("../models/platform/tenantSettings.model");
 const settings = require("../settings/settings.service");
 const { SECTIONS } = require("../settings/definitions");
 const { describeSections } = require("../settings/schema");
 const { runSettingsTest } = require("../settings/testers");
 const { logAudit } = require("../service/audit.service");
 const integrationState = require("../service/couriers/courierIntegrationState.service");
-const { createPauseStore } = require("../service/couriers/courierPauseStore");
+const { createPauseStore, keyFingerprint } = require("../service/couriers/courierPauseStore");
 const crypto = require("crypto");
 const Tenant = require("../models/platform/tenant.model");
 const { PREVIOUS_TOKEN_GRACE_MS } = require("../service/couriers/providers/steadfast/steadfastWebhook");
@@ -71,12 +72,32 @@ exports.getCourierSettings = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.OK, "Courier settings", await viewOf(courier, req));
 });
 
+// R7: one Steadfast key connects one store. The store keeps only a one-way fingerprint of its key
+// (`keyHash`, an internal setting): never shown, never logged, and the 409 does not say who holds it.
+const keyUsedElsewhere = (courier, hash, tenantId) =>
+  runAsPlatform(() => TenantSettings.exists({ [`data.${courier}.keyHash`]: hash, tenantId: { $ne: tenantId } }));
+
+// The fingerprint a save of `apiKey` must store: a new hash, null to clear it, undefined to leave it
+const keyHashFor = async (courier, body, tenantId) => {
+  if (!SECTIONS[courier].fields.keyHash) return undefined;
+  if (body?.apiKey === null) return null;
+  // An empty or non-string key is left for the settings validation to refuse (400)
+  if (typeof body?.apiKey !== "string" || body.apiKey === "") return undefined;
+  const hash = keyFingerprint(body.apiKey);
+  if (await keyUsedElsewhere(courier, hash, tenantId)) {
+    throw new customError("These Steadfast keys are already connected to another store.", statusCodes.CONFLICT, "COURIER_KEY_IN_USE");
+  }
+  return hash;
+};
+
 // @desc  Save the store's courier keys. Secrets are never sent back.
 exports.saveCourierSettings = asynchandeler(async (req, res) => {
   const courier = sectionOr404(req.params.courier);
+  const keyHash = await keyHashFor(courier, req.body, getTenantId());
   const result = await settings.updateSection(getTenantId(), courier, req.body, {
     allowedFields: ownerFields(courier),
     updatedBy: req.user?._id || null,
+    internalValues: keyHash === undefined ? {} : { keyHash },
   });
 
   // The old failure belonged to the old keys
@@ -100,12 +121,30 @@ exports.saveCourierSettings = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.OK, "Courier settings saved", await viewOf(courier, req));
 });
 
+// A store saved before R7 has no fingerprint yet: a key that just worked gets one, unless another
+// store already holds it (then both stay as they are). Never fails the test.
+const stampKeyHash = async (courier, apiKey) => {
+  try {
+    if (!SECTIONS[courier].fields.keyHash || typeof apiKey !== "string" || apiKey === "") return;
+    const tenantId = getTenantId();
+    const hash = keyFingerprint(apiKey);
+    const stored = await TenantSettings.findOne({ tenantId }).select(`data.${courier}.keyHash`).lean();
+    if (stored?.data?.[courier]?.keyHash === hash || (await keyUsedElsewhere(courier, hash, tenantId))) return;
+    await settings.updateSection(tenantId, courier, {}, { internalValues: { keyHash: hash } });
+  } catch {
+    console.warn("[Courier:settings] key fingerprint not stored");
+  }
+};
+
 // @desc  Test the saved keys against the courier (Steadfast: read the balance)
 exports.testCourierSettings = asynchandeler(async (req, res) => {
   const courier = sectionOr404(req.params.courier);
   const values = (await settings.getSettings(getTenantId()))[courier];
   const result = await runSettingsTest(courier, values, { onAccountEvent: integrationState.accountEventHandler(courier) });
-  if (result.ok) await integrationState.recordSuccess(courier);
+  if (result.ok) {
+    await integrationState.recordSuccess(courier);
+    await stampKeyHash(courier, values.apiKey);
+  }
   return apiResponse.sendSuccess(res, statusCodes.OK, result.ok ? "Connection OK" : "Connection failed", result);
 });
 
