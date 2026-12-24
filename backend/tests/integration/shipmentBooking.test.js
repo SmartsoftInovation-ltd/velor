@@ -47,7 +47,7 @@ const bookedResult = {
   serviceAlert: null,
 };
 
-const untouchedCourier = { name: null, trackingId: null, rawResponse: null, status: "pending", shipmentId: null, consignmentId: null, updatedAt: null };
+const untouchedCourier = { name: null, trackingId: null, rawResponse: null, status: "pending", shipmentId: null, consignmentId: null, updatedAt: null, lastAutoStatus: null };
 
 describe("shipment.service bookOne and finalizeBooked", () => {
   useIntegrationApp();
