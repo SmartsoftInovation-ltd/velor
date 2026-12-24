@@ -25,6 +25,7 @@ const MIGRATIONS = [
   require("./018-optional-user-email"),
   require("./019-user-account-type"),
   require("./020-dashboard-sale-profit-option"),
+  require("./021-courier-indexes"),
 ];
 
 const records = () => mongoose.connection.collection("migrations");
