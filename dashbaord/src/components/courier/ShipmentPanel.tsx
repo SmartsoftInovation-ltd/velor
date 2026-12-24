@@ -1,15 +1,17 @@
 import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useInRouterContext } from "react-router";
 import moment from "moment";
 import { FaCheck, FaRegCopy } from "react-icons/fa";
-import { TbSticker2 } from "react-icons/tb";
+import { TbSticker2, TbTimeline } from "react-icons/tb";
 import { Field } from "../order/OrderViewParts";
 import { taka } from "../tables/OrderTable/orderMeta";
 import { usePermission } from "../../hooks/usePermission";
 import { courierApi } from "./api";
 import { ck } from "./queryKeys";
 import BookOrderModal from "./booking/BookOrderModal";
+import ShipmentDetailModal, { useShipmentParam } from "./ShipmentDetailModal";
 import { BOOKABLE_STATUSES, PILL, providerStatusLabel, shipmentStatusMeta } from "./shipmentMeta";
 
 const QUIET = "inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-all active:scale-95 bg-gray-100 text-gray-700 hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10";
@@ -20,6 +22,21 @@ type Props = {
   invoiceId?: string | null;
   orderStatus?: string | null;
   onPrintSticker?: () => void;
+};
+
+const VIEW = "shine inline-flex size-10 items-center justify-center rounded bg-gray-100 p-0 text-gray-600 transition-[color,background-color,transform] hover:bg-gray-200 hover:text-gray-900 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 max-md:size-11 dark:bg-white/5 dark:text-gray-400 dark:hover:bg-white/10";
+
+/** Opens the shipment's detail through ?shipment=<id>, so Back closes it */
+const ViewTimeline = ({ shipmentId }: { shipmentId: string }) => {
+  const { shipmentId: openId, open, close } = useShipmentParam();
+  return (
+    <>
+      <button type="button" className={VIEW} aria-label="View timeline" title="View timeline" onClick={() => open(shipmentId)}>
+        <TbTimeline className="size-4" aria-hidden="true" />
+      </button>
+      {openId ? <ShipmentDetailModal shipmentId={openId} onClose={close} /> : null}
+    </>
+  );
 };
 
 const Notice = ({ tone, children }: { tone: "danger" | "warning"; children: string }) => (
@@ -37,6 +54,8 @@ const Notice = ({ tone, children }: { tone: "danger" | "warning"; children: stri
 const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Props) => {
   const headingId = useId();
   const canBook = usePermission("courier-delivery", "add");
+  // The detail lives in the URL; outside a router (bare unit renders) there is nothing to open it with
+  const inRouter = useInRouterContext();
   const [modal, setModal] = useState<{ retryShipmentId?: string } | null>(null);
   const [copyNote, setCopyNote] = useState("");
 
@@ -158,8 +177,9 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
           </a>
         ) : null}
 
-        {(latest.status === "failed" && latest.actions.canRetry && canBook) || (code && onPrintSticker) ? (
-          <div className="flex flex-wrap gap-2 pt-1">
+        {(latest.status === "failed" && latest.actions.canRetry && canBook) || (code && onPrintSticker) || inRouter ? (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {inRouter ? <ViewTimeline shipmentId={latest.id} /> : null}
             {latest.status === "failed" && latest.actions.canRetry && canBook ? (
               <button type="button" className={PRIMARY} onClick={() => setModal({ retryShipmentId: latest.id })}>Retry</button>
             ) : null}

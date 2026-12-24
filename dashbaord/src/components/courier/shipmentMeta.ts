@@ -109,6 +109,8 @@ export const COURIER_ERROR_TEXT: Record<CourierErrorCode, string> = {
   RECALL_NOT_ALLOWED: "Steadfast won't accept a return request for this parcel.",
   ACTION_NOT_SUPPORTED: "Steadfast doesn't support this action.",
   REFRESH_TOO_SOON: "Refreshed a moment ago. Try again in a minute.",
+  // Our own per-key limiter, not a Steadfast answer
+  RATE_LIMITED_LOCAL: "Too many Steadfast requests at once. Try again in a few seconds.",
 };
 
 const has = (obj: object, key?: string | null): key is string =>
