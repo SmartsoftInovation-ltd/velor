@@ -10,19 +10,16 @@ import { OptionsMenu } from "../common/OptionsMenu";
 import { taka } from "../tables/OrderTable/orderMeta";
 import { usePermission } from "../../hooks/usePermission";
 import { courierApi, courierErrorOf } from "./api";
-import type { CourierError } from "./api";
 import { ck } from "./queryKeys";
 import BookOrderModal from "./booking/BookOrderModal";
 import TrackingTimeline from "./TrackingTimeline";
 import DateTimeStamp from "./DateTimeStamp";
 import { MENU_ICON, MENU_LINK, QUIET_BUTTON } from "./courierUi";
 import { useFocusTrap } from "./useFocusTrap";
-import { PILL, courierErrorText, providerStatusLabel, returnProgressLabel, shipmentStatusMeta } from "./shipmentMeta";
-import type { CheckResult, Shipment } from "./types";
+import { PILL, REFRESH_GAP_MS, checkText, problemText, retryAtOf, providerStatusLabel, returnProgressLabel, shipmentStatusMeta } from "./shipmentMeta";
+import type { Shipment } from "./types";
 
 type Props = { shipmentId: string; onClose: () => void };
-
-const REFRESH_GAP_MS = 60000;
 
 const PRIMARY = "shine inline-flex h-9 items-center gap-2 rounded bg-accent-500 px-3 text-sm font-semibold text-white transition-[color,background-color,transform] hover:bg-accent-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100";
 const SOFT = "shine inline-flex h-9 items-center gap-2 rounded border border-accent-100 bg-accent-50 px-3 text-sm font-semibold text-accent-600 transition-[color,background-color,transform] hover:bg-accent-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400";
@@ -47,30 +44,6 @@ const useCountdown = () => {
     setUntil(at);
   }, []);
   return { secondsLeft: until === null ? 0 : Math.max(0, Math.ceil((until - now) / 1000)), start };
-};
-
-const retryAtOf = (e: CourierError): number => {
-  const at = typeof e.data?.retryAt === "string" ? Date.parse(e.data.retryAt) : NaN;
-  return Number.isNaN(at) ? Date.now() + REFRESH_GAP_MS : at;
-};
-
-const problemText = (e: CourierError): string => {
-  if (e.code === "SHIPMENT_NOT_ELIGIBLE" && Array.isArray(e.data?.reasons)) {
-    const messages = (e.data.reasons as unknown[])
-      .map((r) => (r && typeof (r as { message?: unknown }).message === "string" ? (r as { message: string }).message : null))
-      .filter((m): m is string => Boolean(m));
-    if (messages.length) return messages.join(" ");
-  }
-  return courierErrorText(e.code, e.message);
-};
-
-const checkText = (r: CheckResult): string => {
-  if (r.httpStatus === 202) return "Already being checked";
-  if (r.result === "adopted" || r.result === "retried_booked") return "Booked";
-  if (r.result === "failed") return "Booking failed";
-  const status = r.shipment?.status;
-  if (!status || status === "booking" || status === "unknown_booking") return "Still checking with Steadfast";
-  return shipmentStatusMeta(status).label;
 };
 
 const Info = ({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) => (

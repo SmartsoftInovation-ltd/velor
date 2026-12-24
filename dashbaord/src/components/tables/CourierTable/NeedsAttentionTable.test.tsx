@@ -1,0 +1,357 @@
+import { Suspense } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import NeedsAttentionTable from "./NeedsAttentionTable";
+import { courierApi } from "../../courier/api";
+import type { AttentionItem, AttentionReason } from "../../courier/types";
+import { courierV2Routes } from "../../../routes/courierV2Routes";
+import { AppWrapper } from "../../common/PageMeta";
+
+vi.mock("../../courier/api", async (importActual) => ({
+  ...(await importActual<typeof import("../../courier/api")>()),
+  courierApi: { attention: vi.fn(), check: vi.fn(), refresh: vi.fn(), counts: vi.fn(), settings: vi.fn(() => new Promise(() => {})) },
+}));
+
+const perms = vi.hoisted(() => ({ add: true }));
+vi.mock("../../../hooks/usePermission", () => ({
+  usePermission: (_module: string, action: string) => (action === "add" ? perms.add : true),
+}));
+
+const mobile = vi.hoisted(() => ({ value: false }));
+vi.mock("../../../hooks/useIsMobile", () => ({ default: () => mobile.value }));
+
+const bookProps = vi.hoisted(() => vi.fn());
+vi.mock("../../courier/booking/BookOrderModal", () => ({
+  default: (props: { orderId: string; retryShipmentId?: string | null; onClose: () => void }) => {
+    bookProps(props);
+    return (
+      <div role="dialog" aria-label={`Book ${props.orderId}`}>
+        <button type="button" onClick={props.onClose}>Close booking</button>
+      </div>
+    );
+  },
+}));
+
+vi.mock("../../courier/ShipmentDetailModal", () => ({
+  default: (props: { shipmentId: string; onClose: () => void }) => (
+    <div role="dialog" aria-label={`Shipment ${props.shipmentId}`}>
+      <button type="button" onClick={props.onClose}>Escape</button>
+    </div>
+  ),
+}));
+
+const auth = vi.hoisted(() => ({ courierV2: true, edit: true }));
+vi.mock("../../../context/AuthContext", async (importActual) => {
+  const actual = await importActual<typeof import("../../../context/AuthContext")>();
+  return {
+    ...actual,
+    useAuth: () => ({
+      features: { courierV2: auth.courierV2, couriers: { pathao: false, steadfast: true } },
+      isSuperAdmin: false,
+      isLoading: false,
+      user: { _id: "u1" },
+      can: (module: string, action: string) => module === "courier-delivery" && (action === "view" || (action === "edit" && auth.edit)),
+    }),
+  };
+});
+
+const api = vi.mocked(courierApi);
+
+const item = (reason: AttentionReason, over: Partial<AttentionItem> = {}): AttentionItem => ({
+  id: `s-${reason}`,
+  orderId: `o-${reason}`,
+  invoice: `SL-${reason}`,
+  provider: "steadfast",
+  status: "failed",
+  bucket: null,
+  providerStatus: null,
+  consignmentId: null,
+  trackingCode: null,
+  trackingUrl: null,
+  recipient: { name: `Cust ${reason}`, phone: "01711000000", address: "Dhaka" },
+  codAmount: 500,
+  codCollected: null,
+  deliveryCharge: null,
+  deliveryType: "home",
+  flags: { cancelRequested: false, providerCancelRequest: null, returnStatus: null, returnProgress: null, stale: false },
+  serviceAlert: null,
+  error: null,
+  actions: { canRefresh: true, canRetry: true, canCancelRequest: false, canRecall: false, canReceive: false },
+  lastSyncedAt: "2026-10-01T05:00:00.000Z",
+  createdAt: "2026-12-19T05:00:00.000Z",
+  createdBy: null,
+  reason,
+  since: "2026-12-20T05:00:00.000Z",
+  tries: 3,
+  ...over,
+});
+
+const failed = () => item("failed", { error: { code: "COURIER_VALIDATION_FAILED", message: "Phone number is invalid" } });
+const stalled = () => item("stalled", { status: "unknown_booking", error: { code: "COURIER_UNAVAILABLE", message: "Steadfast has this invoice but sent no consignment id." } });
+const unknown = () => item("unknown", { status: "unknown_booking" });
+const exception = () => item("exception", { status: "exception", providerStatus: "exceptional" });
+const cancel = () => item("provider-cancel-request", {
+  flags: { cancelRequested: false, stale: false, returnStatus: null, returnProgress: null,
+    providerCancelRequest: { reason: "Customer not reachable", note: "Called twice", verifyStatus: null, requestedAt: null } },
+});
+const stale = () => item("stale", { status: "in_transit" });
+
+const page = (items: AttentionItem[], nextCursor: string | null = null) => ({ items, nextCursor });
+
+const LocationProbe = () => <output data-testid="location">{useLocation().search}</output>;
+
+const setup = (entry = "/courier/attention") => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[entry]}>
+        <NeedsAttentionTable />
+        <LocationProbe />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+beforeEach(() => {
+  api.attention.mockReset();
+  api.check.mockReset();
+  api.refresh.mockReset();
+  bookProps.mockReset();
+  perms.add = true;
+  mobile.value = false;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("NeedsAttentionTable", () => {
+  it("1. groups rows under labelled headings with counts, in the H18 order", async () => {
+    api.attention.mockResolvedValue(page([stale(), cancel(), failed(), exception(), unknown(), stalled(), item("failed", { id: "s2", invoice: "SL-2" })]));
+    setup();
+
+    await screen.findByText("SL-stalled");
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual([
+      "Booking failed (2)",
+      "Stalled (1)",
+      "Checking with Steadfast (1)",
+      "Exception (1)",
+      "Customer or hub asked to cancel (1)",
+      "Not updated for 45+ days (1)",
+    ]);
+    const section = screen.getByRole("region", { name: "Stalled (1)" });
+    expect(within(section).getByText("SL-stalled")).toBeInTheDocument();
+    expect(api.attention.mock.lastCall![0]).toMatchObject({ limit: 50 });
+  });
+
+  it("shows 50+ in the heading when there is a next page", async () => {
+    api.attention.mockResolvedValue(page([failed()], "c2"));
+    setup();
+    expect(await screen.findByRole("heading", { name: "Booking failed (1+)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
+  });
+
+  it("2. Failed: Fix links to the order, Retry opens the booking modal for the shipment", async () => {
+    api.attention.mockResolvedValue(page([failed()]));
+    setup();
+
+    const fix = await screen.findByRole("link", { name: /^Fix/ });
+    expect(fix).toHaveAttribute("href", "/orderdetails/o-failed");
+    expect(screen.getByText("Phone number is invalid")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Retry/ }));
+    expect(bookProps).toHaveBeenCalledWith(expect.objectContaining({ orderId: "o-failed", retryShipmentId: "s-failed" }));
+  });
+
+  it("2b. no Retry without canRetry or without add permission", async () => {
+    api.attention.mockResolvedValue(page([item("failed", { actions: { canRefresh: false, canRetry: false, canCancelRequest: false, canRecall: false, canReceive: false } })]));
+    setup();
+    await screen.findByRole("link", { name: /^Fix/ });
+    expect(screen.queryByRole("button", { name: /^Retry/ })).toBeNull();
+  });
+
+  it("2c. no Retry without add permission", async () => {
+    perms.add = false;
+    api.attention.mockResolvedValue(page([failed()]));
+    setup();
+    await screen.findByRole("link", { name: /^Fix/ });
+    expect(screen.queryByRole("button", { name: /^Retry/ })).toBeNull();
+  });
+
+  it("3. Check again calls check once, announces Booked and refetches", async () => {
+    api.attention.mockResolvedValue(page([stalled()]));
+    api.check.mockResolvedValue({ result: "adopted", httpStatus: 200, message: "ok", shipment: stalled() });
+    setup();
+
+    const btn = await screen.findByRole("button", { name: /^Check again/ });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(await screen.findByText(/Booked/)).toBeInTheDocument();
+    expect(api.check).toHaveBeenCalledTimes(1);
+    expect(api.check).toHaveBeenCalledWith("s-stalled");
+    await waitFor(() => expect(api.attention).toHaveBeenCalledTimes(2));
+  });
+
+  it("3b. a 202 announces Already being checked", async () => {
+    api.attention.mockResolvedValue(page([unknown()]));
+    api.check.mockResolvedValue({ result: "checking", httpStatus: 202, message: "busy" });
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Check again/ }));
+    expect(await screen.findByText(/Already being checked/)).toBeInTheDocument();
+  });
+
+  it("3c. a 429 disables the button with a countdown", async () => {
+    api.attention.mockResolvedValue(page([unknown()]));
+    api.check.mockRejectedValue({
+      response: { status: 429, data: { code: "REFRESH_TOO_SOON", message: "soon", data: { retryAt: new Date(Date.now() + 42_000).toISOString() } } },
+    });
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Check again/ }));
+    const waiting = await screen.findByRole("button", { name: /Check again.* in \d+ s/ });
+    expect(waiting).toBeDisabled();
+  });
+
+  it("3d. the local rate limit uses its own sentence", async () => {
+    api.attention.mockResolvedValue(page([unknown()]));
+    api.check.mockRejectedValue({ response: { status: 503, data: { code: "RATE_LIMITED_LOCAL", message: "raw" } } });
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Check again/ }));
+    expect(await screen.findByText(/Too many Steadfast requests at once/)).toBeInTheDocument();
+  });
+
+  it("3e. unknown rows show the time and the tries", async () => {
+    api.attention.mockResolvedValue(page([unknown()]));
+    setup();
+    await screen.findByText("SL-unknown");
+    expect(screen.getByText(/3 tries/)).toBeInTheDocument();
+  });
+
+  it("4. Exception: Refresh calls refresh; without canRefresh there is no button", async () => {
+    api.attention.mockResolvedValue(page([exception()]));
+    api.refresh.mockResolvedValue({ shipment: exception(), eventsAdded: 0, trackingFetchedAt: null });
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Refresh/ }));
+    expect(api.refresh).toHaveBeenCalledWith("s-exception");
+    expect(await screen.findByText(/Updated just now/)).toBeInTheDocument();
+  });
+
+  it("4b. no Refresh without canRefresh", async () => {
+    api.attention.mockResolvedValue(page([item("exception", { actions: { canRefresh: false, canRetry: false, canCancelRequest: false, canRecall: false, canReceive: false } })]));
+    setup();
+    await screen.findByText("SL-exception");
+    expect(screen.queryByRole("button", { name: /^Refresh/ })).toBeNull();
+  });
+
+  it("5. the provider cancel request links to the portal safely", async () => {
+    api.attention.mockResolvedValue(page([cancel()]));
+    setup();
+    const link = await screen.findByRole("link", { name: /Open Steadfast portal/ });
+    expect(link).toHaveAttribute("href", "https://steadfast.com.bd/login");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText(/Customer not reachable/)).toBeInTheDocument();
+    expect(screen.getByText(/Called twice/)).toBeInTheDocument();
+  });
+
+  it("6. the reason filter has a name and sends reason", async () => {
+    api.attention.mockResolvedValue(page([unknown()]));
+    setup();
+    await screen.findByText("SL-unknown");
+    fireEvent.change(screen.getByRole("combobox", { name: "Reason" }), { target: { value: "unknown" } });
+    await waitFor(() => expect(api.attention.mock.lastCall![0]).toMatchObject({ reason: "unknown" }));
+    expect(screen.getByTestId("location").textContent).toContain("reason=unknown");
+  });
+
+  it("7. empty says All clear; the error offers Try again", async () => {
+    api.attention.mockResolvedValueOnce(page([]));
+    setup();
+    expect(await screen.findByText("All clear")).toBeInTheDocument();
+    expect(screen.getByText(/Nothing needs attention/)).toBeInTheDocument();
+  });
+
+  it("7b. a load error shows Try again that refetches", async () => {
+    api.attention.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce(page([failed()]));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("SL-failed")).toBeInTheDocument();
+  });
+
+  it("7c. a refetch error keeps the rows", async () => {
+    api.attention.mockResolvedValueOnce(page([failed()])).mockRejectedValueOnce(new Error("boom"));
+    setup();
+    await screen.findByText("SL-failed");
+    fireEvent.click(screen.getByRole("button", { name: "Reload the list" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("SL-failed")).toBeInTheDocument();
+  });
+
+  it("8. Open sets ?shipment= and shows the detail modal", async () => {
+    api.attention.mockResolvedValue(page([stalled()]));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Open/ }));
+    expect(screen.getByTestId("location").textContent).toContain("shipment=s-stalled");
+    expect(await screen.findByRole("dialog", { name: "Shipment s-stalled" })).toBeInTheDocument();
+  });
+
+  it("11. mobile renders cards with the reason chip and the same actions", async () => {
+    mobile.value = true;
+    api.attention.mockResolvedValue(page([failed(), stalled(), exception(), cancel()]));
+    setup();
+    const card = (await screen.findByText("SL-failed")).closest("article")!;
+    expect(within(card).getByText("Booking failed")).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: /^Fix/ })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: /^Retry/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Check again/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Refresh SL-exception/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open Steadfast portal/ })).toBeInTheDocument();
+  });
+});
+
+describe("Needs Attention route", () => {
+  const renderRoute = (path: string) => {
+    localStorage.setItem("accessToken", "t");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <AppWrapper>
+          <MemoryRouter initialEntries={[path]}>
+            <Suspense fallback={<p>loading page</p>}>
+              <Routes>
+                {courierV2Routes}
+                <Route path="/unauthorized" element={<p>403 Unauthorized</p>} />
+              </Routes>
+            </Suspense>
+          </MemoryRouter>
+        </AppWrapper>
+      </QueryClientProvider>,
+    );
+  };
+
+  beforeEach(() => {
+    api.attention.mockResolvedValue(page([]));
+    auth.courierV2 = true;
+    auth.edit = true;
+  });
+  afterEach(() => localStorage.removeItem("accessToken"));
+
+  it("9. courierV2 off shows the FeatureGate text", async () => {
+    auth.courierV2 = false;
+    renderRoute("/courier/attention");
+    expect(await screen.findByText("Steadfast shipping is not configured")).toBeInTheDocument();
+    expect(api.attention).not.toHaveBeenCalled();
+  });
+
+  it("9b. view-only lands on the 403 view", async () => {
+    auth.edit = false;
+    renderRoute("/courier/attention");
+    expect(await screen.findByText("403 Unauthorized")).toBeInTheDocument();
+  });
+
+  it("9c. with edit it renders the Needs Attention page", async () => {
+    renderRoute("/courier/attention");
+    expect(await screen.findByRole("heading", { name: "Needs Attention" })).toBeInTheDocument();
+  });
+});

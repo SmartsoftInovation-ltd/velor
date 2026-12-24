@@ -237,6 +237,7 @@ describe("Courier group (courierV2)", () => {
     expect(pages("Courier")).toEqual([
       ["Ready to Ship", "/courier/ready"],
       ["Shipments", "/courier/shipments"],
+      ["Needs Attention", "/courier/attention"],
       ["Courier Settings", "/courier/settings"],
       ["Courier Return List", "/courier-return-list"],
     ]);
@@ -266,6 +267,35 @@ describe("Courier group (courierV2)", () => {
       ["Ready to Ship", "/courier/ready"],
       ["Shipments", "/courier/shipments"],
     ]);
+  });
+
+  it("shows Needs Attention only with courier-delivery:edit", () => {
+    const asUser = (canEdit: boolean) => {
+      auth.value = {
+        ...ownerAuth,
+        isSuperAdmin: false,
+        isOwner: false,
+        features: { courierV2: true },
+        can: (m: string, a: string) => m === "courier-delivery" && (a === "view" || (canEdit && a === "edit")),
+      };
+    };
+    asUser(true);
+    expect(pages("Courier")).toEqual([
+      ["Ready to Ship", "/courier/ready"],
+      ["Shipments", "/courier/shipments"],
+      ["Needs Attention", "/courier/attention"],
+    ]);
+    asUser(false);
+    expect(pages("Courier")).toEqual([
+      ["Ready to Ship", "/courier/ready"],
+      ["Shipments", "/courier/shipments"],
+    ]);
+  });
+
+  it("shows no Needs Attention link without courierV2", () => {
+    auth.value = { ...ownerAuth, features: { courierV2: false } };
+    const all = websiteItems().flatMap((i) => i.subItems ?? []).map((s) => s.path);
+    expect(all).not.toContain("/courier/attention");
   });
 
   it("shows no Shipments link without courierV2", () => {

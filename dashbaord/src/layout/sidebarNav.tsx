@@ -38,7 +38,7 @@ import {
 // ---------- TYPES ----------
 // `action` defaults to "view". Set to "add" for "Create/Add X" links so they
 // only show when the user has add permission (not just view).
-export type ItemAction = "view" | "add";
+export type ItemAction = "view" | "add" | "edit";
 
 export type SubSubItem = {
   name: string;
@@ -860,6 +860,7 @@ const courierV2Item: NavItem = {
   subItems: [
     { name: "Ready to Ship", path: "/courier/ready", module: PERMISSIONS.COURIER_DELIVERY, pro: false },
     { name: "Shipments", path: "/courier/shipments", module: PERMISSIONS.COURIER_DELIVERY, pro: false },
+    { name: "Needs Attention", path: "/courier/attention", module: PERMISSIONS.COURIER_DELIVERY, action: "edit", pro: false },
     { name: "Courier Settings", path: "/courier/settings", module: PERMISSIONS.COURIER_MERCHANT, pro: false },
     { name: "Courier Return List", path: "/courier-return-list", module: PERMISSIONS.COURIER_RETURN, pro: false },
   ],

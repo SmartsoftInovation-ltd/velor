@@ -5,6 +5,7 @@ import FeatureGate from "../components/routes/FeatureGate";
 
 const ReadyToShip = lazy(() => import("../pages/Courier/ReadyToShip"));
 const Shipments = lazy(() => import("../pages/Courier/Shipments"));
+const NeedsAttention = lazy(() => import("../pages/Courier/NeedsAttention"));
 const CourierSettingsPage = lazy(() => import("../pages/Courier/CourierSettingsPage"));
 
 // Steadfast v2 screens: each needs the courierV2 flag and its own permission.
@@ -25,6 +26,14 @@ export const courierV2Routes = (
       element={
         <ProtectedRoute module="courier-delivery" action="view">
           <FeatureGate feature="courierV2" label="Steadfast shipping"><Shipments /></FeatureGate>
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/courier/attention"
+      element={
+        <ProtectedRoute module="courier-delivery" action="edit">
+          <FeatureGate feature="courierV2" label="Steadfast shipping"><NeedsAttention /></FeatureGate>
         </ProtectedRoute>
       }
     />

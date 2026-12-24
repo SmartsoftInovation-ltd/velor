@@ -1,6 +1,7 @@
 import { PILL } from "../tables/OrderTable/orderMeta";
+import type { CourierError } from "./api";
 import type {
-  CourierErrorCode, ShipmentBucket, ShipmentStatus, SteadfastReturnStatus, SteadfastStatus,
+  CheckResult, CourierErrorCode, ShipmentBucket, ShipmentStatus, SteadfastReturnStatus, SteadfastStatus,
 } from "./types";
 
 export { PILL };
@@ -142,3 +143,33 @@ export const courierErrorText = (code?: string | null, fallback?: string): strin
 
 // Order statuses a shipment can be booked from (mirrors the backend's BOOKABLE_ORDER_STATUSES)
 export const BOOKABLE_STATUSES = ["Confirmed", "Packaging", "CourierPending"] as const;
+
+/** What a check or "Check again" answered, in one short line */
+export const checkText = (r: CheckResult): string => {
+  if (r.httpStatus === 202) return "Already being checked";
+  if (r.result === "adopted" || r.result === "retried_booked") return "Booked";
+  if (r.result === "failed") return "Booking failed";
+  const status = r.shipment?.status;
+  if (!status || status === "booking" || status === "unknown_booking") return "Still checking with Steadfast";
+  return shipmentStatusMeta(status).label;
+};
+
+/** One refresh or check per shipment per minute, the server's own gap */
+export const REFRESH_GAP_MS = 60000;
+
+/** When a 429 says the shipment can be asked again (a minute from now when it names no time) */
+export const retryAtOf = (e: CourierError): number => {
+  const at = typeof e.data?.retryAt === "string" ? Date.parse(e.data.retryAt) : NaN;
+  return Number.isNaN(at) ? Date.now() + REFRESH_GAP_MS : at;
+};
+
+/** A courier error as one sentence: the server's own reasons for a refused action, else our text for its code */
+export const problemText = (e: CourierError): string => {
+  if (e.code === "SHIPMENT_NOT_ELIGIBLE" && Array.isArray(e.data?.reasons)) {
+    const messages = (e.data.reasons as unknown[])
+      .map((r) => (r && typeof (r as { message?: unknown }).message === "string" ? (r as { message: string }).message : null))
+      .filter((m): m is string => Boolean(m));
+    if (messages.length) return messages.join(" ");
+  }
+  return courierErrorText(e.code, e.message);
+};
