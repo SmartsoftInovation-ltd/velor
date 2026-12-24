@@ -144,6 +144,19 @@ describe("courier poll scheduler", () => {
     expect((await run()).queued).toBe(1);
   });
 
+  it("F11: with the real enqueueSync, a second run right after queues nothing for the same shipments", async () => {
+    const real = jest.requireActual("../../src/queues/courier.queue").enqueueSync;
+    const ids = [await make(A), await make(B)];
+    const first = await run({ enqueue: real });
+    expect(first.queued).toBe(2);
+    await testRedis().del(LOCK_KEY);
+    const second = await run({ enqueue: real });
+    expect(second).toMatchObject({ result: "done", queued: 0 });
+    const docs = await Shipment.collection.find({ _id: { $in: ids.map((i) => new mongoose.Types.ObjectId(i)) } }).toArray();
+    docs.forEach((d) => expect(d.sync.nextPollAt.getTime()).toBe(NOW.getTime() + 15 * MIN));
+    await courierQueue.obliterate({ force: true });
+  });
+
   it("callsAllowed: the shared rule", () => {
     expect(callsAllowed({ authStatus: "ok" }, NOW)).toBe(true);
     expect(callsAllowed({ authStatus: "unknown" }, NOW)).toBe(true);
