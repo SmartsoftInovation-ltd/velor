@@ -2,6 +2,7 @@
 
 const cron = require("node-cron");
 const TenantSettings = require("../models/platform/tenantSettings.model");
+const { acquireCronLock } = require("./cronLock");
 const { runAsPlatform, runForTenant } = require("../tenancy/context");
 const settings = require("../settings/settings.service");
 const { createPauseStore } = require("../service/couriers/courierPauseStore");
@@ -59,8 +60,7 @@ async function probeProviderSuspension({
   let result = "idle";
   try {
     if (await pauseStore.getProviderSuspension("steadfast")) {
-      const locked = await redis.set(LOCK_KEY, "1", "EX", LOCK_SECONDS, "NX");
-      if (locked !== "OK") {
+      if (!(await acquireCronLock(LOCK_KEY, LOCK_SECONDS, { redis }))) {
         result = "locked";
       } else {
         result = "no_tenant";

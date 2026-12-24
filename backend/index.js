@@ -12,6 +12,7 @@ const { scheduleTempCleanup } = require("./src/jobs/cleanTempFiles.job");
 const { scheduleAuditLogPurge } = require("./src/jobs/purgeAuditLogs.job");
 const { schedulePaymentReconcile } = require("./src/jobs/reconcilePayments.job");
 const { scheduleProviderProbe } = require("./src/jobs/courierProviderProbe.job");
+const { scheduleReconcileSweep } = require("./src/jobs/courierReconcileSweep.job");
 const {
   startSettingsInvalidationListener,
 } = require("./src/settings/settings.service");
@@ -31,6 +32,7 @@ dbConnect()
     scheduleAuditLogPurge();
     schedulePaymentReconcile();
     scheduleProviderProbe();
+    scheduleReconcileSweep();
     startSettingsInvalidationListener().catch((err) =>
       console.error("Settings invalidation listener failed:", err.message),
     );
