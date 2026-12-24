@@ -14,6 +14,8 @@ import OrderStatus from "../../components/tables/OrderTable/OrderStatus";
 import { ChannelTag, PaymentPill } from "../../components/tables/OrderTable/orderUi";
 import { Field, ItemsTable, Section, Totals } from "../../components/order/OrderViewParts";
 import OrderStickerModal from "../../components/tables/OrderTable/OrderStickerModal";
+import ShipmentPanel from "../../components/courier/ShipmentPanel";
+import { useFeature } from "../../components/routes/FeatureGate";
 
 const when = (date?: string | null) => (date ? moment(date).format("DD MMM YYYY, HH:mm") : undefined);
 const SOFT = "shine inline-flex h-9 items-center gap-2 rounded px-3 text-sm font-medium transition-all active:scale-95 bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10";
@@ -23,6 +25,7 @@ const OrderView = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [stickerOpen, setStickerOpen] = useState(false);
+  const courierV2 = useFeature("courierV2");
 
   const { data: order, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["order", id],
@@ -160,10 +163,17 @@ const OrderView = () => {
             <dl>
               <Field label="Option" value={order.deliveryCharge?.name} />
               <Field label="Charge" value={order.deliveryCharge ? `৳${order.deliveryCharge.deliveryCharge}` : undefined} />
-              <Field label="Courier" value={order.courier?.name} />
-              <Field label="Tracking ID" value={order.courier?.trackingId} mono />
-              <Field label="Courier status" value={order.courier?.name ? order.courier?.status : undefined} />
+              {courierV2 ? null : (
+                <>
+                  <Field label="Courier" value={order.courier?.name} />
+                  <Field label="Tracking ID" value={order.courier?.trackingId} mono />
+                  <Field label="Courier status" value={order.courier?.name ? order.courier?.status : undefined} />
+                </>
+              )}
             </dl>
+            {courierV2 ? (
+              <ShipmentPanel orderId={order._id} invoiceId={order.invoiceId} orderStatus={order.orderStatus} onPrintSticker={() => setStickerOpen(true)} />
+            ) : null}
           </Section>
 
           <Section title="Order info" icon={<FaInfoCircle className="size-3.5" />}>
