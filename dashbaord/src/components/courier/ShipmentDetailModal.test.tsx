@@ -240,6 +240,26 @@ describe("ShipmentPanel View timeline", () => {
     expect(screen.getByRole("button", { name: "View timeline" })).toHaveFocus();
   });
 
+  it("closes a pasted ?shipment= link in place, keeping the page", async () => {
+    api.byOrder.mockResolvedValue({ items: [shipment()] });
+    api.shipment.mockResolvedValue(shipment());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[`/orderdetails/order-1?shipment=${ID}&tab=info`]}>
+          <Routes>
+            <Route path="/orderdetails/:id" element={<><ShipmentPanel orderId={ORDER} orderStatus="Confirmed" /><Search /></>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("dialog", { name: "Shipment SL-1001" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Shipment SL-1001" })).toBeNull();
+    expect(screen.getByTestId("search")).toHaveTextContent("?tab=info");
+  });
+
   it("has no View timeline without a shipment", async () => {
     api.byOrder.mockResolvedValue({ items: [] });
     renderPanel();

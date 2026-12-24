@@ -10,6 +10,7 @@ import { taka } from "../../tables/OrderTable/orderMeta";
 import { courierApi, courierErrorOf } from "../api";
 import { ck } from "../queryKeys";
 import { courierErrorText } from "../shipmentMeta";
+import { useFocusTrap } from "../useFocusTrap";
 import type { BookOverrides, BookResult, BookingPreview, DeliveryType, EligibilityReason, FieldErrors, Shipment } from "../types";
 import {
   ADDRESS_MAX, NOTE_MAX, clientErrors, codChanged, fieldMessage, initialForm, overridesFrom,
@@ -82,39 +83,6 @@ const problemFor = (status: number | null, code: string | null, message: string,
     return { text: `Steadfast has paused bookings: ${data.alert}. We'll try again automatically.`, blocks };
   }
   return { text: courierErrorText(code, message), blocks };
-};
-
-/**
- * Keeps Tab inside the dialog: Modal shows the panel but does not trap focus itself.
- * Listens on this dialog only, and ignores keys from a dialog nested in it, so a modal
- * stacked on top (the sticker) keeps its own Tab order.
- */
-const useFocusTrap = (inside: MutableRefObject<HTMLElement | null>) => {
-  useEffect(() => {
-    const dialog = inside.current?.closest<HTMLElement>('[role="dialog"]');
-    if (!dialog) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Tab") return;
-      const from = event.target instanceof Element ? event.target.closest('[role="dialog"]') : null;
-      if (from !== dialog) return;
-      const items = [...dialog.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )];
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (event.shiftKey && active === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    dialog.addEventListener("keydown", onKey);
-    return () => dialog.removeEventListener("keydown", onKey);
-  }, [inside]);
 };
 
 export default function BookOrderModal(props: Props) {

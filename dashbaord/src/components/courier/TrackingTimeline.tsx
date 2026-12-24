@@ -1,8 +1,9 @@
 import { useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import moment from "moment";
 import { courierApi } from "./api";
 import { ck } from "./queryKeys";
+import DateTimeStamp from "./DateTimeStamp";
+import { QUIET_BUTTON } from "./courierUi";
 import { providerStatusLabel, shipmentStatusMeta } from "./shipmentMeta";
 import type { ShipmentEvent } from "./types";
 
@@ -20,19 +21,6 @@ const sourceChip = (e: ShipmentEvent): string => {
   return e.source;
 };
 
-const QUIET = "shine inline-flex h-8 items-center rounded bg-gray-100 px-2.5 text-xs font-medium text-gray-700 transition-[color,background-color,transform] hover:bg-gray-200 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10";
-
-const Stamp = ({ iso }: { iso: string }) => {
-  const m = moment(iso);
-  if (!m.isValid()) return <span className="text-xs text-gray-500">—</span>;
-  return (
-    <time dateTime={iso} className="block w-24 shrink-0">
-      <span className="block text-xs font-semibold text-gray-600 dark:text-gray-300">{m.format("DD MMM YYYY")}</span>
-      <span className="block text-[11px] text-gray-400 dark:text-gray-500">{m.format("hh:mm:ss A")}</span>
-    </time>
-  );
-};
-
 const Row = ({ event }: { event: ShipmentEvent }) => {
   const status = event.status ? shipmentStatusMeta(event.status) : null;
   const provider = event.providerStatus ? providerStatusLabel(event.providerStatus) : null;
@@ -42,7 +30,7 @@ const Row = ({ event }: { event: ShipmentEvent }) => {
         aria-hidden="true"
         className={`absolute left-0 top-4 size-[11px] rounded-full ring-2 ring-white dark:ring-gray-900 ${status ? status.dot : "bg-gray-300 dark:bg-gray-600"}`}
       />
-      <Stamp iso={event.occurredAt} />
+      <DateTimeStamp iso={event.occurredAt} className="block w-24 shrink-0 text-xs text-gray-500" dateClassName="font-semibold text-gray-600 dark:text-gray-300" />
       <div className="min-w-0 flex-1 space-y-1">
         {status || provider ? (
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -74,10 +62,10 @@ const TrackingTimeline = ({ shipmentId, limit = 20 }: Props) => {
     staleTime: 15000,
   });
 
-  // The API gives oldest first
+  // The API gives oldest first; reversing before the (stable) sort keeps rows that share a time newest first too
   const rows = useMemo(() => {
     const items = (data?.items ?? []).filter((e) => showInternal || !isInternal(e));
-    return [...items].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
+    return [...items].reverse().sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
   }, [data, showInternal]);
   const shown = showAll ? rows : rows.slice(0, limit);
 
@@ -98,7 +86,7 @@ const TrackingTimeline = ({ shipmentId, limit = 20 }: Props) => {
     body = (
       <div className="flex flex-wrap items-center gap-3 py-2 text-sm">
         <p className="text-error-600 dark:text-error-400">Could not load the timeline.</p>
-        <button type="button" className={QUIET} onClick={() => refetch()}>Try again</button>
+        <button type="button" className={QUIET_BUTTON} onClick={() => refetch()}>Try again</button>
       </div>
     );
   } else if (rows.length === 0) {
@@ -110,7 +98,7 @@ const TrackingTimeline = ({ shipmentId, limit = 20 }: Props) => {
           {shown.map((e) => <Row key={e.id} event={e} />)}
         </ol>
         {!showAll && rows.length > limit ? (
-          <button type="button" className={`${QUIET} mt-1`} onClick={() => setShowAll(true)}>
+          <button type="button" className={`${QUIET_BUTTON} mt-1`} onClick={() => setShowAll(true)}>
             Show all ({rows.length})
           </button>
         ) : null}

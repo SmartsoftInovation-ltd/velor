@@ -11,10 +11,11 @@ import { usePermission } from "../../hooks/usePermission";
 import { courierApi } from "./api";
 import { ck } from "./queryKeys";
 import BookOrderModal from "./booking/BookOrderModal";
-import ShipmentDetailModal, { useShipmentParam } from "./ShipmentDetailModal";
+import ShipmentDetailModal from "./ShipmentDetailModal";
+import { useShipmentParam } from "./useShipmentParam";
+import { QUIET_BUTTON } from "./courierUi";
 import { BOOKABLE_STATUSES, PILL, providerStatusLabel, shipmentStatusMeta } from "./shipmentMeta";
 
-const QUIET = "inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-all active:scale-95 bg-gray-100 text-gray-700 hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10";
 const PRIMARY = "inline-flex h-9 items-center gap-2 rounded bg-accent-500 px-3 text-sm font-semibold text-white transition-all hover:bg-accent-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500";
 
 type Props = {
@@ -100,7 +101,7 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
     body = (
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <p className="text-error-600 dark:text-error-400">Could not load the shipment.</p>
-        <button type="button" className={QUIET} onClick={() => refetch()}>Try again</button>
+        <button type="button" className={QUIET_BUTTON} onClick={() => refetch()}>Try again</button>
       </div>
     );
   } else if (!latest || latest.status === "cancelled") {
@@ -148,7 +149,7 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
               value={
                 <span className="inline-flex items-center gap-2">
                   {code}
-                  <button type="button" className={QUIET} aria-label="Copy tracking code" onClick={() => copy(code)}>
+                  <button type="button" className={QUIET_BUTTON} aria-label="Copy tracking code" onClick={() => copy(code)}>
                     {copyNote === "Copied" ? <FaCheck className="size-3" aria-hidden="true" /> : <FaRegCopy className="size-3" aria-hidden="true" />}
                     Copy
                   </button>
@@ -184,7 +185,7 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
               <button type="button" className={PRIMARY} onClick={() => setModal({ retryShipmentId: latest.id })}>Retry</button>
             ) : null}
             {code && onPrintSticker ? (
-              <button type="button" className={QUIET} onClick={onPrintSticker}>
+              <button type="button" className={QUIET_BUTTON} onClick={onPrintSticker}>
                 <TbSticker2 className="size-4" aria-hidden="true" /> Print sticker
               </button>
             ) : null}

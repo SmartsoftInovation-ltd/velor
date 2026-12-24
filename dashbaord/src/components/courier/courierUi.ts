@@ -1,0 +1,2 @@
+// Small gray button shared by the courier panels (Copy, Try again, Show all, Close)
+export const QUIET_BUTTON = "shine inline-flex h-8 items-center gap-1.5 rounded bg-gray-100 px-2.5 text-xs font-medium text-gray-700 transition-[color,background-color,transform] hover:bg-gray-200 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10";
