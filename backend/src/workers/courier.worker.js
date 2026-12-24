@@ -22,6 +22,7 @@ const { onShutdown } = require("@/lib/gracefulShutdown");
 const { customError } = require("@/lib/CustomError");
 const Shipment = require("@/models/shipment.model");
 const shipmentService = require("@/service/couriers/shipment.service");
+const bulkBooking = require("@/service/couriers/bulkBooking.service");
 
 // Boot sequence of the process. The dependencies are injectable so a test can run it
 // without a database, a worker or signal handlers.
@@ -95,6 +96,8 @@ const processReconcileJob = async (
 
   if (TERMINAL.includes(result)) {
     await Shipment.updateOne({ _id: shipmentId }, { $set: { "reconcile.nextAt": null } });
+    // A bulk shipment settled later moves its batch item out of "checking" (Rulings)
+    if (shipment?.batch) await bulkBooking.recordReconciled(shipment);
     return { result };
   }
 
@@ -105,8 +108,13 @@ const processReconcileJob = async (
   return { result };
 };
 
+// One chunk of a bulk booking. Job data is ids only: the batch holds the orders.
+const processBulkChunkJob = (job, { process = bulkBooking.processBulkChunk } = {}) =>
+  process(job.data.batchId, { chunk: job.data.chunk, round: job.data.round });
+
 const processCourierJob = (job) => {
   if (job.name === "reconcile") return processReconcileJob(job);
+  if (job.name === "bulk-chunk") return processBulkChunkJob(job);
   return Promise.reject(new Error(`Unknown courier job ${job.name}`));
 };
 
@@ -129,4 +137,6 @@ function startCourierWorker(options = {}) {
   return worker;
 }
 
-module.exports = { bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob };
+module.exports = {
+  bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob, processBulkChunkJob,
+};

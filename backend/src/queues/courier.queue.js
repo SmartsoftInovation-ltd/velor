@@ -61,6 +61,28 @@ const scheduleReconcile = async (
   }
 };
 
+// One job per chunk and round. BullMQ rejects ":" in custom ids (Sprint 3 Ruling); the id also
+// keeps a second enqueue of the same chunk from adding a second job.
+const bulkChunkJobId = (batchId, round, chunk) => `bulk-${batchId}-${round}-${chunk}`;
+
+/**
+ * Enqueues one bulk-chunk job per distinct chunk of the given round, in the batch's tenant.
+ * Job data is ids only. Unlike scheduleReconcile this THROWS: H4 and H6 must answer 502 when
+ * the batch could not be queued (Rulings).
+ */
+const enqueueBulkChunks = async (batch, round) => {
+  const chunks = [...new Set(batch.items.filter((i) => (i.round ?? 0) === round).map((i) => i.chunk))]
+    .sort((a, b) => a - b);
+  const batchId = String(batch._id);
+  const run = async () => {
+    for (const chunk of chunks) {
+      await courierQueue.add("bulk-chunk", { batchId, chunk, round }, { jobId: bulkChunkJobId(batchId, round, chunk) });
+    }
+  };
+  const tenantId = batch.tenantId || getTenantId();
+  await (tenantId ? runForTenant(tenantId, run) : run());
+};
+
 module.exports = {
   courierQueue,
   COURIER_QUEUE_NAME,
@@ -69,4 +91,6 @@ module.exports = {
   reconcileDelayMs,
   reconcileJobId,
   scheduleReconcile,
+  bulkChunkJobId,
+  enqueueBulkChunks,
 };
