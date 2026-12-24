@@ -12,7 +12,8 @@ const UNKNOWN_AFTER_MS = 30 * 60000;
 const STALE_AFTER_MS = 45 * 24 * 3600000;
 const FINAL = Shipment.FINAL_STATUSES;
 const { ATTENTION_REASONS } = require("./attentionReasons");
-const DONE_CANCEL_VERIFY = ["approved", "rejected"];
+// A request Steadfast approved or rejected, or one that left its list ("closed"), needs no one
+const DONE_CANCEL_VERIFY = ["approved", "rejected", "closed"];
 
 const oid = (id) => new mongoose.Types.ObjectId(String(id));
 const createdRange = (from, to) => dateRangeMatch({ from, to });

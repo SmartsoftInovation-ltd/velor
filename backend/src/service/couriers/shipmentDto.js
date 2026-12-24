@@ -20,6 +20,15 @@ const providerCancelRequestOf = (r) =>
 // behind actions.canRefresh and the H12 refresh itself.
 const isRefreshable = (s) => Boolean(s.active && s.consignmentId && !PRE_BOOKING.includes(s.status));
 
+// The one recall rule (H15): an undelivered parcel with no request and no return under way. The
+// permission and the provider capability are checked by the caller; the service adds `active`.
+const isRecallable = (s) => RECALLABLE.includes(s.status) && !s.returnRequest && !s.returnProgress;
+
+// The one stock-in rule (H16): a parcel that came back (cancelled or part-delivered, or a completed
+// recall) and has not been received yet.
+const isReceivable = (s) =>
+  !s.returnReceivedAt && (["cancelled", "partially_delivered"].includes(s.status) || s.returnRequest?.status === "completed");
+
 // Server-side action rules; the dashboard only shows what these allow.
 const actionsOf = (s, provider, can) => {
   const caps = provider.capabilities();
@@ -27,10 +36,7 @@ const actionsOf = (s, provider, can) => {
     canRefresh: isRefreshable(s) && Boolean(can("courier-delivery", "edit")),
     canRetry: s.status === "failed" && Boolean(can("courier-delivery", "add")),
     canCancelRequest: s.status === "booked" && !s.cancelRequest && Boolean(can("courier-delivery", "edit")),
-    canRecall: Boolean(
-      caps.returnRequest === "recall" && RECALLABLE.includes(s.status) && !s.returnRequest && !s.returnProgress
-        && can("courier-return", "add"),
-    ),
+    canRecall: Boolean(caps.returnRequest === "recall" && isRecallable(s) && can("courier-return", "add")),
     // Stock-in of a returned parcel arrives in Sprint 5
     canReceive: false,
   };
@@ -81,4 +87,4 @@ const toEventDto = (event) => ({
   actor: event.actor ? { id: str(event.actor.userId), name: event.actor.name ?? null } : null,
 });
 
-module.exports = { toShipmentDto, toEventDto, isRefreshable };
+module.exports = { toShipmentDto, toEventDto, isRefreshable, isRecallable, isReceivable };

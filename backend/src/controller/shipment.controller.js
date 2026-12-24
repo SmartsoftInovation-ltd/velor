@@ -14,6 +14,7 @@ const { toShipmentDto, toEventDto, isRefreshable } = require("../service/courier
 const { getProvider } = require("../service/couriers/providers");
 const shipmentSync = require("../service/couriers/shipmentSync.service");
 const shipmentQuery = require("../service/couriers/shipmentQuery.service");
+const courierReturn = require("../service/couriers/courierReturn.service");
 const { getTenantId } = require("../tenancy/context");
 
 const can = (req) => (moduleName, action) => hasPermission(req.user, moduleName, action);
@@ -299,4 +300,32 @@ exports.retryFailed = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.ACCEPTED, "Retrying the failed orders", {
     batchId: String(batch._id), total: accepted, accepted, skipped: [], round: batch.round,
   });
+});
+
+// @desc  H14: record a cancel request (local only; the seller cancels in the Steadfast portal)
+exports.cancelRequest = asynchandeler(async (req, res) => {
+  const { shipment, instructions } = await courierReturn.requestCancel(req.params.id, { actor: actorOf(req), reason: req.body.reason });
+  logAudit({
+    req,
+    action: "CREATE",
+    entityType: "courier-cancel-request",
+    entityId: shipment._id,
+    entityLabel: shipment.invoice,
+    after: { shipmentId: String(shipment._id), reasonLength: req.body.reason.length },
+  });
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Cancel request recorded", { shipment: dto(req, shipment), instructions });
+});
+
+// @desc  H15: ask Steadfast to bring an undelivered parcel back
+exports.recall = asynchandeler(async (req, res) => {
+  const { shipment, outcome } = await courierReturn.requestRecall(req.params.id, { actor: actorOf(req), reason: req.body.reason });
+  logAudit({
+    req,
+    action: "CREATE",
+    entityType: "courier-recall",
+    entityId: shipment._id,
+    entityLabel: shipment.invoice,
+    after: { shipmentId: String(shipment._id), outcome, reasonLength: req.body.reason.length },
+  });
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Recall requested", { shipment: dto(req, shipment), outcome });
 });

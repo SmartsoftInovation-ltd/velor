@@ -25,6 +25,7 @@ const shipmentService = require("@/service/couriers/shipment.service");
 const shipmentSync = require("@/service/couriers/shipmentSync.service");
 const bulkBooking = require("@/service/couriers/bulkBooking.service");
 const courierWebhook = require("@/service/couriers/courierWebhook.service");
+const courierReturn = require("@/service/couriers/courierReturn.service");
 
 // Boot sequence of the process. The dependencies are injectable so a test can run it
 // without a database, a worker or signal handlers.
@@ -169,7 +170,30 @@ const processWebhookJob = async (job, { process = courierWebhook.processWebhookE
   return { result };
 };
 
+// Codes that mean "the store can't call Steadfast right now": the nightly job ends quietly and runs
+// again tomorrow. Anything else (Steadfast down, a bug) fails the job so BullMQ retries it.
+const SYNC_DEFERRED_CODES = [
+  "COURIER_NOT_CONFIGURED", "COURIER_DISABLED", "COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED",
+  "COURIER_SUSPENDED",
+];
+
+// The nightly per-tenant syncs: job data is {} plus the tenant. Only counts are returned.
+const processTenantSyncJob = async (job, { run }) => {
+  try {
+    return { result: "done", ...(await run()) };
+  } catch (err) {
+    if (err instanceof customError && SYNC_DEFERRED_CODES.includes(err.code)) return { result: "deferred", code: err.code };
+    console.warn(`[Courier:${job.name}] job failed`);
+    throw err;
+  }
+};
+
+const processReturnsSyncJob = (job, { run = courierReturn.syncReturnRequests } = {}) => processTenantSyncJob(job, { run });
+const processParcelStatesSyncJob = (job, { run = courierReturn.syncParcelStates } = {}) => processTenantSyncJob(job, { run });
+
 const processCourierJob = (job) => {
+  if (job.name === "returns-sync") return processReturnsSyncJob(job);
+  if (job.name === "parcel-states-sync") return processParcelStatesSyncJob(job);
   if (job.name === "webhook") return processWebhookJob(job);
   if (job.name === "sync") return processSyncJob(job);
   if (job.name === "tracking") return processTrackingJob(job);
@@ -199,4 +223,5 @@ function startCourierWorker(options = {}) {
 
 module.exports = {
   bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob, processBulkChunkJob, processSyncJob, processTrackingJob, processWebhookJob,
+  processReturnsSyncJob, processParcelStatesSyncJob,
 };

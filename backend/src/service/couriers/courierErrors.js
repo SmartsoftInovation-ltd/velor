@@ -18,8 +18,8 @@ const shipmentExists = (shipmentId, status) =>
     status,
   });
 
-const notEligible = (reasons) =>
-  withData(new customError("This order can't be booked yet.", 422, "SHIPMENT_NOT_ELIGIBLE"), { reasons });
+const notEligible = (reasons, message = "This order can't be booked yet.") =>
+  withData(new customError(message, 422, "SHIPMENT_NOT_ELIGIBLE"), { reasons });
 
 const validationFailed = (fields, { shipmentId = null, fieldSource = "local", message } = {}) =>
   withData(

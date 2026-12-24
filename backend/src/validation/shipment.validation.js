@@ -23,6 +23,9 @@ const bookOneSchema = joi.object({ orderId: objectId.required(), overrides: over
 // shipmentId: preview the retry of that failed shipment (same invoice, same inputs as H13)
 const previewSchema = bookOneSchema.keys({ shipmentId: objectId });
 const retrySchema = joi.object({ overrides: overridesSchema });
+// H14 (local note) and H15 (Steadfast's own limit is 500 characters)
+const cancelRequestSchema = joi.object({ reason: joi.string().trim().max(250).allow("").default("") });
+const returnSchema = joi.object({ reason: joi.string().trim().max(500).allow("").default("") });
 const idParamSchema = joi.object({ id: objectId.required() });
 const orderIdParamSchema = joi.object({ orderId: objectId.required() });
 // H4: up to 500 orders per batch (CourierBatch MAX_ORDERS, ADR-014)
@@ -71,5 +74,5 @@ const legacyBulkSchema = joi.object({
 module.exports = {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema, listQuerySchema, countsQuerySchema,
-  attentionQuerySchema,
+  attentionQuerySchema, cancelRequestSchema, returnSchema,
 };

@@ -8,6 +8,7 @@ const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, listQuerySchema, countsQuerySchema, attentionQuerySchema,
+  cancelRequestSchema, returnSchema,
 } = require("../../validation/shipment.validation");
 
 // Chain (Global Constraints): authGuard, authorize, validate, requireCourierV2, controller.
@@ -141,6 +142,26 @@ _.route("/:id/retry").post(
   validate(retrySchema),
   requireCourierV2,
   shipmentController.retry,
+);
+
+// H14: record a cancel request (local only: Steadfast has no cancel API)
+_.route("/:id/cancel-request").post(
+  authGuard,
+  authorize("courier-delivery", "edit"),
+  validate(idParamSchema, "params"),
+  validate(cancelRequestSchema),
+  requireCourierV2,
+  shipmentController.cancelRequest,
+);
+
+// H15: ask Steadfast to bring an undelivered parcel back
+_.route("/:id/return-request").post(
+  authGuard,
+  authorize("courier-return", "add"),
+  validate(idParamSchema, "params"),
+  validate(returnSchema),
+  requireCourierV2,
+  shipmentController.recall,
 );
 
 module.exports = _;

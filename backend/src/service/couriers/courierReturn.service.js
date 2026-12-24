@@ -1,0 +1,328 @@
+// H14 cancel request, H15 recall, and the nightly syncs of recalls, Steadfast cancel requests and
+// adopted tracking codes. Steadfast has no cancel API (ADR-004), so a cancel request is only a
+// local note plus the portal instructions. A recall is claimed locally before Steadfast is asked
+// (F18), so two clicks make one call. Runs inside a tenant; nothing here logs a body, a key or an
+// error object.
+const Order = require("../../models/order.model");
+const Shipment = require("../../models/shipment.model");
+const ShipmentEvent = require("../../models/shipmentEvent.model");
+const { customError } = require("../../lib/CustomError");
+const { withData, notEligible } = require("./courierErrors");
+const { isRecallable } = require("./shipmentDto");
+const integrationState = require("./courierIntegrationState.service");
+const shipmentService = require("./shipment.service");
+
+const PROVIDER = "steadfast";
+const PORTAL_URL = "https://steadfast.com.bd/login";
+const PORTAL_PHONE = "09678045045";
+const DUPLICATE_KEY = 11000;
+const RETURN_STATUSES = ["pending", "approved", "processing", "completed", "cancelled"];
+// An open request of Steadfast's own: anything not settled by Steadfast or closed by us
+const SETTLED_CANCEL = ["approved", "rejected", "closed"];
+const TRACKING_STATES = ["in_review", "delivery_processing"];
+
+const NOT_CANCELLABLE = { code: "NOT_CANCELLABLE", message: "Only a booked parcel that is not picked up yet can be cancelled." };
+const ALREADY_REQUESTED = { code: "CANCEL_ALREADY_REQUESTED", message: "A cancel request is already recorded." };
+const NOT_RECALLABLE = { code: "NOT_RECALLABLE", message: "Only an undelivered parcel with no open request can be recalled." };
+const CANCEL_MESSAGE = "This parcel can't be cancel-requested.";
+const RECALL_MESSAGE = "This parcel can't be recalled.";
+
+const actorOf = (actor) => (actor ? { userId: actor.id ?? null, name: actor.name ?? null } : null);
+const notFound = () => new customError("Shipment not found", 404);
+
+// The unique {shipment, dedupeKey} index makes a replay a no-op. True when a row was added.
+const addEvent = async (shipment, doc) => {
+  try {
+    await ShipmentEvent.create({ shipment: shipment._id, order: shipment.order, ...doc });
+    return true;
+  } catch (err) {
+    if (err?.code === DUPLICATE_KEY) return false;
+    throw err;
+  }
+};
+
+/**
+ * H14: records that staff asked for a cancel. Only a booked parcel with no earlier request.
+ * No call to Steadfast: the seller finishes it in the Steadfast portal.
+ */
+const requestCancel = async (id, { actor, reason = "", now = () => new Date() } = {}) => {
+  const current = await Shipment.findById(id).lean();
+  if (!current) throw notFound();
+  const refuse = (s) => {
+    if (s.status !== "booked") return notEligible([NOT_CANCELLABLE], CANCEL_MESSAGE);
+    if (s.cancelRequest) return notEligible([ALREADY_REQUESTED], CANCEL_MESSAGE);
+    return null;
+  };
+  const early = refuse(current);
+  if (early) throw early;
+
+  const at = now();
+  const done = await Shipment.updateOne(
+    { _id: current._id, status: "booked", cancelRequest: null },
+    { $set: { cancelRequest: { at, by: actor?.id ?? null, reason } } },
+  );
+  if (!done.matchedCount) {
+    // A parallel click or a status change got there first: say which rule now applies
+    const latest = await Shipment.findById(id).lean();
+    throw (latest && refuse(latest)) || notEligible([NOT_CANCELLABLE], CANCEL_MESSAGE);
+  }
+
+  await addEvent(current, {
+    type: "cancel_requested",
+    source: "staff",
+    status: "booked",
+    text: "Cancel request recorded. Cancel the parcel in the Steadfast portal.",
+    occurredAt: at,
+    dedupeKey: `cancel-requested:${at.getTime()}`,
+    actor: actorOf(actor),
+  });
+  const shipment = await Shipment.findById(current._id).populate("createdBy", "name").lean();
+  await shipmentService.notify(shipment);
+  return { shipment, instructions: { portalUrl: PORTAL_URL, phone: PORTAL_PHONE } };
+};
+
+// Gives the claim back, but only the one this run made
+const releaseClaim = (shipmentId, at) =>
+  Shipment.updateOne({ _id: shipmentId, "returnRequest.externalId": null, "returnRequest.at": at }, { $set: { returnRequest: null } });
+
+/**
+ * H15: asks Steadfast to bring an undelivered parcel back. The request is claimed locally first,
+ * so only one of two parallel calls reaches Steadfast. A refusal or an account error gives the
+ * claim back; an unconfirmed answer (timeout, 5xx) keeps it, and the nightly returns-sync links it.
+ */
+const requestRecall = async (id, { actor, reason = "", now = () => new Date() } = {}) => {
+  const current = await Shipment.findById(id).lean();
+  if (!current) throw notFound();
+  if (!current.active || !isRecallable(current)) throw notEligible([NOT_RECALLABLE], RECALL_MESSAGE);
+
+  // A paused or failed store is told so before anything is claimed
+  const { ctx, provider } = await shipmentService.loadContext();
+  await integrationState.assertCanCall(PROVIDER);
+
+  const at = now();
+  const claimed = await Shipment.updateOne(
+    { _id: current._id, active: true, status: { $in: ["booked", "in_transit", "on_hold"] }, returnRequest: null, returnProgress: null },
+    { $set: { returnRequest: { externalId: null, status: "pending", reason, at, by: actor?.id ?? null } } },
+  );
+  if (!claimed.matchedCount) throw notEligible([NOT_RECALLABLE], RECALL_MESSAGE);
+
+  let result;
+  try {
+    result = await provider.requestReturn(shipmentService.providerCtx(ctx, current._id), { consignmentId: current.consignmentId }, reason || undefined);
+  } catch (err) {
+    await releaseClaim(current._id, at);
+    throw err;
+  }
+
+  if (result.outcome === "refused") {
+    await releaseClaim(current._id, at);
+    throw withData(new customError("Steadfast can't recall this parcel.", 422, "RECALL_NOT_ALLOWED"), { reason: result.reason });
+  }
+
+  const requested = result.outcome === "requested";
+  if (requested) {
+    const status = RETURN_STATUSES.includes(result.status) ? result.status : "pending";
+    await Shipment.updateOne(
+      { _id: current._id, "returnRequest.at": at },
+      { $set: { "returnRequest.externalId": result.externalId, "returnRequest.status": status } },
+    );
+  }
+  await addEvent(current, {
+    type: "return_requested",
+    source: "staff",
+    status: current.status,
+    text: requested ? "Recall requested" : "Recall sent; Steadfast did not confirm",
+    occurredAt: at,
+    dedupeKey: `return-requested:${at.getTime()}`,
+    actor: actorOf(actor),
+  });
+  const shipment = await Shipment.findById(current._id).populate("createdBy", "name").lean();
+  await shipmentService.notify(shipment);
+  return { shipment, outcome: requested ? "requested" : "unconfirmed" };
+};
+
+// Our shipment for one row of /get_return_requests: by request id, else consignment id, else invoice
+const findForReturn = async (row) => {
+  let shipment = null;
+  if (row.externalId) shipment = await Shipment.findOne({ provider: PROVIDER, "returnRequest.externalId": row.externalId }).lean();
+  if (!shipment && row.consignmentId) shipment = await Shipment.findOne({ provider: PROVIDER, consignmentId: row.consignmentId }).lean();
+  if (!shipment && row.invoice) shipment = await Shipment.findOne({ provider: PROVIDER, invoice: row.invoice }).lean();
+  return shipment;
+};
+
+// One row's change, or null when nothing differs. A shipment with no request of ours (started in
+// the Steadfast portal) takes the whole subdoc: a dotted $set on null is rejected by Mongo.
+const applyReturnRow = async (shipment, row, at) => {
+  const status = RETURN_STATUSES.includes(row.status) ? row.status : null;
+  const current = shipment.returnRequest;
+  if (!current) {
+    if (!status) return null;
+    return Shipment.findOneAndUpdate(
+      { _id: shipment._id, returnRequest: null },
+      { $set: { returnRequest: { externalId: row.externalId ?? null, status, reason: row.reason ?? null, at: row.updatedAt ?? at, syncedAt: at } } },
+      { new: true },
+    ).lean();
+  }
+  const $set = {};
+  if (row.externalId && current.externalId !== row.externalId) $set["returnRequest.externalId"] = row.externalId;
+  if (status && current.status !== status) $set["returnRequest.status"] = status;
+  if (!Object.keys($set).length) return null;
+  $set["returnRequest.syncedAt"] = at;
+  return Shipment.findOneAndUpdate({ _id: shipment._id, returnRequest: { $ne: null } }, { $set }, { new: true }).lean();
+};
+
+/**
+ * Nightly: reads Steadfast's return requests (10 per page) and brings our recalls up to date.
+ * Returns { seen, updated }. A failed read throws, so the job retries.
+ */
+const syncReturnRequests = async ({ now = () => new Date(), maxPages = 10 } = {}) => {
+  const { ctx, provider } = await shipmentService.loadContext();
+  await integrationState.assertCanCall(PROVIDER);
+  const pctx = shipmentService.providerCtx(ctx);
+  let seen = 0;
+  let updated = 0;
+  for (let page = 1; page <= maxPages; page += 1) {
+    const { items, hasMore } = await provider.listReturns(pctx, { page });
+    for (const row of items) {
+      seen += 1;
+      const shipment = await findForReturn(row);
+      if (!shipment) continue;
+      const at = now();
+      const next = await applyReturnRow(shipment, row, at);
+      if (!next) continue;
+      updated += 1;
+      if (next.returnRequest.status !== shipment.returnRequest?.status) {
+        await addEvent(next, {
+          type: "return_status",
+          source: "poll",
+          text: `Recall ${next.returnRequest.status}`,
+          occurredAt: row.updatedAt ?? at,
+          dedupeKey: `return-status:${next.returnRequest.externalId ?? next.consignmentId}:${next.returnRequest.status}`,
+        });
+      }
+      await shipmentService.notify(next);
+    }
+    if (!hasMore) break;
+  }
+  return { seen, updated };
+};
+
+// A request of Steadfast's own for a shipment. Merges with what a webhook stored: the same request
+// keeps its verifyStatus, a request that came back after "closed" is open again.
+const upsertCancelRequest = async (shipment, row, at) => {
+  const current = shipment.providerCancelRequest;
+  const same = current?.externalId === row.externalId;
+  const verifyStatus = same && current.verifyStatus && current.verifyStatus !== "closed" ? current.verifyStatus : "pending";
+  const next = {
+    externalId: row.externalId,
+    reasonId: row.reasonId === null || row.reasonId === undefined ? null : String(row.reasonId),
+    reason: row.reason ?? null,
+    note: row.note ?? null,
+    verifyStatus,
+    requestedAt: row.requestedAt ?? current?.requestedAt ?? at,
+    syncedAt: at,
+  };
+  const updated = await Shipment.findOneAndUpdate({ _id: shipment._id }, { $set: { providerCancelRequest: next } }, { new: true }).lean();
+  await addEvent(updated, {
+    type: "provider_cancel_request",
+    source: "poll",
+    text: "Steadfast cancel request received",
+    occurredAt: row.requestedAt ?? at,
+    dedupeKey: `provider-cancel:${row.externalId}`,
+  });
+  return updated;
+};
+
+const syncCancelRequests = async (ctx, provider, { now, maxPages }) => {
+  const pctx = shipmentService.providerCtx(ctx);
+  const ids = new Set();
+  const consignments = new Set();
+  let matched = 0;
+  let complete = false;
+  for (let page = 1; page <= maxPages; page += 1) {
+    const { items, lastPage } = await provider.listCancelRequests(pctx, { page });
+    for (const row of items) {
+      ids.add(row.externalId);
+      if (row.consignmentId) consignments.add(row.consignmentId);
+      let shipment = row.consignmentId ? await Shipment.findOne({ provider: PROVIDER, consignmentId: row.consignmentId }).lean() : null;
+      if (!shipment) shipment = await Shipment.findOne({ provider: PROVIDER, "providerCancelRequest.externalId": row.externalId }).lean();
+      if (!shipment) continue;
+      matched += 1;
+      const updated = await upsertCancelRequest(shipment, row, now());
+      await shipmentService.notify(updated);
+    }
+    if (page >= lastPage) {
+      complete = true;
+      break;
+    }
+  }
+
+  // Only a listing read to its last page can say a request is gone (F19)
+  let closed = 0;
+  if (complete) {
+    const open = await Shipment.find({
+      provider: PROVIDER,
+      "providerCancelRequest.externalId": { $type: "string" },
+      "providerCancelRequest.verifyStatus": { $nin: SETTLED_CANCEL },
+    }).lean();
+    for (const s of open) {
+      if (ids.has(s.providerCancelRequest.externalId) || (s.consignmentId && consignments.has(s.consignmentId))) continue;
+      const at = now();
+      const res = await Shipment.updateOne(
+        { _id: s._id, "providerCancelRequest.externalId": s.providerCancelRequest.externalId, "providerCancelRequest.verifyStatus": { $nin: SETTLED_CANCEL } },
+        { $set: { "providerCancelRequest.verifyStatus": "closed", "providerCancelRequest.syncedAt": at } },
+      );
+      if (!res.modifiedCount) continue;
+      closed += 1;
+      await addEvent(s, {
+        type: "provider_cancel_request",
+        source: "poll",
+        text: "Steadfast cancel request closed",
+        occurredAt: at,
+        dedupeKey: `provider-cancel-closed:${s.providerCancelRequest.externalId}`,
+      });
+      await shipmentService.notify({ ...s, providerCancelRequest: { ...s.providerCancelRequest, verifyStatus: "closed" } });
+    }
+  }
+  return { cancelRequests: matched, closed };
+};
+
+// Adopted shipments have no tracking code until Steadfast lists them (Sprint 2 Ruling). The order
+// keeps a code it already shows (FR-TR-7).
+const syncTrackingCodes = async (ctx, provider, { maxPages }) => {
+  const pctx = shipmentService.providerCtx(ctx);
+  let filled = 0;
+  for (const state of TRACKING_STATES) {
+    for (let page = 1; page <= maxPages; page += 1) {
+      const { items, lastPage } = await provider.listParcels(pctx, state, { page });
+      for (const row of items) {
+        if (!row.trackingCode) continue;
+        const shipment = await Shipment.findOneAndUpdate(
+          { provider: PROVIDER, consignmentId: row.consignmentId, trackingCode: null },
+          { $set: { trackingCode: row.trackingCode } },
+          { new: true },
+        ).lean();
+        if (!shipment) continue;
+        filled += 1;
+        await Order.updateOne({ _id: shipment.order, "courier.trackingId": null }, { $set: { "courier.trackingId": row.trackingCode } });
+        await shipmentService.notify(shipment);
+      }
+      if (page >= lastPage) break;
+    }
+  }
+  return filled;
+};
+
+/**
+ * Nightly: Steadfast's own cancel requests, then the missing tracking codes.
+ * Returns { cancelRequests, closed, trackingCodes }. A failed read throws, so the job retries.
+ */
+const syncParcelStates = async ({ now = () => new Date(), maxPages = 5 } = {}) => {
+  const { ctx, provider } = await shipmentService.loadContext();
+  await integrationState.assertCanCall(PROVIDER);
+  const { cancelRequests, closed } = await syncCancelRequests(ctx, provider, { now, maxPages });
+  const trackingCodes = await syncTrackingCodes(ctx, provider, { maxPages });
+  return { cancelRequests, closed, trackingCodes };
+};
+
+module.exports = { PORTAL_URL, PORTAL_PHONE, requestCancel, requestRecall, syncReturnRequests, syncParcelStates };

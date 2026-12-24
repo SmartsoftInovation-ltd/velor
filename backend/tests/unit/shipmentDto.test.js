@@ -214,3 +214,28 @@ describe("toEventDto", () => {
     expect(toEventDto({ ...event, actor: null, status: undefined }).status).toBeNull();
   });
 });
+
+describe("isRecallable / isReceivable (F19) and notEligible's message", () => {
+  const { isRecallable, isReceivable } = require("../../src/service/couriers/shipmentDto");
+  const { notEligible } = require("../../src/service/couriers/courierErrors");
+
+  it("a recall needs an undelivered status, no request and no return under way", () => {
+    expect(isRecallable({ status: "in_transit" })).toBe(true);
+    expect(isRecallable({ status: "delivered" })).toBe(false);
+    expect(isRecallable({ status: "booked", returnRequest: { status: "pending" } })).toBe(false);
+    expect(isRecallable({ status: "on_hold", returnProgress: { providerStatus: "x" } })).toBe(false);
+  });
+
+  it("a receive needs a returned parcel that was not received yet", () => {
+    expect(isReceivable({ status: "cancelled" })).toBe(true);
+    expect(isReceivable({ status: "partially_delivered" })).toBe(true);
+    expect(isReceivable({ status: "in_transit", returnRequest: { status: "completed" } })).toBe(true);
+    expect(isReceivable({ status: "cancelled", returnReceivedAt: new Date() })).toBe(false);
+    expect(isReceivable({ status: "delivered" })).toBe(false);
+  });
+
+  it("notEligible keeps the booking message unless one is given", () => {
+    expect(notEligible([]).message).toBe("This order can't be booked yet.");
+    expect(notEligible([], "This parcel can't be recalled.").message).toBe("This parcel can't be recalled.");
+  });
+});
