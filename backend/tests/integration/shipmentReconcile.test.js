@@ -77,7 +77,7 @@ describe("shipment.service reconcile and retry", () => {
   };
   const newOrder = (over) => inA(() => Order.create(fixtureOrder(over)));
   const book = (orderId) => inA(() => service.bookOne(orderId, { actor }));
-  const reconcile = (id) => inA(() => service.reconcile(id));
+  const reconcile = (id, opts) => inA(() => service.reconcile(id, opts));
   const retry = (id, opts = {}) => inA(() => service.retry(id, { actor, ...opts }));
   const load = (id) => inA(() => Shipment.findById(id).lean());
   const events = (id) => inA(() => ShipmentEvent.find({ shipment: id }).sort({ _id: 1 }).lean());
@@ -263,7 +263,7 @@ describe("shipment.service reconcile and retry", () => {
     nock(ORIGIN).get(TRACKINGS).reply(200, { status: 200, tracking: [] });
     const out = await reconcile(shipment._id);
     expect(out.result).toBe("undetermined");
-    expect((await load(shipment._id)).status).toBe("unknown_booking");
+    expect((await load(shipment._id))).toMatchObject({ status: "unknown_booking", reconcile: { tries: 1, lastResult: "undetermined" } });
   });
 
   it("3d. a lookup that throws a non-courier error (a bug) is rethrown, not called undetermined", async () => {
@@ -271,6 +271,8 @@ describe("shipment.service reconcile and retry", () => {
     spy(getProvider("steadfast"), "findByInvoice").mockRejectedValueOnce(new TypeError("bug"));
     await expect(reconcile(shipment._id)).rejects.toThrow("bug");
     const s = await load(shipment._id);
+    // Case 13: the claimed try is handed back, so a bug never uses up the shipment's budget
+    expect(s.reconcile.tries).toBe(0);
     expect(s).toMatchObject({ status: "unknown_booking", active: true });
     expect(s.error).toEqual(shipment.error);
     expect(s.reconcile.lastResult).toBeNull();
@@ -324,23 +326,92 @@ describe("shipment.service reconcile and retry", () => {
     expect(await load(shipment._id)).toMatchObject({ status: "unknown_booking", reconcile: { tries: 1 } });
   });
 
-  it("4c. a found invoice without a consignment id never exhausts: stays unknown_booking with its lock", async () => {
+  const noConsignment = () => {
+    nock(ORIGIN).get(STATUS).reply(...reply("status_by_invoice"));
+    nock(ORIGIN).get(TRACKINGS).reply(200, { status: 200, tracking: [] });
+  };
+  const stalledWarnings = () =>
+    console.warn.mock.calls.filter((args) => String(args[0]).startsWith("[Courier:reconcile] stalled"));
+  const stalledEvents = (id) => inA(() => ShipmentEvent.find({ shipment: id, dedupeKey: "reconcile:stalled" }).lean());
+
+  // Found without id at max tries: stalled instead of counting forever (Rulings, carry-over stop rule)
+  const stalledBooking = async () => {
     process.env.COURIER_RECONCILE_MAX_TRIES = "2";
     const { shipment } = await unknownBooking();
     process.env.COURIER_RECONCILE_MAX_TRIES = "2";
-    const noConsignment = () => {
-      nock(ORIGIN).get(STATUS).reply(...reply("status_by_invoice"));
-      nock(ORIGIN).get(TRACKINGS).reply(200, { status: 200, tracking: [] });
-    };
     noConsignment();
     expect((await reconcile(shipment._id)).result).toBe("undetermined");
     noConsignment();
     const out = await reconcile(shipment._id);
-    expect(out.result).toBe("undetermined");
+    return { shipment, out };
+  };
+
+  it("4c. stop rule: a found invoice without a consignment id stalls at max tries, keeps its lock and is never failed", async () => {
+    console.warn.mockClear();
+    const { shipment, out } = await stalledBooking();
+    expect(out.result).toBe("stalled");
     const s = await load(shipment._id);
-    expect(s).toMatchObject({ status: "unknown_booking", active: true, reconcile: { tries: 2, lastResult: "undetermined" } });
-    expect(s.error).toEqual(shipment.error);
-    expect(out.shipment.status).toBe("unknown_booking");
+    expect(s).toMatchObject({ status: "unknown_booking", active: true, reconcile: { tries: 2, lastResult: "stalled" } });
+    expect(s.error).toMatchObject({ code: "COURIER_UNAVAILABLE", message: service.STALLED_MESSAGE, fields: null, httpStatus: null });
+    expect(s.error.at).toBeInstanceOf(Date);
+    expect(out.shipment).toMatchObject({ status: "unknown_booking", reconcile: { lastResult: "stalled" } });
+
+    const evs = await stalledEvents(shipment._id);
+    expect(evs).toHaveLength(1);
+    expect(evs[0]).toMatchObject({ type: "error", status: "unknown_booking", source: "system", text: service.STALLED_MESSAGE });
+    expect(stalledWarnings()).toEqual([[`[Courier:reconcile] stalled shipment=${shipment._id}`]]);
+
+    // A 3rd automatic run asks nothing: no interceptor and net disabled, tries unchanged
+    const third = await reconcile(shipment._id);
+    expect(third.result).toBe("skipped");
+    expect(third.shipment.status).toBe("unknown_booking");
+    expect(nock.pendingMocks()).toEqual([]);
+    expect((await load(shipment._id)).reconcile).toMatchObject({ tries: 2, lastResult: "stalled" });
+    expect(stalledWarnings()).toHaveLength(1);
+  });
+
+  it("12. force re-checks a stalled shipment: the same no-id reply stays stalled with no second event", async () => {
+    const { shipment } = await stalledBooking();
+    console.warn.mockClear();
+    const status = nock(ORIGIN).get(STATUS).once().reply(...reply("status_by_invoice"));
+    nock(ORIGIN).get(TRACKINGS).reply(200, { status: 200, tracking: [] });
+    const out = await reconcile(shipment._id, { force: true });
+    expect(status.isDone()).toBe(true);
+    expect(out.result).toBe("stalled");
+    const s = await load(shipment._id);
+    expect(s).toMatchObject({ status: "unknown_booking", active: true, reconcile: { lastResult: "stalled" } });
+    expect(s.error.message).toBe(service.STALLED_MESSAGE);
+    expect(await stalledEvents(shipment._id)).toHaveLength(1);
+    expect(stalledWarnings()).toHaveLength(0);
+  });
+
+  it("12b. force on a stalled shipment adopts once Steadfast sends the consignment id", async () => {
+    const { shipment } = await stalledBooking();
+    const sf = adoptFixtures();
+    const out = await reconcile(shipment._id, { force: true });
+    expect(out.result).toBe("adopted");
+    expect(sf.status.isDone()).toBe(true);
+    expect(await load(shipment._id)).toMatchObject({
+      status: "in_transit", consignmentId: "1424107", error: null, reconcile: { lastResult: "adopted" },
+    });
+  });
+
+  it("12c. a forced check of a stalled shipment that cannot answer is never failed and stays stalled", async () => {
+    const { shipment } = await stalledBooking();
+    nock(ORIGIN).get(STATUS).times(3).reply(503, { status: 503, message: "Service Unavailable" });
+    const out = await reconcile(shipment._id, { force: true });
+    expect(out.result).toBe("stalled");
+    const s = await load(shipment._id);
+    expect(s).toMatchObject({ status: "unknown_booking", active: true, reconcile: { lastResult: "stalled" } });
+    expect(s.error.message).toBe(service.STALLED_MESSAGE);
+    expect(await stalledEvents(shipment._id)).toHaveLength(1);
+  });
+
+  it("14. a stalled shipment still holds the order: a new booking is SHIPMENT_EXISTS", async () => {
+    const { shipment } = await stalledBooking();
+    const err = await book(shipment.order).catch((e) => e);
+    expect(err).toMatchObject({ code: "SHIPMENT_EXISTS", statusCode: 409 });
+    expect(err.data).toEqual({ shipmentId: String(shipment._id), status: "unknown_booking" });
   });
 
   it("5. a shipment stuck in booking is reconciled the same way", async () => {

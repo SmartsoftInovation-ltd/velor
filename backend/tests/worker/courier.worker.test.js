@@ -100,6 +100,11 @@ describe("Courier worker (queue: courier)", () => {
     expect(result.shipment.status).toBe("unknown_booking");
     nock.cleanAll();
     delete process.env.COURIER_HTTP_WRITE_TIMEOUT_MS;
+    // The booking queued its first reconcile (shipmentNotify.test.js case 2). Each case here
+    // drives its own jobs, so that one is removed and nextAt cleared again.
+    expect(await delayedFor(result.shipment._id)).toHaveLength(1);
+    await courierQueue.drain(true);
+    await inA(() => Shipment.updateOne({ _id: result.shipment._id }, { $set: { "reconcile.nextAt": null } }));
     return result.shipment;
   };
 

@@ -5,6 +5,9 @@
 
 const CourierIntegrationState = require("../../models/courierIntegrationState.model");
 const { customError } = require("../../lib/CustomError");
+const { getTenantId } = require("../../tenancy/context");
+const { createPauseStore } = require("./courierPauseStore");
+const courierEvents = require("./courierEvents");
 
 // A healthy store makes many calls in a row; one write per half minute is enough.
 const SUCCESS_DEBOUNCE_MS = 30000;
@@ -105,10 +108,14 @@ async function recordAccountEvent(provider, event, { now = new Date() } = {}) {
     await write(provider, update);
   } catch {
     console.warn("[Courier:state] write failed");
+    return;
   }
+  // A suspension only touched lastError, which the dashboards do not show
+  if (event.type !== "suspended") await publishHealth(provider);
 }
 
 async function recordSuccess(provider, { now = new Date() } = {}) {
+  let changed = false;
   try {
     const state = await CourierIntegrationState.findOne({ provider }).lean();
     if (
@@ -121,14 +128,19 @@ async function recordSuccess(provider, { now = new Date() } = {}) {
     }
     const $set = { authStatus: "ok", lastSuccessAt: now, consecutiveFailures: 0, lastError: null };
     // A manual pause is the seller's own decision; a good call must not lift it.
-    if (!state || state.pauseReason !== "manual") {
+    const liftsPause = !state || state.pauseReason !== "manual";
+    if (liftsPause) {
       $set.pausedUntil = null;
       $set.pauseReason = null;
     }
     await write(provider, { $set });
+    // Only a visible change is pushed: a healthy store's periodic ok -> ok write is not
+    changed = !state || state.authStatus !== "ok" || (liftsPause && (state.pausedUntil != null || state.pauseReason != null));
   } catch {
     console.warn("[Courier:state] write failed");
+    return;
   }
+  if (changed) await publishHealth(provider);
 }
 
 // New keys deserve a clean slate: the old failure belonged to the old keys.
@@ -136,6 +148,7 @@ async function resetForNewKeys(provider) {
   await write(provider, {
     $set: { authStatus: "unknown", pausedUntil: null, pauseReason: null, consecutiveFailures: 0, lastError: null },
   });
+  await publishHealth(provider);
 }
 
 const accountEventHandler = (provider) => (event) => recordAccountEvent(provider, event);
@@ -153,6 +166,25 @@ function toHealth(state, { providerSuspended = null, now = new Date() } = {}) {
     pauseReason: state.pauseReason,
     providerSuspended,
   };
+}
+
+/**
+ * Pushes the store's health to its dashboards (courier:integration-status) after a write
+ * that changed authStatus, pausedUntil or pauseReason. Best effort: a Redis or read problem
+ * is logged with fixed text and never changes the caller's result.
+ */
+async function publishHealth(provider) {
+  try {
+    const suspension = await createPauseStore().getProviderSuspension(provider);
+    const health = toHealth(await getState(provider), { providerSuspended: suspension?.message ?? null });
+    await courierEvents.publish(
+      getTenantId(),
+      courierEvents.EVENTS.INTEGRATION_STATUS,
+      courierEvents.integrationStatusPayload(provider, health),
+    );
+  } catch {
+    console.warn("[Courier:events] publish failed");
+  }
 }
 
 module.exports = {

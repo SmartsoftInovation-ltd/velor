@@ -49,16 +49,29 @@ describe("courierEvents", () => {
 
   const tenantA = String(new mongoose.Types.ObjectId());
   const tenantB = String(new mongoose.Types.ObjectId());
+  // Redis pub/sub ignores the database index, so bookings in other test files running in
+  // parallel publish on the same channel. Only this file's own tenants count here.
+  const OWN = new Set([tenantA, tenantB]);
+  const ownOnly = (fn) => (tenantId, ...rest) => (OWN.has(tenantId) ? fn(tenantId, ...rest) : undefined);
+  const start = () => startCourierEventsBridge({ emit: ownOnly(emit) });
+  const isForeign = (message) => {
+    try {
+      const { tenantId } = JSON.parse(message);
+      return typeof tenantId === "string" && tenantId !== "" && !OWN.has(tenantId);
+    } catch {
+      return false;
+    }
+  };
 
   it("publishes an allowlisted payload to the bridge", async () => {
-    await startCourierEventsBridge({ emit });
+    await start();
     expect(await publish(tenantA, EVENTS.SHIPMENT_UPDATED, { ...FIVE, extra: "x", apiKey: "k" })).toBe(true);
     await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
     expect(emit).toHaveBeenCalledWith(tenantA, "courier:shipment-updated", FIVE);
   });
 
   it("keeps tenants apart", async () => {
-    await startCourierEventsBridge({ emit });
+    await start();
     await publish(tenantA, EVENTS.SHIPMENT_UPDATED, { ...FIVE, shipmentId: "a" });
     await publish(tenantB, EVENTS.SHIPMENT_UPDATED, { ...FIVE, shipmentId: "b" });
     await eventually(() => expect(emit).toHaveBeenCalledTimes(2));
@@ -70,10 +83,12 @@ describe("courierEvents", () => {
   });
 
   it("drops a missing tenant or unknown event without publishing", async () => {
-    await startCourierEventsBridge({ emit });
+    await start();
     const spy = new IORedis(process.env.REDIS_URL);
     const seen = [];
-    spy.on("message", (_c, m) => seen.push(m));
+    spy.on("message", (_c, m) => {
+      if (!isForeign(m)) seen.push(m);
+    });
     await spy.subscribe(CHANNEL);
     expect(await publish(null, EVENTS.SHIPMENT_UPDATED, FIVE)).toBe(false);
     expect(await publish(tenantA, "courier:unknown", {})).toBe(false);
@@ -85,7 +100,7 @@ describe("courierEvents", () => {
   });
 
   it("ignores malformed messages and keeps working", async () => {
-    await startCourierEventsBridge({ emit });
+    await start();
     const raw = new IORedis(process.env.REDIS_URL);
     await raw.publish(CHANNEL, "not json");
     await raw.publish(CHANNEL, JSON.stringify({ event: EVENTS.SHIPMENT_UPDATED, payload: {} }));
@@ -99,8 +114,8 @@ describe("courierEvents", () => {
   });
 
   it("is idempotent: two starts, one subscriber, one emit", async () => {
-    const first = await startCourierEventsBridge({ emit });
-    const second = await startCourierEventsBridge({ emit });
+    const first = await start();
+    const second = await start();
     expect(second).toBe(first);
     await publish(tenantA, EVENTS.SHIPMENT_UPDATED, FIVE);
     await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
@@ -112,7 +127,7 @@ describe("courierEvents", () => {
     emit.mockImplementationOnce(() => {
       throw new Error("boom");
     });
-    await startCourierEventsBridge({ emit });
+    await start();
     await publish(tenantA, EVENTS.SHIPMENT_UPDATED, FIVE);
     await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
     await publish(tenantA, EVENTS.SHIPMENT_UPDATED, { ...FIVE, shipmentId: "next" });

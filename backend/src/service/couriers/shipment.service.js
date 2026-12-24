@@ -14,6 +14,7 @@ const { getProvider } = require("./providers");
 const integrationState = require("./courierIntegrationState.service");
 const { createCallRecorder } = require("./courierApiLog.service");
 const { createPauseStore } = require("./courierPauseStore");
+const courierEvents = require("./courierEvents");
 const {
   INTERNAL_ERROR_CODES, shipmentExists, notEligible, validationFailed, courierDisabled, withShipment,
 } = require("./courierErrors");
@@ -23,6 +24,37 @@ const {
 const { computeCodAmount, toCreateOrderPayload } = require("./providers/steadfast/steadfastMapper");
 
 const PROVIDER = "steadfast";
+
+const STALLED_MESSAGE = "Steadfast has this invoice but sent no consignment id. Check the parcel in the Steadfast portal.";
+
+// Dashboards learn of every settled state change through the courier-events channel.
+// Called only after a write committed (never inside a transaction: a rolled-back booking
+// must not be announced). publish never throws; the catch is belt and braces so an event
+// can never change a booking result.
+const notify = async (shipment) => {
+  if (!shipment) return;
+  try {
+    await courierEvents.publish(
+      getTenantId() ?? shipment.tenantId,
+      courierEvents.EVENTS.SHIPMENT_UPDATED,
+      courierEvents.shipmentUpdatedPayload(shipment),
+    );
+  } catch {
+    console.warn("[Courier:events] publish failed");
+  }
+};
+
+// The first reconcile after an unknown booking (Rulings: bookOne and retry enqueue it, the
+// worker every follow-up). Required lazily: the queue module opens its Redis connection on
+// load. scheduleReconcile never throws; the catch covers the require.
+const scheduleSafely = async (shipment) => {
+  try {
+    const { scheduleReconcile } = require("../../queues/courier.queue");
+    await scheduleReconcile(shipment);
+  } catch {
+    console.warn(`[Courier:queue] reconcile enqueue failed shipment=${shipment?._id}`);
+  }
+};
 
 const loadContext = async () => {
   const ctx = await getCourierContext(PROVIDER);
@@ -170,6 +202,7 @@ const markState = async (kind, shipment, error = {}, { now = () => new Date(), a
       actor, source, now: () => at,
     }),
   );
+  await notify(updated);
   return updated;
 };
 
@@ -184,7 +217,7 @@ const markUnknown = (shipment, error, opts) => markState("unknown", shipment, er
  */
 const finalizeBooked = async (shipment, result, { actor = null, source = "dashboard", now = () => new Date() } = {}) => {
   const provider = getProvider(PROVIDER);
-  return inTransaction(async (session) => {
+  const { doc, changed } = await inTransaction(async (session) => {
     const at = now();
     const mapped = provider.mapStatus(result.providerStatus);
     const status = mapped.recognised ? mapped.status : "booked";
@@ -206,7 +239,7 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
       },
       { new: true, session },
     ).lean();
-    if (!updated) return Shipment.findById(shipment._id).session(session).lean();
+    if (!updated) return { doc: await Shipment.findById(shipment._id).session(session).lean(), changed: false };
 
     const events = [{
       type: "booking",
@@ -234,8 +267,11 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
       },
       { session },
     );
-    return updated;
+    return { doc: updated, changed: true };
   });
+  // Announced only once the transaction committed, and only by the run that wrote it
+  if (changed) await notify(doc);
+  return doc;
 };
 
 const unavailableAfterRefusal = () =>
@@ -391,7 +427,9 @@ const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod =
   }
   await ShipmentEvent.create(eventsFor(shipment, events, { actor, source: "dashboard", now }));
 
-  return sendAndSettle(shipment, input, ctx, { actor, source: "dashboard", now });
+  const settled = await sendAndSettle(shipment, input, ctx, { actor, source: "dashboard", now });
+  if (settled.outcome === "unknown") await scheduleSafely(settled.shipment);
+  return settled;
 };
 
 // Read per call so an operator (and a test) can change it without a restart.
@@ -399,26 +437,64 @@ const reconcileMaxTries = () => Number(process.env.COURIER_RECONCILE_MAX_TRIES) 
 
 // A courier error from the lookup (401, 429, suspension) is as inconclusive as a 503: the
 // try is already counted and the account handler has recorded the stop (F11). Anything
-// else is a bug and must surface, not quietly use up the shipment's tries.
+// else is a bug and must surface, and it says nothing about the parcel: the claimed try is
+// handed back first, so a bug never uses up the shipment's tries.
 const lookupByInvoice = async (provider, ctx, shipment) => {
   try {
     return await provider.findByInvoice(providerCtx(ctx, shipment._id), shipment.invoice);
   } catch (err) {
     if (err instanceof customError) return { found: null };
+    await Shipment.updateOne({ _id: shipment._id }, { $inc: { "reconcile.tries": -1 } });
     throw err;
   }
+};
+
+/**
+ * The stop rule (Rulings): Steadfast found the invoice but keeps sending no consignment id.
+ * The parcel is real, so the shipment keeps its status and lock (failing it would invite a
+ * second parcel); it only stops being re-checked automatically. announce: false on a forced
+ * re-check of a shipment that was already stalled, which must add no second event or warning.
+ */
+const stall = async (shipment, { now, announce = true }) => {
+  const at = now();
+  const updated = await Shipment.findOneAndUpdate(
+    { _id: shipment._id, status: { $in: SETTLEABLE } },
+    {
+      $set: {
+        "reconcile.lastResult": "stalled",
+        error: { code: "COURIER_UNAVAILABLE", message: STALLED_MESSAGE, fields: null, httpStatus: null, at },
+      },
+    },
+    { new: true },
+  ).lean();
+  if (!updated) return { result: "skipped", shipment: await Shipment.findById(shipment._id).lean() };
+  if (announce) {
+    try {
+      await ShipmentEvent.create(eventsFor(updated, [{
+        type: "error", status: updated.status, text: STALLED_MESSAGE, dedupeKey: "reconcile:stalled",
+      }], { source: "system", now: () => at }));
+    } catch (err) {
+      // The (shipment, dedupeKey) index: this shipment already has its stalled event
+      if (!(err && err.code === 11000)) throw err;
+    }
+    console.warn(`[Courier:reconcile] stalled shipment=${updated._id}`);
+    await notify(updated);
+  }
+  return { result: "stalled", shipment: updated };
 };
 
 /**
  * Resolves a booking whose result we never learned (ADR-003, FR-SH-4). Steadfast is asked
  * by invoice first; create_order is re-sent, with the stored invoice and payload, only
  * when Steadfast answers "not found". Returns { result, shipment } where result is
- * "adopted" | "retried_booked" | "retried_unknown" | "failed" | "undetermined" | "skipped",
- * plus blocked: true when "not found" could not be re-sent because booking writes are off.
+ * "adopted" | "retried_booked" | "retried_unknown" | "failed" | "undetermined" | "stalled" |
+ * "skipped", plus blocked: true when "not found" could not be re-sent because booking writes are off.
+ * A stalled shipment is skipped unless force is set (Sprint 4's "Check again").
  */
-const reconcile = async (shipmentId, { now = () => new Date() } = {}) => {
+const reconcile = async (shipmentId, { now = () => new Date(), force = false } = {}) => {
   const current = await Shipment.findById(shipmentId).lean();
   if (!current || !SETTLEABLE.includes(current.status)) return { result: "skipped", shipment: current };
+  if (current.reconcile?.lastResult === "stalled" && !force) return { result: "skipped", shipment: current };
 
   const { ctx, provider } = await loadContext();
   await integrationState.assertCanCall(PROVIDER);
@@ -429,6 +505,9 @@ const reconcile = async (shipmentId, { now = () => new Date() } = {}) => {
     { new: true },
   ).lean();
   if (!claimed) return { result: "skipped", shipment: await Shipment.findById(current._id).lean() };
+  // Only a forced check reaches here for a stalled shipment: Steadfast has proved the
+  // parcel exists, so no inconclusive answer may fail it or lift the stall
+  const wasStalled = claimed.reconcile?.lastResult === "stalled";
 
   const opts = { source: "system", now };
   const found = await lookupByInvoice(provider, ctx, claimed);
@@ -450,12 +529,13 @@ const reconcile = async (shipmentId, { now = () => new Date() } = {}) => {
     // switched-off store never exhausts its reconciles. The next run asks again. `blocked`
     // tells the worker to wait the blocked delay: tries never advance here, so a tries-based
     // delay would ask Steadfast every minute for as long as the switch stays off (Rulings).
+    const kept = wasStalled ? "stalled" : "undetermined";
     const s = await Shipment.findOneAndUpdate(
       { _id: claimed._id },
-      { $inc: { "reconcile.tries": -1 }, $set: { "reconcile.lastResult": "undetermined" } },
+      { $inc: { "reconcile.tries": -1 }, $set: { "reconcile.lastResult": kept } },
       { new: true },
     ).lean();
-    return { result: "undetermined", blocked: true, shipment: s };
+    return { result: kept, blocked: true, shipment: s };
   } else if (found.found === false) {
     // Two concurrent "not found" answers can both re-send; Steadfast's per-account invoice
     // uniqueness is the backstop (the second gets a duplicate, stays unknown, and is adopted next run).
@@ -474,12 +554,19 @@ const reconcile = async (shipmentId, { now = () => new Date() } = {}) => {
     shipment = await Shipment.findById(claimed._id).lean();
     // A concurrent reconcile (or the booking itself) settled it while we were asking
     if (!SETTLEABLE.includes(shipment.status)) return { result: "skipped", shipment };
+    // Found without a consignment id: counted like any undetermined run until the budget is
+    // spent, then it stalls instead of counting forever
+    if (found.found === true && shipment.reconcile.tries >= reconcileMaxTries()) {
+      return stall(shipment, { now, announce: !wasStalled });
+    }
     result = "undetermined";
   }
 
+  if (wasStalled && SETTLEABLE.includes(shipment.status)) return stall(shipment, { now, announce: false });
+
   // Exhaustion is for checks that could not tell whether the parcel exists. A run whose lookup
   // FOUND the invoice (only the consignment id was missing) proves the parcel is real: failing it
-  // would invite a second shipment. It stays unknown_booking with its lock (Rulings, data-flow §5).
+  // would invite a second shipment, so that case stalls above instead (Rulings, data-flow §5).
   if (found.found !== true && SETTLEABLE.includes(shipment.status) && shipment.reconcile.tries >= reconcileMaxTries()) {
     const tries = shipment.reconcile.tries;
     shipment = await markFailed(shipment, {
@@ -559,8 +646,11 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
   await ShipmentEvent.create(eventsFor(flipped, [{
     type: "note", status: "booking", text: "Booking retried", dedupeKey: `retry:${randomUUID()}`,
   }], { actor, source: "dashboard", now }));
+  await notify(flipped);
 
-  return sendAndSettle(flipped, input, ctx, { actor, source: "dashboard", now });
+  const settled = await sendAndSettle(flipped, input, ctx, { actor, source: "dashboard", now });
+  if (settled.outcome === "unknown") await scheduleSafely(settled.shipment);
+  return settled;
 };
 
 /**
@@ -629,6 +719,6 @@ const listByOrder = (orderId) =>
 module.exports = {
   loadContext, findBookingState, prepareBooking, previewBooking, providerCtx,
   bookOne, sendAndSettle, finalizeBooked, markFailed, markUnknown,
-  reconcileMaxTries, reconcile, retry,
+  reconcileMaxTries, reconcile, retry, STALLED_MESSAGE,
   listReady, getShipment, listEvents, listByOrder,
 };
