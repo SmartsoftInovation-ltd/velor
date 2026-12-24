@@ -118,8 +118,10 @@ const enqueueSync = async (shipment, { delayMs = 0, now = () => new Date(), reas
       { shipmentId: String(shipment._id), reason },
       { jobId: syncJobId(shipment._id, dueAt), delay: delayMs },
     );
+    // Never revives a shipment whose polling has stopped (nextPollAt null on a final status):
+    // a late webhook may still read it once, but the scheduler must not pick it up again
     await Shipment.updateOne(
-      { _id: shipment._id },
+      { _id: shipment._id, $or: [{ "sync.nextPollAt": { $ne: null } }, { status: { $nin: Shipment.FINAL_STATUSES } }] },
       { $set: { "sync.nextPollAt": new Date(at.getTime() + delayMs + SYNC_CLAIM_MS) } },
     );
     return true;
@@ -190,7 +192,44 @@ const enqueueWebhook = async (event, { timeoutMs = 1500 } = {}) => {
   }
 };
 
+const TENANT_SYNC_ATTEMPTS = 3;
+const TENANT_SYNC_BACKOFF = { type: "exponential", delay: 30000 };
+
+// yyyymmdd in Asia/Dhaka (UTC+6, no DST): the day slot of a nightly per-tenant job
+const dhakaDaySlot = (at = new Date()) => new Date(at.getTime() + 6 * 3600000).toISOString().slice(0, 10).replace(/-/g, "");
+
+const tenantSyncJobId = (name, tenantId, slot) => `${name}-${tenantId}-${slot}`;
+const payoutsJobId = (tenantId, slot) => tenantSyncJobId("payouts-sync", tenantId, slot);
+
+/**
+ * Queues one per-tenant job (payouts-sync, and the later nightly syncs) once per slot. The slot
+ * is yyyymmdd in Asia/Dhaka, or "hook-<10-minute number>" for a webhook trigger. Best effort:
+ * false on a failure, never thrown. Runs in the current tenant unless one is given.
+ */
+const enqueueTenantSync = async (name, { slot = dhakaDaySlot(), tenantId = getTenantId() } = {}) => {
+  const id = tenantId ? String(tenantId) : null;
+  if (!id) return false;
+  try {
+    await runForTenant(id, () => courierQueue.add(
+      name,
+      {},
+      { jobId: tenantSyncJobId(name, id, slot), attempts: TENANT_SYNC_ATTEMPTS, backoff: TENANT_SYNC_BACKOFF },
+    ));
+    return true;
+  } catch (_) {
+    console.warn(`[Courier:queue] ${name} enqueue failed`);
+    return false;
+  }
+};
+
+const enqueuePayoutsSync = (options = {}) => enqueueTenantSync("payouts-sync", options);
+
 module.exports = {
+  payoutsJobId,
+  tenantSyncJobId,
+  dhakaDaySlot,
+  enqueueTenantSync,
+  enqueuePayoutsSync,
   webhookJobId,
   enqueueWebhook,
   WEBHOOK_ATTEMPTS,

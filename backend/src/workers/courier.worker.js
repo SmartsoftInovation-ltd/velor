@@ -24,6 +24,7 @@ const Shipment = require("@/models/shipment.model");
 const shipmentService = require("@/service/couriers/shipment.service");
 const shipmentSync = require("@/service/couriers/shipmentSync.service");
 const bulkBooking = require("@/service/couriers/bulkBooking.service");
+const courierWebhook = require("@/service/couriers/courierWebhook.service");
 
 // Boot sequence of the process. The dependencies are injectable so a test can run it
 // without a database, a worker or signal handlers.
@@ -161,7 +162,15 @@ const processTrackingJob = async (job, { refresh = shipmentSync.refreshTracking 
   }
 };
 
+// One stored webhook event. A throw is retried by BullMQ (3 attempts): the service leaves
+// processedAt null on an error, so the retry runs the event again. Only the result is returned.
+const processWebhookJob = async (job, { process = courierWebhook.processWebhookEvent } = {}) => {
+  const { result } = await process(job.data.eventId);
+  return { result };
+};
+
 const processCourierJob = (job) => {
+  if (job.name === "webhook") return processWebhookJob(job);
   if (job.name === "sync") return processSyncJob(job);
   if (job.name === "tracking") return processTrackingJob(job);
   if (job.name === "reconcile") return processReconcileJob(job);
@@ -189,5 +198,5 @@ function startCourierWorker(options = {}) {
 }
 
 module.exports = {
-  bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob, processBulkChunkJob, processSyncJob, processTrackingJob,
+  bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob, processBulkChunkJob, processSyncJob, processTrackingJob, processWebhookJob,
 };

@@ -290,6 +290,28 @@ describe("applyProviderStatus guards and syncShipment", () => {
     expect(doc.sync.providerUpdatedAt.toISOString()).toBe(t2.toISOString());
   });
 
+  it("6b. an unchanged or regression result still advances providerUpdatedAt, so an older event is stale", async () => {
+    const t1 = new Date("2026-06-01T11:00:00Z");
+    const t2 = new Date("2026-06-01T12:00:00Z");
+    const t3 = new Date("2026-06-01T13:00:00Z");
+    // unchanged: booked + in_review stays in_review
+    const a = await make();
+    const sa = await load(a.id);
+    expect((await applyA(sa, { providerStatus: "in_review", updatedAt: t2, source: "webhook" })).result).toBe("unchanged");
+    expect((await load(a.id)).sync.providerUpdatedAt.toISOString()).toBe(t2.toISOString());
+    expect((await applyA(await load(a.id), { providerStatus: "pending", updatedAt: t1, source: "webhook" })).result).toBe("stale");
+    expect((await load(a.id)).status).toBe("booked");
+    // an incoming value older than the stored one never moves it back
+    expect((await applyA(await load(a.id), { providerStatus: "in_review", updatedAt: t3, source: "webhook" })).result).toBe("unchanged");
+    expect((await load(a.id)).sync.providerUpdatedAt.toISOString()).toBe(t3.toISOString());
+    // regression: a delivered parcel told cancelled
+    const b = await make({ status: "delivered", providerStatus: "delivered", active: false, consignmentId: "9990001" });
+    const reg = await applyA(await load(b.id), { providerStatus: "cancelled", updatedAt: t2, source: "webhook" });
+    expect(reg.result).toBe("regression");
+    expect((await load(b.id)).sync.providerUpdatedAt.toISOString()).toBe(t2.toISOString());
+    expect((await applyA(await load(b.id), { providerStatus: "cancelled", updatedAt: t1, source: "webhook" })).result).toBe("stale");
+  });
+
   it("7. polled 10 s ago: skipped with no HTTP, and the next poll waits for the 60 s gap", async () => {
     const polled = new Date(Date.now() - 10000);
     const { id } = await make({ sync: { lastPolledAt: polled, nextPollAt: new Date(Date.now() - MIN) } });

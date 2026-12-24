@@ -133,10 +133,17 @@ const applyProviderStatus = async (
   const currentFinal = Shipment.FINAL_STATUSES.includes(current);
   const guard = { _id: shipment._id, status: current, providerStatus: shipment.providerStatus ?? null };
   const stamp = updatedAt ? { $max: { "sync.providerUpdatedAt": new Date(updatedAt) } } : {};
+  // An unchanged or regression result is still news of this moment: an older event must be stale after it
+  const advance = async () => {
+    if (updatedAt) await Shipment.updateOne({ _id: shipment._id }, stamp);
+  };
   const lost = async () => outcome((await Shipment.findById(shipment._id).lean()) ?? shipment, false, "unchanged");
 
   if (mapped.returnProgress && mapped.status === current) {
-    if (reported === (shipment.providerStatus ?? null)) return outcome(shipment, false, "unchanged");
+    if (reported === (shipment.providerStatus ?? null)) {
+      await advance();
+      return outcome(shipment, false, "unchanged");
+    }
     const at = now();
     const updated = await Shipment.findOneAndUpdate(
       guard,
@@ -174,11 +181,13 @@ const applyProviderStatus = async (
       dedupeKey: `regression:${reported}:${current}`,
       actor: actorOf(actor),
     }]);
+    await advance();
     return outcome(shipment, false, "regression");
   }
 
   // A final status has nothing more to say once it is held (return stages are handled above)
   if (mapped.status === current && (currentFinal || reported === (shipment.providerStatus ?? null))) {
+    await advance();
     return outcome(shipment, false, "unchanged");
   }
 
