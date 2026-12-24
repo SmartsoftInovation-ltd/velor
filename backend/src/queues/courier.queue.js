@@ -80,7 +80,9 @@ const enqueueBulkChunks = async (batch, round) => {
     }
   };
   const tenantId = batch.tenantId || getTenantId();
-  await (tenantId ? runForTenant(tenantId, run) : run());
+  // A job without a tenant would fail in the worker (strict) or run unscoped: refuse it here
+  if (!tenantId) throw new Error("Bulk chunks need a tenant");
+  await runForTenant(tenantId, run);
 };
 
 module.exports = {

@@ -428,6 +428,31 @@ describe("bulk-chunk job (processBulkChunk)", () => {
       expect(after).toMatchObject({ status: "completed", counts: { pending: 0, booked: 2 } });
     });
 
+    it("a crash between the lock and pending -> sending: the re-run skips it, reconcile corrects it to booked", async () => {
+      const { orders, batch } = await ordersAndBatch(1);
+      // What the chunk did before dying: the bulk lock, with no item record and no send
+      const { shipment, lease } = await inT(async () => shipmentService.lockNew(
+        await shipmentService.prepareBooking(orders[0]._id),
+        { source: "bulk", batch: batch._id, leaseKind: "bulk" },
+      ));
+      await inT(() => shipmentService.releaseLease(shipment._id, lease));
+      const unmatched = noMatch();
+
+      expect(await run(batch)).toMatchObject({ result: "processed", skipped: 1 });
+      expect(unmatched).toEqual([]);
+      let after = await loadBatch(batch._id);
+      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "skipped", shipment: null });
+      expect(after).toMatchObject({ status: "completed", counts: { skipped: 1, booked: 0 } });
+
+      nock(ORIGIN).get(statusPath(invoiceOf(0))).reply(...reply("status_by_invoice"));
+      nock(ORIGIN).get(trackingsPath(invoiceOf(0))).reply(...reply("trackings"));
+      expect(await inT(() => processReconcileJob({ data: { shipmentId: String(shipment._id) } }))).toEqual({ result: "adopted" });
+      after = await loadBatch(batch._id);
+      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "booked", shipment: shipment._id, invoice: invoiceOf(0), code: null });
+      expect(counts(after)).toEqual({ booked: 1, failed: 0, skipped: 0, pending: 0, checking: 0 });
+      expect(after.status).toBe("completed");
+    });
+
     it("recordReconciled ignores a stalled or non-bulk shipment and never throws", async () => {
       const update = jest.spyOn(CourierBatch, "updateOne");
       await inT(() => bulk.recordReconciled({ _id: new mongoose.Types.ObjectId(), status: "booked", batch: null }));
@@ -477,6 +502,13 @@ describe("bulk-chunk job (processBulkChunk)", () => {
       const batch = await inT(() => makeBatch([new mongoose.Types.ObjectId()]));
       jest.spyOn(courierQueue, "add").mockRejectedValueOnce(new Error("redis down"));
       await expect(enqueueBulkChunks(batch, 0)).rejects.toThrow("redis down");
+    });
+
+    it("refuses a batch with no tenant", async () => {
+      const batch = { _id: new mongoose.Types.ObjectId(), items: [{ chunk: 0, round: 0 }] };
+      const add = jest.spyOn(courierQueue, "add");
+      await expect(enqueueBulkChunks(batch, 0)).rejects.toThrow("Bulk chunks need a tenant");
+      expect(add).not.toHaveBeenCalled();
     });
 
     it("the worker runs an enqueued chunk end to end", async () => {
@@ -595,6 +627,35 @@ describe("bulk-chunk job (processBulkChunk)", () => {
       expect(itemOf(after, orders[1]._id)).toMatchObject({ status: "failed", code: "COURIER_VALIDATION_FAILED" });
       expect((await load(f0._id)).status).toBe("failed");
       expect((await load(f1._id)).status).toBe("failed");
+    });
+
+    it("a coded send error: one throwing markFailed does not stop the others", async () => {
+      const { orders, batch } = await ordersAndBatch(2);
+      nock(ORIGIN).post(BULK).reply(...reply("create_order.401"));
+      const realMark = shipmentService.markFailed;
+      jest.spyOn(shipmentService, "markFailed")
+        .mockImplementationOnce(async () => { throw new Error("write failed 01712345678"); })
+        .mockImplementation(realMark);
+
+      expect(await run(batch)).toMatchObject({ result: "processed", failed: 1 });
+      const after = await loadBatch(batch._id);
+      expect(itemOf(after, orders[0]._id).status).toBe("sending");
+      expect(itemOf(after, orders[1]._id)).toMatchObject({ status: "failed", code: "COURIER_AUTH_FAILED" });
+      const [first] = await shipmentsOf(orders[0]._id);
+      expect(console.warn).toHaveBeenCalledWith(`[Courier:bulk] settle failed batch=${batch._id} shipment=${first._id}`);
+      await expectLeasesReleased();
+    });
+
+    it("a mark that returns no shipment records the item failed with COURIER_UNAVAILABLE", async () => {
+      const { orders, batch } = await ordersAndBatch(1);
+      nock(ORIGIN).post(BULK).reply(...reply("create_order.401"));
+      jest.spyOn(shipmentService, "markFailed").mockResolvedValueOnce(null);
+
+      expect(await run(batch)).toMatchObject({ result: "processed", failed: 1 });
+      expect(itemOf(await loadBatch(batch._id), orders[0]._id)).toMatchObject({
+        status: "failed", code: "COURIER_UNAVAILABLE", message: "The booking result could not be saved.",
+      });
+      await expectLeasesReleased();
     });
 
     it("any other throw from the send makes every locked shipment unknown with a reconcile job", async () => {

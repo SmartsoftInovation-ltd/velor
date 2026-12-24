@@ -211,6 +211,11 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
 // The chunk's one bulk request and the settle of every locked shipment in it.
 const sendAndSettleChunk = async (locked, { ctx, provider, batchId, opts, record }) => {
   const settledItem = (l, shipment, error) => {
+    // The mark lost its conditional update and the shipment could not be read back: the item
+    // still ends with a result, and an H6 retry of it meets the order's live shipment (409)
+    if (!shipment) {
+      return record(l.item, "failed", { from: SENDING, code: "COURIER_UNAVAILABLE", message: "The booking result could not be saved." });
+    }
     const to = itemStatusOf(shipment);
     const err = to === "booked" ? null : (shipment?.error ?? error ?? null);
     return record(l.item, to, {
@@ -229,15 +234,20 @@ const sendAndSettleChunk = async (locked, { ctx, provider, batchId, opts, record
   } catch (err) {
     const known = isCoded(err) && !INTERNAL_ERROR_CODES.includes(err.code);
     for (const l of locked) {
-      if (known) {
-        // Account-level stops (401, 403, 429, suspension, key pause): Steadfast took nothing
-        const s = await shipmentService.markFailed(l.shipment, { code: err.code, message: err.message, httpStatus: null }, opts);
-        await settledItem(l, s);
-      } else {
-        // The request may have left: Steadfast may have the parcels, so reconcile decides
-        const s = await shipmentService.markUnknown(l.shipment, { code: "COURIER_UNAVAILABLE", message: "Booking result unknown" }, opts);
-        if (shipmentService.SETTLEABLE.includes(s?.status)) await shipmentService.scheduleSafely(s);
-        await settledItem(l, s);
+      try {
+        if (known) {
+          // Account-level stops (401, 403, 429, suspension, key pause): Steadfast took nothing
+          const s = await shipmentService.markFailed(l.shipment, { code: err.code, message: err.message, httpStatus: null }, opts);
+          await settledItem(l, s);
+        } else {
+          // The request may have left: Steadfast may have the parcels, so reconcile decides
+          const s = await shipmentService.markUnknown(l.shipment, { code: "COURIER_UNAVAILABLE", message: "Booking result unknown" }, opts);
+          if (shipmentService.SETTLEABLE.includes(s?.status)) await shipmentService.scheduleSafely(s);
+          await settledItem(l, s);
+        }
+      } catch {
+        // Same as a failed settle below: the sweeper's reconcile records the item later
+        console.warn(`[Courier:bulk] settle failed batch=${batchId} shipment=${l.shipment._id}`);
       }
     }
     return;
@@ -260,7 +270,7 @@ const sendAndSettleChunk = async (locked, { ctx, provider, batchId, opts, record
 
 /**
  * Reconcile settled a bulk shipment later: move its item out of checking (or sending, when the
- * chunk could not settle it) and tell the dashboards. Best effort, never throws.
+ * chunk could not settle it, or skipped, when a re-run skipped it) and tell the dashboards. Best effort, never throws.
  */
 const recordReconciled = async (shipment) => {
   try {
@@ -270,9 +280,14 @@ const recordReconciled = async (shipment) => {
       : shipmentService.SETTLEABLE.includes(shipment.status) ? null : "booked";
     // Stalled: still the reconcile's (or staff's) to settle
     if (to === null) return;
+    // "skipped": the chunk locked this order but died before recording it, and a re-run then
+    // skipped the order for its own shipment. Safe, because only this batch's chunk stamps
+    // this batch on the order's shipment (review e).
     const moved = await recordItem(shipment.batch, shipment.order, {
-      from: ["checking", SENDING],
+      from: ["checking", SENDING, "skipped"],
       to,
+      shipment: shipment._id,
+      invoice: shipment.invoice,
       code: to === "failed" && shipment.error ? publicErrorCode(shipment.error.code) : null,
       message: to === "failed" ? shipment.error?.message ?? null : null,
     });
