@@ -395,13 +395,15 @@ const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod =
 // Read per call so an operator (and a test) can change it without a restart.
 const reconcileMaxTries = () => Number(process.env.COURIER_RECONCILE_MAX_TRIES) || 4;
 
-// A lookup that throws (401, 429, suspension) is as inconclusive as a 503: the try is
-// already counted and the account handler has recorded the stop (F11).
+// A courier error from the lookup (401, 429, suspension) is as inconclusive as a 503: the
+// try is already counted and the account handler has recorded the stop (F11). Anything
+// else is a bug and must surface, not quietly use up the shipment's tries.
 const lookupByInvoice = async (provider, ctx, shipment) => {
   try {
     return await provider.findByInvoice(providerCtx(ctx, shipment._id), shipment.invoice);
-  } catch {
-    return { found: null };
+  } catch (err) {
+    if (err instanceof customError) return { found: null };
+    throw err;
   }
 };
 
@@ -456,10 +458,12 @@ const reconcile = async (shipmentId, { now = () => new Date() } = {}) => {
       const settled = await sendAndSettle(claimed, inputFromSnapshot(claimed), ctx, opts);
       shipment = settled.shipment;
       result = settled.outcome === "booked" ? "retried_booked" : "retried_unknown";
-    } catch {
-      // sendAndSettle marked the shipment failed before throwing; nobody waits on this call
+    } catch (err) {
+      // A refusal: sendAndSettle marked the shipment failed before throwing, and nobody
+      // waits on this call. A non-courier error (e.g. a failed write) is a bug: rethrow.
+      if (!(err instanceof customError)) throw err;
       shipment = await Shipment.findById(claimed._id).lean();
-      result = "failed";
+      result = shipment.status === "failed" ? "failed" : "undetermined";
     }
   } else {
     shipment = await Shipment.findById(claimed._id).lean();
@@ -525,6 +529,9 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
           status: "booking",
           active: true,
           error: null,
+          // A retried booking gets a full reconcile budget again, not the exhausted one
+          "reconcile.tries": 0,
+          "reconcile.lastResult": null,
           ...snapshotFromPayload(mapped.payload, input),
           codOverride: codOverrideFor(p.codOriginal, overrides, actor),
         },

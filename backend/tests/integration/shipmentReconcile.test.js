@@ -13,6 +13,7 @@ const service = require("../../src/service/couriers/shipment.service");
 const integrationState = require("../../src/service/couriers/courierIntegrationState.service");
 const CourierApiLog = require("../../src/models/courierApiLog.model");
 const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
+const { getProvider } = require("../../src/service/couriers/providers");
 
 const ORIGIN = new URL(TEST_BASE_URL).origin;
 const CREATE = "/api/v1/create_order";
@@ -263,6 +264,25 @@ describe("shipment.service reconcile and retry", () => {
     expect((await load(shipment._id)).status).toBe("unknown_booking");
   });
 
+  it("3d. a lookup that throws a non-courier error (a bug) is rethrown, not called undetermined", async () => {
+    const { shipment } = await unknownBooking();
+    spy(getProvider("steadfast"), "findByInvoice").mockRejectedValueOnce(new TypeError("bug"));
+    await expect(reconcile(shipment._id)).rejects.toThrow("bug");
+    const s = await load(shipment._id);
+    expect(s).toMatchObject({ status: "unknown_booking", active: true });
+    expect(s.error).toEqual(shipment.error);
+    expect(s.reconcile.lastResult).toBeNull();
+  });
+
+  it("3e. a non-courier error while settling the re-send is rethrown, not reported as failed", async () => {
+    const { shipment } = await unknownBooking();
+    nock(ORIGIN).get(STATUS).reply(404, { message: "Not found" });
+    nock(ORIGIN).post(CREATE).reply(...reply("create_order.400_errors"));
+    spy(ShipmentEvent, "create").mockRejectedValueOnce(new Error("db down"));
+    await expect(reconcile(shipment._id)).rejects.toThrow("db down");
+    expect((await load(shipment._id)).reconcile.lastResult).toBeNull();
+  });
+
   it("4. exhausted: after COURIER_RECONCILE_MAX_TRIES undetermined checks the shipment fails", async () => {
     process.env.COURIER_RECONCILE_MAX_TRIES = "2";
     const { shipment } = await unknownBooking();
@@ -276,6 +296,29 @@ describe("shipment.service reconcile and retry", () => {
     expect(s).toMatchObject({ status: "failed", active: false, reconcile: { tries: 2, lastResult: "failed" } });
     expect(s.error).toMatchObject({ code: "COURIER_UNAVAILABLE", message: "Steadfast could not confirm this booking after 2 checks" });
     expect(out.shipment.status).toBe("failed");
+  });
+
+  it("4b. a retry after exhaustion starts a fresh reconcile budget", async () => {
+    process.env.COURIER_RECONCILE_MAX_TRIES = "2";
+    const { shipment } = await unknownBooking();
+    process.env.COURIER_RECONCILE_MAX_TRIES = "2";
+    const noConsignment = () => {
+      nock(ORIGIN).get(STATUS).reply(...reply("status_by_invoice"));
+      nock(ORIGIN).get(TRACKINGS).reply(200, { status: 200, tracking: [] });
+    };
+    noConsignment();
+    expect((await reconcile(shipment._id)).result).toBe("undetermined");
+    noConsignment();
+    expect((await reconcile(shipment._id)).result).toBe("failed");
+
+    nock(ORIGIN).post(CREATE).reply(500, { status: 500, message: "Server Error" });
+    const retried = await retry(shipment._id);
+    expect(retried.outcome).toBe("unknown");
+    expect(retried.shipment.reconcile).toMatchObject({ tries: 0, lastResult: null });
+
+    noConsignment();
+    expect((await reconcile(shipment._id)).result).toBe("undetermined");
+    expect(await load(shipment._id)).toMatchObject({ status: "unknown_booking", reconcile: { tries: 1 } });
   });
 
   it("5. a shipment stuck in booking is reconciled the same way", async () => {
