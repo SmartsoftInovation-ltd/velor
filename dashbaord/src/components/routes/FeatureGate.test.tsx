@@ -22,6 +22,13 @@ describe("FeatureGate", () => {
     expect(isFeatureEnabled(null, "sms")).toBe(true);
   });
 
+  it("courierV2 is on only when the flag is exactly true, and off without a feature list", () => {
+    expect(isFeatureEnabled({ ...features, courierV2: true }, "courierV2")).toBe(true);
+    expect(isFeatureEnabled(features, "courierV2")).toBe(false);
+    expect(isFeatureEnabled({ ...features, courierV2: false }, "courierV2")).toBe(false);
+    expect(isFeatureEnabled(null, "courierV2")).toBe(false);
+  });
+
   it("renders the page when the integration is configured", () => {
     current = features;
     render(<FeatureGate feature="sms" label="SMS"><p>send sms page</p></FeatureGate>);

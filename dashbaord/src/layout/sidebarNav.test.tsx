@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useSidebarSections } from "./sidebarNav";
 
-vi.mock("../context/AuthContext", () => ({
-  useAuth: () => ({ isSuperAdmin: true, isOwner: true, isLoading: false, can: () => true, features: {}, tenant: "shop" }),
+const auth = vi.hoisted(() => ({
+  value: {} as Record<string, unknown>,
 }));
+const ownerAuth = { isSuperAdmin: true, isOwner: true, isLoading: false, can: () => true, features: {}, tenant: "shop" };
+vi.mock("../context/AuthContext", () => ({ useAuth: () => auth.value }));
+beforeEach(() => {
+  auth.value = ownerAuth;
+});
 vi.mock("../platform/PlatformAuthContext", () => ({ usePlatformAuth: () => ({ operator: null }) }));
 
 const links = (group: string) => {
@@ -200,5 +205,63 @@ describe("sidebar order", () => {
     const { result } = renderHook(() => useSidebarSections());
     const names = result.current.find((s) => s.label === "Sales Purchase")?.items.map((i) => i.name);
     expect(names?.slice(0, 3)).toEqual(["Product", "Variant", "Purchase"]);
+  });
+});
+
+describe("Courier group (courierV2)", () => {
+  const websiteItems = () => {
+    const { result } = renderHook(() => useSidebarSections());
+    return result.current.find((s) => s.label === "Website Management")?.items ?? [];
+  };
+  const pages = (group: string) =>
+    websiteItems().find((i) => i.name === group)?.subItems?.map((s) => [s.name, s.path]);
+
+  const legacy = [
+    ["Create Courier Merchant", "/courier"],
+    ["Courier Merchant List", "/courier-merchant-list"],
+    ["Create Courier Delivery", "/create-courier-delivery"],
+    ["Courier Return List", "/courier-return-list"],
+  ];
+
+  it("keeps Courier & Merchant when courierV2 is false or missing", () => {
+    for (const features of [{ courierV2: false }, {}]) {
+      auth.value = { ...ownerAuth, features };
+      expect(pages("Courier & Merchant")).toEqual(legacy);
+      expect(websiteItems().map((i) => i.name)).not.toContain("Courier");
+    }
+  });
+
+  it("swaps in the Courier group for an owner on courierV2", () => {
+    auth.value = { ...ownerAuth, features: { courierV2: true } };
+    expect(websiteItems().map((i) => i.name)).toEqual(["Web Order", "Courier", "Website Settings", "Flash Sale"]);
+    expect(pages("Courier")).toEqual([
+      ["Ready to Ship", "/courier/ready"],
+      ["Courier Settings", "/courier/settings"],
+      ["Courier Return List", "/courier-return-list"],
+    ]);
+    expect(pages("Courier & Merchant")).toBeUndefined();
+  });
+
+  it("shows only Courier Settings to a user with just courier-merchant:view", () => {
+    auth.value = {
+      ...ownerAuth,
+      isSuperAdmin: false,
+      isOwner: false,
+      features: { courierV2: true },
+      can: (m: string, a: string) => m === "courier-merchant" && a === "view",
+    };
+    expect(pages("Courier")).toEqual([["Courier Settings", "/courier/settings"]]);
+  });
+
+  it("hides the Courier group from a user with no courier permission", () => {
+    auth.value = {
+      ...ownerAuth,
+      isSuperAdmin: false,
+      isOwner: false,
+      features: { courierV2: true },
+      can: () => false,
+    };
+    expect(websiteItems().map((i) => i.name)).not.toContain("Courier");
+    expect(websiteItems().map((i) => i.name)).not.toContain("Courier & Merchant");
   });
 });

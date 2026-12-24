@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { useAuth, type Features } from "../../context/AuthContext";
 
-type FeaturePath = "sms" | "email" | "sslcommerz" | "cloudinary" | "couriers" | "couriers.pathao" | "couriers.steadfast";
+type FeaturePath = "sms" | "email" | "sslcommerz" | "cloudinary" | "couriers" | "couriers.pathao" | "couriers.steadfast" | "courierV2";
 
 // No feature list means an API without multi-tenant settings: nothing is gated
 export const isFeatureEnabled = (features: Features | null | undefined, feature: FeaturePath): boolean => {
+  // A new-flow screen must not appear on an API that never sent the flag
+  if (feature === "courierV2") return features?.courierV2 === true;
   if (!features) return true;
   if (feature === "couriers") return features.couriers.pathao || features.couriers.steadfast;
   return Boolean(feature.split(".").reduce<unknown>((value, key) => (value as Record<string, unknown>)?.[key], features));
