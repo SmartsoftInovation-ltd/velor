@@ -17,6 +17,8 @@ const DEFAULT_MAX_PAGES = 10;
 const DEFAULT_BALANCE_TTL_SEC = 300;
 const CSV_CAP = 10000;
 const CSV_PAGE = 1000;
+const UNPAID_WINDOW_MS = 30 * 24 * 3600000;
+const UNPAID_LIMIT = 50;
 // Not yet a parcel Steadfast has: no COD to reconcile
 const UNBOOKED = ["booking", "unknown_booking", "failed"];
 const CONFIRMED = ["delivered", "partially_delivered"];
@@ -56,7 +58,7 @@ const upsertRow = async (row, at) => {
   const fields = {
     amount: row.amount, charges: row.charges, total: row.total, dueBills: row.dueBills, paidBills: row.paidBills,
     method: row.method ?? null, statusLabel: row.statusLabel ?? null,
-    providerCreatedAt: row.providerCreatedAt ?? row.readyAt ?? row.paidAt ?? existing?.providerCreatedAt ?? at,
+    providerCreatedAt: existing?.providerCreatedAt ?? row.providerCreatedAt ?? row.readyAt ?? row.paidAt ?? at,
     readyAt: row.readyAt ?? null, paidAt: row.paidAt ?? null,
     syncedAt: at,
     raw: row,
@@ -81,12 +83,18 @@ const syncPayouts = async ({ now = () => new Date(), maxPages = DEFAULT_MAX_PAGE
   await integrationState.assertCanCall(PROVIDER);
   const pctx = shipmentService.providerCtx(ctx);
   const totals = { fetched: 0, created: 0, detailed: 0, matched: 0 };
+  // Payouts stored as ready must be seen again to learn they were paid, so the walk goes on until
+  // every recent unpaid one has been listed (bounded: 50 payouts, last 30 days)
+  const waiting = new Set((await CourierPayout.find({
+    provider: PROVIDER, paidAt: null, providerCreatedAt: { $gte: new Date(now().getTime() - UNPAID_WINDOW_MS) },
+  }).sort({ providerCreatedAt: -1 }).limit(UNPAID_LIMIT).select("paymentId").lean()).map((p) => p.paymentId));
 
   for (let page = 1; page <= maxPages; page += 1) {
     const { items, hasMore } = await provider.listPayouts(pctx, { page });
     let known = false;
     for (const row of items) {
       totals.fetched += 1;
+      waiting.delete(row.paymentId);
       let { payout, created, hadParcels } = await upsertRow(row, now());
       if (created) totals.created += 1;
       if (hadParcels) {
@@ -100,7 +108,7 @@ const syncPayouts = async ({ now = () => new Date(), maxPages = DEFAULT_MAX_PAGE
       await CourierPayout.updateOne({ _id: payout._id }, { $set: { matchedShipments: matched } });
       totals.matched += matched;
     }
-    if (known || !hasMore) break;
+    if ((known && waiting.size === 0) || !hasMore) break;
   }
   return totals;
 };
@@ -164,7 +172,7 @@ const codSummary = async ({ from, to } = {}) => {
     { $match: baseMatch({ from, to }) },
     {
       $group: {
-        _id: { status: "$status", paid: { $ne: [{ $ifNull: ["$payout", null] }, null] } },
+        _id: { status: "$status", paid: { $ne: [{ $ifNull: ["$payout.paidAt", null] }, null] } },
         count: { $sum: 1 },
         cod: { $sum: "$codAmount" },
         collected: { $sum: { $ifNull: ["$codCollected", "$codAmount"] } },
@@ -236,22 +244,25 @@ const codRowsAll = async ({ from, to, cap = CSV_CAP } = {}) => {
 
 // A spreadsheet runs a cell that starts with one of these: a leading ' keeps it text
 const FORMULA_START = /^[=+\-@\t\r]/;
-const cell = (value) => {
+// numeric: an amount is not text a spreadsheet runs, so a negative one keeps its sign
+const cell = (value, { numeric = false } = {}) => {
   const text = value === null || value === undefined ? "" : String(value);
-  return `"${(FORMULA_START.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+  return `"${(!numeric && FORMULA_START.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
 };
+const NUM = { numeric: true };
 const money = (n) => (n === null || n === undefined ? "" : Number(n).toFixed(2));
 const when = (d) => (d ? new Date(d).toISOString() : "");
 
 /** The report as CSV: a fixed header, then every cell quoted with formula starts neutralised; "\r\n" line ends. */
-const toCsv = (rows) => {
+const toCsv = (rows, { truncatedAt = null } = {}) => {
   const lines = [CSV_HEADER.join(",")];
   for (const r of rows) {
     lines.push([
-      cell(r.invoice), cell(r.consignmentId), cell(r.status), cell(money(r.cod)), cell(money(r.collected)),
-      cell(money(r.deliveryCharge)), cell(r.payment), cell(when(r.paidAt)),
+      cell(r.invoice), cell(r.consignmentId), cell(r.status), cell(money(r.cod), NUM), cell(money(r.collected), NUM),
+      cell(money(r.deliveryCharge), NUM), cell(r.payment), cell(when(r.paidAt)),
     ].join(","));
   }
+  if (truncatedAt) lines.push(cell(`Truncated at ${truncatedAt} rows, narrow the date range`));
   return `${lines.join("\r\n")}\r\n`;
 };
 

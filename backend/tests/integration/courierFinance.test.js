@@ -217,6 +217,7 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
     await make("delivered", { codAmount: 1060.5, deliveryCharge: 100 });
     await make("delivered", { codAmount: 2000, codCollected: 0.25, deliveryCharge: null, payout: { paymentId: "SFC-1", paidAt: new Date() } });
     await make("partially_delivered", { codAmount: 800, codCollected: 400, deliveryCharge: 70.1, payout: { paymentId: "SFC-1", paidAt: new Date() } });
+    await make("delivered", { codAmount: 100, payout: { paymentId: "SFC-READY", paidAt: null } }); // ready payout: not paid out yet
     await make("in_transit", { codAmount: 300 });
     await make("failed", { codAmount: 9999 });
     await make("booking", { codAmount: 9999 });
@@ -225,21 +226,21 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
     const res = await asA().get("/courier-finance/cod-report");
     expect(res.status).toBe(200);
     expect(res.body.data.summary).toEqual({
-      booked: 5660.5, // 1000 + 500 + 1060.5 + 2000 + 800 + 300
+      booked: 5760.5, // 1000 + 500 + 1060.5 + 2000 + 800 + 100 + 300
       awaitingApproval: 500,
-      delivered: 1460.75, // 1060.5 + 0.25 + 400
-      paidOut: 400.25, // 0.25 + 400
-      outstanding: 1060.5, // 1460.75 - 400.25
+      delivered: 1560.75, // 1060.5 + 0.25 + 400 + 100
+      paidOut: 400.25, // 0.25 + 400 (the ready payout is not paid)
+      outstanding: 1160.5, // 1560.75 - 400.25
       deliveryCharges: 290.1, // 60 + 60 + 100 + 70.1
-      counts: { booked: 6, delivered: 3, paidOut: 2 },
+      counts: { booked: 7, delivered: 4, paidOut: 2 },
     });
-    expect(res.body.data.items).toHaveLength(6);
+    expect(res.body.data.items).toHaveLength(7);
     expect(res.body.data.nextCursor).toBeNull();
     const page = await asA().get("/courier-finance/cod-report?limit=4");
     expect(page.body.data.items).toHaveLength(4);
     expect(page.body.data.nextCursor).toBeTruthy();
     const next = await asA().get(`/courier-finance/cod-report?limit=4&cursor=${page.body.data.nextCursor}`);
-    expect(next.body.data.items).toHaveLength(2);
+    expect(next.body.data.items).toHaveLength(3);
     // A range with nothing in it
     const empty = await asA().get("/courier-finance/cod-report?from=2000-01-01T00:00:00Z&to=2000-01-02T00:00:00Z");
     expect(empty.body.data.summary).toMatchObject({ booked: 0, delivered: 0, counts: { booked: 0, delivered: 0, paidOut: 0 } });
@@ -263,12 +264,58 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
     expect(booked).toMatch(/^"INV-PLAIN","\d+","booked","700.00","","","",""$/);
   });
 
+  it("5b. a payout synced as ready is paid on the next sync: paidAt set, shipments updated, the summary moves it to paid out", async () => {
+    const hit = await make("delivered", { invoice: "SL-1A2B3C4D", codAmount: 1060 });
+    const ready = loadFixture("payments.list").body;
+    Object.assign(ready.payments[0], { paid_at: null, status_label: "Ready" });
+    nock(ORIGIN).get(PAYMENTS).query(true).once().reply(200, ready);
+    detailMock();
+    await syncJob();
+    expect((await load(hit)).payout.paidAt ?? null).toBeNull();
+    let summary = (await asA().get("/courier-finance/cod-report")).body.data.summary;
+    expect(summary).toMatchObject({ delivered: 1060, paidOut: 0, outstanding: 1060 });
+
+    listMock(); // now paid
+    const second = await syncJob();
+    expect(second).toMatchObject({ fetched: 1, detailed: 0 });
+    expect((await load(hit)).payout.paidAt).toBeInstanceOf(Date);
+    expect((await inA(() => CourierPayout.findOne({ paymentId: "SFC-88213" }).lean())).paidAt).toBeInstanceOf(Date);
+    summary = (await asA().get("/courier-finance/cod-report")).body.data.summary;
+    expect(summary).toMatchObject({ delivered: 1060, paidOut: 1060, outstanding: 0, counts: { paidOut: 1 } });
+  });
+
+  it("6c. a capped export says so: X-Truncated, a final marker line, and an exposed header list", async () => {
+    process.env.COURIER_COD_CSV_CAP = "2";
+    try {
+      await make("booked", { invoice: "T-1" });
+      await make("booked", { invoice: "T-2" });
+      await make("booked", { invoice: "T-3" });
+      const res = await asA().get("/courier-finance/cod-report?format=csv").buffer(true);
+      expect(res.headers["x-truncated"]).toBe("true");
+      const lines = res.text.split("\r\n").filter(Boolean);
+      expect(lines).toHaveLength(4); // header, 2 rows, marker
+      expect(lines[3]).toBe('"Truncated at 2 rows, narrow the date range"');
+      // exactly at the cap is not truncated
+      process.env.COURIER_COD_CSV_CAP = "3";
+      const full = await asA().get("/courier-finance/cod-report?format=csv").buffer(true);
+      expect(full.headers["x-truncated"]).toBeUndefined();
+      expect(full.text.split("\r\n").filter(Boolean)).toHaveLength(4);
+    } finally {
+      delete process.env.COURIER_COD_CSV_CAP;
+    }
+    const probe = await asA().get("/courier-finance/cod-report");
+    expect(`${probe.headers["access-control-expose-headers"] ?? ""}`).toMatch(/X-Truncated/i);
+  });
+
   it("6b. toCsv guards every leading formula character", () => {
     const row = (invoice) => ({ invoice, consignmentId: "1", status: "delivered", cod: 1, collected: 1, deliveryCharge: 0, payment: null, paidAt: null });
     for (const bad of ["=1+1", "+1", "-1", "@SUM", "\tx", "\rx"]) {
       expect(toCsv([row(bad)]).split("\r\n")[1].startsWith(`"'${bad.replace(/"/g, '""')}"`)).toBe(true);
     }
     expect(toCsv([row("SL-1")]).split("\r\n")[1].startsWith("\"SL-1\"")).toBe(true);
+    // an amount is a number, not a formula: a negative one keeps its sign
+    const neg = toCsv([{ ...row("SL-2"), cod: -5, collected: -1.5, deliveryCharge: -0.1 }]).split("\r\n")[1];
+    expect(neg).toContain('"-5.00","-1.50","-0.10"');
     expect(toCsv([]).endsWith("\r\n")).toBe(true);
   });
 

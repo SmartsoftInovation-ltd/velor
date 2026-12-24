@@ -98,12 +98,13 @@ const dayOf = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "all");
 exports.codReport = asynchandeler(async (req, res) => {
   const { from, to, cursor, limit, format } = req.query;
   if (format === "csv") {
-    const { rows, truncated } = await payoutService.codRowsAll({ from, to });
+    const cap = Number(process.env.COURIER_COD_CSV_CAP) || payoutService.CSV_CAP;
+    const { rows, truncated } = await payoutService.codRowsAll({ from, to, cap });
     res.status(statusCodes.OK);
     res.set("Content-Type", "text/csv; charset=utf-8");
     res.set("Content-Disposition", `attachment; filename="steadfast-cod-${dayOf(from)}-${dayOf(to)}.csv"`);
     if (truncated) res.set("X-Truncated", "true");
-    return res.send(payoutService.toCsv(rows));
+    return res.send(payoutService.toCsv(rows, { truncatedAt: truncated ? cap : null }));
   }
   const [summary, page] = await Promise.all([payoutService.codSummary({ from, to }), payoutService.codRows({ from, to, cursor, limit })]);
   return apiResponse.sendSuccess(res, statusCodes.OK, "COD report", { summary, items: page.items, nextCursor: page.nextCursor });
