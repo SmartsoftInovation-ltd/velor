@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { FiAlertCircle, FiCheck, FiLoader, FiPackage } from "react-icons/fi";
 import { courierErrorOf } from "./api";
@@ -43,19 +43,29 @@ interface Props {
  * so saving the note never rewrites a delivery type someone else just changed.
  */
 const BookingDefaultsCard = ({ values, canEdit, onSave }: Props) => {
-  const initial = useMemo(() => toDraft(values), [values]);
-  const [draft, setDraft] = useState<Draft>(initial);
+  const saved = useMemo(() => toDraft(values), [values]);
+  // Only the fields the seller touched; every other field follows the saved
+  // values, so a refetch or socket push of another admin's change shows up
+  // here and is never sent back as if it were an edit.
+  const [edits, setEdits] = useState<Partial<Draft>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const draft: Draft = { ...saved, ...edits };
+
+  // The server trims strings, so diff and send what it will store
   const patch = useMemo(
-    () => Object.fromEntries(BOOKING_DEFAULT_FIELDS.filter((name) => draft[name] !== initial[name]).map((name) => [name, draft[name]])),
-    [draft, initial],
+    () => Object.fromEntries(
+      BOOKING_DEFAULT_FIELDS.filter((name) => name in edits)
+        .map((name) => [name, name === "defaultNote" ? (edits[name] ?? "").trim() : edits[name]] as const)
+        .filter(([name, value]) => value !== saved[name]),
+    ),
+    [edits, saved],
   );
   const dirty = Object.keys(patch).length > 0;
 
   const set = (name: keyof Draft, value: string) => {
-    setDraft((prev) => ({ ...prev, [name]: value }));
+    setEdits((prev) => ({ ...prev, [name]: value }));
     setError("");
   };
 
@@ -66,6 +76,8 @@ const BookingDefaultsCard = ({ values, canEdit, onSave }: Props) => {
     setError("");
     try {
       await onSave(patch);
+      // The parent has stored the server's answer; show that, not the typed text
+      setEdits({});
       toast.success("Booking defaults saved");
     } catch (err) {
       setError(courierErrorOf(err).message);
@@ -74,14 +86,19 @@ const BookingDefaultsCard = ({ values, canEdit, onSave }: Props) => {
     }
   };
 
-  const noteId = "steadfast-defaultNote";
-  const errorId = "steadfast-defaults-error";
+  // useId keeps two cards on one page from sharing ids
+  const uid = useId();
+  const noteId = `${uid}-note`;
+  const errorId = `${uid}-error`;
+  const titleId = `${uid}-title`;
+  const legendId = `${uid}-delivery`;
+  const bookableId = `${uid}-bookable`;
   const noteDescribedBy = [`${noteId}-help`, `${noteId}-count`, error ? errorId : ""].filter(Boolean).join(" ");
 
   return (
     <form
       onSubmit={save}
-      aria-labelledby="steadfast-defaults-title"
+      aria-labelledby={titleId}
       className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
     >
       <div className="flex items-start gap-3 border-b border-gray-100 px-6 py-5 dark:border-gray-800">
@@ -89,7 +106,7 @@ const BookingDefaultsCard = ({ values, canEdit, onSave }: Props) => {
           <FiPackage aria-hidden />
         </span>
         <div>
-          <h3 id="steadfast-defaults-title" className="text-base font-semibold text-gray-900 dark:text-white/90">Booking defaults</h3>
+          <h3 id={titleId} className="text-base font-semibold text-gray-900 dark:text-white/90">Booking defaults</h3>
           <p className="text-sm text-gray-500 dark:text-gray-400">What every new Steadfast booking starts with</p>
         </div>
       </div>
@@ -118,8 +135,8 @@ const BookingDefaultsCard = ({ values, canEdit, onSave }: Props) => {
           </div>
         </div>
 
-        <fieldset role="radiogroup" aria-labelledby="steadfast-deliveryType-legend">
-          <legend id="steadfast-deliveryType-legend" className={labelClass}>Delivery type</legend>
+        <fieldset role="radiogroup" aria-labelledby={legendId}>
+          <legend id={legendId} className={labelClass}>Delivery type</legend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {DELIVERY_TYPES.map((option) => (
               <label
@@ -128,7 +145,7 @@ const BookingDefaultsCard = ({ values, canEdit, onSave }: Props) => {
               >
                 <input
                   type="radio"
-                  name="steadfast-deliveryType"
+                  name={`${uid}-deliveryType`}
                   value={option.value}
                   checked={draft.defaultDeliveryType === option.value}
                   disabled={!canEdit}
@@ -142,9 +159,9 @@ const BookingDefaultsCard = ({ values, canEdit, onSave }: Props) => {
         </fieldset>
 
         <div>
-          <label htmlFor="steadfast-bookableFrom" className={labelClass}>Book orders from</label>
+          <label htmlFor={bookableId} className={labelClass}>Book orders from</label>
           <select
-            id="steadfast-bookableFrom"
+            id={bookableId}
             className={inputClass}
             value={draft.bookableFrom}
             disabled={!canEdit}

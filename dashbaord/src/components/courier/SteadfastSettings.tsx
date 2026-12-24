@@ -171,7 +171,7 @@ const SteadfastSettings = ({ showV2Cards = false }: Props) => {
   const connectionValues: SectionValues = Object.fromEntries(
     Object.entries(data.values).filter(([name]) => CONNECTION_FIELDS.includes(name)),
   );
-  const canEditDefaults = BOOKING_DEFAULT_FIELDS.every((name) => data.editable?.includes(name));
+  const defaultsEditable = BOOKING_DEFAULT_FIELDS.every((name) => data.editable?.includes(name));
 
   const connectionCard = (
     <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
@@ -212,7 +212,7 @@ const SteadfastSettings = ({ showV2Cards = false }: Props) => {
       </aside>
       <div className="space-y-6 lg:col-start-1 lg:row-start-1">
         {connectionCard}
-        {canEditDefaults && <BookingDefaultsCard values={data.values} canEdit={canEdit} onSave={saveDefaults} />}
+        {defaultsEditable && <BookingDefaultsCard values={data.values} canEdit={canEdit} onSave={saveDefaults} />}
       </div>
     </div>
   );

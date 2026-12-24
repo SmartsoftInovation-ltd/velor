@@ -269,6 +269,53 @@ describe("SteadfastSettings", () => {
     expect(toast.success).toHaveBeenCalledWith("Booking defaults saved");
   });
 
+  // Fix round 1: the server trims the note; the card must settle on what was saved
+  it("is clean after saving a note with a trailing space", async () => {
+    get.mockResolvedValue(res(settingsView()));
+    patch.mockResolvedValue(res(settingsView({ values: { defaultNote: "Fragile" } })));
+    setupV2();
+
+    await userEvent.type(await screen.findByLabelText(/default note/i), "Fragile ");
+    await userEvent.click(screen.getByRole("button", { name: /save defaults/i }));
+
+    expect(patch).toHaveBeenCalledWith("/courier/settings/steadfast", { defaultNote: "Fragile" });
+    expect(await screen.findByDisplayValue("Fragile")).toBeInTheDocument();
+    expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /save defaults/i })).toBeDisabled();
+  });
+
+  it("does not send a whitespace-only note change", async () => {
+    get.mockResolvedValue(res(settingsView()));
+    setupV2();
+    await userEvent.type(await screen.findByLabelText(/default note/i), "   ");
+    expect(screen.getByRole("button", { name: /save defaults/i })).toBeDisabled();
+  });
+
+  it("follows an outside change to fields the seller has not touched", async () => {
+    get.mockResolvedValue(res(settingsView()));
+    const { client } = setupV2();
+    const note = await screen.findByLabelText(/default note/i);
+
+    act(() => {
+      client.setQueryData(ck.settings(), settingsView({ values: { defaultNote: "From another admin", bookableFrom: "packaging" } }));
+    });
+    expect(await screen.findByDisplayValue("From another admin")).toBe(note);
+    expect(screen.getByLabelText(/book orders from/i)).toHaveValue("packaging");
+    expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /save defaults/i })).toBeDisabled();
+
+    // A field the seller is editing keeps their text; Save sends only that field
+    await userEvent.selectOptions(screen.getByLabelText(/book orders from/i), "courier_pending");
+    act(() => {
+      client.setQueryData(ck.settings(), settingsView({ values: { defaultNote: "Newer note", bookableFrom: "packaging" } }));
+    });
+    expect(await screen.findByDisplayValue("Newer note")).toBe(note);
+    expect(screen.getByLabelText(/book orders from/i)).toHaveValue("courier_pending");
+    patch.mockResolvedValue(res(settingsView({ values: { defaultNote: "Newer note", bookableFrom: "courier_pending" } })));
+    await userEvent.click(screen.getByRole("button", { name: /save defaults/i }));
+    expect(patch).toHaveBeenCalledWith("/courier/settings/steadfast", { bookableFrom: "courier_pending" });
+  });
+
   // Case 6
   it("caps the note at 200 characters and shows a server 400 as an alert", async () => {
     get.mockResolvedValue(res(settingsView()));
