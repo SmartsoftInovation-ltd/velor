@@ -19,6 +19,7 @@ const PAYLOAD_FIELDS = {
 };
 
 const WARN_DROPPED = "[Courier:events] dropped";
+const WARN_SUBSCRIBER = "[Courier:events] subscriber error";
 const WARN_FAILED = "[Courier:events] publish failed";
 
 const isKnownEvent = (event) => Object.prototype.hasOwnProperty.call(PAYLOAD_FIELDS, event);
@@ -99,6 +100,7 @@ function startCourierEventsBridge({
 } = {}) {
   if (subscriberPromise) return subscriberPromise;
   const subscriber = new IORedis(redisUrl);
+  subscriber.on("error", () => console.warn(WARN_SUBSCRIBER));
   subscriber.on("message", (channel, message) => {
     if (channel === CHANNEL) handleMessage(message, emit);
   });

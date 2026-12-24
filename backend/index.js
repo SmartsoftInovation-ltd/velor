@@ -37,7 +37,6 @@ dbConnect()
     startCourierEventsBridge().catch((err) =>
       console.error("Courier events bridge failed:", err.message),
     );
-    onShutdown("courier-events", stopCourierEventsBridge);
     const PORT = process.env.PORT || 3000;
     server.listen(PORT, () => {
       console.log(`🚀 Server is running on http://localhost:${PORT}`);
@@ -45,10 +44,12 @@ dbConnect()
     });
     // io.close() disconnects every socket and then closes the HTTP server, which
     // stops new requests and waits for the ones in flight
-    onShutdown(
-      "api",
-      () => new Promise((resolve) => io.close(() => resolve())),
-    );
+    // The courier events subscriber stops first; onShutdown runs one handler per
+    // process, so it cannot have a handler of its own.
+    onShutdown("api", async () => {
+      await stopCourierEventsBridge().catch(() => {});
+      await new Promise((resolve) => io.close(() => resolve()));
+    });
   })
   .catch((err) => {
     throw new customError("Startup error: " + err, 500);
