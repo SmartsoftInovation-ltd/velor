@@ -16,11 +16,15 @@ const providerCancelRequestOf = (r) =>
     ? { reason: r.reason ?? null, note: r.note ?? null, verifyStatus: r.verifyStatus ?? null, requestedAt: iso(r.requestedAt) }
     : null;
 
+// Only a booked, active parcel with a consignment id has anything to refresh. The one rule
+// behind actions.canRefresh and the H12 refresh itself.
+const isRefreshable = (s) => Boolean(s.active && s.consignmentId && !PRE_BOOKING.includes(s.status));
+
 // Server-side action rules; the dashboard only shows what these allow.
 const actionsOf = (s, provider, can) => {
   const caps = provider.capabilities();
   return {
-    canRefresh: Boolean(s.active && s.consignmentId && !PRE_BOOKING.includes(s.status) && can("courier-delivery", "edit")),
+    canRefresh: isRefreshable(s) && Boolean(can("courier-delivery", "edit")),
     canRetry: s.status === "failed" && Boolean(can("courier-delivery", "add")),
     canCancelRequest: s.status === "booked" && !s.cancelRequest && Boolean(can("courier-delivery", "edit")),
     canRecall: Boolean(
@@ -77,4 +81,4 @@ const toEventDto = (event) => ({
   actor: event.actor ? { id: str(event.actor.userId), name: event.actor.name ?? null } : null,
 });
 
-module.exports = { toShipmentDto, toEventDto };
+module.exports = { toShipmentDto, toEventDto, isRefreshable };

@@ -6726,6 +6726,29 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/refresh":
+    post:
+      operationId: "post__shipments_id_refresh"
+      tags: ["shipments"]
+      summary: "Pull a shipment's Steadfast status and tracking now (once a minute per shipment)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   "/shipments/{id}/retry":
     post:
       operationId: "post__shipments_id_retry"

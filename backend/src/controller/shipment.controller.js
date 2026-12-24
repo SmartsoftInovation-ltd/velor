@@ -12,6 +12,7 @@ const bulkBooking = require("../service/couriers/bulkBooking.service");
 const { publicErrorCode } = require("../service/couriers/courierErrors");
 const { toShipmentDto, toEventDto } = require("../service/couriers/shipmentDto");
 const { getProvider } = require("../service/couriers/providers");
+const shipmentSync = require("../service/couriers/shipmentSync.service");
 
 const can = (req) => (moduleName, action) => hasPermission(req.user, moduleName, action);
 const dto = (req, shipment) => toShipmentDto(shipment, { provider: getProvider("steadfast"), can: can(req) });
@@ -135,9 +136,23 @@ exports.getOne = asynchandeler(async (req, res) => {
 // @desc  H10: the stored timeline, oldest first (no Steadfast call)
 exports.listEvents = asynchandeler(async (req, res) => {
   const events = await shipmentService.listEvents(req.params.id);
+  // One more read for the timestamp: the service returns the events only
+  const shipment = await shipmentService.getShipment(req.params.id);
   return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment events", {
     items: events.map(toEventDto),
-    trackingFetchedAt: null,
+    trackingFetchedAt: shipment.sync?.trackingFetchedAt ? new Date(shipment.sync.trackingFetchedAt).toISOString() : null,
+  });
+});
+
+// @desc  H12: pull Steadfast's status and tracking now (once a minute per shipment)
+exports.refresh = asynchandeler(async (req, res) => {
+  const { eventsAdded } = await shipmentSync.refreshShipment(req.params.id, { actor: actorOf(req) });
+  const shipment = await shipmentService.getShipment(req.params.id);
+  const fetchedAt = shipment.sync?.trackingFetchedAt;
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment refreshed", {
+    shipment: dto(req, shipment),
+    eventsAdded,
+    trackingFetchedAt: fetchedAt ? new Date(fetchedAt).toISOString() : null,
   });
 });
 

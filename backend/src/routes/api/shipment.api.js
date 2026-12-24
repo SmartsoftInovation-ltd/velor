@@ -89,6 +89,15 @@ _.route("/:id/events").get(
   shipmentController.listEvents,
 );
 
+// H12: pull the status and tracking now, at most once a minute per shipment
+_.route("/:id/refresh").post(
+  authGuard,
+  authorize("courier-delivery", "edit"),
+  validate(idParamSchema, "params"),
+  requireCourierV2,
+  shipmentController.refresh,
+);
+
 _.route("/:id/retry").post(
   authGuard,
   authorize("courier-delivery", "add"),

@@ -934,7 +934,7 @@ const listByOrder = (orderId) =>
   Shipment.find({ order: orderId }).sort({ createdAt: -1, _id: -1 }).populate("createdBy", "name").lean();
 
 module.exports = {
-  loadContext, findBookingState, prepareBooking, previewBooking, providerCtx,
+  notify, loadContext, findBookingState, prepareBooking, previewBooking, providerCtx,
   bookOne, sendAndSettle, finalizeBooked, markFailed, markUnknown,
   leaseMs, lockNew, prepareRetry, lockRetry, settleResult, releaseLease, scheduleSafely, assertCanBook, SETTLEABLE,
   reconcileMaxTries, reconcile, retry, STALLED_MESSAGE,

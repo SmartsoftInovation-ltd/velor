@@ -232,6 +232,7 @@ const OVERRIDES = {
   "GET /shipments/by-order/{orderId}": { tag: "shipments", summary: "Shipments of one order" },
   "GET /shipments/{id}": { tag: "shipments", summary: "One shipment" },
   "GET /shipments/{id}/events": { tag: "shipments", summary: "Shipment timeline (stored events)" },
+  "POST /shipments/{id}/refresh": { tag: "shipments", summary: "Pull a shipment's Steadfast status and tracking now (once a minute per shipment)", extraResponses: ["422", "429", "502", "503"] },
   "POST /shipments/{id}/retry": { tag: "shipments", summary: "Retry a failed booking with the same invoice", body: "{ type: object, properties: { overrides: { type: object } } }", successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
 };
 const byPath = {};

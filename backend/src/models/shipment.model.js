@@ -7,6 +7,8 @@ const { ObjectId, Mixed } = mongoose.Schema.Types;
 // A shipment in one of these statuses no longer holds the per-order booking lock
 const INACTIVE_STATUSES = ["failed", "cancelled"];
 const isActiveStatus = (status) => !INACTIVE_STATUSES.includes(status);
+// The provider has given its last word: a later non-final answer never moves the shipment back
+const FINAL_STATUSES = ["delivered", "partially_delivered", "cancelled"];
 
 const shipmentSchema = new mongoose.Schema(
   {
@@ -140,6 +142,8 @@ const shipmentSchema = new mongoose.Schema(
         {
           nextPollAt: { type: Date, default: null },
           lastPolledAt: { type: Date, default: null },
+          // Last time a refresh stored Steadfast's tracking history (H12); H10 shows it
+          trackingFetchedAt: { type: Date, default: null },
           lastWebhookAt: { type: Date, default: null },
           providerUpdatedAt: { type: Date, default: null },
           failures: { type: Number, default: 0 },
@@ -185,3 +189,4 @@ const Shipment = mongoose.models.Shipment || mongoose.model("Shipment", shipment
 module.exports = Shipment;
 module.exports.INACTIVE_STATUSES = INACTIVE_STATUSES;
 module.exports.isActiveStatus = isActiveStatus;
+module.exports.FINAL_STATUSES = FINAL_STATUSES;
