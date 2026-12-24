@@ -145,6 +145,8 @@ const previewBooking = async (orderId, overrides = {}, { shipmentId = null } = {
       payload: null,
       fields: {},
       warnings: [],
+      // The failed booking to retry, from the same lookup the ready list uses
+      retryShipmentId: p.reasons.some((r) => r.code === "RETRY_EXISTING") ? String(p.state.failedShipment._id) : null,
     };
   }
   return {

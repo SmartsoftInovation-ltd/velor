@@ -312,6 +312,19 @@ describe("BookOrderModal", () => {
     expect(await screen.findByRole("heading", { name: /Booked/ })).toBeInTheDocument();
   });
 
+  it("without a retryShipmentId prop, the preview's retryShipmentId switches to Retry and retries that shipment", async () => {
+    api.preview.mockImplementation(async (_o, _ov, shipmentId) =>
+      shipmentId ? retryPreview : { ...retryExisting, retryShipmentId: FAILED });
+    const { user } = setup();
+    expect(await screen.findByRole("heading", { name: "Retry booking" })).toBeInTheDocument();
+    await screen.findByText("Rahima Akter · 01711000000");
+    expect(api.preview).toHaveBeenLastCalledWith(ORDER, undefined, FAILED);
+    api.retry.mockResolvedValue(booked(200));
+    await user.click(bookButton());
+    expect(api.retry).toHaveBeenCalledWith(FAILED, {});
+    expect(api.book).not.toHaveBeenCalled();
+  });
+
   it("retry mode shows what the retry will send, and a changed delivery is sent as an override", async () => {
     byMode();
     const { user } = setup({ retryShipmentId: FAILED });

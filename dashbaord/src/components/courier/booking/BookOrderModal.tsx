@@ -286,8 +286,19 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
     navigator.clipboard.writeText(code).then(() => setAnnounce("Copied"), failed);
   };
 
+  // The order list opens the modal without knowing about a failed booking: when the
+  // preview names one (and nothing else blocks the order), go straight to Retry
+  const previewRetryId = mode.kind === "book" && !retryShipmentId && preview && !preview.eligible
+    && preview.retryShipmentId && preview.reasons.every((r) => r.code === "RETRY_EXISTING")
+    ? preview.retryShipmentId : null;
+  useEffect(() => {
+    if (previewRetryId) switchToRetry(previewRetryId);
+    // switchToRetry only sets state
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewRetryId]);
+
   const title = mode.kind === "retry" ? "Retry booking" : "Book with Steadfast";
-  const failedId = retryShipmentId ?? null;
+  const failedId = retryShipmentId ?? preview?.retryShipmentId ?? null;
 
   let body: ReactNode;
   let footer: ReactNode;

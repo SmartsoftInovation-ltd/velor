@@ -45,7 +45,9 @@ export type ReadyQuery = { q?: string; from?: string; to?: string; status?: "Con
 export type Paged<T> = { items: T[]; nextCursor: string | null };
 export type BookOverrides = { codAmount?: number; codReason?: string; note?: string; deliveryType?: DeliveryType };
 export type BookingPreview = { eligible: boolean; reasons: EligibilityReason[]; invoice: string | null; codAmount: number | null;
-  codOriginal: number | null; payload: Record<string, unknown> | null; fields: FieldErrors; warnings: string[] };
+  codOriginal: number | null; payload: Record<string, unknown> | null; fields: FieldErrors; warnings: string[];
+  /** The failed booking to retry, when RETRY_EXISTING blocks the order */
+  retryShipmentId?: string | null };
 export type CourierTestResult = { ok: true; detail: { current_balance: number | null } }
   | { ok: false; error: string; reason?: "AUTH_FAILED" | "RESTRICTED" | "RATE_LIMITED" | "UNREACHABLE"; retryAt?: string };
 export type CourierSettingsView = { schema: SectionSchema; values: SectionValues; connected: boolean; health: CourierHealth;

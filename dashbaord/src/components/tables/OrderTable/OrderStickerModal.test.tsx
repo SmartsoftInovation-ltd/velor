@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import OrderStickerModal, { collection } from "./OrderStickerModal";
 import { renderBarcodeToSvg } from "../../../utils/barcodeRender";
 
-const flags = vi.hoisted(() => ({ courierV2: true, courier: undefined as unknown }));
+const flags = vi.hoisted(() => ({ courierV2: true }));
 vi.mock("../../routes/FeatureGate", () => ({ useFeature: () => flags.courierV2 }));
 
 const get = vi.fn();
@@ -71,9 +71,6 @@ describe("OrderStickerModal", () => {
 
   it("shows the Steadfast tracking code, consignment and a second barcode", async () => {
     await showWith(steadfast);
-    const block = within(screen.getByLabelText("Steadfast tracking"));
-    expect(block.getByText("15BAEB8A")).toBeTruthy();
-    expect(block.getByText("1424107")).toBeTruthy();
     expect(screen.getByLabelText("Steadfast tracking").textContent).toContain("Tracking 15BAEB8A");
     expect(screen.getByLabelText("Steadfast tracking").textContent).toContain("Consignment 1424107");
     const calls = vi.mocked(renderBarcodeToSvg).mock.calls;

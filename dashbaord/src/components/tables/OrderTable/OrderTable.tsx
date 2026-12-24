@@ -167,6 +167,7 @@ const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit, onBoo
   const navigate = useNavigate();
   // Booking only from a bookable status and before a tracking code exists
   const canBookRow = Boolean(onBook) && (BOOKABLE_STATUSES as readonly string[]).includes(order.orderStatus) && !order.courier?.trackingId;
+  const canViewShipment = Boolean(courierV2 && order.courier?.shipmentId);
   return (
     <div className="flex items-center justify-end gap-1.5">
       <OptionsMenu label={order.invoiceId ? `Actions for order ${order.invoiceId}` : "Actions"}>
@@ -190,13 +191,13 @@ const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit, onBoo
             <OptionsMenuItem icon={<IoIosPrint className="size-3.5" />} onClick={run(() => navigate(`/invoice/${order._id}`))}>
               Print Invoice
             </OptionsMenuItem>
-            {(canBookRow || (courierV2 && order.courier?.shipmentId)) && <OptionsMenuSeparator />}
+            {(canBookRow || canViewShipment) && <OptionsMenuSeparator />}
             {canBookRow && (
               <OptionsMenuItem icon={<TbTruckDelivery className="size-4" />} onClick={run(() => onBook?.(order))}>
                 Book with Steadfast
               </OptionsMenuItem>
             )}
-            {courierV2 && order.courier?.shipmentId && (
+            {canViewShipment && (
               <OptionsMenuItem icon={<TbTruckDelivery className="size-4" />} onClick={run(() => navigate(`/orderdetails/${order._id}`))}>
                 View shipment
               </OptionsMenuItem>

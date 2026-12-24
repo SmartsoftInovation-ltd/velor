@@ -130,6 +130,7 @@ describe("shipment.service previewBooking (H2 core, no Steadfast call)", () => {
     );
     const preview = await inA(() => service.previewBooking(order._id));
     expect(preview.reasons.map((r) => r.code)).toEqual(["RETRY_EXISTING"]);
+    expect(preview.retryShipmentId).toBe(String(failed._id));
 
     const state = await inA(() => service.findBookingState(order._id));
     expect(state.activeShipment).toBeNull();
