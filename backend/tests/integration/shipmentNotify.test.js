@@ -227,14 +227,14 @@ describe("shipment service: reconcile enqueue and courier events", () => {
     expect(res.body.code).toBe("COURIER_AUTH_FAILED");
     expect(healthEvents()).toEqual([{
       tenantId: String(A._id),
-      payload: { provider: "steadfast", authStatus: "failed", pausedUntil: null, pauseReason: "auth", providerSuspended: null },
+      payload: { provider: "steadfast", authStatus: "failed", pausedUntil: null, pauseReason: "auth", providerSuspended: null, alerts: [] },
     }]);
 
     publishSpy.mockClear();
     await asA().patch("/courier/settings/steadfast").send({ apiKey: "seller-api-key-0099" }).expect(200);
     expect(healthEvents()).toEqual([{
       tenantId: String(A._id),
-      payload: { provider: "steadfast", authStatus: "unknown", pausedUntil: null, pauseReason: null, providerSuspended: null },
+      payload: { provider: "steadfast", authStatus: "unknown", pausedUntil: null, pauseReason: null, providerSuspended: null, alerts: [] },
     }]);
 
     publishSpy.mockClear();
@@ -242,7 +242,7 @@ describe("shipment service: reconcile enqueue and courier events", () => {
     await asA().post("/courier/settings/steadfast/test").expect(200);
     expect(healthEvents()).toEqual([{
       tenantId: String(A._id),
-      payload: { provider: "steadfast", authStatus: "ok", pausedUntil: null, pauseReason: null, providerSuspended: null },
+      payload: { provider: "steadfast", authStatus: "ok", pausedUntil: null, pauseReason: null, providerSuspended: null, alerts: [] },
     }]);
 
     // Within the success debounce: ok -> ok writes and publishes nothing
