@@ -3,9 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { initSocket } from "../../../socket/socket";
 import { useAuth } from "../../../context/AuthContext";
 import { ck } from "../queryKeys";
-import type { CourierSettingsView, IntegrationStatusEvent, ShipmentUpdatedEvent } from "../types";
+import type { BatchProgressEvent, BatchView, CourierSettingsView, IntegrationStatusEvent, ShipmentUpdatedEvent } from "../types";
 
 const SHIPMENT_UPDATED = "courier:shipment-updated";
+const BATCH_PROGRESS = "courier:batch-progress";
 const INTEGRATION_STATUS = "courier:integration-status";
 const LIST_DEBOUNCE_MS = 1000;
 
@@ -23,11 +24,15 @@ export function useCourierSocket(enabled: boolean): void {
       queryClient.invalidateQueries({ queryKey: ck.shipment(e.shipmentId) });
       queryClient.invalidateQueries({ queryKey: ck.byOrder(e.orderId) });
       queryClient.invalidateQueries({ queryKey: ["order", e.orderId] });
+      queryClient.invalidateQueries({ queryKey: ck.events(e.shipmentId) });
       // Lists change in bursts (bulk sync): one refetch after the burst settles
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
         queryClient.invalidateQueries({ queryKey: ck.readyAll() });
+        queryClient.invalidateQueries({ queryKey: ck.shipmentsAll() });
+        queryClient.invalidateQueries({ queryKey: ck.countsAll() });
+        queryClient.invalidateQueries({ queryKey: ck.attentionAll() });
         queryClient.invalidateQueries({ queryKey: ["orders"] });
       }, LIST_DEBOUNCE_MS);
     };
@@ -38,10 +43,18 @@ export function useCourierSocket(enabled: boolean): void {
         old && { ...old, health: { ...old.health, authStatus, pausedUntil, pauseReason, providerSuspended } });
     };
 
+    // Patch status and counts at once; the failed/skipped lists come from the refetch
+    const onBatch = (e: BatchProgressEvent) => {
+      queryClient.setQueryData<BatchView>(ck.batch(e.batchId), (old) => old && { ...old, status: e.status, counts: e.counts });
+      queryClient.invalidateQueries({ queryKey: ck.batch(e.batchId) });
+    };
+
     socket.on(SHIPMENT_UPDATED, onShipment);
+    socket.on(BATCH_PROGRESS, onBatch);
     socket.on(INTEGRATION_STATUS, onIntegration);
     return () => {
       socket.off(SHIPMENT_UPDATED, onShipment);
+      socket.off(BATCH_PROGRESS, onBatch);
       socket.off(INTEGRATION_STATUS, onIntegration);
       if (timer) clearTimeout(timer);
     };

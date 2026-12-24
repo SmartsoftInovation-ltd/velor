@@ -25,7 +25,7 @@ describe("AppLayout courier bridge", () => {
     render(<MemoryRouter><AppLayout /></MemoryRouter>);
     expect(screen.getByText("page")).toBeInTheDocument();
     // one bridge = one handler per courier event
-    expect(state.on.mock.calls.map((c) => c[0]).sort()).toEqual(["courier:integration-status", "courier:shipment-updated"]);
+    expect(state.on.mock.calls.map((c) => c[0]).sort()).toEqual(["courier:batch-progress", "courier:integration-status", "courier:shipment-updated"]);
   });
 
   it("registers no courier handlers when courierV2 is off", () => {

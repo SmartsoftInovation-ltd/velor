@@ -11,7 +11,7 @@ export type SteadfastReturnStatus = "partial_delivered_return_proccessing" | "pa
 export type DeliveryType = "home" | "hub";
 export type CourierErrorCode = "SHIPMENT_EXISTS" | "SHIPMENT_NOT_ELIGIBLE" | "COURIER_VALIDATION_FAILED" | "COURIER_AUTH_FAILED"
   | "COURIER_ACCOUNT_RESTRICTED" | "COURIER_RATE_LIMITED" | "COURIER_SUSPENDED" | "COURIER_UNAVAILABLE" | "COURIER_DISABLED"
-  | "COURIER_NOT_CONFIGURED" | "RECALL_NOT_ALLOWED" | "ACTION_NOT_SUPPORTED";
+  | "COURIER_NOT_CONFIGURED" | "RECALL_NOT_ALLOWED" | "ACTION_NOT_SUPPORTED" | "REFRESH_TOO_SOON";
 export type ServiceAlert = { code: string | null; message: string };
 export type ShipmentActions = { canRefresh: boolean; canRetry: boolean; canCancelRequest: boolean; canRecall: boolean; canReceive: boolean };
 export type ProviderCancelRequest = { reason: string | null; note: string | null; verifyStatus: string | null; requestedAt: string | null };
@@ -37,13 +37,13 @@ export type CourierHealth = { authStatus: "unknown" | "ok" | "failed" | "restric
 // Sprint 3 dashboard client (api.ts / queryKeys.ts / useCourierSocket)
 export type EligibilityReason = { code: string; message: string };
 export type FieldErrors = Record<string, string | string[]>;
-export type ReadyOrder = { orderId: string; invoiceId: string | null; orderStatus: string; paymentStatus: string;
+export type ReadyOrder = { orderId: string; invoiceId: string | null; orderStatus: string; paymentStatus: string | null;
   recipient: { name: string | null; phone: string | null; address: string | null }; codAmount: number | null; itemsCount: number;
   createdAt: string | null; eligible: boolean; reasons: EligibilityReason[]; fields: FieldErrors; retryShipmentId: string | null };
 export type ReadyQuery = { q?: string; from?: string; to?: string; status?: "Confirmed" | "Packaging" | "CourierPending";
   payment?: "cod" | "paid"; sort?: "newest" | "oldest"; limit?: number; cursor?: string };
 export type Paged<T> = { items: T[]; nextCursor: string | null };
-export type BookOverrides = { codAmount?: number; codReason?: string; note?: string; deliveryType?: DeliveryType };
+export type BookOverrides = { codAmount?: number; codReason?: string; note?: string; deliveryType?: DeliveryType; address?: string; phone?: string };
 export type BookingPreview = { eligible: boolean; reasons: EligibilityReason[]; invoice: string | null; codAmount: number | null;
   codOriginal: number | null; payload: Record<string, unknown> | null; fields: FieldErrors; warnings: string[];
   /** The failed booking to retry, when RETRY_EXISTING blocks the order */
@@ -55,3 +55,23 @@ export type CourierSettingsView = { schema: SectionSchema; values: SectionValues
 export type ShipmentUpdatedEvent = { shipmentId: string; orderId: string; status: ShipmentStatus; providerStatus: string | null; trackingCode: string | null };
 export type IntegrationStatusEvent = { provider: "steadfast" } & Pick<CourierHealth, "authStatus" | "pausedUntil" | "pauseReason" | "providerSuspended">;
 export type BookResult = { shipment: Shipment; httpStatus: 200 | 201 | 202; message: string };
+
+// Sprint 4: bulk batches, shipment lists, attention queue, timeline
+export type BatchStatus = "queued" | "running" | "completed" | "completed_with_errors" | "failed" | "cancelled";
+export type BatchCounts = { booked: number; failed: number; skipped: number; pending: number; checking: number };
+export type BulkStart = { batchId: string; total: number; accepted: number; skipped: { orderId: string; reason: string }[]; round: number };
+export type BatchFailure = { orderId: string; invoice: string | null; shipmentId: string | null; code: string | null; message: string | null };
+export type BatchView = { id: string; status: BatchStatus; total: number; round: number; counts: BatchCounts; failed: BatchFailure[];
+  skipped: { orderId: string; code: string | null }[]; checking: { orderId: string; invoice: string | null; shipmentId: string | null }[];
+  startedAt: string | null; finishedAt: string | null; createdAt: string };
+export type ShipmentQuery = { status?: string; q?: string; from?: string; to?: string; batch?: string; cursor?: string; limit?: number };
+export type ShipmentCounts = { all: number; byStatus: Record<ShipmentStatus, number>; attention: number };
+export type AttentionReason = "failed" | "stalled" | "unknown" | "exception" | "provider-cancel-request" | "stale";
+export type AttentionItem = Shipment & { reason: AttentionReason; since: string; tries: number };
+export type AttentionQuery = { reason?: AttentionReason; cursor?: string; limit?: number };
+export type ShipmentEvent = { id: string; type: string; source: "dashboard" | "bulk" | "webhook" | "poll" | "tracking" | "system" | "staff";
+  status: string | null; providerStatus: string | null; text: string | null; occurredAt: string; actor: { id: string | null; name: string | null } | null };
+export type EventsView = { items: ShipmentEvent[]; trackingFetchedAt: string | null };
+export type RefreshResult = { shipment: Shipment; eventsAdded: number; trackingFetchedAt: string | null };
+export type CheckResult = { result: string; shipment?: Shipment; httpStatus: 200 | 202; message: string };
+export type BatchProgressEvent = { batchId: string; status: BatchStatus; counts: BatchCounts };

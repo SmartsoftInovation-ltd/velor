@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { courierApi, courierErrorOf } from "./api";
 import { ck } from "./queryKeys";
 import { useCourierSocket } from "./hooks/useCourierSocket";
-import type { CourierSettingsView } from "./types";
+import type { BatchView, CourierSettingsView } from "./types";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -78,6 +78,60 @@ describe("courierApi", () => {
   });
 });
 
+describe("courierApi (sprint 4)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("bulk posts {orderIds} to /shipments/bulk and unwraps data", async () => {
+    const start = { batchId: "b1", total: 2, accepted: 2, skipped: [], round: 0 };
+    post.mockResolvedValue(ok(start, 202));
+    expect(await courierApi.bulk(["o1", "o2"])).toEqual(start);
+    expect(post).toHaveBeenCalledWith("/shipments/bulk", { orderIds: ["o1", "o2"] });
+  });
+
+  it("batch reads and retryFailed posts to the batch paths", async () => {
+    get.mockResolvedValue(ok({ id: "b1" }));
+    expect(await courierApi.batch("b1")).toEqual({ id: "b1" });
+    expect(get).toHaveBeenCalledWith("/shipments/batches/b1");
+    post.mockResolvedValue(ok({ batchId: "b1", accepted: 1 }, 202));
+    expect(await courierApi.retryFailed("b1")).toEqual({ batchId: "b1", accepted: 1 });
+    expect(post).toHaveBeenCalledWith("/shipments/batches/b1/retry-failed");
+  });
+
+  it("shipments, counts and attention pass the query as params", async () => {
+    get.mockResolvedValue(ok({ items: [], nextCursor: null }));
+    const q = { status: "booked,in_transit", q: "x" };
+    expect(await courierApi.shipments(q)).toEqual({ items: [], nextCursor: null });
+    expect(get).toHaveBeenLastCalledWith("/shipments", { params: q });
+    get.mockResolvedValue(ok({ all: 3, byStatus: {}, attention: 1 }));
+    expect(await courierApi.counts({ batch: "b1" })).toEqual({ all: 3, byStatus: {}, attention: 1 });
+    expect(get).toHaveBeenLastCalledWith("/shipments/counts", { params: { batch: "b1" } });
+    get.mockResolvedValue(ok({ items: [], nextCursor: null }));
+    await courierApi.attention({ reason: "failed", limit: 10 });
+    expect(get).toHaveBeenLastCalledWith("/shipments/attention", { params: { reason: "failed", limit: 10 } });
+  });
+
+  it("events reads and refresh posts to the shipment's paths", async () => {
+    get.mockResolvedValue(ok({ items: [], trackingFetchedAt: null }));
+    expect(await courierApi.events("s1")).toEqual({ items: [], trackingFetchedAt: null });
+    expect(get).toHaveBeenCalledWith("/shipments/s1/events");
+    post.mockResolvedValue(ok({ shipment: { id: "s1" }, eventsAdded: 2, trackingFetchedAt: "t" }));
+    expect(await courierApi.refresh("s1")).toEqual({ shipment: { id: "s1" }, eventsAdded: 2, trackingFetchedAt: "t" });
+    expect(post).toHaveBeenCalledWith("/shipments/s1/refresh");
+  });
+
+  it("check keeps 200 versus 202 and the message", async () => {
+    post.mockResolvedValue(ok({ result: "booked", shipment: { id: "s1" } }, 200, "Shipment checked"));
+    expect(await courierApi.check("s1")).toEqual({
+      result: "booked", shipment: { id: "s1" }, httpStatus: 200, message: "Shipment checked",
+    });
+    expect(post).toHaveBeenCalledWith("/shipments/s1/check");
+    post.mockResolvedValue(ok({ shipment: { id: "s1" } }, 202, "Already being checked"));
+    const r = await courierApi.check("s1");
+    expect(r.httpStatus).toBe(202);
+    expect(r.message).toBe("Already being checked");
+  });
+});
+
 describe("courierErrorOf", () => {
   it("reads status, code and data from a 409 response", () => {
     const error = {
@@ -105,6 +159,18 @@ describe("ck", () => {
     for (const k of keys) expect(k[0]).toBe("courier");
     expect(ck.ready({ q: "a" })).not.toEqual(ck.ready({ q: "b" }));
   });
+
+  it("keeps the new list keys under their All prefix so one invalidation hits them", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(ck.shipments({ q: "a" }), 1);
+    qc.setQueryData(ck.counts({}), 1);
+    qc.setQueryData(ck.attention({}), 1);
+    expect(ck.shipments({ q: "a" }).slice(0, 2)).toEqual(["courier", "shipments"]);
+    qc.invalidateQueries({ queryKey: ck.shipmentsAll() });
+    expect(qc.getQueryState(ck.shipments({ q: "a" }))?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(ck.counts({}))?.isInvalidated).toBe(false);
+    for (const k of [ck.events("s"), ck.batch("b"), ck.countsAll(), ck.attentionAll()]) expect(k[0]).toBe("courier");
+  });
 });
 
 describe("useCourierSocket", () => {
@@ -120,11 +186,11 @@ describe("useCourierSocket", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("registers two handlers and removes the same references on unmount", () => {
+  it("registers three handlers and removes the same references on unmount", () => {
     const { unmount } = renderHook(() => useCourierSocket(true), { wrapper });
-    expect(fake.on).toHaveBeenCalledTimes(2);
+    expect(fake.on).toHaveBeenCalledTimes(3);
     unmount();
-    expect(fake.off).toHaveBeenCalledTimes(2);
+    expect(fake.off).toHaveBeenCalledTimes(3);
     for (const [event, fn] of fake.on.mock.calls) expect(fake.off).toHaveBeenCalledWith(event, fn);
   });
 
@@ -140,7 +206,7 @@ describe("useCourierSocket", () => {
     const evt = { shipmentId: "s1", orderId: "o1", status: "booked", providerStatus: null, trackingCode: null };
     handler("courier:shipment-updated")(evt);
     const keys = () => spy.mock.calls.map((c) => (c[0] as { queryKey: unknown }).queryKey);
-    expect(keys()).toEqual([ck.shipment("s1"), ck.byOrder("o1"), ["order", "o1"]]);
+    expect(keys()).toEqual([ck.shipment("s1"), ck.byOrder("o1"), ["order", "o1"], ck.events("s1")]);
     handler("courier:shipment-updated")(evt);
     handler("courier:shipment-updated")(evt);
     vi.advanceTimersByTime(999);
@@ -166,5 +232,73 @@ describe("useCourierSocket", () => {
     expect(next.health.lastSuccessAt).toBe("t");
     expect(next.schema).toBe(view.schema);
     expect(next.values).toBe(view.values);
+  });
+
+  const batchView = (): BatchView => ({ id: "b1", status: "running", total: 5, round: 0,
+    counts: { booked: 1, failed: 0, skipped: 0, pending: 4, checking: 0 }, failed: [], skipped: [], checking: [],
+    startedAt: null, finishedAt: null, createdAt: "t" });
+  const progress = { batchId: "b1", status: "completed",
+    counts: { booked: 5, failed: 0, skipped: 0, pending: 0, checking: 0 } };
+
+  it("batch progress patches a cached batch at once and marks it stale", () => {
+    client.setQueryData(ck.batch("b1"), batchView());
+    renderHook(() => useCourierSocket(true), { wrapper });
+    handler("courier:batch-progress")(progress);
+    const next = client.getQueryData(ck.batch("b1")) as BatchView;
+    expect(next.status).toBe("completed");
+    expect(next.counts.booked).toBe(5);
+    expect(next.total).toBe(5);
+    expect(client.getQueryState(ck.batch("b1"))?.isInvalidated).toBe(true);
+  });
+
+  it("batch progress adds no entry when the batch is not cached", () => {
+    renderHook(() => useCourierSocket(true), { wrapper });
+    handler("courier:batch-progress")(progress);
+    expect(client.getQueryData(ck.batch("b1"))).toBeUndefined();
+    expect(client.getQueryCache().find({ queryKey: ck.batch("b1") })).toBeUndefined();
+  });
+
+  it("shipment-updated invalidates the timeline at once and the three lists once after 1 s", () => {
+    vi.useFakeTimers();
+    const spy = vi.spyOn(client, "invalidateQueries");
+    renderHook(() => useCourierSocket(true), { wrapper });
+    const evt = { shipmentId: "s1", orderId: "o1", status: "booked", providerStatus: null, trackingCode: null };
+    const count = (key: readonly unknown[]) =>
+      spy.mock.calls.filter((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey) === JSON.stringify(key)).length;
+    handler("courier:shipment-updated")(evt);
+    expect(count(ck.events("s1"))).toBe(1);
+    handler("courier:shipment-updated")(evt);
+    handler("courier:shipment-updated")(evt);
+    vi.advanceTimersByTime(999);
+    expect(count(ck.shipmentsAll()) + count(ck.countsAll()) + count(ck.attentionAll())).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(count(ck.shipmentsAll())).toBe(1);
+    expect(count(ck.countsAll())).toBe(1);
+    expect(count(ck.attentionAll())).toBe(1);
+  });
+
+  it("unmount clears the pending debounce timer and leaves no handler", () => {
+    vi.useFakeTimers();
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const { unmount } = renderHook(() => useCourierSocket(true), { wrapper });
+    handler("courier:shipment-updated")({ shipmentId: "s1", orderId: "o1" });
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    spy.mockClear();
+    vi.advanceTimersByTime(2000);
+    expect(spy).not.toHaveBeenCalled();
+    for (const [event, fn] of fake.on.mock.calls) expect(fake.off).toHaveBeenCalledWith(event, fn);
+  });
+
+  it("flipping enabled to false removes the handlers and clears the timer", () => {
+    vi.useFakeTimers();
+    const { rerender } = renderHook(({ on }) => useCourierSocket(on), { wrapper, initialProps: { on: true } });
+    handler("courier:shipment-updated")({ shipmentId: "s1", orderId: "o1" });
+    expect(vi.getTimerCount()).toBe(1);
+    rerender({ on: false });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fake.off).toHaveBeenCalledTimes(3);
+    for (const [event, fn] of fake.on.mock.calls) expect(fake.off).toHaveBeenCalledWith(event, fn);
   });
 });

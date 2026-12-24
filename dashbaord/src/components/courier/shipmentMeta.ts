@@ -108,6 +108,7 @@ export const COURIER_ERROR_TEXT: Record<CourierErrorCode, string> = {
   COURIER_NOT_CONFIGURED: "Connect your Steadfast account in Courier Settings first.",
   RECALL_NOT_ALLOWED: "Steadfast won't accept a return request for this parcel.",
   ACTION_NOT_SUPPORTED: "Steadfast doesn't support this action.",
+  REFRESH_TOO_SOON: "Refreshed a moment ago. Try again in a minute.",
 };
 
 const has = (obj: object, key?: string | null): key is string =>

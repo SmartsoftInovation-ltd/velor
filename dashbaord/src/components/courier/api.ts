@@ -1,7 +1,8 @@
 import axiosSecure from "../../hooks/useAxiosSecure";
 import { getApiErrorMessage } from "../../utils/apiError";
 import type {
-  BookOverrides, BookResult, BookingPreview, CourierSettingsView, CourierTestResult, Paged, ReadyOrder, ReadyQuery, Shipment,
+  AttentionItem, AttentionQuery, BatchView, BookOverrides, BookResult, BookingPreview, BulkStart, CheckResult, CourierSettingsView,
+  CourierTestResult, EventsView, Paged, ReadyOrder, ReadyQuery, RefreshResult, Shipment, ShipmentCounts, ShipmentQuery,
 } from "./types";
 
 const SETTINGS = "/courier/settings/steadfast";
@@ -12,6 +13,14 @@ const unwrap = <T>(res: { data: { data: T } }): T => res.data.data;
 const toBookResult = (res: { status: number; data: { message: string; data: Shipment } }): BookResult => ({
   shipment: res.data.data,
   httpStatus: res.status as BookResult["httpStatus"],
+  message: res.data.message,
+});
+
+const toCheckResult = (res: { status: number; data: { message: string; data: { result?: string; shipment?: Shipment } } }): CheckResult => ({
+  // a 202 ("already being checked") carries no result: another run owns the outcome
+  result: res.data.data.result ?? "checking",
+  shipment: res.data.data.shipment,
+  httpStatus: res.status as CheckResult["httpStatus"],
   message: res.data.message,
 });
 
@@ -32,6 +41,16 @@ export const courierApi = {
     toBookResult(await axiosSecure.post(`/shipments/${shipmentId}/retry`, { overrides })),
   byOrder: async (orderId: string) => unwrap<{ items: Shipment[] }>(await axiosSecure.get(`/shipments/by-order/${orderId}`)),
   shipment: async (id: string) => unwrap<Shipment>(await axiosSecure.get(`/shipments/${id}`)),
+  bulk: async (orderIds: string[]) => unwrap<BulkStart>(await axiosSecure.post("/shipments/bulk", { orderIds })),
+  batch: async (id: string) => unwrap<BatchView>(await axiosSecure.get(`/shipments/batches/${id}`)),
+  retryFailed: async (id: string) => unwrap<BulkStart>(await axiosSecure.post(`/shipments/batches/${id}/retry-failed`)),
+  shipments: async (q: ShipmentQuery) => unwrap<Paged<Shipment>>(await axiosSecure.get("/shipments", { params: q })),
+  counts: async (q: Omit<ShipmentQuery, "status" | "q" | "cursor" | "limit">) =>
+    unwrap<ShipmentCounts>(await axiosSecure.get("/shipments/counts", { params: q })),
+  attention: async (q: AttentionQuery) => unwrap<Paged<AttentionItem>>(await axiosSecure.get("/shipments/attention", { params: q })),
+  events: async (id: string) => unwrap<EventsView>(await axiosSecure.get(`/shipments/${id}/events`)),
+  refresh: async (id: string) => unwrap<RefreshResult>(await axiosSecure.post(`/shipments/${id}/refresh`)),
+  check: async (id: string) => toCheckResult(await axiosSecure.post(`/shipments/${id}/check`)),
 };
 
 export type CourierError = { status: number | null; code: string | null; message: string; data: Record<string, unknown> | null };
