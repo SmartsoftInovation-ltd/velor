@@ -5,6 +5,8 @@ const { authGuard } = require("../../middleware/authMiddleware");
 const { authorize } = require("../../middleware/checkPermission.middleware");
 const courierSettingsController = require("../../controller/courierSettings.controller");
 const { courierTestLimiter } = require("../../middleware/rateLimit.middleware");
+const validate = require("../../middleware/validate");
+const { logsQuerySchema } = require("../../validation/courierLogs.validation");
 const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const { proxySteadfastCreate, proxySteadfastBulk } = require("../../middleware/courierLegacyProxy.middleware");
 
@@ -72,6 +74,15 @@ _.route("/settings/:courier/webhook-token").post(
   authorize("courier-merchant", "edit"),
   requireCourierV2,
   courierSettingsController.rotateWebhookToken,
+);
+
+// S5: redacted API calls and webhook deliveries
+_.route("/settings/:courier/logs").get(
+  authGuard,
+  authorize("courier-merchant", "view"),
+  validate(logsQuerySchema, "query"),
+  requireCourierV2,
+  courierSettingsController.listLogs,
 );
 
 module.exports = _;

@@ -14,6 +14,8 @@ const crypto = require("crypto");
 const Tenant = require("../models/platform/tenant.model");
 const { PREVIOUS_TOKEN_GRACE_MS } = require("../service/couriers/providers/steadfast/steadfastWebhook");
 const { getProvider } = require("../service/couriers/providers");
+const { listLogs: readLogs } = require("../service/couriers/courierLogs.service");
+const { isOwner } = require("../tenancy/rbac");
 
 // A seller connects their own courier account from Courier Settings. Only the
 // fields marked ownerEditable are theirs (Steadfast: on/off, API key, secret
@@ -140,4 +142,12 @@ exports.rotateWebhookToken = asynchandeler(async (req, res) => {
     token,
     previousValidUntil: previous ? new Date(rotatedAt.getTime() + PREVIOUS_TOKEN_GRACE_MS).toISOString() : null,
   });
+});
+
+// @desc  S5: redacted Steadfast calls (type=api) or webhook deliveries (type=webhook), newest first.
+//        Webhook bodies are masked, and shown only to the owner role (F26: includes superadmin).
+exports.listLogs = asynchandeler(async (req, res) => {
+  sectionOr404(req.params.courier);
+  const data = await readLogs(req.query, { canSeeBody: isOwner(req.user) });
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Integration logs", data);
 });

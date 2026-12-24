@@ -215,6 +215,24 @@ const OVERRIDES = {
   "POST /hooks/steadfast/{webhookKey}": { tag: "hooks", summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; others keep the Bearer-only handler). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key", successResponses: [], extraResponses: ["413", "503"] },
   "POST /shipments/{id}/cancel-request": { tag: "shipments", summary: "Record a cancel request on a booked parcel (local only; the seller cancels in the Steadfast portal)", body: "{ type: object, properties: { reason: { type: string, maxLength: 250 } } }", omitResponses: ["201"], extraResponses: ["422"] },
   "POST /shipments/{id}/return-request": { tag: "shipments", summary: "Ask Steadfast to bring an undelivered parcel back (recall); 422 RECALL_NOT_ALLOWED carries Steadfast's reason", body: "{ type: object, properties: { reason: { type: string, maxLength: 500 } } }", omitResponses: ["201"], extraResponses: ["422", "502", "503"] },
+  // Sprint 5 Task 12: S5 integration logs, P1 / P2 platform courier health and logs
+  "GET /courier/settings/{courier}/logs": { tag: "courier", summary: "Redacted Steadfast calls (type=api) or webhook deliveries (type=webhook), newest first (cursor). Webhook bodies are masked and only the owner role sees them; headers, tokens and signatures are never served", query: [
+    '{ name: "type", in: query, required: false, schema: { type: string, enum: [api, webhook], default: api } }',
+    '{ name: "ok", in: query, required: false, schema: { type: boolean } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "shipmentId", in: query, required: false, schema: { type: string } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  "GET /platform/tenants/{tenantId}/courier/health": { tag: "tenant", summary: "One store's Steadfast health, webhook rejections in 24 hours and shipment counts (platform operators)" },
+  "GET /platform/tenants/{tenantId}/courier/logs": { tag: "tenant", summary: "One store's integration logs, same shape as the seller's; webhook bodies always masked (platform operators)", query: [
+    '{ name: "type", in: query, required: false, schema: { type: string, enum: [api, webhook], default: api } }',
+    '{ name: "ok", in: query, required: false, schema: { type: boolean } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "shipmentId", in: query, required: false, schema: { type: string } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
   // Courier (Sprint 2): booking and read routes, behind the courierV2 rollout flag
   "GET /shipments/ready": { tag: "shipments", summary: "Orders that can be booked with Steadfast, with the reason a row can't (cursor)", query: [
     '{ name: "cursor", in: query, required: false, schema: { type: string } }',

@@ -1447,6 +1447,29 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/courier/settings/{courier}/logs":
+    get:
+      operationId: "get__courier_settings_courier_logs"
+      tags: ["courier"]
+      summary: "Redacted Steadfast calls (type=api) or webhook deliveries (type=webhook), newest first (cursor). Webhook bodies are masked and only the owner role sees them; headers, tokens and signatures are never served"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-merchant:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "courier", in: path, required: true, schema: { type: string } }
+        - { name: "type", in: query, required: false, schema: { type: string, enum: [api, webhook], default: api } }
+        - { name: "ok", in: query, required: false, schema: { type: boolean } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "shipmentId", in: query, required: false, schema: { type: string } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/courier/settings/{courier}/test":
     post:
       operationId: "post__courier_settings_courier_test"
@@ -4630,6 +4653,41 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "tenantId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/platform/tenants/{tenantId}/courier/health":
+    get:
+      operationId: "get__platform_tenants_tenantId_courier_health"
+      tags: ["tenant"]
+      summary: "One store's Steadfast health, webhook rejections in 24 hours and shipment counts (platform operators)"
+      security: [{ platformBearer: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "tenantId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/platform/tenants/{tenantId}/courier/logs":
+    get:
+      operationId: "get__platform_tenants_tenantId_courier_logs"
+      tags: ["tenant"]
+      summary: "One store's integration logs, same shape as the seller's; webhook bodies always masked (platform operators)"
+      security: [{ platformBearer: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "tenantId", in: path, required: true, schema: { type: string } }
+        - { name: "type", in: query, required: false, schema: { type: string, enum: [api, webhook], default: api } }
+        - { name: "ok", in: query, required: false, schema: { type: boolean } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "shipmentId", in: query, required: false, schema: { type: string } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
