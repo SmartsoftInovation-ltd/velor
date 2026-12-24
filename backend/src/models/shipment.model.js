@@ -1,0 +1,174 @@
+const mongoose = require("mongoose");
+const { tenantPlugin } = require("../tenancy/tenantPlugin");
+const { SHIPMENT_STATUSES } = require("../service/couriers/providers/CourierProvider");
+
+const { ObjectId, Mixed } = mongoose.Schema.Types;
+
+// A shipment in one of these statuses no longer holds the per-order booking lock
+const INACTIVE_STATUSES = ["failed", "cancelled"];
+const isActiveStatus = (status) => !INACTIVE_STATUSES.includes(status);
+
+const shipmentSchema = new mongoose.Schema(
+  {
+    order: { type: ObjectId, ref: "Order", required: true },
+    provider: { type: String, enum: ["steadfast"], required: true },
+    invoice: { type: String, required: true, maxlength: 100 },
+    // 1, 2... a rebook after a Steadfast-side cancel uses invoice-R<attempt-1>
+    attempt: { type: Number, required: true, default: 1, min: 1 },
+    status: { type: String, enum: SHIPMENT_STATUSES, required: true, default: "booking" },
+    active: { type: Boolean, required: true, default: true },
+    providerStatus: { type: String, default: null },
+    consignmentId: { type: String, default: null },
+    trackingCode: { type: String, default: null },
+    trackingLink: { type: String, default: null },
+
+    // As sent to the provider (normalised)
+    recipient: {
+      type: new mongoose.Schema(
+        {
+          name: { type: String, required: true },
+          phone: { type: String, required: true },
+          altPhone: { type: String, default: null },
+          email: { type: String, default: null },
+          address: { type: String, required: true },
+        },
+        { _id: false },
+      ),
+      required: true,
+    },
+    codAmount: { type: Number, required: true, min: 0, max: 1000000 },
+    codOverride: {
+      type: new mongoose.Schema(
+        {
+          original: Number,
+          reason: { type: String, maxlength: 250 },
+          by: { type: ObjectId, ref: "User" },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    note: { type: String, maxlength: 480, default: null },
+    itemDescription: { type: String, maxlength: 255, default: null },
+    totalLot: { type: Number, default: null },
+    deliveryType: { type: String, enum: ["home", "hub"], required: true, default: "home" },
+    deliveryCharge: { type: Number, default: null },
+    codCollected: { type: Number, default: null },
+
+    payout: {
+      type: new mongoose.Schema(
+        { payoutId: { type: ObjectId, ref: "CourierPayout" }, paymentId: String, paidAt: Date },
+        { _id: false },
+      ),
+      default: null,
+    },
+    cancelRequest: {
+      type: new mongoose.Schema({ at: Date, by: { type: ObjectId, ref: "User" }, reason: String }, { _id: false }),
+      default: null,
+    },
+    providerCancelRequest: {
+      type: new mongoose.Schema(
+        {
+          externalId: String,
+          reasonId: String,
+          reason: String,
+          note: String,
+          verifyStatus: String,
+          requestedAt: Date,
+          syncedAt: Date,
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    returnRequest: {
+      type: new mongoose.Schema(
+        {
+          externalId: String,
+          status: { type: String, enum: ["pending", "approved", "processing", "completed", "cancelled"] },
+          reason: { type: String, maxlength: 500 },
+          at: Date,
+          by: { type: ObjectId, ref: "User" },
+          syncedAt: Date,
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    returnProgress: {
+      type: new mongoose.Schema({ providerStatus: String, at: Date }, { _id: false }),
+      default: null,
+    },
+    serviceAlert: {
+      type: new mongoose.Schema({ code: { type: String, default: null }, message: String, at: Date }, { _id: false }),
+      default: null,
+    },
+    returnReceivedAt: { type: Date, default: null },
+
+    batch: { type: ObjectId, ref: "CourierBatch", default: null },
+    source: { type: String, enum: ["dashboard", "bulk", "legacy"], required: true, default: "dashboard" },
+    error: {
+      type: new mongoose.Schema(
+        { code: String, message: String, fields: Mixed, httpStatus: { type: Number, default: null }, at: Date },
+        { _id: false },
+      ),
+      default: null,
+    },
+    bookedAt: { type: Date, default: null },
+
+    // default {} so a dotted $inc on reconcile.tries works on a fresh document
+    reconcile: {
+      type: new mongoose.Schema(
+        {
+          tries: { type: Number, default: 0 },
+          lastAt: { type: Date, default: null },
+          lastResult: { type: String, default: null },
+        },
+        { _id: false },
+      ),
+      default: () => ({}),
+    },
+    sync: {
+      type: new mongoose.Schema(
+        {
+          nextPollAt: { type: Date, default: null },
+          lastPolledAt: { type: Date, default: null },
+          lastWebhookAt: { type: Date, default: null },
+          providerUpdatedAt: { type: Date, default: null },
+          failures: { type: Number, default: 0 },
+          stale: { type: Boolean, default: false },
+        },
+        { _id: false },
+      ),
+      default: () => ({}),
+    },
+    createdBy: { type: ObjectId, ref: "User", default: null },
+  },
+  { timestamps: true },
+);
+
+// Declared before the plugin, which prefixes tenantId. Partial, never sparse.
+// The first one is the double-booking lock: one active shipment per order.
+shipmentSchema.index({ order: 1 }, { unique: true, partialFilterExpression: { active: true } });
+shipmentSchema.index({ provider: 1, invoice: 1 }, { unique: true });
+shipmentSchema.index(
+  { provider: 1, consignmentId: 1 },
+  { unique: true, partialFilterExpression: { consignmentId: { $type: "string" } } },
+);
+shipmentSchema.index({ trackingCode: 1 });
+shipmentSchema.index({ status: 1, createdAt: -1 });
+shipmentSchema.index({ "sync.nextPollAt": 1 }, { partialFilterExpression: { active: true } });
+shipmentSchema.index({ batch: 1 });
+shipmentSchema.index(
+  { "providerCancelRequest.verifyStatus": 1 },
+  { partialFilterExpression: { "providerCancelRequest.externalId": { $type: "string" } } },
+);
+shipmentSchema.index({ createdAt: -1 });
+
+shipmentSchema.plugin(tenantPlugin);
+
+const Shipment = mongoose.models.Shipment || mongoose.model("Shipment", shipmentSchema);
+
+module.exports = Shipment;
+module.exports.INACTIVE_STATUSES = INACTIVE_STATUSES;
+module.exports.isActiveStatus = isActiveStatus;
