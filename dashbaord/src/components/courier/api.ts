@@ -11,7 +11,7 @@ const SETTINGS = "/courier/settings/steadfast";
 const FINANCE = "/courier-finance";
 
 // The backend wraps every success as { statusCode, message, data }.
-export type CsvDownload = { blob: Blob; truncated: boolean; filename: string | null };
+export type CsvDownload = { blob: Blob; truncated: boolean };
 
 const unwrap = <T>(res: { data: { data: T } }): T => res.data.data;
 
@@ -74,15 +74,13 @@ export const courierApi = {
     unwrap<PayoutDetail>(await axiosSecure.get(`${FINANCE}/steadfast/payouts/${encodeURIComponent(paymentId)}`)),
   codReport: async (q: CodReportQuery) => unwrap<CodReport>(await axiosSecure.get(`${FINANCE}/cod-report`, { params: q })),
   // The CSV is not wrapped in { data }: the file itself, up to a server cap. When the cap cut it short the server
-  // sets X-Truncated and the file's last line says so; filename comes from Content-Disposition (null if absent).
+  // sets X-Truncated and the file's last line says so; the name is built by the caller from its dates.
   codReportCsv: async (q: Omit<CodReportQuery, "cursor" | "limit">): Promise<CsvDownload> => {
     const res = await axiosSecure.get<Blob>(`${FINANCE}/cod-report`, { params: { ...q, format: "csv" }, responseType: "blob" });
     const headers = (res.headers ?? {}) as Record<string, unknown>;
-    const disposition = typeof headers["content-disposition"] === "string" ? headers["content-disposition"] : "";
     return {
       blob: res.data,
       truncated: String(headers["x-truncated"] ?? "").toLowerCase() === "true",
-      filename: /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? null,
     };
   },
   logs: async (q: LogsQuery) => unwrap<Paged<ApiLog | WebhookLog>>(await axiosSecure.get(`${SETTINGS}/logs`, { params: q })),

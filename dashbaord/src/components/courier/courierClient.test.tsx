@@ -190,16 +190,16 @@ describe("courierApi (sprint 5)", () => {
     const blob = new Blob(["Invoice\r\n"], { type: "text/csv" });
     get.mockResolvedValue({
       status: 200, data: blob,
-      headers: { "x-truncated": "true", "content-disposition": 'attachment; filename="steadfast-cod-a-b.csv"' },
+      headers: { "x-truncated": "true" },
     });
-    expect(await courierApi.codReportCsv({ from: "a", to: "b" })).toEqual({ blob, truncated: true, filename: "steadfast-cod-a-b.csv" });
+    expect(await courierApi.codReportCsv({ from: "a", to: "b" })).toEqual({ blob, truncated: true });
     expect(get).toHaveBeenLastCalledWith("/courier-finance/cod-report", { params: { from: "a", to: "b", format: "csv" }, responseType: "blob" });
   });
 
-  it("codReportCsv: no X-Truncated header means complete, and a missing disposition gives a null filename", async () => {
+  it("codReportCsv: no X-Truncated header means complete, ", async () => {
     const blob = new Blob(["x"], { type: "text/csv" });
     get.mockResolvedValue({ status: 200, data: blob, headers: {} });
-    expect(await courierApi.codReportCsv({})).toEqual({ blob, truncated: false, filename: null });
+    expect(await courierApi.codReportCsv({})).toEqual({ blob, truncated: false });
   });
 
   it("logs reads the settings logs path; rotateWebhookToken posts to the token path", async () => {

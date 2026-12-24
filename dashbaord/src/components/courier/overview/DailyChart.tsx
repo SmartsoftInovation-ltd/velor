@@ -6,7 +6,7 @@ import { useTheme } from "../../../context/ThemeContext";
 import type { Overview } from "../types";
 
 // Neutral for the volume, the one accent for the good outcome, a warm tone for the loss
-const COLORS = ["#98A2B3", "#0F9D63", "#DC6803"];
+const COLORS = ["#667085", "#0F9D63", "#DC6803"];
 const DAY_PX = 28;
 
 const longDay = (iso: string) => moment(iso, "YYYY-MM-DD").format("DD MMM YYYY");

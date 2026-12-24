@@ -113,7 +113,7 @@ describe("PayoutsAndCod", () => {
     afterEach(() => click.mockRestore());
 
     it("calls the export once on a double click, downloads through an object URL and revokes it", async () => {
-      let resolve!: (v: { blob: Blob; truncated: boolean; filename: string | null }) => void;
+      let resolve!: (v: { blob: Blob; truncated: boolean }) => void;
       api.codReportCsv.mockReturnValue(new Promise((r) => { resolve = r; }));
       const { user } = setup();
       await user.click(await screen.findByRole("button", { name: "Pick dates" }));
@@ -121,7 +121,7 @@ describe("PayoutsAndCod", () => {
       await user.dblClick(button);
       expect(api.codReportCsv).toHaveBeenCalledTimes(1);
       expect(button).toBeDisabled();
-      resolve({ blob: new Blob(["x"]), truncated: false, filename: null });
+      resolve({ blob: new Blob(["x"]), truncated: false });
       await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
       expect(createObjectURL).toHaveBeenCalledTimes(1);
       expect(download).toBe("steadfast-cod-2026-12-01-2026-12-05.csv");
@@ -130,8 +130,8 @@ describe("PayoutsAndCod", () => {
       expect(screen.queryByText(/narrow the date range/)).toBeNull();
     });
 
-    it("uses the server's filename and tells the user when the export was cut short", async () => {
-      api.codReportCsv.mockResolvedValue({ blob: new Blob(["x"]), truncated: true, filename: "steadfast-cod-all-all.csv" });
+    it("names the file from the picked dates and tells the user when the export was cut short", async () => {
+      api.codReportCsv.mockResolvedValue({ blob: new Blob(["x"]), truncated: true });
       const { user } = setup();
       await user.click(await screen.findByRole("button", { name: "Export CSV" }));
       await waitFor(() => expect(click).toHaveBeenCalled());
@@ -199,6 +199,33 @@ describe("PayoutsAndCod", () => {
     await user.click(screen.getByRole("button", { name: "Load more COD rows" }));
     expect(await screen.findByText("SL-3C4D")).toBeInTheDocument();
     expect(api.codReport).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "k1" }));
+  });
+
+  it("keeps the Balance card when the COD report fails", async () => {
+    api.codReport.mockRejectedValue(new Error("boom"));
+    setup();
+    expect(within(await screen.findByRole("group", { name: "Balance" })).findByText("৳4,820")).resolves.toBeInTheDocument();
+    expect(await screen.findByText("Could not load the COD summary.")).toBeInTheDocument();
+  });
+
+  it("shows an error when Load more fails", async () => {
+    api.payouts.mockResolvedValueOnce({ items: [payout()], nextCursor: "c1", lastSyncedAt: null }).mockRejectedValue(new Error("down"));
+    const { user } = setup();
+    await user.click(await screen.findByRole("button", { name: "Load more payouts" }));
+    expect(await screen.findByText("Could not load more payouts.")).toBeInTheDocument();
+    expect(screen.getByText("PAY-1001")).toBeInTheDocument();
+  });
+
+  it("clears the truncation note when the dates change", async () => {
+    api.codReportCsv.mockResolvedValue({ blob: new Blob(["x"]), truncated: true });
+    Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const { user } = setup();
+    await user.click(await screen.findByRole("button", { name: "Export CSV" }));
+    expect(await screen.findByText(/Narrow the date range/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Pick dates" }));
+    await waitFor(() => expect(screen.queryByText(/Narrow the date range/)).toBeNull());
+    click.mockRestore();
   });
 
   it("shows the empty copy when nothing is synced", async () => {

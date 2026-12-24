@@ -10,7 +10,7 @@ import OrderDateFilter from "../../tables/OrderTable/OrderDateFilter";
 import { dateRangeParams, NO_DATES, type DateRange } from "../../tables/OrderTable/orderDates";
 import { courierApi } from "../api";
 import DateTimeStamp from "../DateTimeStamp";
-import { takaRounded } from "../money";
+import { Taka, takaRounded } from "../money";
 import { ck } from "../queryKeys";
 import { shortText } from "../returns/returnsUi";
 import StatCard from "../StatCard";
@@ -29,7 +29,7 @@ const COD_GRID = "grid grid-cols-[minmax(0,10rem)_minmax(0,10rem)_minmax(0,6rem)
 
 const money = (n: number | null | undefined) => (n === null || n === undefined ? "—" : takaRounded(n));
 
-const Dash = () => <span className="text-sm text-gray-400" aria-label="not reported">—</span>;
+const Dash = () => <span className="text-sm text-gray-400"><span aria-hidden="true">—</span><span className="sr-only">not reported</span></span>;
 const PayoutStatus = ({ status }: { status: Payout["status"] }) => (
   <Pill tone={status === "paid" ? "success" : "warning"}>{status === "paid" ? "Paid" : "Ready"}</Pill>
 );
@@ -209,7 +209,7 @@ export default function PayoutsAndCod() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-3">
-          <OrderDateFilter value={range} onChange={setRange} />
+          <OrderDateFilter value={range} onChange={(next) => { setRange(next); setExportNote(""); setExportError(""); }} />
           <div>
             <label htmlFor="payout-status" className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">Status</label>
             <select id="payout-status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={FIELD}>
@@ -225,28 +225,33 @@ export default function PayoutsAndCod() {
       {exportError ? <div role="alert" className="rounded-lg bg-error-50 px-3 py-2 text-sm text-error-700 dark:bg-error-500/15 dark:text-error-400">{exportError}</div> : null}
 
       {cod.isError && !summary ? <Failure text="Could not load the COD summary." onRetry={() => cod.refetch()} /> : null}
-      {summary ? (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <StatCard label="Balance">
-              {balance.isPending ? <span className="text-base text-gray-400">…</span>
-                : balance.isError || !balance.data ? <span className="text-base font-medium text-gray-500 dark:text-gray-400">Balance unavailable</span>
-                : <span className={balance.data.balance < 0 ? "text-error-600 dark:text-error-400" : ""}>{takaRounded(balance.data.balance)}</span>}
-            </StatCard>
-            <StatCard label="COD booked">{takaRounded(summary.booked)}</StatCard>
-            <StatCard label="Delivered">{takaRounded(summary.delivered)}</StatCard>
-            <StatCard label="Paid out">{takaRounded(summary.paidOut)}</StatCard>
-            <StatCard label="Outstanding" hint="Delivered, not yet paid out">{takaRounded(summary.outstanding)}</StatCard>
-          </div>
-          <div className="rounded-xl border border-dashed border-gray-300 p-4 dark:border-gray-700">
-            <StatCard label="Awaiting confirmation" hint="Not counted as delivered until Steadfast confirms">{takaRounded(summary.awaitingApproval)}</StatCard>
-          </div>
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <StatCard label="Balance">
+            {balance.isPending ? <span className="text-base text-gray-400">…</span>
+              : balance.isError || !balance.data ? <span className="text-base font-medium text-gray-500 dark:text-gray-400">Balance unavailable</span>
+              : <span className={balance.data.balance < 0 ? "text-error-600 dark:text-error-400" : ""}><Taka value={balance.data.balance} /></span>}
+          </StatCard>
+          {summary ? (
+            <>
+              <StatCard label="COD booked"><Taka value={summary.booked} /></StatCard>
+              <StatCard label="Delivered"><Taka value={summary.delivered} /></StatCard>
+              <StatCard label="Paid out"><Taka value={summary.paidOut} /></StatCard>
+              <StatCard label="Outstanding" hint="Delivered, not yet paid out"><Taka value={summary.outstanding} /></StatCard>
+            </>
+          ) : cod.isPending ? (
+            <div role="status" aria-busy="true" aria-label="Loading summary" className="col-span-2 grid animate-pulse grid-cols-2 gap-3 lg:col-span-4 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => <div key={i} className="h-24 rounded-xl bg-gray-100 dark:bg-white/5" />)}
+            </div>
+          ) : null}
         </div>
-      ) : cod.isPending ? <div role="status" aria-busy="true" aria-label="Loading summary" className="grid animate-pulse grid-cols-2 gap-3 lg:grid-cols-5">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-24 rounded-xl bg-gray-100 dark:bg-white/5" />)}</div> : null}
+        {summary ? <StatCard label="Awaiting confirmation" hint="Not counted as delivered until Steadfast confirms"><Taka value={summary.awaitingApproval} /></StatCard> : null}
+      </div>
 
       <section aria-labelledby="payouts-h" className="space-y-3">
         <h2 id="payouts-h" className="text-sm font-semibold text-gray-900 dark:text-white/90">Payouts</h2>
         {payouts.isError && payoutRows.length === 0 ? <Failure text="Could not load the payouts." onRetry={() => payouts.refetch()} /> : payoutList}
+        {payouts.isFetchNextPageError ? <Failure text="Could not load more payouts." onRetry={() => payouts.fetchNextPage()} /> : null}
         {payouts.hasNextPage ? <LoadMore label="Load more payouts" busy={payouts.isFetchingNextPage} onClick={() => payouts.fetchNextPage()} /> : null}
         <p className="text-xs text-gray-500 dark:text-gray-400">
           Synced nightly at 02:30 and when Steadfast sends a payment webhook.{" "}
@@ -257,6 +262,7 @@ export default function PayoutsAndCod() {
       <section aria-labelledby="cod-h" className="space-y-3">
         <h2 id="cod-h" className="text-sm font-semibold text-gray-900 dark:text-white/90">COD report</h2>
         {cod.isError && codRows.length === 0 ? null : codList}
+        {cod.isFetchNextPageError ? <Failure text="Could not load more COD rows." onRetry={() => cod.fetchNextPage()} /> : null}
         {cod.hasNextPage ? <LoadMore label="Load more COD rows" busy={cod.isFetchingNextPage} onClick={() => cod.fetchNextPage()} /> : null}
       </section>
 

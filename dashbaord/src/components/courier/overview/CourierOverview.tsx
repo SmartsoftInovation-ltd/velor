@@ -7,8 +7,8 @@ import { usePermission } from "../../../hooks/usePermission";
 import ListEmptyState from "../../common/ListEmptyState";
 import OrderDateFilter from "../../tables/OrderTable/OrderDateFilter";
 import { dateRangeParams, type DateRange } from "../../tables/OrderTable/orderDates";
-import { courierApi } from "../api";
-import { takaRounded } from "../money";
+import { courierApi, courierErrorOf } from "../api";
+import { Taka, takaRounded } from "../money";
 import { ck } from "../queryKeys";
 import StatCard from "../StatCard";
 import type { AttentionReason, Overview, OverviewQuery } from "../types";
@@ -27,6 +27,8 @@ const thisMonth = (): DateRange => ({
   from: moment().startOf("month").format("YYYY-MM-DD"),
   to: moment().endOf("month").format("YYYY-MM-DD"),
 });
+
+const MAX_DAYS = 366;
 
 const total = (c: Overview["counts"]) => Object.values(c).reduce((a, b) => a + b, 0);
 
@@ -54,10 +56,27 @@ export default function CourierOverview() {
   const booked = counts ? total(counts) - counts.failed : 0;
   const empty = !!counts && total(counts) === 0;
 
+  const [rangeError, setRangeError] = useState("");
+  // The backend refuses more than 366 days (and to before from); say so here instead of failing on a request that can never work
   const onRange = (next: DateRange) => {
     const def = thisMonth();
-    setRange({ from: next.from || def.from, to: next.to || def.to });
+    const from = next.from || def.from;
+    const to = next.to || def.to;
+    if (moment(to, "YYYY-MM-DD").diff(moment(from, "YYYY-MM-DD"), "days") >= MAX_DAYS) {
+      setRangeError(`The range can be at most ${MAX_DAYS} days. Pick a shorter one.`);
+      return;
+    }
+    setRangeError("");
+    setRange({ from, to });
   };
+  // A 400 carries the reason in data.reason; show it, bounded
+  const loadError = (() => {
+    if (!overview.isError) return "";
+    const e = courierErrorOf(overview.error);
+    const reason = e.status === 400 && typeof e.data?.reason === "string" ? e.data.reason : "";
+    return shortText(reason || (e.status === 400 ? e.message : "") || "Could not load the overview.");
+  })();
+  const retryable = !(overview.isError && courierErrorOf(overview.error).status === 400);
 
   const cards = !data || !counts ? (
     <div role="status" aria-busy="true" aria-label="Loading overview" className="grid animate-pulse grid-cols-2 gap-3 lg:grid-cols-6">
@@ -65,7 +84,7 @@ export default function CourierOverview() {
     </div>
   ) : (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-      <StatCard label="Booked" hint="Created in this range">{booked}</StatCard>
+      <StatCard label="Booked" hint="Parcels created in this range, every status except failed">{booked}</StatCard>
       <StatCard label="In transit" hint={counts.awaitingApproval ? `${counts.awaitingApproval} awaiting confirmation` : undefined}>{counts.inTransit}</StatCard>
       <StatCard label="Delivered" hint={counts.partiallyDelivered ? `Includes ${counts.partiallyDelivered} partly delivered` : undefined}>
         {counts.delivered + counts.partiallyDelivered}
@@ -86,11 +105,12 @@ export default function CourierOverview() {
         <p className="text-sm text-gray-500 dark:text-gray-400">Cards and rates count parcels created in the range.</p>
         <OrderDateFilter value={range} onChange={onRange} />
       </div>
+      {rangeError ? <p role="alert" className="rounded-lg bg-error-50 px-3 py-2 text-sm text-error-700 dark:bg-error-500/15 dark:text-error-400">{rangeError}</p> : null}
 
       {overview.isError && !data ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-400">
-          <span>Could not load the overview.</span>
-          <button type="button" onClick={() => overview.refetch()} className="h-9 rounded bg-white px-3 text-xs font-semibold ring-1 ring-inset ring-error-200 dark:bg-transparent">Try again</button>
+          <span>{loadError}</span>
+          {retryable ? <button type="button" onClick={() => overview.refetch()} className="h-9 rounded bg-white px-3 text-xs font-semibold ring-1 ring-inset ring-error-200 dark:bg-transparent">Try again</button> : null}
         </div>
       ) : cards}
 
@@ -101,7 +121,7 @@ export default function CourierOverview() {
             <span aria-hidden="true"> · </span>
             Avg. time to deliver <strong className="font-semibold tabular-nums"><Figure value={data.avgHoursToDeliver} suffix=" h" /></strong>
             <span aria-hidden="true"> · </span>
-            COD outstanding <strong className="font-semibold tabular-nums">{takaRounded(data.cod.outstanding)}</strong>
+            COD outstanding <strong className="font-semibold tabular-nums"><Taka value={data.cod.outstanding} /></strong>
           </p>
 
           <section aria-labelledby="overview-daily" className={PANEL}>
@@ -146,7 +166,7 @@ export default function CourierOverview() {
                           <span className="block truncate text-xs text-gray-600 dark:text-gray-400">{r.recipientName ? shortText(r.recipientName, 40) : "—"}</span>
                         </span>
                         <span className="shrink-0 text-right">
-                          <span className="block text-sm font-semibold tabular-nums text-gray-800 dark:text-white/90">{takaRounded(r.codAmount)}</span>
+                          <span className="block text-sm font-semibold tabular-nums text-gray-800 dark:text-white/90"><Taka value={r.codAmount} /></span>
                           <time dateTime={r.finalAt} title={moment(r.finalAt).format("DD MMM YYYY, hh:mm:ss A")} className="block text-xs text-gray-500 dark:text-gray-400">
                             {moment(r.finalAt).fromNow()}
                           </time>

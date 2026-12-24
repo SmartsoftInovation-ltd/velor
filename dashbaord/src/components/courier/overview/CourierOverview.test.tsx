@@ -8,12 +8,21 @@ import CourierOverview from "./CourierOverview";
 import { courierApi } from "../api";
 import type { AttentionItem, Overview } from "../types";
 
-vi.mock("../api", () => ({ courierApi: { overview: vi.fn(), balance: vi.fn(), attention: vi.fn() } }));
+vi.mock("../api", () => ({
+  courierApi: { overview: vi.fn(), balance: vi.fn(), attention: vi.fn() },
+  courierErrorOf: (e: { response?: { status?: number; data?: { message?: string; data?: unknown } } }) => ({
+    status: e?.response?.status ?? null, code: null, message: e?.response?.data?.message ?? "failed",
+    data: (e?.response?.data?.data as Record<string, unknown>) ?? null,
+  }),
+}));
 vi.mock("react-apexcharts", () => ({ default: () => <div data-testid="chart" /> }));
 vi.mock("../../../context/ThemeContext", () => ({ useTheme: () => ({ theme: "light" }) }));
 vi.mock("../../tables/OrderTable/OrderDateFilter", () => ({
   default: ({ onChange }: { onChange: (v: { from: string; to: string }) => void }) => (
-    <button type="button" onClick={() => onChange({ from: "2026-12-01", to: "2026-12-05" })}>Pick dates</button>
+    <>
+      <button type="button" onClick={() => onChange({ from: "2026-12-01", to: "2026-12-05" })}>Pick dates</button>
+      <button type="button" onClick={() => onChange({ from: "2024-12-01", to: "2026-12-05" })}>Pick two years</button>
+    </>
   ),
 }));
 const auth = vi.hoisted(() => ({ edit: true }));
@@ -106,6 +115,26 @@ describe("CourierOverview", () => {
     const q = api.overview.mock.calls[1][0];
     expect(moment(q.from).format("YYYY-MM-DD")).toBe("2026-12-01");
     expect(moment(q.to).format("YYYY-MM-DD")).toBe("2026-12-05");
+  });
+
+  it("rejects a range over 366 days with a message and sends no request", async () => {
+    const { user } = setup();
+    await screen.findByText("Daily shipments");
+    await user.click(screen.getByRole("button", { name: "Pick two years" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The range can be at most 366 days");
+    expect(api.overview).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Pick dates" }));
+    await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/at most 366 days/)).toBeNull();
+  });
+
+  it("shows the backend's reason, bounded, on a 400 and offers no useless retry", async () => {
+    api.overview.mockRejectedValue({ response: { status: 400, data: { message: "Invalid date range", data: { reason: "x".repeat(500) } } } });
+    setup();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent!.length).toBeLessThan(260);
+    expect(alert).toHaveTextContent("xxx");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("describes the chart in words and gives a hidden table with one row per day", async () => {
