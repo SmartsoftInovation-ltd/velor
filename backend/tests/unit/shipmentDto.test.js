@@ -1,0 +1,177 @@
+const { toShipmentDto, toEventDto } = require("../../src/service/couriers/shipmentDto");
+const { steadfastProvider } = require("../../src/service/couriers/providers/steadfast/steadfastProvider");
+
+// The exact key set of the dashboard `Shipment` type (dashbaord/src/components/courier/types.ts)
+const SHIPMENT_KEYS = [
+  "id", "orderId", "invoice", "provider", "status", "bucket", "providerStatus", "consignmentId", "trackingCode",
+  "trackingUrl", "recipient", "codAmount", "codCollected", "deliveryCharge", "deliveryType", "flags", "serviceAlert",
+  "error", "actions", "lastSyncedAt", "createdAt", "createdBy",
+].sort();
+
+const ID = "64b000000000000000000001";
+const ORDER = "64b000000000000000000002";
+const USER = "64b000000000000000000003";
+const at = (s) => new Date(s);
+
+const shipment = (over = {}) => ({
+  _id: ID,
+  order: ORDER,
+  provider: "steadfast",
+  invoice: "SL-1A2B3C4D",
+  attempt: 1,
+  status: "booked",
+  active: true,
+  providerStatus: "in_review",
+  consignmentId: "1424107",
+  trackingCode: "15BAEB8A",
+  trackingLink: "https://steadfast.com.bd/t/15BAEB8A",
+  recipient: { name: "Rahim Uddin", phone: "01712345678", altPhone: null, email: null, address: "House 12" },
+  codAmount: 1060,
+  codOverride: { original: 1100, reason: "discount", by: USER },
+  deliveryType: "home",
+  deliveryCharge: null,
+  codCollected: null,
+  cancelRequest: null,
+  providerCancelRequest: null,
+  returnRequest: null,
+  returnProgress: null,
+  serviceAlert: null,
+  error: null,
+  bookedAt: at("2026-12-20T10:00:00Z"),
+  sync: { lastPolledAt: null, stale: false, failures: 0 },
+  createdAt: at("2026-12-20T09:59:00Z"),
+  createdBy: { _id: USER, name: "Karim" },
+  ...over,
+});
+const opts = (can = () => true) => ({ provider: steadfastProvider, can });
+
+describe("toShipmentDto", () => {
+  it("7. a booked shipment gives bucket booked, the tracking URL, server-side actions and the dashboard key set", () => {
+    const dto = toShipmentDto(shipment(), opts());
+    expect(Object.keys(dto).sort()).toEqual(SHIPMENT_KEYS);
+    expect(dto).toMatchObject({
+      id: ID, orderId: ORDER, invoice: "SL-1A2B3C4D", provider: "steadfast", status: "booked", bucket: "booked",
+      providerStatus: "in_review", consignmentId: "1424107", trackingCode: "15BAEB8A",
+      trackingUrl: "https://steadfast.com.bd/t/15BAEB8A",
+      recipient: { name: "Rahim Uddin", phone: "01712345678", address: "House 12" },
+      codAmount: 1060, codCollected: null, deliveryCharge: null, deliveryType: "home",
+      serviceAlert: null, error: null,
+      lastSyncedAt: "2026-12-20T10:00:00.000Z", createdAt: "2026-12-20T09:59:00.000Z",
+      createdBy: { id: USER, name: "Karim" },
+    });
+    expect(Object.keys(dto.recipient).sort()).toEqual(["address", "name", "phone"]);
+    expect(dto.flags).toEqual({ cancelRequested: false, providerCancelRequest: null, returnStatus: null, returnProgress: null, stale: false });
+    // Steadfast's returnRequest capability is "none", so there is no recall
+    expect(dto.actions).toEqual({ canRefresh: true, canRetry: false, canCancelRequest: true, canRecall: false, canReceive: false });
+  });
+
+  it("7b. actions follow the permissions they need", () => {
+    const calls = [];
+    const can = (module, action) => {
+      calls.push(`${module}:${action}`);
+      return false;
+    };
+    const dto = toShipmentDto(shipment(), opts(can));
+    expect(dto.actions).toEqual({ canRefresh: false, canRetry: false, canCancelRequest: false, canRecall: false, canReceive: false });
+    expect(calls).toEqual(expect.arrayContaining(["courier-delivery:edit"]));
+  });
+
+  it("7c. the default can() grants nothing; an unpopulated creator gives null", () => {
+    const dto = toShipmentDto(shipment({ createdBy: USER }), { provider: steadfastProvider });
+    expect(dto.createdBy).toBeNull();
+    expect(Object.values(dto.actions).every((v) => v === false)).toBe(true);
+  });
+
+  it("8. a failed shipment has no bucket and canRetry follows courier-delivery:add", () => {
+    const failed = shipment({
+      status: "failed", active: false, providerStatus: null, consignmentId: null, trackingCode: null, trackingLink: null,
+      bookedAt: null, error: { code: "COURIER_VALIDATION_FAILED", message: "Bad phone", fields: { recipient_phone: ["x"] }, httpStatus: 422, at: new Date() },
+    });
+    const allowed = toShipmentDto(failed, opts((m, a) => m === "courier-delivery" && a === "add"));
+    expect(allowed.bucket).toBeNull();
+    expect(allowed.actions).toEqual({ canRefresh: false, canRetry: true, canCancelRequest: false, canRecall: false, canReceive: false });
+    expect(allowed.error).toEqual({ code: "COURIER_VALIDATION_FAILED", message: "Bad phone", fields: { recipient_phone: ["x"] } });
+    expect(allowed.lastSyncedAt).toBeNull();
+    expect(toShipmentDto(failed, opts(() => false)).actions.canRetry).toBe(false);
+  });
+
+  it("8b. unknown_booking has no bucket and every action is off", () => {
+    const dto = toShipmentDto(shipment({ status: "unknown_booking", providerStatus: null, consignmentId: null }), opts());
+    expect(dto.bucket).toBeNull();
+    expect(dto.actions).toEqual({ canRefresh: false, canRetry: false, canCancelRequest: false, canRecall: false, canReceive: false });
+  });
+
+  it("9. awaiting approval maps through the provider; internals never leak", () => {
+    const dto = toShipmentDto(
+      shipment({
+        status: "awaiting_approval", providerStatus: "delivered_approval_pending",
+        error: { code: "X", message: "y", httpStatus: 502, at: new Date() },
+        sync: { lastPolledAt: at("2026-12-21T08:00:00Z"), stale: true },
+      }),
+      opts(),
+    );
+    expect(dto.bucket).toBe("awaiting_approval");
+    expect(dto.error).toEqual({ code: "X", message: "y", fields: null });
+    expect(dto.flags.stale).toBe(true);
+    expect(dto.lastSyncedAt).toBe("2026-12-21T08:00:00.000Z");
+    expect(dto).not.toHaveProperty("codOverride");
+    expect(dto).not.toHaveProperty("sync");
+    expect(dto.error).not.toHaveProperty("httpStatus");
+    const json = JSON.stringify(dto);
+    expect(json).not.toContain("codOverride");
+    expect(json).not.toContain("httpStatus");
+    expect(json).not.toContain('"sync"');
+    expect(json).not.toContain("altPhone");
+  });
+
+  it("flags show a staff cancel request, the provider's cancel request, return status and progress", () => {
+    const dto = toShipmentDto(
+      shipment({
+        cancelRequest: { at: new Date(), by: USER, reason: "customer" },
+        providerCancelRequest: { externalId: "9", reasonId: "1", reason: "Wrong", note: null, verifyStatus: "pending", requestedAt: at("2026-12-22T00:00:00Z"), syncedAt: new Date() },
+        returnRequest: { externalId: "r1", status: "pending", reason: "x", at: new Date(), by: USER },
+        returnProgress: { providerStatus: "cancelled_return_proccessing", at: new Date() },
+        serviceAlert: { code: "SA1", message: "Hub closed", at: new Date() },
+      }),
+      opts(),
+    );
+    expect(dto.flags).toEqual({
+      cancelRequested: true,
+      providerCancelRequest: { reason: "Wrong", note: null, verifyStatus: "pending", requestedAt: "2026-12-22T00:00:00.000Z" },
+      returnStatus: "pending",
+      returnProgress: "cancelled_return_proccessing",
+      stale: false,
+    });
+    expect(dto.serviceAlert).toEqual({ code: "SA1", message: "Hub closed" });
+    expect(dto.actions.canCancelRequest).toBe(false);
+  });
+
+  it("canRecall needs a recall-capable provider, a live status, no return yet and courier-return:add", () => {
+    const recallProvider = { mapStatus: (s) => steadfastProvider.mapStatus(s), capabilities: () => ({ returnRequest: "recall" }) };
+    const can = (m, a) => m === "courier-return" && a === "add";
+    expect(toShipmentDto(shipment(), { provider: recallProvider, can }).actions.canRecall).toBe(true);
+    expect(toShipmentDto(shipment({ status: "delivered", providerStatus: "delivered" }), { provider: recallProvider, can }).actions.canRecall).toBe(false);
+    expect(toShipmentDto(shipment({ returnProgress: { providerStatus: "x" } }), { provider: recallProvider, can }).actions.canRecall).toBe(false);
+    expect(toShipmentDto(shipment(), { provider: recallProvider, can: () => false }).actions.canRecall).toBe(false);
+  });
+
+  it("the provider defaults to the shipment's own provider", () => {
+    expect(toShipmentDto(shipment()).bucket).toBe("booked");
+  });
+});
+
+describe("toEventDto", () => {
+  it("maps an event field by field", () => {
+    const event = {
+      _id: "64b0000000000000000000aa", shipment: ID, order: ORDER, type: "booking", source: "dashboard",
+      status: "booked", providerStatus: "in_review", text: "Booked", occurredAt: at("2026-12-20T10:00:00Z"),
+      dedupeKey: "booking:booked", actor: { userId: USER, name: "Karim" },
+    };
+    expect(toEventDto(event)).toEqual({
+      id: "64b0000000000000000000aa", type: "booking", source: "dashboard", status: "booked",
+      providerStatus: "in_review", text: "Booked", occurredAt: "2026-12-20T10:00:00.000Z", actor: { id: USER, name: "Karim" },
+    });
+    expect(toEventDto({ ...event, actor: null, status: undefined, text: undefined }).actor).toBeNull();
+    expect(toEventDto({ ...event, actor: null, status: undefined }).status).toBeNull();
+  });
+});
