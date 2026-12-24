@@ -181,6 +181,7 @@ const getFeatures = async (tenantId) => {
     sslcommerz: configured("sslcommerz"),
     couriers: { pathao: configured("pathao"), steadfast: configured("steadfast") },
     cloudinary: configured("cloudinary"),
+    courierV2: settings.steadfast?.courierV2 === true,
   };
 };
 

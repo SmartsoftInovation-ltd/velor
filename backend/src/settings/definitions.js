@@ -107,12 +107,13 @@ const SECTIONS = {
       apiKey: { type: "secret", required: true, ownerEditable: true },
       secretKey: { type: "secret", required: true, ownerEditable: true },
       webhookToken: { type: "secret" },
-      // Platform-only in Sprint 2 (Sprint 3 makes the booking defaults seller-editable with the Settings page)
+      // The seller edits the three booking defaults (note, delivery type, earliest bookable status);
+      // the rollout flag, the safety switch and the status sync stay with the platform
       courierV2: { type: "boolean", default: false }, // ADR-009 rollout flag; /shipments answers 404 while off
       bookingEnabled: { type: "boolean", default: true }, // UAT safety switch; false -> 503 COURIER_DISABLED
-      defaultNote: { type: "string", pattern: /^[^\r\n]{0,200}$/, default: "" }, // put before the order note
-      defaultDeliveryType: { type: "enum", values: ["home", "hub"], default: "home" },
-      bookableFrom: { type: "enum", values: ["confirmed", "packaging", "courier_pending"], default: "confirmed" }, // Q3 default
+      defaultNote: { type: "string", pattern: /^[^\r\n]{0,200}$/, default: "", ownerEditable: true }, // put before the order note
+      defaultDeliveryType: { type: "enum", values: ["home", "hub"], default: "home", ownerEditable: true },
+      bookableFrom: { type: "enum", values: ["confirmed", "packaging", "courier_pending"], default: "confirmed", ownerEditable: true }, // Q3 default
       autoUpdateOrderStatus: { type: "boolean", default: false }, // Q3: off; first read by the sync service (Sprint 5)
     },
   },

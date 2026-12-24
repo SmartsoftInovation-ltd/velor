@@ -89,7 +89,9 @@ const TESTERS = {
       throw error;
     }
     if (!env.ok) throw reject(env.error?.message || "Steadfast rejected the credentials", "UNREACHABLE");
-    return { current_balance: Number(env.data.current_balance) };
+    // A reply without a usable balance is still a working connection
+    const balance = Number(env.data?.current_balance);
+    return { current_balance: Number.isFinite(balance) ? balance : null };
   },
 
   cloudinary: async (s) => {

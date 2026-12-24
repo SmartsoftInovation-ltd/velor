@@ -5,6 +5,10 @@ const { createUserIn, tokenFor } = require("../helpers/auth");
 const { tenantFactory } = require("../factories");
 const { resetRateLimitCounters } = require("../../src/middleware/rateLimit.middleware");
 const settings = require("../../src/settings/settings.service");
+const { eventually } = require("../helpers/wait");
+const { runForTenant } = require("../../src/tenancy/context");
+const Order = require("../../src/models/order.model");
+const { auditQueue } = require("../../src/queues/audit.queue");
 const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
 const { steadfastProvider } = require("../../src/service/couriers/providers/steadfast/steadfastProvider");
 
@@ -35,16 +39,20 @@ describe("courier settings (/courier/settings/:courier)", () => {
   afterEach(() => nock.cleanAll());
 
   const as = (user = owner, slug = "couriershop") => api(ctx.server, { token: tokenFor(user), tenant: slug });
+  const SELLER_FIELDS = ["enabled", "apiKey", "secretKey", "defaultNote", "defaultDeliveryType", "bookableFrom"];
   const KEYS = { enabled: true, apiKey: "seller-api-key-0001", secretKey: "seller-secret-0002" };
 
   it("starts not connected, with only the seller's fields in the form", async () => {
     const res = await as().get("/courier/settings/steadfast").expect(200);
     expect(res.body.data.connected).toBe(false);
-    expect(res.body.data.schema.fields.map((f) => f.name)).toEqual(["enabled", "apiKey", "secretKey"]);
+    expect(res.body.data.schema.fields.map((f) => f.name)).toEqual(SELLER_FIELDS);
     expect(res.body.data.values).toEqual({
       enabled: false,
       apiKey: { isSet: false, last4: "", updatedAt: null },
       secretKey: { isSet: false, last4: "", updatedAt: null },
+      defaultNote: "",
+      defaultDeliveryType: "home",
+      bookableFrom: "confirmed",
     });
   });
 
@@ -62,10 +70,10 @@ describe("courier settings (/courier/settings/:courier)", () => {
   it("refuses the fields that stay with the platform", async () => {
     await as().patch("/courier/settings/steadfast").send({ baseUrl: "https://evil.example/api" }).expect(403);
     await as().patch("/courier/settings/steadfast").send({ webhookToken: "mine" }).expect(403);
-    // Booking defaults, the safety switch and the rollout flag are platform-only
+    // The safety switch, the rollout flag and the status sync stay platform-only
     await as().patch("/courier/settings/steadfast").send({ courierV2: true }).expect(403);
     await as().patch("/courier/settings/steadfast").send({ bookingEnabled: false }).expect(403);
-    await as().patch("/courier/settings/steadfast").send({ defaultNote: "x" }).expect(403);
+    await as().patch("/courier/settings/steadfast").send({ autoUpdateOrderStatus: true }).expect(403);
   });
 
   it("cannot be turned on without both keys", async () => {
@@ -162,9 +170,16 @@ describe("courier settings (/courier/settings/:courier)", () => {
       const data = await view();
       expect(data.health).toEqual(FRESH_HEALTH);
       expect(data.capabilities).toEqual(steadfastProvider.capabilities());
-      expect(data.editable).toEqual(["enabled", "apiKey", "secretKey"]);
+      expect(data.editable).toEqual(SELLER_FIELDS);
       expect(data.connected).toBe(false);
-      expect(data.schema.fields.map((f) => f.name)).toEqual(["enabled", "apiKey", "secretKey"]);
+      expect(data.schema.fields.map((f) => f.name)).toEqual(SELLER_FIELDS);
+    });
+
+    it("a balance reply without current_balance still tests ok, with a null balance", async () => {
+      await save();
+      nock(STEADFAST).get("/api/v1/get_balance").reply(200, { status: 200 });
+      const res = await runTest();
+      expect(res.body.data).toEqual({ ok: true, detail: { current_balance: null } });
     });
 
     it("a successful test marks the connection ok", async () => {
@@ -240,6 +255,96 @@ describe("courier settings (/courier/settings/:courier)", () => {
       await runTest();
       expect((await view()).health.authStatus).toBe("failed");
       expect((await view(otherOwner, "othershop")).health).toEqual(FRESH_HEALTH);
+    });
+  });
+
+  describe("booking defaults the seller edits (FR-CM-6)", () => {
+    const DEFAULTS = { defaultNote: "Handle with care", defaultDeliveryType: "hub", bookableFrom: "packaging" };
+    const patch = (body, user = owner) => as(user).patch("/courier/settings/steadfast").send(body);
+    const connectV2 = async () => {
+      await patch(KEYS).expect(200);
+      await settings.updateSection(tenant._id, "steadfast", { courierV2: true });
+      settings.clearSettingsCache();
+    };
+    const newOrder = (over = {}) => runForTenant(tenant._id, () => Order.create({
+      items: [{ name: "T-Shirt", quantity: 1 }],
+      totalAmount: 1000,
+      finalAmount: 1000,
+      paymentMethod: "cod",
+      orderStatus: "Confirmed",
+      invoiceId: `SL-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+      shippingInfo: { fullName: "Rahim Uddin", phone: "01712345678", address: "House 12, Road 5, Dhanmondi, Dhaka-1209", note: "Call first" },
+      ...over,
+    }));
+
+    it("saves the three defaults and the next preview and ready list follow them", async () => {
+      await connectV2();
+      const confirmed = await newOrder();
+      const packaging = await newOrder({ orderStatus: "Packaging" });
+
+      const res = await patch(DEFAULTS).expect(200);
+      expect(res.body.data.values).toMatchObject(DEFAULTS);
+
+      const preview = await as().post("/shipments/preview").send({ orderId: String(packaging._id) }).expect(200);
+      expect(preview.body.data.payload.delivery_type).toBe(1);
+      expect(preview.body.data.payload.note.startsWith("Handle with care")).toBe(true);
+
+      const ready = await as().get("/shipments/ready").expect(200);
+      expect(ready.body.data.items.map((i) => i.orderId)).toEqual([String(packaging._id)]);
+      expect(ready.body.data.items.map((i) => i.orderId)).not.toContain(String(confirmed._id));
+    });
+
+    it("audits the names of the changed fields and never their values", async () => {
+      await patch(DEFAULTS).expect(200);
+      await eventually(async () => {
+        const jobs = (await auditQueue.getJobs(["waiting", "delayed", "active", "completed", "failed"]))
+          .filter((j) => j.data.entity?.type === "courier-settings");
+        expect(jobs).toHaveLength(1);
+        expect(jobs[0].data.changes).toHaveLength(1);
+        expect([...jobs[0].data.changes[0].after].sort()).toEqual(
+          ["steadfast.bookableFrom", "steadfast.defaultDeliveryType", "steadfast.defaultNote"],
+        );
+        expect(JSON.stringify(jobs[0].data)).not.toContain("Handle with care");
+      });
+    });
+
+    it("rejects a multi-line or over-long note and an unknown earliest status with 400", async () => {
+      await patch({ defaultNote: "a\nb" }).expect(400);
+      await patch({ defaultNote: "x".repeat(201) }).expect(400);
+      await patch({ bookableFrom: "pending" }).expect(400);
+      await patch({ defaultDeliveryType: "air" }).expect(400);
+    });
+
+    it("keeps the platform-only fields refused with 403", async () => {
+      for (const body of [{ autoUpdateOrderStatus: true }, { courierV2: true }, { bookingEnabled: false }, { baseUrl: "https://x" }]) {
+        const res = await patch(body).expect(403);
+        expect(res.body.message).toContain("Not allowed to change");
+      }
+      const stored = (await settings.getSettings(tenant._id)).steadfast;
+      expect(stored).toMatchObject({ courierV2: false, bookingEnabled: true, autoUpdateOrderStatus: false });
+    });
+
+    it("needs edit permission, which a non-owner with it has", async () => {
+      const viewer = await createUserIn(tenant, { grants: { "courier-merchant": ["view"] } });
+      await patch(DEFAULTS, viewer).expect(403);
+      const editor = await createUserIn(tenant, { grants: { "courier-merchant": ["view", "edit"] } });
+      await patch(DEFAULTS, editor).expect(200);
+      expect((await settings.getSettings(tenant._id)).steadfast).toMatchObject(DEFAULTS);
+    });
+  });
+
+  describe("session features (GET /auth/getme)", () => {
+    const features = async (user, slug) => (await as(user, slug).get("/auth/getme").expect(200)).body.data.features;
+
+    it("says whether the store is on courierV2, per store", async () => {
+      const other = await tenantFactory.create({ slug: "othershop" });
+      const otherOwner = await createUserIn(other, { owner: true });
+      expect((await features(owner, "couriershop")).courierV2).toBe(false);
+
+      await settings.updateSection(tenant._id, "steadfast", { courierV2: true });
+      settings.clearSettingsCache();
+      expect((await features(owner, "couriershop")).courierV2).toBe(true);
+      expect((await features(otherOwner, "othershop")).courierV2).toBe(false);
     });
   });
 });

@@ -165,6 +165,7 @@ describe("settings.service", () => {
         sslcommerz: false,
         couriers: { pathao: false, steadfast: false },
         cloudinary: true,
+        courierV2: false,
       });
     });
   });
