@@ -188,6 +188,9 @@ shipmentSchema.index(
   { partialFilterExpression: { "providerCancelRequest.externalId": { $type: "string" } } },
 );
 shipmentSchema.index({ createdAt: -1 });
+// H19 overview: the daily booked series and the newest deliveries read these ranges
+shipmentSchema.index({ bookedAt: -1 });
+shipmentSchema.index({ "sync.finalAt": -1 });
 // H7 / H18 keyset pages on _id (newest first). Prefixed with tenantId by the plugin, so a
 // page walks only this store's shipments instead of the global _id index.
 shipmentSchema.index({ _id: -1 });

@@ -8,6 +8,7 @@ const { SETTLEABLE } = require("./shipment.service");
 const { escapeRegex } = require("../../utils/searchWords.util");
 const { TAB_MATCH } = require("./courierReturn.service");
 const { dateRangeMatch } = require("../../utils/dateRange.util");
+const { codSummary } = require("./courierPayout.service");
 
 const UNKNOWN_AFTER_MS = 30 * 60000;
 const STALE_AFTER_MS = 45 * 24 * 3600000;
@@ -123,20 +124,109 @@ const attentionReasonOf = (s, now = new Date()) => {
 };
 
 /**
- * H8: { all, byStatus: {<status>: n}, attention }. from / to / batch narrow the status
- * counts only: attention is always the whole store, so it equals the H18 list (F16).
+ * The attention total split by reason: one count per group, each excluding the earlier groups
+ * (reasonMatch), so the numbers add up to the whole H18 list. Whole store, like the total.
+ */
+const attentionCounts = async (now = new Date()) => {
+  const counts = await Promise.all(ATTENTION_REASONS.map((r) => Shipment.countDocuments(reasonMatch(r, now))));
+  return Object.fromEntries(ATTENTION_REASONS.map((r, i) => [r, counts[i]]));
+};
+
+/**
+ * H8: { all, byStatus: {<status>: n}, attention, attentionByReason }. from / to / batch narrow
+ * the status counts only: attention is always the whole store, so it equals the H18 list (F16).
  */
 const countShipments = async ({ from, to, batch, now = new Date() } = {}) => {
   const range = createdRange(from, to);
   const match = { ...(range ? { createdAt: range } : {}), ...(batch ? { batch: oid(batch) } : {}) };
-  const [groups, attention] = await Promise.all([
+  const [groups, attention, attentionByReason] = await Promise.all([
     Shipment.aggregate([{ $match: match }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
     Shipment.countDocuments(attentionMatch(now)),
+    attentionCounts(now),
   ]);
   const byStatus = Object.fromEntries(SHIPMENT_STATUSES.map((s) => [s, 0]));
   for (const g of groups) if (g._id in byStatus) byStatus[g._id] = g.n;
   const all = Object.values(byStatus).reduce((sum, n) => sum + n, 0);
-  return { all, byStatus, attention };
+  return { all, byStatus, attention, attentionByReason };
+};
+
+// ---- H19 overview -------------------------------------------------------------------------
+
+const DHAKA_OFFSET_MS = 6 * 3600000; // Asia/Dhaka is UTC+6 all year
+const COUNT_KEYS = {
+  booked: "booked", in_transit: "inTransit", awaiting_approval: "awaitingApproval", delivered: "delivered",
+  partially_delivered: "partiallyDelivered", cancelled: "cancelled", exception: "exception", failed: "failed",
+};
+const SUCCESS = ["delivered", "partially_delivered"];
+const RECENT_DELIVERED = 5;
+const round1 = (n) => Math.round(n * 10) / 10;
+const dhakaDay = (d) => new Date(d.getTime() + DHAKA_OFFSET_MS).toISOString().slice(0, 10);
+
+// Every Dhaka calendar day from `from` to `to`, as YYYY-MM-DD
+const dhakaDays = (from, to) => {
+  const days = [];
+  const last = dhakaDay(to);
+  for (let t = from.getTime(); ; t += 24 * 3600000) {
+    const day = dhakaDay(new Date(t));
+    if (day > last) break;
+    days.push(day);
+  }
+  return days;
+};
+
+const perDay = (field, extraMatch, from, to) =>
+  Shipment.aggregate([
+    { $match: { [field]: { $gte: from, $lte: to }, ...extraMatch } },
+    { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: `$${field}`, timezone: "Asia/Dhaka" } }, n: { $sum: 1 } } },
+  ]);
+
+/**
+ * H19: this store's own numbers for a range, no Steadfast call. Status counts, the COD summary
+ * and the average delivery time cover shipments created in [from, to]; the daily series is by
+ * bookedAt (booked) and sync.finalAt (delivered, cancelled); recentDelivered is the newest
+ * deliveries that finished in the range; attention is the whole store (as H8).
+ */
+const overview = async ({ from, to, now = new Date() }) => {
+  const created = { $gte: from, $lte: to };
+  const [groups, avg, cod, booked, delivered, cancelled, attention, recent] = await Promise.all([
+    Shipment.aggregate([{ $match: { createdAt: created } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
+    Shipment.aggregate([
+      { $match: { createdAt: created, status: "delivered", bookedAt: { $type: "date" }, "sync.finalAt": { $type: "date" } } },
+      { $group: { _id: null, ms: { $avg: { $subtract: ["$sync.finalAt", "$bookedAt"] } } } },
+    ]),
+    codSummary({ from, to }),
+    perDay("bookedAt", {}, from, to),
+    perDay("sync.finalAt", { status: "delivered" }, from, to),
+    perDay("sync.finalAt", { status: "cancelled" }, from, to),
+    Shipment.countDocuments(attentionMatch(now)),
+    Shipment.find({ status: "delivered", "sync.finalAt": created })
+      .sort({ "sync.finalAt": -1 })
+      .limit(RECENT_DELIVERED)
+      .select("invoice recipient.name codAmount sync.finalAt")
+      .lean(),
+  ]);
+
+  const counts = Object.fromEntries(Object.values(COUNT_KEYS).map((k) => [k, 0]));
+  for (const g of groups) if (COUNT_KEYS[g._id]) counts[COUNT_KEYS[g._id]] = g.n;
+  const wins = SUCCESS.reduce((sum, st) => sum + (groups.find((g) => g._id === st)?.n ?? 0), 0);
+  const finals = wins + counts.cancelled;
+
+  const series = (rows) => Object.fromEntries(rows.map((r) => [r._id, r.n]));
+  const [b, d, c] = [series(booked), series(delivered), series(cancelled)];
+  return {
+    counts,
+    successRate: finals ? round1((wins / finals) * 100) : null,
+    avgHoursToDeliver: avg.length ? round1(avg[0].ms / 3600000) : null,
+    cod: {
+      booked: cod.booked, awaitingApproval: cod.awaitingApproval, delivered: cod.delivered,
+      paidOut: cod.paidOut, outstanding: cod.outstanding, deliveryCharges: cod.deliveryCharges,
+    },
+    daily: dhakaDays(from, to).map((date) => ({ date, booked: b[date] ?? 0, delivered: d[date] ?? 0, cancelled: c[date] ?? 0 })),
+    attention,
+    recentDelivered: recent.map((s) => ({
+      id: String(s._id), invoice: s.invoice, recipientName: s.recipient?.name ?? null, codAmount: s.codAmount, finalAt: s.sync.finalAt,
+    })),
+  };
 };
 
 /**
@@ -157,4 +247,6 @@ const listAttention = async ({ reason, cursor, limit = 25, now = new Date() } = 
   };
 };
 
-module.exports = { listShipments, countShipments, listAttention, attentionMatch, attentionReasonOf, ATTENTION_REASONS };
+module.exports = {
+  listShipments, countShipments, listAttention, attentionMatch, attentionReasonOf, attentionCounts, overview, ATTENTION_REASONS,
+};

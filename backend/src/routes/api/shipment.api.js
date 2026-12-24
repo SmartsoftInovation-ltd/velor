@@ -8,7 +8,7 @@ const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, listQuerySchema, countsQuerySchema, attentionQuerySchema,
-  cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
+  cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema, overviewQuerySchema,
 } = require("../../validation/shipment.validation");
 
 // Chain (Global Constraints): authGuard, authorize, validate, requireCourierV2, controller.
@@ -47,6 +47,23 @@ _.route("/attention").get(
   validate(attentionQuerySchema, "query"),
   requireCourierV2,
   shipmentController.attention,
+);
+
+// H19: the overview analytics (before /:id)
+_.route("/overview").get(
+  authGuard,
+  authorize("courier-delivery", "view"),
+  validate(overviewQuerySchema, "query"),
+  requireCourierV2,
+  shipmentController.overview,
+);
+
+// The health banner for booking staff, who lack courier-merchant:view (before /:id)
+_.route("/health").get(
+  authGuard,
+  authorize("courier-delivery", "view"),
+  requireCourierV2,
+  shipmentController.health,
 );
 
 // H17: the returns list (before /:id)

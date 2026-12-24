@@ -6806,6 +6806,38 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shipments/health":
+    get:
+      operationId: "get__shipments_health"
+      tags: ["shipments"]
+      summary: "The integration health (auth status, pause, provider suspension, alerts) for the dashboard banner; readable with courier-delivery:view (no Steadfast call)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/overview":
+    get:
+      operationId: "get__shipments_overview"
+      tags: ["shipments"]
+      summary: "The store's own shipment analytics for a range of at most 366 days: status counts, success rate, average hours to deliver, COD summary, a Dhaka-day series, attention total and the newest deliveries (no Steadfast call)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "from", in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/shipments/preview":
     post:
       operationId: "post__shipments_preview"

@@ -75,6 +75,11 @@ const listQuerySchema = joi.object({
   limit: joi.number().integer().min(1).max(100).default(25),
 });
 const countsQuerySchema = joi.object({ from: joi.date().iso(), to: joi.date().iso(), batch: objectId });
+// H19: both ends are required and the range is at most 366 days
+const MAX_OVERVIEW_MS = 366 * 24 * 3600000;
+const overviewQuerySchema = joi.object({ from: joi.date().iso().required(), to: joi.date().iso().required() })
+  .custom((v, h) => (v.to.getTime() - v.from.getTime() > MAX_OVERVIEW_MS ? h.error("any.invalid") : v))
+  .messages({ "any.invalid": "The range can be at most 366 days" });
 const attentionQuerySchema = joi.object({
   reason: joi.string().valid(...ATTENTION_REASONS),
   cursor: objectId,
@@ -92,5 +97,5 @@ const legacyBulkSchema = joi.object({
 module.exports = {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema, listQuerySchema, countsQuerySchema,
-  attentionQuerySchema, cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
+  overviewQuerySchema, attentionQuerySchema, cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
 };

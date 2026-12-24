@@ -247,6 +247,11 @@ const OVERRIDES = {
     '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
     '{ name: "cursor", in: query, required: false, schema: { type: string } }',
     '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  // Sprint 5 Task 11: the H19 overview and the health read for booking staff
+  "GET /shipments/overview": { tag: "shipments", summary: "The store's own shipment analytics for a range of at most 366 days: status counts, success rate, average hours to deliver, COD summary, a Dhaka-day series, attention total and the newest deliveries (no Steadfast call)", query: [
+    '{ name: "from", in: query, required: true, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: true, schema: { type: string, format: date-time } }'] },
+  "GET /shipments/health": { tag: "shipments", summary: "The integration health (auth status, pause, provider suspension, alerts) for the dashboard banner; readable with courier-delivery:view (no Steadfast call)" },
   // Courier finance (Sprint 5 Task 9): balance, payouts, payout detail and the COD report
   "GET /courier-finance/steadfast/balance": { tag: "courier-finance", summary: "The Steadfast balance, cached per store for five minutes (a Steadfast failure is 502 COURIER_UNAVAILABLE)", extraResponses: ["502", "503"] },
   "GET /courier-finance/steadfast/payouts": { tag: "courier-finance", summary: "Payouts synced from Steadfast, newest first, with the time of the last sync (cursor)", query: [

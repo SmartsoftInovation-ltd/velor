@@ -15,6 +15,8 @@ const { getProvider } = require("../service/couriers/providers");
 const shipmentSync = require("../service/couriers/shipmentSync.service");
 const shipmentQuery = require("../service/couriers/shipmentQuery.service");
 const courierReturn = require("../service/couriers/courierReturn.service");
+const integrationState = require("../service/couriers/courierIntegrationState.service");
+const { createPauseStore } = require("../service/couriers/courierPauseStore");
 const { getTenantId } = require("../tenancy/context");
 
 const can = (req) => (moduleName, action) => hasPermission(req.user, moduleName, action);
@@ -186,6 +188,25 @@ exports.list = asynchandeler(async (req, res) => {
 exports.counts = asynchandeler(async (req, res) => {
   const counts = await shipmentQuery.countShipments(req.query);
   return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment counts", counts);
+});
+
+// @desc  H19: the store's own analytics for a range (no Steadfast call)
+exports.overview = asynchandeler(async (req, res) => {
+  const data = await shipmentQuery.overview(req.query);
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment overview", data);
+});
+
+// @desc  The integration health for the dashboard banner. courier-delivery:view, so booking staff
+// without courier-merchant:view can read it. Our own state and the pause store only: no Steadfast call.
+exports.health = asynchandeler(async (req, res) => {
+  let providerSuspended = null;
+  try {
+    providerSuspended = (await createPauseStore().getProviderSuspension("steadfast"))?.message ?? null;
+  } catch {
+    console.warn("[Courier:health] suspension read failed");
+  }
+  const health = integrationState.toHealth(await integrationState.getState("steadfast"), { providerSuspended });
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Courier health", { health });
 });
 
 // @desc  H18: shipments that need staff, each with its one reason
