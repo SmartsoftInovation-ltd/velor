@@ -16,8 +16,22 @@ const courierReturnSchema = new mongoose.Schema(
     },
     receivedQuantity: { type: Number, default: 0 },
     courierName: { type: String, trim: true, default: "N/A" },
+    shipment: { type: mongoose.Schema.Types.ObjectId, ref: "Shipment", default: null },
+    reason: {
+      type: String,
+      enum: ["cancelled_return", "return_request", "partial_delivery", null],
+      default: null,
+    },
+    receivedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    receivedAt: { type: Date, default: null },
   },
   { timestamps: true },
+);
+
+// One stock-in line per shipment + product + variant; legacy rows (no shipment) never collide
+courierReturnSchema.index(
+  { shipment: 1, product: 1, variant: 1 },
+  { unique: true, partialFilterExpression: { shipment: { $type: "objectId" } } },
 );
 
 courierReturnSchema.plugin(tenantPlugin);
