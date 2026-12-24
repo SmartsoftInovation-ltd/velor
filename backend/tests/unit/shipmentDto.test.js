@@ -61,8 +61,8 @@ describe("toShipmentDto", () => {
     });
     expect(Object.keys(dto.recipient).sort()).toEqual(["address", "name", "phone"]);
     expect(dto.flags).toEqual({ cancelRequested: false, providerCancelRequest: null, returnStatus: null, returnProgress: null, stale: false });
-    // Steadfast's returnRequest capability is "none", so there is no recall
-    expect(dto.actions).toEqual({ canRefresh: true, canRetry: false, canCancelRequest: true, canRecall: false, canReceive: false });
+    // Steadfast's returnRequest capability is "recall", so a booked parcel can be recalled
+    expect(dto.actions).toEqual({ canRefresh: true, canRetry: false, canCancelRequest: true, canRecall: true, canReceive: false });
   });
 
   it("7b. actions follow the permissions they need", () => {

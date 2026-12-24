@@ -1,0 +1,13 @@
+{
+  "source": "inferred",
+  "body": {
+    "notification_type": "cancel_request",
+    "request_id": 77,
+    "consignment_id": 12345,
+    "invoice": "SL-1A2B3C4D",
+    "reason_id": 3,
+    "note": "Customer refused",
+    "verify_status": "pending",
+    "updated_at": "2025-03-02 09:00:00"
+  }
+}

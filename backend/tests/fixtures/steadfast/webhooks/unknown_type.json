@@ -1,0 +1,8 @@
+{
+  "source": "inferred",
+  "body": {
+    "notification_type": "something_new",
+    "consignment_id": 12345,
+    "updated_at": "2025-03-02 08:00:00"
+  }
+}

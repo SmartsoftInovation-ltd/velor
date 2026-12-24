@@ -10,6 +10,7 @@ const { createSteadfastClient } = require("./steadfastClient");
 const { parseBulkItems } = require("./steadfastResponse");
 const mapper = require("./steadfastMapper");
 const { mapStatus } = require("./steadfastStatus");
+const webhook = require("./steadfastWebhook");
 
 const MAX_BULK = 500;
 
@@ -49,6 +50,33 @@ function bookedResult(c, serviceAlert) {
   };
 }
 
+const MAX_TEXT = 500;
+const PAYOUT_PAGE_SIZE = 10;
+const RETURN_PAGE_SIZE = 10;
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+const textOf = (v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, MAX_TEXT) : null);
+const idOf = (v) => (typeof v === "number" && Number.isFinite(v) ? String(v) : textOf(v));
+const numOf = (v) => {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string" || !v.trim()) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+// List answers are a bare array (items) or an object carrying the rows under `data`.
+function rowsOf(data) {
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(data?.data)) return data.data;
+  return [];
+}
+
+// A failed read is "unavailable", except 404 which means there is nothing to list.
+function failedRead(env, what) {
+  if (env.error?.code === "COURIER_NOT_FOUND") return null;
+  throw unavailable(`Steadfast ${what} unavailable`);
+}
+
 const statusResult = (providerStatus) => ({ providerStatus, ...mapStatus(providerStatus) });
 
 class SteadfastProvider extends CourierProvider {
@@ -75,11 +103,11 @@ class SteadfastProvider extends CourierProvider {
       sandbox: false,
       bulk: "sync",
       bulkMax: MAX_BULK,
-      returnRequest: "none",
+      returnRequest: "recall",
       chargeQuote: false,
       balance: true,
-      payouts: false,
-      webhookAuth: "none",
+      payouts: true,
+      webhookAuth: "hmac",
       weightUnit: null,
     };
   }
@@ -255,6 +283,148 @@ class SteadfastProvider extends CourierProvider {
     const env = await this.client(ctx).getBalance();
     if (!env.ok) throw unavailable("Steadfast balance unavailable");
     return { balance: Number(env.data.current_balance) };
+  }
+
+  verifyWebhook(headers, rawBody, secrets) {
+    return webhook.verifyWebhook(headers, rawBody, secrets);
+  }
+
+  parseWebhook(headers, body) {
+    return webhook.parseWebhook(body);
+  }
+
+  // Asks Steadfast to bring a parcel back. The write is uncertain after a timeout, a 5xx or a
+  // non-JSON answer, so those say "unknown". Account-level errors propagate from the client.
+  async requestReturn(ctx, { consignmentId } = {}, reason) {
+    const id = /^\d+$/.test(String(consignmentId)) ? Number(consignmentId) : consignmentId;
+    const env = await this.client(ctx).createReturnRequest({ consignmentId: id, reason });
+    if (env.ok) {
+      const status = typeof env.data.status === "string" && env.data.status ? env.data.status : "pending";
+      return { outcome: "requested", externalId: String(env.data.id), status };
+    }
+    if (env.uncertain) return { outcome: "unknown" };
+    return { outcome: "refused", reason: String(env.error.message || "Steadfast refused the request").slice(0, MAX_TEXT) };
+  }
+
+  async listCancelRequests(ctx, { page = 1, perPage = 100 } = {}) {
+    const env = await this.client(ctx).getParcelStates("return_requests", { perPage, page });
+    if (!env.ok) {
+      failedRead(env, "cancel requests");
+      return { items: [], lastPage: page };
+    }
+    const items = [];
+    for (const row of rowsOf(env.data)) {
+      if (!isObject(row)) continue;
+      const externalId = idOf(row.request_id ?? row.id);
+      if (!externalId) continue;
+      items.push({
+        externalId,
+        consignmentId: idOf(row.consignment?.consignment_id ?? row.consignment_id),
+        reasonId: numOf(row.reason_id),
+        reason: textOf(row.reason),
+        note: textOf(row.note),
+        requestedAt: webhook.parseDhakaTime(row.requested_at),
+      });
+    }
+    const last = numOf(env.data.meta?.last_page);
+    const rows = rowsOf(env.data).length;
+    return { items, lastPage: last && last >= 1 ? last : rows >= perPage ? page + 1 : page };
+  }
+
+  async listParcels(ctx, state, { page = 1, perPage = 100 } = {}) {
+    const env = await this.client(ctx).getParcelStates(state, { perPage, page });
+    if (!env.ok) {
+      failedRead(env, "parcels");
+      return { items: [], lastPage: page };
+    }
+    const items = [];
+    for (const row of rowsOf(env.data)) {
+      const consignmentId = isObject(row) ? idOf(row.consignment_id) : null;
+      if (!consignmentId) continue;
+      items.push({ consignmentId, invoice: textOf(row.invoice), trackingCode: textOf(row.tracking_code) });
+    }
+    const last = numOf(env.data.meta?.last_page);
+    const rows = rowsOf(env.data).length;
+    return { items, lastPage: last && last >= 1 ? last : rows >= perPage ? page + 1 : page };
+  }
+
+  async listReturns(ctx, { page = 1 } = {}) {
+    const env = await this.client(ctx).getReturnRequests({ page });
+    if (!env.ok) {
+      failedRead(env, "returns");
+      return { items: [], hasMore: false };
+    }
+    const rows = rowsOf(env.data);
+    const items = [];
+    for (const row of rows) {
+      if (!isObject(row)) continue;
+      const externalId = idOf(row.id ?? row.request_id);
+      const consignmentId = idOf(row.consignment_id ?? row.consignment?.consignment_id);
+      if (!externalId && !consignmentId) continue;
+      items.push({
+        externalId,
+        consignmentId,
+        invoice: textOf(row.invoice ?? row.consignment?.invoice),
+        status: textOf(row.status)?.toLowerCase() ?? null,
+        reason: textOf(row.reason),
+        updatedAt: webhook.parseDhakaTime(row.updated_at),
+      });
+    }
+    return { items, hasMore: rows.length === RETURN_PAGE_SIZE };
+  }
+
+  async listPayouts(ctx, { page = 1 } = {}) {
+    const env = await this.client(ctx).listPayments({ page, sort: "desc" });
+    if (!env.ok) {
+      failedRead(env, "payouts");
+      return { items: [], hasMore: false };
+    }
+    const rows = Array.isArray(env.data.payments) ? env.data.payments : [];
+    const items = [];
+    for (const row of rows) {
+      const paymentId = isObject(row) ? idOf(row.payment_id ?? row.id) : null;
+      if (!paymentId) continue;
+      items.push({
+        paymentId,
+        amount: numOf(row.amount),
+        charges: numOf(row.charges),
+        total: numOf(row.total),
+        dueBills: numOf(row.due_bills),
+        paidBills: numOf(row.paid_bills),
+        method: textOf(row.method),
+        statusLabel: textOf(row.status_label),
+        providerCreatedAt: webhook.parseDhakaTime(row.created_at),
+        readyAt: webhook.parseDhakaTime(row.ready_at),
+        paidAt: webhook.parseDhakaTime(row.paid_at),
+      });
+    }
+    return { items, hasMore: rows.length === PAYOUT_PAGE_SIZE };
+  }
+
+  // The shape of /payments/{id} is not documented: take the first array at a known place and
+  // keep rows that name an invoice or a consignment. Others are counted, not guessed at.
+  async getPayout(ctx, paymentId) {
+    const env = await this.client(ctx).getPayment(paymentId);
+    if (!env.ok) return failedRead(env, "payout");
+    const body = env.data;
+    const rows = [body.data?.parcels, body.data?.consignments, body.parcels, body.consignments, body.data].find(Array.isArray) || [];
+    const parcels = [];
+    let dropped = 0;
+    for (const row of rows) {
+      const invoice = isObject(row) ? textOf(row.invoice) : null;
+      const consignmentId = isObject(row) ? idOf(row.consignment_id) : null;
+      if (!invoice && !consignmentId) {
+        dropped += 1;
+        continue;
+      }
+      parcels.push({
+        consignmentId,
+        invoice,
+        codAmount: numOf(row.cod_amount ?? row.cod),
+        charge: numOf(row.delivery_charge ?? row.charge),
+      });
+    }
+    return { paymentId: String(paymentId), parcels, dropped };
   }
 }
 

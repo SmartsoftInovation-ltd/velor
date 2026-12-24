@@ -1,0 +1,8 @@
+{
+  "source": "inferred",
+  "body": {
+    "notification_type": "payment_request",
+    "payment_request_id": "SFC-88213",
+    "updated_at": "2025-03-02 08:00:00"
+  }
+}

@@ -273,8 +273,8 @@ describe("SteadfastProvider static surface", () => {
   it("14. capabilities and validate", () => {
     expect(provider.name).toBe("steadfast");
     expect(provider.capabilities()).toEqual({
-      cancel: false, sandbox: false, bulk: "sync", bulkMax: 500, returnRequest: "none",
-      chargeQuote: false, balance: true, payouts: false, webhookAuth: "none", weightUnit: null,
+      cancel: false, sandbox: false, bulk: "sync", bulkMax: 500, returnRequest: "recall",
+      chargeQuote: false, balance: true, payouts: true, webhookAuth: "hmac", weightUnit: null,
     });
     const bad = input({ invoice: "bad invoice!" });
     expect(provider.validate(bad)).toEqual(mapper.validate(bad));
@@ -303,12 +303,11 @@ describe("SteadfastProvider static surface", () => {
     });
   });
 
-  it("16. unimplemented methods are not supported", async () => {
-    for (const m of ["requestReturn", "listCancelRequests", "listReturns", "listPayouts", "getPayout"]) {
-      const err = await rejection(provider[m](ctx, {}));
-      expect(err.code || err.errorCode).toBe("ACTION_NOT_SUPPORTED");
+  it("16. Steadfast now overrides every contract method (none is left unsupported)", () => {
+    const { CourierProvider } = require("../../src/service/couriers/providers/CourierProvider");
+    for (const m of ["requestReturn", "listCancelRequests", "listReturns", "listPayouts", "getPayout", "verifyWebhook", "parseWebhook", "listParcels"]) {
+      expect(typeof provider[m]).toBe("function");
+      expect(provider[m]).not.toBe(CourierProvider.prototype[m]);
     }
-    expect(() => provider.verifyWebhook({}, "", {})).toThrow(/not supported/);
-    expect(() => provider.parseWebhook({}, {})).toThrow(/not supported/);
   });
 });

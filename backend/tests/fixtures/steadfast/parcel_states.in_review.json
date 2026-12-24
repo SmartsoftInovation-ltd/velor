@@ -1,0 +1,13 @@
+{
+  "source": "inferred",
+  "httpStatus": 200,
+  "body": {
+    "status": 200,
+    "state": "in_review",
+    "data": [
+      { "consignment_id": 1424107, "invoice": "SL-1A2B3C4D", "tracking_code": "15BAEB8A" },
+      { "consignment_id": 1424108, "invoice": "SL-5E6F7A8B", "tracking_code": "25CAEB9B" }
+    ],
+    "meta": { "total": 2, "per_page": 100, "current_page": 1, "last_page": 1, "sort": "desc" }
+  }
+}
