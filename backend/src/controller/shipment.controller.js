@@ -9,14 +9,17 @@ const { hasPermission } = require("../middleware/checkPermission.middleware");
 const { logAudit } = require("../service/audit.service");
 const shipmentService = require("../service/couriers/shipment.service");
 const bulkBooking = require("../service/couriers/bulkBooking.service");
-const { publicErrorCode } = require("../service/couriers/courierErrors");
+const { publicErrorCode, notEligible } = require("../service/couriers/courierErrors");
 const { toShipmentDto, toEventDto } = require("../service/couriers/shipmentDto");
 const { getProvider } = require("../service/couriers/providers");
 const shipmentSync = require("../service/couriers/shipmentSync.service");
+const shipmentQuery = require("../service/couriers/shipmentQuery.service");
+const { getTenantId } = require("../tenancy/context");
 
 const can = (req) => (moduleName, action) => hasPermission(req.user, moduleName, action);
 const dto = (req, shipment) => toShipmentDto(shipment, { provider: getProvider("steadfast"), can: can(req) });
 const actorOf = (req) => ({ id: req.user._id, name: req.user.name });
+const iso = (d) => (d ? new Date(d).toISOString() : null);
 
 const UNKNOWN_MESSAGE = "Steadfast is slow to answer; we are checking the booking";
 
@@ -156,13 +159,73 @@ exports.refresh = asynchandeler(async (req, res) => {
   });
 });
 
+// @desc  H7: this store's shipments, newest first (cursor paged, no Steadfast call)
+exports.list = asynchandeler(async (req, res) => {
+  const { items, nextCursor } = await shipmentQuery.listShipments(req.query);
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Shipments", { items: items.map((s) => dto(req, s)), nextCursor });
+});
+
+// @desc  H8: the Shipments tab badges
+exports.counts = asynchandeler(async (req, res) => {
+  const counts = await shipmentQuery.countShipments(req.query);
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment counts", counts);
+});
+
+// @desc  H18: shipments that need staff, each with its one reason
+exports.attention = asynchandeler(async (req, res) => {
+  const { items, nextCursor } = await shipmentQuery.listAttention(req.query);
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Needs attention", {
+    items: items.map(({ shipment, reason, since, tries }) => ({ ...dto(req, shipment), reason, since: iso(since), tries })),
+    nextCursor,
+  });
+});
+
+const CHECKABLE = shipmentService.SETTLEABLE;
+const NOT_CHECKABLE = [{ code: "NOT_CHECKABLE", message: "Only a booking still waiting on Steadfast can be checked." }];
+
+// @desc  "Check again": ask Steadfast now about a booking still waiting on it, even a stalled one.
+// It never enqueues a job: the worker and the sweeper own every follow-up.
+exports.check = asynchandeler(async (req, res) => {
+  const current = await shipmentService.getShipment(req.params.id);
+  if (!CHECKABLE.includes(current.status)) throw notEligible(NOT_CHECKABLE);
+
+  const key = shipmentSync.checkKey(getTenantId(), current._id);
+  const slot = await shipmentSync.takeSlot(key);
+  if (!slot.ok) throw shipmentSync.tooSoon(slot.retryAt);
+
+  let out;
+  try {
+    out = await shipmentService.reconcile(current._id, { force: true });
+  } catch (err) {
+    // A coded error (store paused, courier off) is thrown before Steadfast is asked, so the
+    // minute was not spent (F19). Anything else is a bug and keeps the slot.
+    if (err instanceof customError) await shipmentSync.releaseSlot(key);
+    throw err;
+  }
+
+  if (out.leased) {
+    // Another run (the booking itself, or a reconcile) is asking right now and owns the outcome
+    await shipmentSync.releaseSlot(key);
+    return apiResponse.sendSuccess(res, statusCodes.ACCEPTED, "Already being checked", {
+      shipment: dto(req, await shipmentService.getShipment(current._id)),
+    });
+  }
+
+  // A bulk shipment settled here must also leave its batch item's "checking" (F4); never throws
+  if (out.shipment) await bulkBooking.recordReconciled(out.shipment);
+
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment checked", {
+    result: out.result,
+    shipment: dto(req, await shipmentService.getShipment(current._id)),
+  });
+});
+
 // @desc  H11: every shipment of one order, newest first
 exports.listByOrder = asynchandeler(async (req, res) => {
   const shipments = await shipmentService.listByOrder(req.params.orderId);
   return apiResponse.sendSuccess(res, statusCodes.OK, "Order shipments", { items: shipments.map((s) => dto(req, s)) });
 });
 
-const iso = (d) => (d ? new Date(d).toISOString() : null);
 const idOrNull = (id) => (id ? String(id) : null);
 
 // H5 answer: only these fields of a batch leave the server; internal codes are mapped to public ones

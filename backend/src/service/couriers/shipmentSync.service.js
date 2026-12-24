@@ -35,6 +35,16 @@ const takeSlot = async (key, { redis = cache, now = () => Date.now() } = {}) => 
   }
 };
 
+// Gives a slot back when the call it paid for never reached Steadfast. Best effort: the worst
+// case is one refused retry for the rest of the window.
+const releaseSlot = async (key, { redis = cache } = {}) => {
+  try {
+    await redis.del(key);
+  } catch {
+    console.warn("[Courier:refresh] redis unavailable");
+  }
+};
+
 const tooSoon = (retryAt) =>
   withData(new customError("Refreshed less than a minute ago. Try again shortly.", 429, "REFRESH_TOO_SOON"), {
     retryAt: retryAt.toISOString(),
@@ -139,5 +149,5 @@ const refreshShipment = async (id, { actor = null, now = () => new Date() } = {}
 };
 
 module.exports = {
-  REFRESH_WINDOW_MS, refreshKey, checkKey, takeSlot, tooSoon, applyProviderStatus, refreshShipment,
+  REFRESH_WINDOW_MS, refreshKey, checkKey, takeSlot, releaseSlot, tooSoon, applyProviderStatus, refreshShipment,
 };

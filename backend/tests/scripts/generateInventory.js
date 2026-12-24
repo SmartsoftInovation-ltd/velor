@@ -221,6 +221,23 @@ const OVERRIDES = {
     '{ name: "status", in: query, required: false, schema: { type: string, enum: [Confirmed, Packaging, CourierPending] } }',
     '{ name: "payment", in: query, required: false, schema: { type: string, enum: [cod, paid] } }',
     '{ name: "sort", in: query, required: false, schema: { type: string, enum: [newest, oldest], default: newest } }'] },
+  "GET /shipments": { tag: "shipments", summary: "This store's shipments, newest first (cursor; no Steadfast call)", query: [
+    '{ name: "status", in: query, required: false, schema: { type: string, maxLength: 200, description: "Comma list of shipment statuses" } }',
+    '{ name: "q", in: query, required: false, schema: { type: string, maxLength: 100 } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "batch", in: query, required: false, schema: { type: string } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  "GET /shipments/counts": { tag: "shipments", summary: "Shipment counts per status and the Needs Attention total (tab badges)", query: [
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "batch", in: query, required: false, schema: { type: string } }'] },
+  "GET /shipments/attention": { tag: "shipments", summary: "Shipments that need staff, each with one reason (cursor)", query: [
+    '{ name: "reason", in: query, required: false, schema: { type: string, enum: [failed, stalled, unknown, exception, provider-cancel-request, stale] } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  "POST /shipments/{id}/check": { tag: "shipments", summary: "Check again: ask Steadfast now about a booking still waiting on it (once a minute per shipment)", successResponses: ["202"], extraResponses: ["422", "429", "503"] },
   "POST /shipments/preview": { tag: "shipments", summary: "Preview the Steadfast payload and validation for one order, or for the retry of its failed shipment (no Steadfast call)", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, overrides: { type: object } } }", extraResponses: ["422"] },
   "POST /shipments": { tag: "shipments", summary: "Book one order with Steadfast", body: SHIPMENT_BOOK_BODY, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
   "POST /courier/steadfast-create-order": { tag: "courier", summary: "Deprecated: with courierV2 on, books one order through the shipment service (same answer as POST /shipments); with it off, the legacy flow runs unchanged", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, merchantId: {} } }", deprecated: true, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },

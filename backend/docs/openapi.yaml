@@ -6554,6 +6554,27 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   "/shipments":
+    get:
+      operationId: "get__shipments"
+      tags: ["shipments"]
+      summary: "This store's shipments, newest first (cursor; no Steadfast call)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "status", in: query, required: false, schema: { type: string, maxLength: 200, description: "Comma list of shipment statuses" } }
+        - { name: "q", in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "batch", in: query, required: false, schema: { type: string } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
     post:
       operationId: "post__shipments"
       tags: ["shipments"]
@@ -6576,6 +6597,24 @@ paths:
         "422": { $ref: "#/components/responses/Error" }
         "502": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  "/shipments/attention":
+    get:
+      operationId: "get__shipments_attention"
+      tags: ["shipments"]
+      summary: "Shipments that need staff, each with one reason (cursor)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "reason", in: query, required: false, schema: { type: string, enum: [failed, stalled, unknown, exception, provider-cancel-request, stale] } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/shipments/batches/{batchId}":
     get:
       operationId: "get__shipments_batches_batchId_"
@@ -6652,6 +6691,24 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shipments/counts":
+    get:
+      operationId: "get__shipments_counts"
+      tags: ["shipments"]
+      summary: "Shipment counts per status and the Needs Attention total (tab badges)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "batch", in: query, required: false, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/shipments/preview":
     post:
       operationId: "post__shipments_preview"
@@ -6710,6 +6767,29 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/check":
+    post:
+      operationId: "post__shipments_id_check"
+      tags: ["shipments"]
+      summary: "Check again: ask Steadfast now about a booking still waiting on it (once a minute per shipment)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   "/shipments/{id}/events":
     get:
       operationId: "get__shipments_id_events"

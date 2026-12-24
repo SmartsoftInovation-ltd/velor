@@ -3,6 +3,8 @@
 // checked by the mapper and answer 422 COURIER_VALIDATION_FAILED, not 400.
 const joi = require("joi");
 const { BOOKABLE_ORDER_STATUSES } = require("../service/couriers/bookingInput");
+const { SHIPMENT_STATUSES } = require("../service/couriers/providers/CourierProvider");
+const { ATTENTION_REASONS } = require("../service/couriers/shipmentQuery.service");
 
 const objectId = joi.string().pattern(/^[0-9a-fA-F]{24}$/).messages({ "string.pattern.base": "Invalid id" });
 
@@ -37,6 +39,27 @@ const readyQuerySchema = joi.object({
   sort: joi.string().valid("newest", "oldest").default("newest"),
 });
 
+// H7 status filter: a comma list of our own shipment statuses, handed on as an array
+const statusList = joi.string().max(200).custom((v, h) => {
+  const parts = v.split(",").map((s) => s.trim()).filter(Boolean);
+  return parts.length && parts.every((s) => SHIPMENT_STATUSES.includes(s)) ? parts : h.error("any.invalid");
+});
+const listQuerySchema = joi.object({
+  status: statusList,
+  q: joi.string().trim().max(100).allow(""),
+  from: joi.date().iso(),
+  to: joi.date().iso(),
+  batch: objectId,
+  cursor: objectId,
+  limit: joi.number().integer().min(1).max(100).default(25),
+});
+const countsQuerySchema = joi.object({ from: joi.date().iso(), to: joi.date().iso(), batch: objectId });
+const attentionQuerySchema = joi.object({
+  reason: joi.string().valid(...ATTENTION_REASONS),
+  cursor: objectId,
+  limit: joi.number().integer().min(1).max(100).default(25),
+});
+
 // The legacy /courier/steadfast-* bodies, checked inside the proxy (courierV2 stores only).
 // merchantId is accepted and ignored: the store's own Courier Settings are used.
 const legacyCreateSchema = joi.object({ orderId: objectId.required(), merchantId: joi.any() });
@@ -47,5 +70,6 @@ const legacyBulkSchema = joi.object({
 
 module.exports = {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
-  bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema,
+  bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema, listQuerySchema, countsQuerySchema,
+  attentionQuerySchema,
 };

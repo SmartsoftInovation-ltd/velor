@@ -181,6 +181,9 @@ shipmentSchema.index(
   { partialFilterExpression: { "providerCancelRequest.externalId": { $type: "string" } } },
 );
 shipmentSchema.index({ createdAt: -1 });
+// H7 / H18 keyset pages on _id (newest first). Prefixed with tenantId by the plugin, so a
+// page walks only this store's shipments instead of the global _id index.
+shipmentSchema.index({ _id: -1 });
 
 shipmentSchema.plugin(tenantPlugin);
 

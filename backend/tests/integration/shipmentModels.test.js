@@ -40,8 +40,10 @@ describe("Shipment and ShipmentEvent models", () => {
     expect(find({ batch: 1 })).toBeDefined();
     expect(find({ "providerCancelRequest.verifyStatus": 1 })).toBeDefined();
     expect(find({ createdAt: -1 })).toBeDefined();
-    // the plugin adds its own {tenantId: 1} index on top of the ten declared ones
-    expect(indexes).toHaveLength(11);
+    // H7 / H18 keyset pages walk one store's shipments in _id order
+    expect(find({ _id: -1 })).toBeDefined();
+    // the plugin adds its own {tenantId: 1} index on top of the eleven declared ones
+    expect(indexes).toHaveLength(12);
     indexes.forEach(([fields, options]) => {
       // the sweeper index is the one cross-tenant read: it leads with nextAt on purpose
       if (fields["reconcile.nextAt"]) {

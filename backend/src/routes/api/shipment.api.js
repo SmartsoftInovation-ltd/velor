@@ -7,7 +7,7 @@ const validate = require("../../middleware/validate");
 const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
-  bulkSchema, batchIdParamSchema,
+  bulkSchema, batchIdParamSchema, listQuerySchema, countsQuerySchema, attentionQuerySchema,
 } = require("../../validation/shipment.validation");
 
 // Chain (Global Constraints): authGuard, authorize, validate, requireCourierV2, controller.
@@ -28,6 +28,33 @@ _.route("/preview").post(
   validate(previewSchema),
   requireCourierV2,
   shipmentController.preview,
+);
+
+// H8: tab counts (before /:id)
+_.route("/counts").get(
+  authGuard,
+  authorize("courier-delivery", "view"),
+  validate(countsQuerySchema, "query"),
+  requireCourierV2,
+  shipmentController.counts,
+);
+
+// H18: Needs Attention (before /:id)
+_.route("/attention").get(
+  authGuard,
+  authorize("courier-delivery", "edit"),
+  validate(attentionQuerySchema, "query"),
+  requireCourierV2,
+  shipmentController.attention,
+);
+
+// H7: the shipments list
+_.route("/").get(
+  authGuard,
+  authorize("courier-delivery", "view"),
+  validate(listQuerySchema, "query"),
+  requireCourierV2,
+  shipmentController.list,
 );
 
 _.route("/").post(
@@ -96,6 +123,15 @@ _.route("/:id/refresh").post(
   validate(idParamSchema, "params"),
   requireCourierV2,
   shipmentController.refresh,
+);
+
+// Needs Attention "Check again": a forced reconcile of a booking still waiting on Steadfast
+_.route("/:id/check").post(
+  authGuard,
+  authorize("courier-delivery", "edit"),
+  validate(idParamSchema, "params"),
+  requireCourierV2,
+  shipmentController.check,
 );
 
 _.route("/:id/retry").post(
