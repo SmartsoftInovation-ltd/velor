@@ -124,6 +124,18 @@ describe("toShipmentDto", () => {
     expect(json).not.toContain("altPhone");
   });
 
+  it("9b. internal error codes reach the client as COURIER_UNAVAILABLE; public codes pass through", () => {
+    for (const code of ["COURIER_DUPLICATE_INVOICE", "COURIER_NOT_FOUND", "FINALIZE_FAILED"]) {
+      const stored = { code, message: "Stored text", fields: null, httpStatus: null, at: new Date() };
+      const dto = toShipmentDto(shipment({ status: "failed", active: false, error: stored }), opts());
+      expect(dto.error).toEqual({ code: "COURIER_UNAVAILABLE", message: "Stored text", fields: null });
+      expect(stored.code).toBe(code);
+      expect(JSON.stringify(dto)).not.toContain(code);
+    }
+    const pub = toShipmentDto(shipment({ error: { code: "COURIER_AUTH_FAILED", message: "m" } }), opts());
+    expect(pub.error.code).toBe("COURIER_AUTH_FAILED");
+  });
+
   it("flags show a staff cancel request, the provider's cancel request, return status and progress", () => {
     const dto = toShipmentDto(
       shipment({

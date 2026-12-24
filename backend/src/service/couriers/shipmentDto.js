@@ -2,6 +2,7 @@
 // section 2, dashboard `Shipment` type). Built field by field, so internals such as
 // codOverride, error.httpStatus and sync never reach the client.
 const { getProvider } = require("./providers");
+const { publicErrorCode } = require("./courierErrors");
 
 // No consignment yet, so the provider has no status to bucket
 const PRE_BOOKING = ["booking", "unknown_booking", "failed"];
@@ -57,7 +58,7 @@ const toShipmentDto = (shipment, { provider = getProvider(shipment.provider), ca
       stale: Boolean(s.sync?.stale),
     },
     serviceAlert: s.serviceAlert ? { code: s.serviceAlert.code ?? null, message: s.serviceAlert.message ?? null } : null,
-    error: s.error ? { code: s.error.code ?? null, message: s.error.message ?? null, fields: s.error.fields ?? null } : null,
+    error: s.error ? { code: publicErrorCode(s.error.code ?? null), message: s.error.message ?? null, fields: s.error.fields ?? null } : null,
     actions: actionsOf(s, provider, can),
     lastSyncedAt: iso(s.sync?.lastPolledAt ?? s.bookedAt),
     createdAt: iso(s.createdAt),

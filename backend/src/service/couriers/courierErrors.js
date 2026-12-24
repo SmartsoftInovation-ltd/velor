@@ -2,6 +2,11 @@
 // client needs to act on goes in `data`, which the error handler sends for coded errors.
 const { customError } = require("../../lib/CustomError");
 
+// Stored on shipment.error for staff and logs, never sent to the client (Global Constraints)
+const INTERNAL_ERROR_CODES = Object.freeze(["COURIER_DUPLICATE_INVOICE", "COURIER_NOT_FOUND", "FINALIZE_FAILED"]);
+const PUBLIC_FALLBACK_CODE = "COURIER_UNAVAILABLE";
+const publicErrorCode = (code) => (INTERNAL_ERROR_CODES.includes(code) ? PUBLIC_FALLBACK_CODE : code);
+
 const withData = (err, data) => {
   err.data = data;
   return err;
@@ -34,4 +39,6 @@ const withShipment = (err, shipmentId) => {
   return err;
 };
 
-module.exports = { shipmentExists, notEligible, validationFailed, courierDisabled, withShipment };
+module.exports = {
+  INTERNAL_ERROR_CODES, publicErrorCode, shipmentExists, notEligible, validationFailed, courierDisabled, withShipment,
+};
