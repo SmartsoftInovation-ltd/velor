@@ -81,6 +81,7 @@ const ship = (over: Partial<Shipment> = {}): Shipment => ({
   lastSyncedAt: "2026-12-20T05:00:00.000Z",
   createdAt: "2026-12-19T05:00:00.000Z",
   createdBy: null,
+  returnReceivedAt: null,
   ...over,
 });
 
@@ -91,6 +92,7 @@ const counts = (over: Partial<ShipmentCounts["byStatus"]> = {}, attention = 4): 
     delivered: 12, partially_delivered: 1, cancelled: 4, exception: 1, ...over,
   },
   attention,
+  attentionByReason: { failed: 0, stalled: 0, unknown: 0, exception: 0, "provider-cancel-request": 0, stale: 0 },
 });
 
 const page = (items: Shipment[], nextCursor: string | null = null) => ({ items, nextCursor });

@@ -5,9 +5,10 @@ import moment from "moment";
 import { usePermission } from "../../hooks/usePermission";
 import { courierApi } from "./api";
 import { ck } from "./queryKeys";
-import type { CourierHealth } from "./types";
+import type { CourierHealth, HealthAlert } from "./types";
 
-type Notice = { tone: "warning" | "danger"; title: string; text: string };
+// One sentence, no title: the banner says what is wrong and, when the seller can fix it, where
+type Notice = { tone: "warning" | "danger"; text: string; fix?: boolean };
 
 const TONE = {
   warning: "border-warning-500 bg-warning-50 text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/15 dark:text-warning-300",
@@ -17,27 +18,38 @@ const TONE = {
 const lockedUntil = (h: CourierHealth): string | null =>
   h.pauseReason === "lockout" && h.pausedUntil && new Date(h.pausedUntil).getTime() > Date.now() ? h.pausedUntil : null;
 
-// First match wins: the most blocking state is the one the seller sees
-const noticeOf = (h: CourierHealth): Notice | null => {
-  if (h.providerSuspended)
-    return { tone: "warning", title: "Steadfast paused", text: `Steadfast has paused its service: ${h.providerSuspended}` };
-  if (h.authStatus === "failed")
-    return { tone: "danger", title: "API keys rejected", text: "Steadfast rejected the API keys. Bookings are paused." };
-  const until = lockedUntil(h);
-  if (until)
-    return { tone: "warning", title: "Bookings locked", text: `Steadfast locked bookings until ${moment(until).format("hh:mm A")} after too many requests.` };
-  if (h.authStatus === "restricted")
-    return { tone: "warning", title: "Account restricted", text: "Steadfast has restricted this account (KYC). Finish verification in the Steadfast portal." };
-  return null;
+// The webhook alerts (WEBHOOK_UNSIGNED, WEBHOOK_SILENT) belong to the Settings page, not here
+const ALERT_TEXT: Partial<Record<HealthAlert["code"], string>> = {
+  NO_SUCCESS_2H: "No answer from Steadfast for 2 hours. Tracking may be out of date.",
+  BULK_FAILURE_RATE: "Many orders in the last bulk booking failed. Check Needs Attention.",
 };
 
-/** Steadfast health on the courier list pages. The socket patches the settings cache, so this follows it live. */
-const CourierAuthBanner = () => {
-  const canView = usePermission("courier-merchant", "view");
-  const [, rerender] = useReducer((n: number) => n + 1, 0);
-  const { data } = useQuery({ queryKey: ck.settings(), queryFn: courierApi.settings, staleTime: 60000, enabled: canView });
+// First match wins: the most blocking state is the one the seller sees; alerts only when nothing blocks
+const noticeOf = (h: CourierHealth): Notice | null => {
+  if (h.providerSuspended)
+    return { tone: "warning", text: `Steadfast has paused bookings: "${h.providerSuspended}". We'll retry automatically.` };
+  if (h.authStatus === "failed")
+    return { tone: "danger", text: "Steadfast rejected your API keys. Bookings and tracking are paused.", fix: true };
+  const until = lockedUntil(h);
+  if (until)
+    return { tone: "warning", text: `Steadfast blocked these keys after too many failed attempts. Booking resumes at ${moment(until).format("hh:mm A")}.` };
+  if (h.authStatus === "restricted")
+    return { tone: "warning", text: "Steadfast has restricted this account. Finish KYC in the Steadfast portal, then test again.", fix: true };
+  const alert = (h.alerts ?? []).find((a) => ALERT_TEXT[a.code]);
+  return alert ? { tone: "warning", text: ALERT_TEXT[alert.code]! } : null;
+};
 
-  const health = canView ? data?.health : undefined;
+/**
+ * Steadfast health on the courier pages. Booking staff can read it (courier-delivery:view); only
+ * people who manage the connection get the settings link. The socket patches the same cache, so it follows live.
+ */
+const CourierAuthBanner = () => {
+  const canRead = usePermission("courier-delivery", "view");
+  const canFix = usePermission("courier-merchant", "view");
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const { data } = useQuery({ queryKey: ck.health(), queryFn: courierApi.health, staleTime: 60000, enabled: canRead });
+
+  const health = canRead ? data : undefined;
   const until = health ? lockedUntil(health) : null;
 
   // Drop the lock-out notice the moment it ends
@@ -55,16 +67,15 @@ const CourierAuthBanner = () => {
       role={notice.tone === "danger" ? "alert" : "status"}
       className={`mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border px-4 py-3 text-sm ${TONE[notice.tone]}`}
     >
-      <p>
-        <span className="font-semibold">{notice.title}. </span>
-        {notice.text}
-      </p>
-      <Link
-        to="/courier/settings"
-        className="shine shrink-0 rounded font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
-      >
-        Go to settings
-      </Link>
+      <p>{notice.text}</p>
+      {notice.fix && canFix ? (
+        <Link
+          to="/courier/settings"
+          className="shine shrink-0 rounded font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
+        >
+          Go to settings
+        </Link>
+      ) : null}
     </div>
   );
 };

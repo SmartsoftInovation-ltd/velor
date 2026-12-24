@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { FaSync } from "react-icons/fa";
 import { FiCheckCircle, FiExternalLink, FiEye, FiFileText, FiRefreshCw } from "react-icons/fi";
@@ -195,12 +195,13 @@ const SkeletonGroups = () => (
   </div>
 );
 
-const Group = ({ reason, count, children }: { reason: AttentionReason; count: string; children: ReactNode }) => {
+// count is the group's real total (attentionByReason), not the rows loaded so far; undefined until it arrives
+const Group = ({ reason, count, children }: { reason: AttentionReason; count: number | undefined; children: ReactNode }) => {
   const id = useId();
   const meta = metaOf(reason);
   return (
     <section aria-labelledby={id} className="space-y-2">
-      <h2 id={id} className="text-sm font-semibold text-gray-800 dark:text-white/90">{`${meta.label} (${count})`}</h2>
+      <h2 id={id} className="text-sm font-semibold text-gray-800 dark:text-white/90">{count === undefined ? meta.label : `${meta.label} (${count})`}</h2>
       {children}
     </section>
   );
@@ -236,6 +237,8 @@ export default function NeedsAttentionTable() {
     staleTime: 15_000,
   });
   const rows = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data]);
+  // Group totals: every group's own count, whichever pages are loaded
+  const { data: totals } = useQuery({ queryKey: ck.counts({}), queryFn: () => courierApi.counts({}), staleTime: 15_000 });
   const groups = useMemo(
     () => REASONS.map((r) => ({ ...r, items: rows.filter((row) => row.reason === r.reason) })).filter((g) => g.items.length > 0),
     [rows],
@@ -298,8 +301,6 @@ export default function NeedsAttentionTable() {
     onOpen: open,
   };
 
-  const count = (n: number) => `${n}${hasNextPage ? "+" : ""}`;
-
   const row = (item: AttentionItem) => {
     const busy = busyIds.includes(item.id);
     const meta = metaOf(item.reason);
@@ -347,7 +348,7 @@ export default function NeedsAttentionTable() {
   ) : (
     <div className="space-y-6">
       {groups.map((g) => (
-        <Group key={g.reason} reason={g.reason} count={count(g.items.length)}>
+        <Group key={g.reason} reason={g.reason} count={totals?.attentionByReason?.[g.reason]}>
           {isMobile ? (
             <MobileCardList items={g.items} getKey={(i) => i.id} renderCard={row} />
           ) : (

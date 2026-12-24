@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { initSocket } from "../../../socket/socket";
 import { useAuth } from "../../../context/AuthContext";
 import { ck } from "../queryKeys";
-import type { BatchProgressEvent, BatchView, CourierSettingsView, IntegrationStatusEvent, ShipmentUpdatedEvent } from "../types";
+import type { BatchProgressEvent, BatchView, CourierHealth, CourierSettingsView, IntegrationStatusEvent, ShipmentUpdatedEvent } from "../types";
 
 const SHIPMENT_UPDATED = "courier:shipment-updated";
 const BATCH_PROGRESS = "courier:batch-progress";
@@ -33,14 +33,19 @@ export function useCourierSocket(enabled: boolean): void {
         queryClient.invalidateQueries({ queryKey: ck.shipmentsAll() });
         queryClient.invalidateQueries({ queryKey: ck.countsAll() });
         queryClient.invalidateQueries({ queryKey: ck.attentionAll() });
+        queryClient.invalidateQueries({ queryKey: ck.returnsAll() });
+        queryClient.invalidateQueries({ queryKey: ck.overviewAll() });
+        queryClient.invalidateQueries({ queryKey: ck.codReportAll() });
         queryClient.invalidateQueries({ queryKey: ["orders"] });
       }, LIST_DEBOUNCE_MS);
     };
 
     const onIntegration = (e: IntegrationStatusEvent) => {
-      const { authStatus, pausedUntil, pauseReason, providerSuspended } = e;
-      queryClient.setQueryData<CourierSettingsView>(ck.settings(), (old) =>
-        old && { ...old, health: { ...old.health, authStatus, pausedUntil, pauseReason, providerSuspended } });
+      const { authStatus, pausedUntil, pauseReason, providerSuspended, alerts } = e;
+      // An event that carries no alerts leaves the cached ones alone
+      const patch = { authStatus, pausedUntil, pauseReason, providerSuspended, ...(alerts && { alerts }) };
+      queryClient.setQueryData<CourierHealth>(ck.health(), (old) => old && { ...old, ...patch });
+      queryClient.setQueryData<CourierSettingsView>(ck.settings(), (old) => old && { ...old, health: { ...old.health, ...patch } });
     };
 
     // Patch status and counts at once; the failed/skipped lists come from the refetch

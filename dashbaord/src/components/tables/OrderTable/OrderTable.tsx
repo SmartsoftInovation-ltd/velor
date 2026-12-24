@@ -15,7 +15,7 @@ import { usePermission } from "../../../hooks/usePermission";
 import useIsMobile from "../../../hooks/useIsMobile";
 import { useFeature } from "../../routes/FeatureGate";
 import BookOrderModal from "../../courier/booking/BookOrderModal";
-import { BOOKABLE_STATUSES } from "../../courier/shipmentMeta";
+import { BOOKABLE_STATUSES, shipmentStatusMeta } from "../../courier/shipmentMeta";
 import { initSocket } from "../../../socket/socket";
 import { showApiError, getApiErrorMessage } from "../../../utils/apiError";
 import MobileCardList from "../../common/MobileCardList";
@@ -56,7 +56,7 @@ interface Order {
 type Segment = "all" | string;
 
 // Every column gets the same width, so rows line up into an even grid
-const COLUMNS = ["Serial ID", "Invoice", "Customer", "Items", "Amount", "Payment", "Source", "Status", "Actions"] as const;
+const COLUMNS = ["Serial ID", "Invoice", "Customer", "Items", "Amount", "Payment", "Source", "Status", "Courier", "Actions"] as const;
 // Fixed widths sized to each column's content (longest pill, serial, amount);
 // Customer and Items have none, so they share whatever space is left.
 const COLUMN_WIDTHS: Record<(typeof COLUMNS)[number], number | undefined> = {
@@ -68,6 +68,7 @@ const COLUMN_WIDTHS: Record<(typeof COLUMNS)[number], number | undefined> = {
   Payment: 160,
   Source: 100,
   Status: 150,
+  Courier: 140,
   Actions: 130,
 };
 const CELL = "px-4 py-3.5 align-middle overflow-hidden";
@@ -163,6 +164,29 @@ const StatusPill = ({ order, onStatus }: { order: Order; onStatus?: (order: Orde
   );
 };
 
+// The shipment's status as the Shipments page shows it; an order without a shipment keeps its old courier text
+const CourierCell = ({ order }: { order: Order }) => {
+  const courier = order.courier;
+  if (courier?.shipmentId) {
+    const meta = shipmentStatusMeta(courier.status);
+    return (
+      <span className={meta.pill}>
+        <span className={`size-1.5 rounded-full ${meta.dot}`} aria-hidden="true" />
+        {meta.label}
+      </span>
+    );
+  }
+  if (!courier?.name && !courier?.trackingId) {
+    return <span className="text-gray-400 dark:text-gray-500" aria-label="No courier">&mdash;</span>;
+  }
+  return (
+    <div className="min-w-0 space-y-0.5">
+      {courier.name ? <p className="truncate text-sm capitalize text-gray-700 dark:text-gray-300">{courier.name}</p> : null}
+      {courier.trackingId ? <p className="truncate font-mono text-xs text-gray-500 dark:text-gray-400">{courier.trackingId}</p> : null}
+    </div>
+  );
+};
+
 // Shipment states that leave the order free to book (or retry) again
 const FREE_SHIPMENT_STATUSES = ["failed", "cancelled"];
 
@@ -244,6 +268,8 @@ export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChan
   const canEdit = usePermission("order", "edit");
   const courierV2 = useFeature("courierV2");
   const canBook = usePermission("courier-delivery", "add") && courierV2;
+  // The Courier column belongs to the shipment service; other stores keep their table as it was
+  const columns = useMemo(() => COLUMNS.filter((c) => c !== "Courier" || courierV2), [courierV2]);
   const queryClient = useQueryClient();
   const [bookingOrder, setBookingOrder] = useState<Order | null>(null);
   const isMobile = useIsMobile();
@@ -404,6 +430,12 @@ export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChan
                 <PaymentPill method={order.paymentMethod} status={order.paymentStatus} />
                 <ChannelTag channel={order.channel} source={order.orderFrom} />
               </div>
+              {courierV2 ? (
+                <div className="flex items-center justify-between gap-3 text-xs text-gray-500 dark:text-gray-400">
+                  <span>Courier</span>
+                  <CourierCell order={order} />
+                </div>
+              ) : null}
               <div className="border-t border-gray-100 pt-3 dark:border-white/[0.05]">
                 <Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} onEdit={canEdit ? setEditOrder : undefined} onBook={canBook ? setBookingOrder : undefined} courierV2={courierV2} />
               </div>
@@ -413,15 +445,15 @@ export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChan
       ) : (
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
           <div className="max-w-full overflow-x-auto">
-            <Table className="w-full min-w-[1320px] table-fixed">
+            <Table className={`w-full table-fixed ${courierV2 ? "min-w-[1460px]" : "min-w-[1320px]"}`}>
               <colgroup>
-                {COLUMNS.map((column) => (
+                {columns.map((column) => (
                   <col key={column} style={COLUMN_WIDTHS[column] ? { width: COLUMN_WIDTHS[column] } : undefined} />
                 ))}
               </colgroup>
               <TableHeader className="border-b border-gray-200 bg-gray-50 dark:border-white/[0.05] dark:bg-white/[0.02]">
                 <TableRow>
-                  {COLUMNS.map((column) => (
+                  {columns.map((column) => (
                     <TableCell
                       key={column}
                       isHeader
@@ -435,7 +467,7 @@ export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChan
               <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
                 {rows.length === 0 ? (
                   <TableRow>
-                    <TableCell className="px-0 py-0" colSpan={COLUMNS.length}>
+                    <TableCell className="px-0 py-0" colSpan={columns.length}>
                       {emptyState}
                     </TableCell>
                   </TableRow>
@@ -453,11 +485,12 @@ export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChan
                         <TableCell className={CELL}><PaymentPill method={order.paymentMethod} status={order.paymentStatus} /></TableCell>
                         <TableCell className={CELL}><ChannelTag channel={order.channel} source={order.orderFrom} /></TableCell>
                         <TableCell className={CELL}><StatusPill order={order} onStatus={canEdit ? setStatusOrder : undefined} /></TableCell>
+                        {courierV2 ? <TableCell className={CELL}><CourierCell order={order} /></TableCell> : null}
                         <TableCell className={`${CELL} ${STICKY_ACTIONS} !overflow-visible`}><Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} onEdit={canEdit ? setEditOrder : undefined} onBook={canBook ? setBookingOrder : undefined} courierV2={courierV2} /></TableCell>
                       </TableRow>
                       {expanded.has(order._id) ? (
                         <TableRow className="bg-gray-50/70 dark:bg-white/[0.02]">
-                          <TableCell className="px-4 pb-4 pt-0" colSpan={COLUMNS.length}>
+                          <TableCell className="px-4 pb-4 pt-0" colSpan={columns.length}>
                             <OrderItemDetails items={order.items} />
                           </TableCell>
                         </TableRow>

@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import OrderTable from "./OrderTable";
 
-const flags = vi.hoisted(() => ({ courierV2: true, canBook: true, rows: [] as unknown[] }));
+const flags = vi.hoisted(() => ({ courierV2: true, canBook: true, mobile: false, rows: [] as unknown[] }));
 const navigate = vi.hoisted(() => vi.fn());
 
 const order = {
@@ -26,7 +26,7 @@ const order = {
 vi.mock("../../../hooks/useAxiosSecure", () => ({
   default: { get: () => Promise.resolve({ data: { data: flags.rows } }), put: vi.fn(), delete: vi.fn() },
 }));
-vi.mock("../../../hooks/useIsMobile", () => ({ default: () => false }));
+vi.mock("../../../hooks/useIsMobile", () => ({ default: () => flags.mobile }));
 vi.mock("../../../hooks/usePermission", () => ({
   usePermission: (resource: string, action: string) => (resource === "courier-delivery" && action === "add" ? flags.canBook : true),
 }));
@@ -53,6 +53,7 @@ describe("OrderTable", () => {
     vi.clearAllMocks();
     flags.courierV2 = true;
     flags.canBook = true;
+    flags.mobile = false;
     flags.rows = [order];
   });
 
@@ -147,5 +148,51 @@ describe("OrderTable", () => {
 
     fireEvent.click(pill!);
     expect(screen.getByText("Change order status")).toBeTruthy();
+  });
+
+  describe("courier status", () => {
+    const inTransit = { name: "steadfast", shipmentId: "s1", status: "in_transit", trackingId: "T1" };
+
+    it("shows the shipment status pill in a Courier column", async () => {
+      flags.rows = [{ ...order, courier: inTransit }];
+      show();
+      await screen.findByText("INV-77");
+      expect(screen.getByRole("columnheader", { name: "Courier" })).toBeInTheDocument();
+      expect(screen.getByText("In transit")).toBeInTheDocument();
+    });
+
+    it("shows the old courier text for an order with no shipment", async () => {
+      flags.rows = [{ ...order, courier: { name: "pathao", trackingId: "PT-9", shipmentId: null } }];
+      show();
+      await screen.findByText("INV-77");
+      expect(screen.getByRole("columnheader", { name: "Courier" })).toBeInTheDocument();
+      expect(screen.getByText("pathao")).toBeInTheDocument();
+      expect(screen.getByText("PT-9")).toBeInTheDocument();
+      expect(screen.queryByText("In transit")).toBeNull();
+    });
+
+    it("shows a dash when the order has no courier at all", async () => {
+      show();
+      await screen.findByText("INV-77");
+      expect(screen.getByLabelText("No courier")).toBeInTheDocument();
+    });
+
+    it("adds no Courier column without courierV2", async () => {
+      flags.courierV2 = false;
+      flags.rows = [{ ...order, courier: inTransit }];
+      show();
+      await screen.findByText("INV-77");
+      expect(screen.queryByRole("columnheader", { name: "Courier" })).toBeNull();
+      expect(screen.queryByText("In transit")).toBeNull();
+    });
+
+    it("shows the same pill on a mobile card", async () => {
+      flags.mobile = true;
+      flags.rows = [{ ...order, courier: inTransit }];
+      show();
+      await screen.findByText("INV-77");
+      expect(screen.getByText("In transit")).toBeInTheDocument();
+      expect(screen.getByText("Courier")).toBeInTheDocument();
+    });
   });
 });

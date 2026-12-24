@@ -48,7 +48,7 @@ const shipment = (over: Partial<Shipment> = {}): Shipment => ({
   flags: { cancelRequested: false, providerCancelRequest: null, returnStatus: null, returnProgress: null, stale: false },
   serviceAlert: null, error: null,
   actions: { canRefresh: true, canRetry: false, canCancelRequest: false, canRecall: false, canReceive: false },
-  lastSyncedAt: null, createdAt: "2026-12-24T07:00:00.000Z", createdBy: null,
+  lastSyncedAt: null, createdAt: "2026-12-24T07:00:00.000Z", createdBy: null, returnReceivedAt: null,
   ...over,
 });
 

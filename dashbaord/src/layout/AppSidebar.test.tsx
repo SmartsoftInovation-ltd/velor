@@ -14,6 +14,19 @@ vi.mock("./sidebarNav", () => ({
       items: [{ name: "Platform Console", icon: <span />, subItems: [{ name: "Sellers", path: "/platform/sellers" }] }],
       type: "platformConsole",
     },
+    {
+      title: "Website Management",
+      label: "Website Management",
+      items: [{
+        name: "Courier",
+        icon: <span />,
+        subItems: [
+          { name: "Shipments", path: "/courier/shipments" },
+          { name: "Needs Attention", path: "/courier/attention", badgeCount: 4 },
+        ],
+      }],
+      type: "websiteManagement",
+    },
   ],
 }));
 
@@ -107,5 +120,13 @@ describe("AppSidebar inside the Platform Console", () => {
   it("shows the store's menu everywhere else", () => {
     renderAt("/incomplete-order-list");
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
+  });
+
+  it("shows the Needs Attention count with its accessible name, and none on other links", () => {
+    setup();
+    const badge = screen.getByRole("status", { name: "4 need attention" });
+    expect(badge).toHaveTextContent("4");
+    expect(badge.closest("a")).toHaveAttribute("href", "/courier/attention");
+    expect(screen.getAllByRole("status")).toHaveLength(1);
   });
 });

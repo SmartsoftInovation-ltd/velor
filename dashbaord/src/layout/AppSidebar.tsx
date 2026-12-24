@@ -357,7 +357,18 @@ const AppSidebar: React.FC = () => {
                                 : "menu-dropdown-item-inactive"
                             }`}
                           >
-                            <span className="truncate">{subItem.name}</span>
+                            <span className="flex w-full items-center justify-between gap-2">
+                              <span className="truncate">{subItem.name}</span>
+                              {subItem.badgeCount ? (
+                                <span
+                                  role="status"
+                                  aria-label={`${subItem.badgeCount} need attention`}
+                                  className="min-w-5 shrink-0 rounded-full bg-error-500 px-1.5 text-center text-[11px] font-semibold leading-5 text-white tabular-nums"
+                                >
+                                  {subItem.badgeCount > 99 ? "99+" : subItem.badgeCount}
+                                </span>
+                              ) : null}
+                            </span>
                           </Link>
                         )
                       )}

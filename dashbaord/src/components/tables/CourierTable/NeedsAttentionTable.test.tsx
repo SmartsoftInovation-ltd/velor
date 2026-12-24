@@ -82,6 +82,7 @@ const item = (reason: AttentionReason, over: Partial<AttentionItem> = {}): Atten
   lastSyncedAt: "2026-10-01T05:00:00.000Z",
   createdAt: "2026-12-19T05:00:00.000Z",
   createdBy: null,
+  returnReceivedAt: null,
   reason,
   since: "2026-12-20T05:00:00.000Z",
   tries: 3,
@@ -100,6 +101,12 @@ const stale = () => item("stale", { status: "in_transit" });
 
 const page = (items: AttentionItem[], nextCursor: string | null = null) => ({ items, nextCursor });
 
+// The group totals come from the counts endpoint, not from the rows loaded so far
+const countsOf = (byReason: Partial<Record<AttentionReason, number>>) => ({
+  all: 0, byStatus: {}, attention: 0,
+  attentionByReason: { failed: 0, stalled: 0, unknown: 0, exception: 0, "provider-cancel-request": 0, stale: 0, ...byReason },
+}) as never;
+
 const LocationProbe = () => <output data-testid="location">{useLocation().search}</output>;
 
 const setup = (entry = "/courier/attention") => {
@@ -116,6 +123,8 @@ const setup = (entry = "/courier/attention") => {
 
 beforeEach(() => {
   api.attention.mockReset();
+  api.counts.mockReset();
+  api.counts.mockResolvedValue(countsOf({}));
   api.check.mockReset();
   api.refresh.mockReset();
   bookProps.mockReset();
@@ -130,9 +139,11 @@ afterEach(() => {
 describe("NeedsAttentionTable", () => {
   it("1. groups rows under labelled headings with counts, in the H18 order", async () => {
     api.attention.mockResolvedValue(page([stale(), cancel(), failed(), exception(), unknown(), stalled(), item("failed", { id: "s2", invoice: "SL-2" })]));
+    api.counts.mockResolvedValue(countsOf({ failed: 2, stalled: 1, unknown: 1, exception: 1, "provider-cancel-request": 1, stale: 1 }));
     setup();
 
     await screen.findByText("SL-stalled");
+    await screen.findByRole("heading", { name: "Booking failed (2)" });
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(headings).toEqual([
       "Booking failed (2)",
@@ -147,11 +158,22 @@ describe("NeedsAttentionTable", () => {
     expect(api.attention.mock.lastCall![0]).toMatchObject({ limit: 50 });
   });
 
-  it("adds a + to a group count when there is a next page", async () => {
-    api.attention.mockResolvedValue(page([failed()], "c2"));
+  it("6. group counts come from attentionByReason: no +, even with another page behind it", async () => {
+    api.attention.mockResolvedValue(page([failed(), stalled()], "c2"));
+    api.counts.mockResolvedValue(countsOf({ failed: 3, stalled: 1, exception: 40 }));
     setup();
-    expect(await screen.findByRole("heading", { name: "Booking failed (1+)" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Booking failed (3)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Stalled (1)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
+    for (const h of screen.getAllByRole("heading", { level: 2 })) expect(h.textContent).not.toContain("+");
+    expect(api.counts).toHaveBeenCalledWith({});
+  });
+
+  it("6b. while the totals load, a group heading shows no number rather than a wrong one", async () => {
+    api.attention.mockResolvedValue(page([failed()], "c2"));
+    api.counts.mockReturnValue(new Promise(() => {}));
+    setup();
+    expect(await screen.findByRole("heading", { name: "Booking failed" })).toBeInTheDocument();
   });
 
   it("2. Failed: Fix links to the order, Retry opens the booking modal for the shipment", async () => {

@@ -1,11 +1,14 @@
 import axiosSecure from "../../hooks/useAxiosSecure";
 import { getApiErrorMessage } from "../../utils/apiError";
 import type {
-  AttentionItem, AttentionQuery, BatchView, BookOverrides, BookResult, BookingPreview, BulkStart, CheckResult, CourierSettingsView,
-  CourierTestResult, EventsView, Paged, ReadyOrder, ReadyQuery, RefreshResult, Shipment, ShipmentCounts, ShipmentQuery,
+  ApiLog, AttentionItem, AttentionQuery, BatchView, BookOverrides, BookResult, BookingPreview, BulkStart, CancelResult, CheckResult,
+  CodReport, CodReportQuery, CourierHealth, CourierSettingsView, CourierTestResult, EventsView, LogsQuery, Overview, OverviewQuery, Paged,
+  Payout, PayoutDetail, PayoutsQuery, ReadyOrder, ReadyQuery, ReceiveLine, RecallResult, RefreshResult, ReturnsQuery, ReturnsView, Shipment,
+  ShipmentCounts, ShipmentQuery, WebhookLog,
 } from "./types";
 
 const SETTINGS = "/courier/settings/steadfast";
+const FINANCE = "/courier-finance";
 
 // The backend wraps every success as { statusCode, message, data }.
 const unwrap = <T>(res: { data: { data: T } }): T => res.data.data;
@@ -51,6 +54,30 @@ export const courierApi = {
   events: async (id: string) => unwrap<EventsView>(await axiosSecure.get(`/shipments/${id}/events`)),
   refresh: async (id: string) => unwrap<RefreshResult>(await axiosSecure.post(`/shipments/${id}/refresh`)),
   check: async (id: string) => toCheckResult(await axiosSecure.post(`/shipments/${id}/check`)),
+
+  // Sprint 5. Health is readable by booking staff (courier-delivery:view), unlike settings.
+  health: async () => unwrap<{ health: CourierHealth }>(await axiosSecure.get("/shipments/health")).health,
+  cancelRequest: async (id: string, reason: string) =>
+    unwrap<CancelResult>(await axiosSecure.post(`/shipments/${id}/cancel-request`, { reason })),
+  recall: async (id: string, reason: string) =>
+    unwrap<RecallResult>(await axiosSecure.post(`/shipments/${id}/return-request`, { reason })),
+  returns: async (q: ReturnsQuery) => unwrap<ReturnsView>(await axiosSecure.get("/shipments/returns", { params: q })),
+  receive: async (id: string, lines: ReceiveLine[], note?: string) =>
+    unwrap<{ shipment: Shipment; received: ReceiveLine[] }>(await axiosSecure.post(`/shipments/${id}/receive`, { lines, note })),
+  overview: async (q: OverviewQuery) => unwrap<Overview>(await axiosSecure.get("/shipments/overview", { params: q })),
+  balance: async () => unwrap<{ balance: number; cachedAt: string }>(await axiosSecure.get(`${FINANCE}/steadfast/balance`)),
+  payouts: async (q: PayoutsQuery) =>
+    unwrap<Paged<Payout> & { lastSyncedAt: string | null }>(await axiosSecure.get(`${FINANCE}/steadfast/payouts`, { params: q })),
+  payout: async (paymentId: string) =>
+    unwrap<PayoutDetail>(await axiosSecure.get(`${FINANCE}/steadfast/payouts/${encodeURIComponent(paymentId)}`)),
+  codReport: async (q: CodReportQuery) => unwrap<CodReport>(await axiosSecure.get(`${FINANCE}/cod-report`, { params: q })),
+  // The CSV is not wrapped in { data }: the file itself, up to a server cap (a last line says when it was cut short)
+  codReportCsv: async (q: Omit<CodReportQuery, "cursor" | "limit">) =>
+    (await axiosSecure.get<Blob>(`${FINANCE}/cod-report`, { params: { ...q, format: "csv" }, responseType: "blob" })).data,
+  logs: async (q: LogsQuery) => unwrap<Paged<ApiLog | WebhookLog>>(await axiosSecure.get(`${SETTINGS}/logs`, { params: q })),
+  // The new token is in this answer only; the previous one keeps working until previousValidUntil
+  rotateWebhookToken: async () =>
+    unwrap<{ token: string; previousValidUntil: string | null }>(await axiosSecure.post(`${SETTINGS}/webhook-token`)),
 };
 
 export type CourierError = { status: number | null; code: string | null; message: string; data: Record<string, unknown> | null };
