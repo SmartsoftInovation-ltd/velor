@@ -225,6 +225,44 @@ describe("courier integration state, pause logic and provider probe", () => {
       expect(scope.isDone()).toBe(false);
     });
 
+    it("15. a store that throws does not stop a later store from clearing the suspension", async () => {
+      await connect(B);
+      await suspend();
+      // The first store's settings read blows up; the run must go on to the next store
+      spy(settings, "getSettings").mockRejectedValueOnce(new Error("boom"));
+      const warn = spy(console, "warn").mockImplementation(() => {});
+      nock(ORIGIN).get("/api/v1/ping").reply(200, loadFixture("ping").body);
+      nock(ORIGIN).get("/api/v1/get_balance").reply(200, loadFixture("balance").body);
+      await expect(probeProviderSuspension()).resolves.toEqual({ result: "cleared" });
+      expect(await pauseStore.getProviderSuspension(P)).toBeNull();
+      expect(warn).toHaveBeenCalledWith("[Courier:probe] tenant failed");
+      warn.mock.calls.flat().forEach((arg) => expect(typeof arg).toBe("string"));
+    });
+
+    it("16. stores skipped before any call do not use up the probe budget", async () => {
+      await suspend();
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      await connect(B);
+      await inB(() => state.recordAccountEvent(P, { type: "restricted" }));
+      const C = await tenantFactory.create({ slug: "shop-c" });
+      await connect(C);
+      await runForTenant(C._id, () => state.recordAccountEvent(P, { type: "auth_failed" }));
+      const D = await tenantFactory.create({ slug: "shop-d" });
+      await connect(D);
+      nock(ORIGIN).get("/api/v1/ping").reply(200, loadFixture("ping").body);
+      nock(ORIGIN).get("/api/v1/get_balance").reply(200, loadFixture("balance").body);
+      await expect(probeProviderSuspension({ maxTenants: 1 })).resolves.toEqual({ result: "cleared" });
+      expect(await pauseStore.getProviderSuspension(P)).toBeNull();
+    });
+
+    it("17. a 401 during the probe is recorded on the store, so it is not picked again", async () => {
+      await suspend();
+      nock(ORIGIN).get("/api/v1/ping").reply(loadFixture("create_order.401").httpStatus, loadFixture("create_order.401").body);
+      await probeProviderSuspension();
+      const s = await inA(() => state.getState(P));
+      expect(s.authStatus).toBe("failed");
+    });
+
     it("14. the schedule honours COURIER_PROBE_CRON", () => {
       const schedule = spy(cron, "schedule").mockReturnValue({});
       process.env.COURIER_PROBE_CRON = "off";
