@@ -67,17 +67,18 @@ const onDeliveryStatus = async (event, p, shipment, now) => {
     filter.$or = [{ "sync.providerUpdatedAt": null }, { "sync.providerUpdatedAt": { $lt: p.updatedAt } }];
   }
   const update = { $set, ...(p.updatedAt ? { $max: { "sync.providerUpdatedAt": p.updatedAt } } : {}) };
-  const updated = await Shipment.findOneAndUpdate(filter, update, { new: true }).lean();
-  if (!updated) return { result: "stale", shipment };
-
-  await addEvent(updated, {
+  // Retry safety: the deduped note goes first and the providerUpdatedAt stamp (which makes a re-run
+  // "stale") last. Nothing after the stamp can throw: notify and enqueueSync catch their own errors.
+  await addEvent(shipment, {
     type: "note",
-    status: updated.status,
+    status: shipment.status,
     providerStatus: p.status,
     text: `Steadfast says: ${p.status}${p.trackingMessage ? ` — ${p.trackingMessage}` : ""}`,
     occurredAt: p.updatedAt ?? at,
     dedupeKey: `hook:${event.dedupeKey}`,
   });
+  const updated = await Shipment.findOneAndUpdate(filter, update, { new: true }).lean();
+  if (!updated) return { result: "stale", shipment };
   await shipmentService.notify(updated);
   await requestSync(updated, now);
   return applied(updated);

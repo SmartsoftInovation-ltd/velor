@@ -355,6 +355,19 @@ describe("courier worker: webhook processing", () => {
     expect((await load(s._id)).deliveryCharge).toBe(55);
   });
 
+  it("11c. a failure while writing the note: the retry is applied, one note, one sync request", async () => {
+    const s = await make();
+    const e = await hook("delivery_status", { status: "pending", delivery_charge: 55, updated_at: T1 });
+    jest.spyOn(ShipmentEvent, "create").mockImplementationOnce(() => { throw new Error("write failed"); });
+    await expect(process_(e)).rejects.toThrow("Webhook processing failed");
+    expect(await loadEvent(e._id)).toMatchObject({ result: "error", processedAt: null });
+    expect(await syncJobs()).toHaveLength(0);
+    expect((await process_(e)).result).toBe("applied");
+    expect(await rows(s._id, "note")).toHaveLength(1);
+    expect(await syncJobs()).toHaveLength(1);
+    expect((await load(s._id)).sync.providerUpdatedAt).toEqual(dhaka(T1));
+  });
+
   it("12. reenqueueUnprocessed picks only old, never-started, authorized events", async () => {
     const now = new Date();
     await make();
