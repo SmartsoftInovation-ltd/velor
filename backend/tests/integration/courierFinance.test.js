@@ -1,0 +1,329 @@
+// Sprint 5 Task 9: payouts sync (job), F1 balance, F2 payouts, F3 payout detail, F4 COD report and CSV
+const mongoose = require("mongoose");
+const nock = require("nock");
+const { useIntegrationApp } = require("../setup/integration");
+const { api, expectErrorEnvelope } = require("../helpers/api");
+const { tenantFactory } = require("../factories");
+const { createUserIn, tokenFor } = require("../helpers/auth");
+const { runForTenant } = require("../../src/tenancy/context");
+const { tenantJob } = require("../../src/tenancy/queue");
+const settings = require("../../src/settings/settings.service");
+const { TEST_BASE_URL, TEST_KEYS, loadFixture } = require("../fixtures/steadfast");
+const Shipment = require("../../src/models/shipment.model");
+const CourierPayout = require("../../src/models/courierPayout.model");
+const CourierWebhookEvent = require("../../src/models/courierWebhookEvent.model");
+const CourierIntegrationState = require("../../src/models/courierIntegrationState.model");
+const { cache } = require("../../src/config/redis.config");
+const { courierQueue, payoutsJobId } = require("../../src/queues/courier.queue");
+const { processCourierJob } = require("../../src/workers/courier.worker");
+const { processWebhookEvent } = require("../../src/service/couriers/courierWebhook.service");
+const { toCsv } = require("../../src/service/couriers/courierPayout.service");
+const { parseWebhook } = require("../../src/service/couriers/providers/steadfast/steadfastWebhook");
+
+const ORIGIN = new URL(TEST_BASE_URL).origin;
+const PAYMENTS = "/api/v1/payments";
+const DETAIL = "/api/v1/payments/SFC-88213";
+const BALANCE = "/api/v1/get_balance";
+const reply = (name) => {
+  const f = loadFixture(name);
+  return [f.httpStatus, f.body];
+};
+let seq = 0;
+
+describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", () => {
+  const ctx = useIntegrationApp();
+  let A;
+  let B;
+  let ownerA;
+  let ownerB;
+  const inA = (fn) => runForTenant(A._id, fn);
+  const asA = (token = tokenFor(ownerA)) => api(ctx.server, { token, tenant: "couriershop" });
+  const asB = () => api(ctx.server, { token: tokenFor(ownerB), tenant: "othershop" });
+  const load = (id) => inA(() => Shipment.findById(id).lean());
+  const runJob = (job) => tenantJob(processCourierJob)({ id: "j", data: { tenantId: String(A._id) }, ...job });
+  const syncJob = () => runJob({ name: "payouts-sync" });
+
+  const connect = async (tenant) => {
+    await settings.updateSection(tenant._id, "steadfast", {
+      enabled: true, baseUrl: TEST_BASE_URL, apiKey: TEST_KEYS.apiKey, secretKey: TEST_KEYS.secretKey, courierV2: true,
+    });
+    settings.clearSettingsCache();
+  };
+  const make = async (status = "delivered", over = {}, tenant = A) => {
+    seq += 1;
+    const doc = await runForTenant(tenant._id, () => Shipment.create({
+      order: new mongoose.Types.ObjectId(),
+      provider: "steadfast",
+      invoice: `INV-${seq}`,
+      status,
+      active: Shipment.isActiveStatus(status),
+      consignmentId: String(7000 + seq),
+      recipient: { name: "Rahim Uddin", phone: "01712345678", address: "Dhaka" },
+      codAmount: 1060,
+      ...over,
+    }));
+    return String(doc._id);
+  };
+  // The payout fixture's two parcels: SL-1A2B3C4D (1424107) and SL-5E6F7A8B (1424108)
+  const listMock = (times = 1) => nock(ORIGIN).get(PAYMENTS).query(true).times(times).reply(...reply("payments.list"));
+  const detailMock = (times = 1) => nock(ORIGIN).get(DETAIL).times(times).reply(...reply("payment.detail"));
+
+  beforeAll(() => {
+    nock.disableNetConnect();
+    nock.enableNetConnect(/127\.0\.0\.1|localhost/);
+  });
+  afterAll(async () => {
+    nock.enableNetConnect();
+    await courierQueue.close();
+  });
+
+  beforeEach(async () => {
+    A = await tenantFactory.create({ slug: "couriershop" });
+    B = await tenantFactory.create({ slug: "othershop" });
+    await connect(A);
+    await connect(B);
+    ownerA = await createUserIn(A, { owner: true, name: "Owner A" });
+    ownerB = await createUserIn(B, { owner: true });
+    await Promise.all([Shipment.init(), CourierPayout.init(), CourierIntegrationState.init(), CourierWebhookEvent.init()]);
+  });
+  afterEach(() => {
+    nock.cleanAll();
+    jest.restoreAllMocks();
+  });
+
+  it("1. payouts-sync: payout stored, matched by invoice, unknown parcel left; a re-run makes no second detail call", async () => {
+    const hit = await make("delivered", { invoice: "SL-1A2B3C4D", consignmentId: "9999" });
+    const list = listMock(2);
+    const detail = detailMock(1);
+
+    const first = await syncJob();
+    expect(first).toMatchObject({ result: "done", fetched: 1, created: 1, detailed: 1, matched: 1 });
+    const payout = await inA(() => CourierPayout.findOne({ paymentId: "SFC-88213" }).lean());
+    expect(payout).toMatchObject({ provider: "steadfast", amount: 12450, charges: 124, total: 12450, method: "bKash", statusLabel: "Paid", matchedShipments: 1 });
+    expect(payout.parcels).toHaveLength(2);
+    expect(payout.paidAt).toBeInstanceOf(Date);
+    expect(payout.syncedAt).toBeInstanceOf(Date);
+    expect(payout.raw.paymentId).toBe("SFC-88213");
+    const s = await load(hit);
+    expect(s.payout).toMatchObject({ paymentId: "SFC-88213" });
+    expect(String(s.payout.payoutId)).toBe(String(payout._id));
+    expect(s.payout.paidAt).toBeInstanceOf(Date);
+
+    // Second run: page 1 only, the known payout holds parcels, so no detail call
+    const second = await syncJob();
+    expect(second).toMatchObject({ result: "done", fetched: 1, created: 0, detailed: 0, matched: 0 });
+    expect(detail.isDone()).toBe(true);
+    expect(list.isDone()).toBe(true);
+    expect(await inA(() => CourierPayout.countDocuments())).toBe(1);
+  });
+
+  it("2. a detail with only consignment ids still matches by consignment", async () => {
+    const hit = await make("delivered", { invoice: "OTHER-INV", consignmentId: "1424108" });
+    listMock();
+    const body = loadFixture("payment.detail").body;
+    body.parcels = body.parcels.map(({ invoice, ...rest }) => rest);
+    nock(ORIGIN).get(DETAIL).reply(200, body);
+    const out = await syncJob();
+    expect(out.matched).toBe(1);
+    expect((await load(hit)).payout.paymentId).toBe("SFC-88213");
+  });
+
+  it("3. F2 lists newest first, filters by status; F3 returns parcels with the shipment DTO or null; unknown id is 404", async () => {
+    const hit = await make("delivered", { invoice: "SL-1A2B3C4D" });
+    listMock();
+    detailMock();
+    await syncJob();
+    await inA(() => CourierPayout.create({
+      provider: "steadfast", paymentId: "SFC-NEW", amount: 500, charges: 10, total: 490, statusLabel: "Ready",
+      providerCreatedAt: new Date("2030-01-01T00:00:00Z"), readyAt: new Date("2030-01-01T00:00:00Z"), syncedAt: new Date("2030-01-02T00:00:00Z"),
+    }));
+
+    const all = await asA().get("/courier-finance/steadfast/payouts");
+    expect(all.status).toBe(200);
+    expect(all.body.data.items.map((i) => i.paymentId)).toEqual(["SFC-NEW", "SFC-88213"]);
+    expect(all.body.data.items[1]).toMatchObject({ paymentId: "SFC-88213", amount: 12450, charges: 124, total: 12450, method: "bKash", status: "paid", matchedShipments: 1 });
+    expect(all.body.data.items[0].status).toBe("ready");
+    expect(all.body.data.lastSyncedAt).not.toBeNull();
+
+    const ready = await asA().get("/courier-finance/steadfast/payouts?status=ready");
+    expect(ready.body.data.items.map((i) => i.paymentId)).toEqual(["SFC-NEW"]);
+    const paid = await asA().get("/courier-finance/steadfast/payouts?status=paid&limit=1");
+    expect(paid.body.data.items.map((i) => i.paymentId)).toEqual(["SFC-88213"]);
+    expect(paid.body.data.nextCursor).toBeNull();
+    const page1 = await asA().get("/courier-finance/steadfast/payouts?limit=1");
+    expect(page1.body.data.items).toHaveLength(1);
+    const page2 = await asA().get(`/courier-finance/steadfast/payouts?limit=1&cursor=${page1.body.data.nextCursor}`);
+    expect(page2.body.data.items.map((i) => i.paymentId)).toEqual(["SFC-88213"]);
+    expect((await asA().get("/courier-finance/steadfast/payouts?status=nope")).status).toBe(400);
+
+    const detail = await asA().get("/courier-finance/steadfast/payouts/SFC-88213");
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.payout.paymentId).toBe("SFC-88213");
+    const [matched, unknown] = detail.body.data.parcels;
+    expect(matched).toMatchObject({ invoice: "SL-1A2B3C4D", consignmentId: "1424107", codAmount: 1060, charge: 100 });
+    expect(matched.shipment.id).toBe(hit);
+    expect(unknown).toMatchObject({ invoice: "SL-5E6F7A8B", shipment: null });
+
+    const missing = await asA().get("/courier-finance/steadfast/payouts/NOPE");
+    expectErrorEnvelope(missing.body, 404);
+  });
+
+  it("4. F1 balance: cached for the TTL, Redis down calls through, negative as is, 503 -> 502, paused store has its code", async () => {
+    const one = nock(ORIGIN).get(BALANCE).once().reply(...reply("balance"));
+    const first = await asA().get("/courier-finance/steadfast/balance");
+    expect(first.status).toBe(200);
+    expect(first.body.data.balance).toBe(12450);
+    expect(typeof first.body.data.cachedAt).toBe("string");
+    const second = await asA().get("/courier-finance/steadfast/balance");
+    expect(second.body.data).toEqual(first.body.data);
+    expect(one.isDone()).toBe(true);
+    expect(await cache.ttl(`p:courier:balance:${A._id}`)).toBeGreaterThan(290);
+    // B has its own key
+    expect(await cache.get(`p:courier:balance:${B._id}`)).toBeNull();
+
+    // Redis down: both calls reach Steadfast
+    await cache.flushdb();
+    jest.spyOn(cache, "get").mockRejectedValue(new Error("redis down"));
+    jest.spyOn(cache, "set").mockRejectedValue(new Error("redis down"));
+    const calls = nock(ORIGIN).get(BALANCE).times(2).reply(...reply("balance.negative"));
+    const down = await asA().get("/courier-finance/steadfast/balance");
+    expect(down.status).toBe(200);
+    expect(down.body.data.balance).toBe(-150);
+    await asA().get("/courier-finance/steadfast/balance");
+    expect(calls.isDone()).toBe(true);
+    jest.restoreAllMocks();
+
+    // Steadfast failure
+    await cache.flushdb();
+    nock(ORIGIN).get(BALANCE).times(3).reply(503, { message: "down" });
+    const failed = await asA().get("/courier-finance/steadfast/balance");
+    expectErrorEnvelope(failed.body, 502);
+    expect(failed.body.code).toBe("COURIER_UNAVAILABLE");
+    expect(JSON.stringify(failed.body)).not.toContain(TEST_KEYS.apiKey);
+
+    // Paused store: its coded error, no HTTP
+    nock.cleanAll();
+    const none = nock(ORIGIN).get(BALANCE).reply(...reply("balance"));
+    await inA(() => CourierIntegrationState.updateOne({ provider: "steadfast" }, { $set: { authStatus: "failed" } }, { upsert: true }));
+    const paused = await asA().get("/courier-finance/steadfast/balance");
+    expect(paused.status).toBe(502);
+    expect(paused.body.code).toBe("COURIER_AUTH_FAILED");
+    expect(none.isDone()).toBe(false);
+  });
+
+  it("5. F4 summary: hand-computed sums, awaiting approval kept out of delivered, 2-decimal rounding", async () => {
+    await make("booked", { codAmount: 1000, deliveryCharge: 60 });
+    await make("awaiting_approval", { codAmount: 500, deliveryCharge: 60 });
+    await make("delivered", { codAmount: 1060.5, deliveryCharge: 100 });
+    await make("delivered", { codAmount: 2000, codCollected: 0.25, deliveryCharge: null, payout: { paymentId: "SFC-1", paidAt: new Date() } });
+    await make("partially_delivered", { codAmount: 800, codCollected: 400, deliveryCharge: 70.1, payout: { paymentId: "SFC-1", paidAt: new Date() } });
+    await make("in_transit", { codAmount: 300 });
+    await make("failed", { codAmount: 9999 });
+    await make("booking", { codAmount: 9999 });
+    await make("unknown_booking", { codAmount: 9999 });
+
+    const res = await asA().get("/courier-finance/cod-report");
+    expect(res.status).toBe(200);
+    expect(res.body.data.summary).toEqual({
+      booked: 5660.5, // 1000 + 500 + 1060.5 + 2000 + 800 + 300
+      awaitingApproval: 500,
+      delivered: 1460.75, // 1060.5 + 0.25 + 400
+      paidOut: 400.25, // 0.25 + 400
+      outstanding: 1060.5, // 1460.75 - 400.25
+      deliveryCharges: 290.1, // 60 + 60 + 100 + 70.1
+      counts: { booked: 6, delivered: 3, paidOut: 2 },
+    });
+    expect(res.body.data.items).toHaveLength(6);
+    expect(res.body.data.nextCursor).toBeNull();
+    const page = await asA().get("/courier-finance/cod-report?limit=4");
+    expect(page.body.data.items).toHaveLength(4);
+    expect(page.body.data.nextCursor).toBeTruthy();
+    const next = await asA().get(`/courier-finance/cod-report?limit=4&cursor=${page.body.data.nextCursor}`);
+    expect(next.body.data.items).toHaveLength(2);
+    // A range with nothing in it
+    const empty = await asA().get("/courier-finance/cod-report?from=2000-01-01T00:00:00Z&to=2000-01-02T00:00:00Z");
+    expect(empty.body.data.summary).toMatchObject({ booked: 0, delivered: 0, counts: { booked: 0, delivered: 0, paidOut: 0 } });
+  });
+
+  it("6. F4 CSV: header, one quoted row per shipment, formula cells prefixed, attachment headers", async () => {
+    await make("delivered", { invoice: "=HYPERLINK(\"x\")", codAmount: 1060.5, deliveryCharge: 100, payout: { paymentId: "SFC-88213", paidAt: new Date("2026-09-19T10:31:07Z") } });
+    await make("booked", { invoice: "INV-PLAIN", codAmount: 700 });
+    const res = await asA().get("/courier-finance/cod-report?format=csv&from=2026-01-01T00:00:00Z&to=2030-01-01T00:00:00Z").buffer(true);
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/^text\/csv; charset=utf-8/i);
+    expect(res.headers["content-disposition"]).toBe('attachment; filename="steadfast-cod-2026-01-01-2030-01-01.csv"');
+    expect(res.headers["x-truncated"]).toBeUndefined();
+    const lines = res.text.split("\r\n").filter(Boolean);
+    expect(lines[0]).toBe("Invoice,Consignment,Status,COD,Collected,Delivery charge,Payment,Paid at");
+    expect(lines).toHaveLength(3);
+    const delivered = lines.find((l) => l.includes("HYPERLINK"));
+    expect(delivered.startsWith("\"'=HYPERLINK(\"\"x\"\")\",")).toBe(true);
+    expect(delivered).toContain("\"1060.50\",\"1060.50\",\"100.00\",\"SFC-88213\",\"2026-09-19T10:31:07.000Z\"");
+    const booked = lines.find((l) => l.includes("INV-PLAIN"));
+    expect(booked).toMatch(/^"INV-PLAIN","\d+","booked","700.00","","","",""$/);
+  });
+
+  it("6b. toCsv guards every leading formula character", () => {
+    const row = (invoice) => ({ invoice, consignmentId: "1", status: "delivered", cod: 1, collected: 1, deliveryCharge: 0, payment: null, paidAt: null });
+    for (const bad of ["=1+1", "+1", "-1", "@SUM", "\tx", "\rx"]) {
+      expect(toCsv([row(bad)]).split("\r\n")[1].startsWith(`"'${bad.replace(/"/g, '""')}"`)).toBe(true);
+    }
+    expect(toCsv([row("SL-1")]).split("\r\n")[1].startsWith("\"SL-1\"")).toBe(true);
+    expect(toCsv([]).endsWith("\r\n")).toBe(true);
+  });
+
+  it("7. a stored payment_request event leads to a payouts-sync job that runs syncPayouts", async () => {
+    const hit = await make("delivered", { invoice: "SL-5E6F7A8B" });
+    const body = { notification_type: "payment_request", payment_request_id: "SFC-88213", message: "ready" };
+    const p = parseWebhook(body);
+    const event = await inA(() => CourierWebhookEvent.create({
+      provider: "steadfast", receivedAt: new Date(), authOk: true, signatureOk: true, dedupeKey: "steadfast:t9-1", headers: {}, body,
+      parsed: { notificationType: p.notificationType, consignmentId: p.consignmentId, invoice: p.invoice, status: p.status, deliveryCharge: p.deliveryCharge, codAmount: p.codAmount, updatedAt: p.updatedAt },
+    }));
+    const now = new Date("2026-06-01T12:03:00Z");
+    expect((await inA(() => processWebhookEvent(event._id, { now: () => now }))).result).toBe("applied");
+    const slot = `hook-${Math.floor(now.getTime() / 600000)}`;
+    const job = await courierQueue.getJob(payoutsJobId(A._id, slot));
+    expect(job.name).toBe("payouts-sync");
+    listMock();
+    detailMock();
+    expect(await tenantJob(processCourierJob)(job)).toMatchObject({ result: "done", matched: 1 });
+    expect((await load(hit)).payout.paymentId).toBe("SFC-88213");
+  });
+
+  it("7b. a store that cannot call Steadfast defers the job quietly; a Steadfast failure fails it", async () => {
+    nock(ORIGIN).get(PAYMENTS).query(true).times(3).reply(503, { message: "down" });
+    await expect(syncJob()).rejects.toMatchObject({ code: "COURIER_UNAVAILABLE" });
+    await inA(() => CourierIntegrationState.updateOne({ provider: "steadfast" }, { $set: { authStatus: "failed" } }, { upsert: true }));
+    expect(await syncJob()).toEqual({ result: "deferred", code: "COURIER_AUTH_FAILED" });
+  });
+
+  it("8. permissions, flag off and tenant isolation", async () => {
+    const paths = [
+      "/courier-finance/steadfast/balance",
+      "/courier-finance/steadfast/payouts",
+      "/courier-finance/steadfast/payouts/SFC-88213",
+      "/courier-finance/cod-report",
+    ];
+    nock(ORIGIN).get(BALANCE).reply(...reply("balance"));
+    listMock();
+    detailMock();
+    await syncJob();
+    const viewer = await createUserIn(A, { grants: { "courier-delivery": ["view"] } });
+    for (const p of paths) expect((await asA(tokenFor(viewer)).get(p)).status).toBe(200);
+
+    const nobody = await createUserIn(A);
+    for (const p of paths) expect((await asA(tokenFor(nobody)).get(p)).status).toBe(403);
+
+    // B never sees A's payouts, and A's payout id in B is a 404
+    expect((await asB().get("/courier-finance/steadfast/payouts")).body.data.items).toEqual([]);
+    expectErrorEnvelope((await asB().get("/courier-finance/steadfast/payouts/SFC-88213")).body, 404);
+    await make("delivered", { invoice: "A-ONLY" });
+    expect((await asB().get("/courier-finance/cod-report")).body.data.summary.booked).toBe(0);
+
+    // Flag off
+    await settings.updateSection(A._id, "steadfast", { courierV2: false });
+    settings.clearSettingsCache();
+    for (const p of paths) expect((await asA().get(p)).status).toBe(404);
+  });
+});

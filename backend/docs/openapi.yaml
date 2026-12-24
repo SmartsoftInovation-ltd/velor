@@ -1232,6 +1232,79 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/courier-finance/cod-report":
+    get:
+      operationId: "get__courier_finance_cod_report"
+      tags: ["courier-finance"]
+      summary: "COD reconciliation for shipments created in a range: summary and rows (cursor), or a CSV download with format=csv (up to 10 000 rows; X-Truncated when capped). Only confirmed deliveries count as delivered"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: "format", in: query, required: false, schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier-finance/steadfast/balance":
+    get:
+      operationId: "get__courier_finance_steadfast_balance"
+      tags: ["courier-finance"]
+      summary: "The Steadfast balance, cached per store for five minutes (a Steadfast failure is 502 COURIER_UNAVAILABLE)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  "/courier-finance/steadfast/payouts":
+    get:
+      operationId: "get__courier_finance_steadfast_payouts"
+      tags: ["courier-finance"]
+      summary: "Payouts synced from Steadfast, newest first, with the time of the last sync (cursor)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "status", in: query, required: false, schema: { type: string, enum: [ready, paid] } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier-finance/steadfast/payouts/{paymentId}":
+    get:
+      operationId: "get__courier_finance_steadfast_payouts_paymentId_"
+      tags: ["courier-finance"]
+      summary: "One payout with its parcels, each matched to our shipment by invoice (or null)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "paymentId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/courier-return/create-courier-return":
     post:
       operationId: "post__courier_return_create_courier_return"

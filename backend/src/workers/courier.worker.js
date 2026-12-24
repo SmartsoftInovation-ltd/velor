@@ -26,6 +26,7 @@ const shipmentSync = require("@/service/couriers/shipmentSync.service");
 const bulkBooking = require("@/service/couriers/bulkBooking.service");
 const courierWebhook = require("@/service/couriers/courierWebhook.service");
 const courierReturn = require("@/service/couriers/courierReturn.service");
+const courierPayout = require("@/service/couriers/courierPayout.service");
 
 // Boot sequence of the process. The dependencies are injectable so a test can run it
 // without a database, a worker or signal handlers.
@@ -191,7 +192,10 @@ const processTenantSyncJob = async (job, { run }) => {
 const processReturnsSyncJob = (job, { run = courierReturn.syncReturnRequests } = {}) => processTenantSyncJob(job, { run });
 const processParcelStatesSyncJob = (job, { run = courierReturn.syncParcelStates } = {}) => processTenantSyncJob(job, { run });
 
+const processPayoutsSyncJob = (job, { run = courierPayout.syncPayouts } = {}) => processTenantSyncJob(job, { run });
+
 const processCourierJob = (job) => {
+  if (job.name === "payouts-sync") return processPayoutsSyncJob(job);
   if (job.name === "returns-sync") return processReturnsSyncJob(job);
   if (job.name === "parcel-states-sync") return processParcelStatesSyncJob(job);
   if (job.name === "webhook") return processWebhookJob(job);
@@ -223,5 +227,5 @@ function startCourierWorker(options = {}) {
 
 module.exports = {
   bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob, processBulkChunkJob, processSyncJob, processTrackingJob, processWebhookJob,
-  processReturnsSyncJob, processParcelStatesSyncJob,
+  processReturnsSyncJob, processParcelStatesSyncJob, processPayoutsSyncJob,
 };

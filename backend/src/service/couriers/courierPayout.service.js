@@ -1,0 +1,258 @@
+// Steadfast payouts (FR-MN-1..4): the nightly and payment_request sync, the cached balance, and the
+// COD reconciliation report with its CSV. Runs inside a tenant. COD that counts as delivered is only
+// what Steadfast confirmed: an approval-pending parcel is never in it (ADR-016). Nothing here logs a
+// body, a key or an error object.
+const mongoose = require("mongoose");
+const Shipment = require("../../models/shipment.model");
+const CourierPayout = require("../../models/courierPayout.model");
+const { customError } = require("../../lib/CustomError");
+const { dateRangeMatch } = require("../../utils/dateRange.util");
+const { getTenantId } = require("../../tenancy/context");
+const { publicErrorCode } = require("./courierErrors");
+const shipmentService = require("./shipment.service");
+const integrationState = require("./courierIntegrationState.service");
+
+const PROVIDER = "steadfast";
+const DEFAULT_MAX_PAGES = 10;
+const DEFAULT_BALANCE_TTL_SEC = 300;
+const CSV_CAP = 10000;
+const CSV_PAGE = 1000;
+// Not yet a parcel Steadfast has: no COD to reconcile
+const UNBOOKED = ["booking", "unknown_booking", "failed"];
+const CONFIRMED = ["delivered", "partially_delivered"];
+const CSV_HEADER = ["Invoice", "Consignment", "Status", "COD", "Collected", "Delivery charge", "Payment", "Paid at"];
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const redis = () => require("../../config/redis.config").cache;
+
+// ---- sync -----------------------------------------------------------------------------------
+
+// Our shipment for one payout parcel: by invoice (FR-MN-2), else by consignment id
+const findShipment = async (parcel) => {
+  let shipment = null;
+  if (parcel.invoice) shipment = await Shipment.findOne({ provider: PROVIDER, invoice: parcel.invoice }).select("_id payout").lean();
+  if (!shipment && parcel.consignmentId) shipment = await Shipment.findOne({ provider: PROVIDER, consignmentId: String(parcel.consignmentId) }).select("_id payout").lean();
+  return shipment;
+};
+
+const matchParcels = async (payout, parcels) => {
+  const seen = new Set();
+  for (const parcel of parcels) {
+    const shipment = await findShipment(parcel);
+    if (!shipment || seen.has(String(shipment._id))) continue;
+    seen.add(String(shipment._id));
+    // Only when not already set to this payout
+    await Shipment.updateOne(
+      { _id: shipment._id, $or: [{ payout: null }, { "payout.payoutId": { $ne: payout._id } }] },
+      { $set: { payout: { payoutId: payout._id, paymentId: payout.paymentId, paidAt: payout.paidAt ?? null } } },
+    );
+  }
+  return seen.size;
+};
+
+// Writes the list row. Returns the stored payout, whether it was new and whether it already held parcels.
+const upsertRow = async (row, at) => {
+  const existing = await CourierPayout.findOne({ provider: PROVIDER, paymentId: row.paymentId }).lean();
+  const fields = {
+    amount: row.amount, charges: row.charges, total: row.total, dueBills: row.dueBills, paidBills: row.paidBills,
+    method: row.method ?? null, statusLabel: row.statusLabel ?? null,
+    providerCreatedAt: row.providerCreatedAt ?? row.readyAt ?? row.paidAt ?? existing?.providerCreatedAt ?? at,
+    readyAt: row.readyAt ?? null, paidAt: row.paidAt ?? null,
+    syncedAt: at,
+    raw: row,
+  };
+  const payout = await CourierPayout.findOneAndUpdate(
+    { provider: PROVIDER, paymentId: row.paymentId },
+    { $set: fields, $setOnInsert: { parcels: [], matchedShipments: 0 } },
+    { upsert: true, new: true },
+  ).lean();
+  // The payout moved from ready to paid: keep the paid date on its shipments in step
+  const paidChanged = existing && String(existing.paidAt ?? "") !== String(payout.paidAt ?? "");
+  if (paidChanged) await Shipment.updateMany({ "payout.payoutId": payout._id }, { $set: { "payout.paidAt": payout.paidAt ?? null } });
+  return { payout, created: !existing, hadParcels: Boolean(existing?.parcels?.length) };
+};
+
+/**
+ * Pages Steadfast's payout list (newest first) until a page holds a payout we already have with
+ * its parcels, the list ends, or maxPages. Each new payout gets its parcels read once and matched.
+ */
+const syncPayouts = async ({ now = () => new Date(), maxPages = DEFAULT_MAX_PAGES } = {}) => {
+  const { ctx, provider } = await shipmentService.loadContext();
+  await integrationState.assertCanCall(PROVIDER);
+  const pctx = shipmentService.providerCtx(ctx);
+  const totals = { fetched: 0, created: 0, detailed: 0, matched: 0 };
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const { items, hasMore } = await provider.listPayouts(pctx, { page });
+    let known = false;
+    for (const row of items) {
+      totals.fetched += 1;
+      let { payout, created, hadParcels } = await upsertRow(row, now());
+      if (created) totals.created += 1;
+      if (hadParcels) {
+        known = true;
+        continue;
+      }
+      const detail = await provider.getPayout(pctx, payout.paymentId);
+      totals.detailed += 1;
+      payout = await CourierPayout.findOneAndUpdate({ _id: payout._id }, { $set: { parcels: detail.parcels } }, { new: true }).lean();
+      const matched = await matchParcels(payout, detail.parcels);
+      await CourierPayout.updateOne({ _id: payout._id }, { $set: { matchedShipments: matched } });
+      totals.matched += matched;
+    }
+    if (known || !hasMore) break;
+  }
+  return totals;
+};
+
+// ---- F1 balance -------------------------------------------------------------------------------
+
+const balanceKey = () => `p:courier:balance:${getTenantId()}`;
+const balanceTtl = () => Number(process.env.COURIER_BALANCE_CACHE_SEC) || DEFAULT_BALANCE_TTL_SEC;
+
+const readCache = async () => {
+  try {
+    const raw = await redis().get(balanceKey());
+    const hit = raw ? JSON.parse(raw) : null;
+    return hit && Number.isFinite(hit.balance) ? hit : null;
+  } catch {
+    return null; // a cache error never blocks the answer
+  }
+};
+
+/** The Steadfast balance, cached per store. Redis errors call through. A failed read is COURIER_UNAVAILABLE. */
+const balance = async ({ now = () => new Date() } = {}) => {
+  const cached = await readCache();
+  if (cached) return { balance: cached.balance, cachedAt: cached.cachedAt };
+
+  const { ctx, provider } = await shipmentService.loadContext();
+  await integrationState.assertCanCall(PROVIDER);
+  let result;
+  try {
+    result = await provider.getBalance(shipmentService.providerCtx(ctx));
+  } catch (err) {
+    if (err instanceof customError && typeof err.code === "string") {
+      // Internal codes never reach the client
+      if (publicErrorCode(err.code) !== err.code) throw new customError("Steadfast balance unavailable", 502, publicErrorCode(err.code));
+      throw err;
+    }
+    throw new customError("Steadfast balance unavailable", 502, "COURIER_UNAVAILABLE");
+  }
+  if (!Number.isFinite(result?.balance)) throw new customError("Steadfast balance unavailable", 502, "COURIER_UNAVAILABLE");
+  const value = { balance: round2(result.balance), cachedAt: now().toISOString() };
+  try {
+    await redis().set(balanceKey(), JSON.stringify(value), "EX", balanceTtl());
+  } catch {
+    // not cached; the next call asks again
+  }
+  return value;
+};
+
+// ---- F4 COD report ----------------------------------------------------------------------------
+
+const baseMatch = ({ from, to } = {}) => {
+  const range = dateRangeMatch({ from, to });
+  return { provider: PROVIDER, status: { $nin: UNBOOKED }, ...(range ? { createdAt: range } : {}) };
+};
+
+// What Steadfast confirmed collecting on a delivered parcel
+const collectedOf = (s) => (CONFIRMED.includes(s.status) ? s.codCollected ?? s.codAmount : null);
+
+/** Sums over the shipments created in [from, to]; every figure rounded to 2 decimals. */
+const codSummary = async ({ from, to } = {}) => {
+  const groups = await Shipment.aggregate([
+    { $match: baseMatch({ from, to }) },
+    {
+      $group: {
+        _id: { status: "$status", paid: { $ne: [{ $ifNull: ["$payout", null] }, null] } },
+        count: { $sum: 1 },
+        cod: { $sum: "$codAmount" },
+        collected: { $sum: { $ifNull: ["$codCollected", "$codAmount"] } },
+        charges: { $sum: "$deliveryCharge" },
+      },
+    },
+  ]);
+  const sum = { booked: 0, awaitingApproval: 0, delivered: 0, paidOut: 0, deliveryCharges: 0 };
+  const counts = { booked: 0, delivered: 0, paidOut: 0 };
+  for (const g of groups) {
+    const { status, paid } = g._id;
+    sum.booked += g.cod;
+    counts.booked += g.count;
+    sum.deliveryCharges += g.charges;
+    if (status === "awaiting_approval") sum.awaitingApproval += g.cod;
+    if (CONFIRMED.includes(status)) {
+      sum.delivered += g.collected;
+      counts.delivered += g.count;
+      if (paid) {
+        sum.paidOut += g.collected;
+        counts.paidOut += g.count;
+      }
+    }
+  }
+  return {
+    booked: round2(sum.booked),
+    awaitingApproval: round2(sum.awaitingApproval),
+    delivered: round2(sum.delivered),
+    paidOut: round2(sum.paidOut),
+    outstanding: round2(round2(sum.delivered) - round2(sum.paidOut)),
+    deliveryCharges: round2(sum.deliveryCharges),
+    counts,
+  };
+};
+
+const rowOf = (s) => ({
+  id: String(s._id),
+  invoice: s.invoice,
+  consignmentId: s.consignmentId ?? null,
+  status: s.status,
+  cod: round2(s.codAmount),
+  collected: collectedOf(s) === null ? null : round2(collectedOf(s)),
+  deliveryCharge: s.deliveryCharge === null || s.deliveryCharge === undefined ? null : round2(s.deliveryCharge),
+  payment: s.payout?.paymentId ?? null,
+  paidAt: s.payout?.paidAt ?? null,
+});
+
+/** One keyset page of report rows, newest first. */
+const codRows = async ({ from, to, cursor, limit = 25 } = {}) => {
+  const match = baseMatch({ from, to });
+  if (cursor) match._id = { $lt: new mongoose.Types.ObjectId(String(cursor)) };
+  const rows = await Shipment.find(match).sort({ _id: -1 }).limit(limit + 1).lean();
+  const items = rows.slice(0, limit);
+  return { items: items.map(rowOf), nextCursor: rows.length > limit ? String(items[items.length - 1]._id) : null };
+};
+
+/** Every row for the CSV, up to the cap. truncated is true when more were left out. */
+const codRowsAll = async ({ from, to, cap = CSV_CAP } = {}) => {
+  const rows = [];
+  let cursor;
+  for (;;) {
+    const page = await codRows({ from, to, cursor, limit: Math.min(CSV_PAGE, cap - rows.length) });
+    rows.push(...page.items);
+    if (!page.nextCursor) return { rows, truncated: false };
+    if (rows.length >= cap) return { rows, truncated: true };
+    cursor = page.nextCursor;
+  }
+};
+
+// A spreadsheet runs a cell that starts with one of these: a leading ' keeps it text
+const FORMULA_START = /^[=+\-@\t\r]/;
+const cell = (value) => {
+  const text = value === null || value === undefined ? "" : String(value);
+  return `"${(FORMULA_START.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+};
+const money = (n) => (n === null || n === undefined ? "" : Number(n).toFixed(2));
+const when = (d) => (d ? new Date(d).toISOString() : "");
+
+/** The report as CSV: a fixed header, then every cell quoted with formula starts neutralised; "\r\n" line ends. */
+const toCsv = (rows) => {
+  const lines = [CSV_HEADER.join(",")];
+  for (const r of rows) {
+    lines.push([
+      cell(r.invoice), cell(r.consignmentId), cell(r.status), cell(money(r.cod)), cell(money(r.collected)),
+      cell(money(r.deliveryCharge)), cell(r.payment), cell(when(r.paidAt)),
+    ].join(","));
+  }
+  return `${lines.join("\r\n")}\r\n`;
+};
+
+module.exports = { syncPayouts, balance, codSummary, codRows, codRowsAll, toCsv, CSV_CAP };
