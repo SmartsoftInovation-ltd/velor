@@ -207,6 +207,10 @@ const OVERRIDES = {
   "POST /shop/contact": { body: "{ type: object, properties: { name: { type: string }, email: { type: string }, subject: { type: string }, message: { type: string } } }" },
   "POST /shop/subscribe": { body: "{ type: object, properties: { email: { type: string } } }" },
   "POST /shop/products/{slug}/reviews": { body: "{ type: object, properties: { rating: { type: integer }, title: { type: string }, comment: { type: string } } }" },
+  // Courier settings: S1 grows health, capabilities and the editable list; S3 reports a lock-out as a normal answer
+  "GET /courier/settings/{courier}": { tag: "courier", summary: "The store's courier connection: schema, masked values, health, capabilities" },
+  "PATCH /courier/settings/{courier}": { tag: "courier", summary: "Save the store's courier keys (a new key resets the health)", body: "{ type: object, properties: { enabled: { type: boolean }, apiKey: { type: string }, secretKey: { type: string } } }" },
+  "POST /courier/settings/{courier}/test": { tag: "courier", summary: "Test the saved keys through the Steadfast client (a paused key is not sent)" },
   // Courier (Sprint 2): booking and read routes, behind the courierV2 rollout flag
   "GET /shipments/ready": { tag: "shipments", summary: "Orders that can be booked with Steadfast (cursor)", query: [
     '{ name: "cursor", in: query, required: false, schema: { type: string } }',

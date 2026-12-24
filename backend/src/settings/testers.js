@@ -4,6 +4,7 @@ const SSLCommerzPayment = require("sslcommerz-lts");
 const cloudinary = require("cloudinary").v2;
 const PathaoAuth = require("../service/couriers/PathaoAuth");
 const { SECTIONS } = require("./definitions");
+const { createSteadfastClient } = require("../service/couriers/providers/steadfast/steadfastClient");
 
 // Live credential checks for "Test" buttons in the platform console.
 // Each tester receives the decrypted section and returns a small, secret-free detail.
@@ -63,20 +64,32 @@ const TESTERS = {
     return { tokenIssued: Boolean(issued?.access_token) };
   },
 
-  steadfast: async (s) => {
-    let data;
+  steadfast: async (s, { onAccountEvent = null } = {}) => {
+    // Through the courier client so the test honours the key pause and records health.
+    // Steadfast locks a key for 60 minutes after 10 failures in 5 minutes, so a
+    // rejection must say "check the keys", never "try again".
+    const reject = (message, reason, extra = {}) => Object.assign(new Error(message), { reason, ...extra });
+    let env;
     try {
-      ({ data } = await axios.get(`${s.baseUrl.replace(/\/+$/, "")}/get_balance`, {
-        headers: { "Api-Key": s.apiKey, "Secret-Key": s.secretKey },
-      }));
+      env = await createSteadfastClient({
+        baseUrl: s.baseUrl,
+        apiKey: s.apiKey,
+        secretKey: s.secretKey,
+        onAccountEvent,
+      }).getBalance();
     } catch (error) {
-      // Steadfast locks a key for 60 minutes after 10 failures in 5 minutes,
-      // so a rejection must say "check the keys", never "try again"
-      const reason = STEADFAST_REJECTIONS[error.response?.status];
-      throw reason ? new Error(reason) : error;
+      if (error.code === "COURIER_AUTH_FAILED") throw reject(STEADFAST_REJECTIONS[401], "AUTH_FAILED");
+      if (error.code === "COURIER_ACCOUNT_RESTRICTED") throw reject(STEADFAST_REJECTIONS[403], "RESTRICTED");
+      if (error.code === "COURIER_RATE_LIMITED") {
+        throw reject(STEADFAST_REJECTIONS[429], "RATE_LIMITED", { retryAt: error.data?.retryAt });
+      }
+      if (error.code === "COURIER_SUSPENDED") {
+        throw reject("Steadfast has temporarily suspended this service.", "UNREACHABLE");
+      }
+      throw error;
     }
-    if (data?.status !== 200) throw new Error(data?.message || "Steadfast rejected the credentials");
-    return { current_balance: data.current_balance };
+    if (!env.ok) throw reject(env.error?.message || "Steadfast rejected the credentials", "UNREACHABLE");
+    return { current_balance: Number(env.data.current_balance) };
   },
 
   cloudinary: async (s) => {
@@ -100,12 +113,13 @@ const scrub = (message, values, sectionKey) =>
 
 const hasTester = (sectionKey) => Boolean(TESTERS[sectionKey]);
 
-const runSettingsTest = async (sectionKey, values) => {
+// options reach the tester as its second argument (Steadfast: the account-event listener)
+const runSettingsTest = async (sectionKey, values, options = {}) => {
   const missing = requiredFor(sectionKey, values);
   if (missing.length) return { ok: false, error: `Missing ${missing.join(", ")}` };
 
   try {
-    return { ok: true, detail: await TESTERS[sectionKey](values) };
+    return { ok: true, detail: await TESTERS[sectionKey](values, options) };
   } catch (error) {
     // Cloudinary rejects with a plain { error: { message, http_code } }, not an Error
     const message =
@@ -114,7 +128,10 @@ const runSettingsTest = async (sectionKey, values) => {
       error.error?.message ||
       error.message ||
       "Test failed";
-    return { ok: false, error: scrub(String(message), values, sectionKey) };
+    const failure = { ok: false, error: scrub(String(message), values, sectionKey) };
+    if (error.reason) failure.reason = error.reason;
+    if (error.retryAt) failure.retryAt = error.retryAt;
+    return failure;
   }
 };
 

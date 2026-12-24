@@ -8,6 +8,9 @@ const { SECTIONS } = require("../settings/definitions");
 const { describeSections } = require("../settings/schema");
 const { runSettingsTest } = require("../settings/testers");
 const { logAudit } = require("../service/audit.service");
+const integrationState = require("../service/couriers/courierIntegrationState.service");
+const { createPauseStore } = require("../service/couriers/courierPauseStore");
+const { getProvider } = require("../service/couriers/providers");
 
 // A seller connects their own courier account from Courier Settings. Only the
 // fields marked ownerEditable are theirs (Steadfast: on/off, API key, secret
@@ -40,7 +43,17 @@ const viewOf = async (courier) => {
   ]);
   const allowed = ownerFields(courier);
   const values = Object.fromEntries(Object.entries(masked[courier]).filter(([name]) => allowed.includes(name)));
-  return { schema: schemaFor(courier), values, connected: Boolean(features.couriers?.[courier]) };
+  const suspension = await createPauseStore().getProviderSuspension(courier);
+  return {
+    schema: schemaFor(courier),
+    values,
+    connected: Boolean(features.couriers?.[courier]),
+    health: integrationState.toHealth(await integrationState.getState(courier), {
+      providerSuspended: suspension?.message ?? null,
+    }),
+    capabilities: getProvider(courier).capabilities(),
+    editable: allowed,
+  };
 };
 
 // @desc  The store's courier connection: form schema, masked values, status
@@ -56,6 +69,11 @@ exports.saveCourierSettings = asynchandeler(async (req, res) => {
     allowedFields: ownerFields(courier),
     updatedBy: req.user?._id || null,
   });
+
+  // The old failure belonged to the old keys
+  if (["apiKey", "secretKey"].some((name) => result.changes.includes(`${courier}.${name}`))) {
+    await integrationState.resetForNewKeys(courier);
+  }
 
   if (result.changes.length) {
     // Field names only: the audit log must never hold a key
@@ -77,6 +95,7 @@ exports.saveCourierSettings = asynchandeler(async (req, res) => {
 exports.testCourierSettings = asynchandeler(async (req, res) => {
   const courier = sectionOr404(req.params.courier);
   const values = (await settings.getSettings(getTenantId()))[courier];
-  const result = await runSettingsTest(courier, values);
+  const result = await runSettingsTest(courier, values, { onAccountEvent: integrationState.accountEventHandler(courier) });
+  if (result.ok) await integrationState.recordSuccess(courier);
   return apiResponse.sendSuccess(res, statusCodes.OK, result.ok ? "Connection OK" : "Connection failed", result);
 });

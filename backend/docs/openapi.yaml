@@ -1345,13 +1345,14 @@ paths:
     patch:
       operationId: "patch__courier_settings_courier_"
       tags: ["courier"]
+      summary: "Save the store's courier keys (a new key resets the health)"
       security: [{ staffBearer: [] }]
       x-permission: "courier-merchant:edit"
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "courier", in: path, required: true, schema: { type: string } }
       requestBody:
-        content: { application/json: { schema: { type: object } } }
+        content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, apiKey: { type: string }, secretKey: { type: string } } } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
@@ -1361,6 +1362,7 @@ paths:
     get:
       operationId: "get__courier_settings_courier_"
       tags: ["courier"]
+      summary: "The store's courier connection: schema, masked values, health, capabilities"
       security: [{ staffBearer: [] }]
       x-permission: "courier-merchant:view"
       parameters:
@@ -1376,6 +1378,7 @@ paths:
     post:
       operationId: "post__courier_settings_courier_test"
       tags: ["courier"]
+      summary: "Test the saved keys through the Steadfast client (a paused key is not sent)"
       security: [{ staffBearer: [] }]
       x-permission: "courier-merchant:edit"
       x-rate-limit: ["courierTestLimiter"]

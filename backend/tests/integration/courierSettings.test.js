@@ -5,6 +5,8 @@ const { createUserIn, tokenFor } = require("../helpers/auth");
 const { tenantFactory } = require("../factories");
 const { resetRateLimitCounters } = require("../../src/middleware/rateLimit.middleware");
 const settings = require("../../src/settings/settings.service");
+const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
+const { steadfastProvider } = require("../../src/service/couriers/providers/steadfast/steadfastProvider");
 
 const STEADFAST = "https://portal.packzy.com";
 
@@ -129,5 +131,115 @@ describe("courier settings (/courier/settings/:courier)", () => {
 
   it("404s an unknown courier", async () => {
     await as().get("/courier/settings/redx").expect(404);
+  });
+  describe("health, capabilities and the key pause (S1 to S3)", () => {
+    const FRESH_HEALTH = {
+      authStatus: "unknown",
+      lastSuccessAt: null,
+      lastWebhookAt: null,
+      lastSignedWebhookAt: null,
+      pausedUntil: null,
+      pauseReason: null,
+      providerSuspended: null,
+    };
+    const save = () => as().patch("/courier/settings/steadfast").send(KEYS).expect(200);
+    const view = async (user = owner, slug = "couriershop") => (await as(user, slug).get("/courier/settings/steadfast").expect(200)).body.data;
+    const runTest = () => as().post("/courier/settings/steadfast/test").expect(200);
+    const consoleText = [];
+    let spies;
+    beforeEach(() => {
+      consoleText.length = 0;
+      spies = ["log", "warn", "error", "info"].map((m) => jest.spyOn(console, m).mockImplementation((...a) => consoleText.push(a.map(String).join(" "))));
+    });
+    afterEach(() => spies.forEach((spy) => spy.mockRestore()));
+    const expectNoKeys = (body) => {
+      const everything = JSON.stringify(body) + consoleText.join("\n");
+      expect(everything).not.toContain(KEYS.apiKey);
+      expect(everything).not.toContain(KEYS.secretKey);
+    };
+
+    it("S1 adds health, capabilities and the editable list without touching the old keys", async () => {
+      const data = await view();
+      expect(data.health).toEqual(FRESH_HEALTH);
+      expect(data.capabilities).toEqual(steadfastProvider.capabilities());
+      expect(data.editable).toEqual(["enabled", "apiKey", "secretKey"]);
+      expect(data.connected).toBe(false);
+      expect(data.schema.fields.map((f) => f.name)).toEqual(["enabled", "apiKey", "secretKey"]);
+    });
+
+    it("a successful test marks the connection ok", async () => {
+      await save();
+      nock(STEADFAST).get("/api/v1/get_balance").reply(200, { status: 200, current_balance: 1250 });
+      const res = await runTest();
+      expect(res.body.data).toEqual({ ok: true, detail: { current_balance: 1250 } });
+      const { health } = await view();
+      expect(health.authStatus).toBe("ok");
+      expect(health.lastSuccessAt).toEqual(expect.any(String));
+      expectNoKeys(res.body);
+    });
+
+    it("a 401 fails the connection, and new keys reset it", async () => {
+      await save();
+      nock(STEADFAST).get("/api/v1/get_balance").reply(401, { message: "nope" });
+      const res = await runTest();
+      expect(res.body.data).toMatchObject({ ok: false, reason: "AUTH_FAILED" });
+      expect(res.body.data.error).toContain("rejected the API key or secret key");
+      const { health } = await view();
+      expect(health).toMatchObject({ authStatus: "failed", pauseReason: "auth" });
+
+      const patched = await as().patch("/courier/settings/steadfast").send({ apiKey: "seller-api-key-0099" }).expect(200);
+      expect(patched.body.data.health.authStatus).toBe("unknown");
+      expect((await view()).health).toEqual(FRESH_HEALTH);
+      expectNoKeys(res.body);
+    });
+
+    it("a 403 marks the account restricted", async () => {
+      await save();
+      nock(STEADFAST).get("/api/v1/get_balance").reply(403, { message: "kyc" });
+      const res = await runTest();
+      expect(res.body.data).toMatchObject({ ok: false, reason: "RESTRICTED" });
+      expect((await view()).health.authStatus).toBe("restricted");
+    });
+
+    it("a locked-out key is never sent to Steadfast again", async () => {
+      await save();
+      nock(STEADFAST).get("/api/v1/get_balance").reply(429, {});
+      const first = await runTest();
+      expect(first.body.data).toMatchObject({ ok: false, reason: "RATE_LIMITED" });
+      const minutes = (new Date(first.body.data.retryAt).getTime() - Date.now()) / 60000;
+      expect(minutes).toBeGreaterThan(58);
+      expect(minutes).toBeLessThanOrEqual(60);
+
+      // No interceptor now: a request would fail as an unmatched call
+      const second = await runTest();
+      expect(second.body.data).toMatchObject({ ok: false, reason: "RATE_LIMITED" });
+      expect(nock.pendingMocks()).toEqual([]);
+
+      const { health } = await view();
+      expect(health.pauseReason).toBe("lockout");
+      expect(health.pausedUntil).toBe(first.body.data.retryAt);
+      expectNoKeys([first.body, second.body]);
+    });
+
+    it("shows a provider suspension and still tests, because reads continue", async () => {
+      await save();
+      const message = "Parcel booking is temporarily suspended.";
+      await createPauseStore().setProviderSuspension("steadfast", { message, at: new Date() });
+      expect((await view()).health.providerSuspended).toBe(message);
+
+      nock(STEADFAST).get("/api/v1/get_balance").reply(200, { status: 200, current_balance: 7 });
+      const res = await runTest();
+      expect(res.body.data).toEqual({ ok: true, detail: { current_balance: 7 } });
+    });
+
+    it("keeps one store's failed keys out of another store's health", async () => {
+      const other = await tenantFactory.create({ slug: "othershop" });
+      const otherOwner = await createUserIn(other, { owner: true });
+      await save();
+      nock(STEADFAST).get("/api/v1/get_balance").reply(401, {});
+      await runTest();
+      expect((await view()).health.authStatus).toBe("failed");
+      expect((await view(otherOwner, "othershop")).health).toEqual(FRESH_HEALTH);
+    });
   });
 });

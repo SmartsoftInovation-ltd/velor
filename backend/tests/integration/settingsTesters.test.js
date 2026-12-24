@@ -1,9 +1,11 @@
-jest.mock("axios", () => ({ get: jest.fn(), post: jest.fn() }));
+// The Steadfast client builds its own instance with axios.create, so only get/post are faked
+jest.mock("axios", () => Object.assign(jest.requireActual("axios"), { get: jest.fn(), post: jest.fn() }));
 jest.mock("nodemailer", () => ({ createTransport: jest.fn() }));
 jest.mock("sslcommerz-lts", () => jest.fn());
 jest.mock("cloudinary", () => ({ v2: { api: { ping: jest.fn() }, uploader: {}, url: jest.fn(), config: jest.fn() } }));
 
 const axios = require("axios");
+const nock = require("nock");
 const nodemailer = require("nodemailer");
 const SSLCommerzPayment = require("sslcommerz-lts");
 const cloudinary = require("cloudinary").v2;
@@ -14,6 +16,7 @@ const { setSettingsEnv } = require("../helpers/settings");
 const { signPlatformAccessToken } = require("../../src/utils/platformTokens");
 const Tenant = require("../../src/models/platform/tenant.model");
 const service = require("../../src/settings/settings.service");
+const { TEST_BASE_URL } = require("../fixtures/steadfast");
 
 describe("POST /platform/tenants/:id/settings/:section/test", () => {
   let app;
@@ -88,12 +91,14 @@ describe("POST /platform/tenants/:id/settings/:section/test", () => {
   });
 
   it("steadfast: reads the balance with the tenant keys", async () => {
-    await service.updateSection(tenant._id, "steadfast", { enabled: true, baseUrl: "https://sf.test/api/v1", apiKey: "ak", secretKey: "sk" });
-    axios.get.mockResolvedValue({ data: { status: 200, current_balance: 5 } });
+    await service.updateSection(tenant._id, "steadfast", { enabled: true, baseUrl: TEST_BASE_URL, apiKey: "ak", secretKey: "sk" });
+    const call = nock(new URL(TEST_BASE_URL).origin, { reqheaders: { "Api-Key": "ak", "Secret-Key": "sk" } })
+      .get("/api/v1/get_balance")
+      .reply(200, { status: 200, current_balance: 5 });
 
     const res = await test("couriers/steadfast").expect(200);
     expect(res.body.data).toEqual({ ok: true, detail: { current_balance: 5 } });
-    expect(axios.get).toHaveBeenCalledWith("https://sf.test/api/v1/get_balance", { headers: { "Api-Key": "ak", "Secret-Key": "sk" } });
+    expect(call.isDone()).toBe(true);
   });
 
   it("cloudinary: pings with the tenant credentials", async () => {
