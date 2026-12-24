@@ -13,6 +13,7 @@ const { scheduleAuditLogPurge } = require("./src/jobs/purgeAuditLogs.job");
 const { schedulePaymentReconcile } = require("./src/jobs/reconcilePayments.job");
 const { scheduleProviderProbe } = require("./src/jobs/courierProviderProbe.job");
 const { scheduleReconcileSweep } = require("./src/jobs/courierReconcileSweep.job");
+const { schedulePollScheduler } = require("./src/jobs/courierPollScheduler.job");
 const {
   startSettingsInvalidationListener,
 } = require("./src/settings/settings.service");
@@ -33,6 +34,7 @@ dbConnect()
     schedulePaymentReconcile();
     scheduleProviderProbe();
     scheduleReconcileSweep();
+    schedulePollScheduler();
     startSettingsInvalidationListener().catch((err) =>
       console.error("Settings invalidation listener failed:", err.message),
     );

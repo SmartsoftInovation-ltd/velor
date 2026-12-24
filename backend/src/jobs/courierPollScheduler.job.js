@@ -1,0 +1,102 @@
+"use strict";
+
+const cron = require("node-cron");
+const TenantSettings = require("../models/platform/tenantSettings.model");
+const Shipment = require("../models/shipment.model");
+const { runAsPlatform, runForTenant } = require("../tenancy/context");
+const { enqueueSync } = require("../queues/courier.queue");
+const { getState } = require("../service/couriers/courierIntegrationState.service");
+const { acquireCronLock } = require("./cronLock");
+
+// Every 5 minutes one replica (the lock) queues a sync for each shipment whose nextPollAt has
+// passed, per store with the courier v2 flag on. Only ids go into the queue; the worker reads
+// Steadfast. enqueueSync pushes nextPollAt 15 minutes out, so a down worker is not fed the
+// same shipment on every run.
+const LOCK_KEY = "p:courier:cron:poll";
+const LOCK_SECONDS = 240;
+const PROVIDER = "steadfast";
+
+// Whether a store may be asked now: keys not failed, account not restricted, no pause running.
+// Shared with the nightly job (Task 10).
+const callsAllowed = (state, now = new Date()) => {
+  if (!state) return true;
+  if (state.authStatus === "failed" || state.authStatus === "restricted") return false;
+  return !(state.pausedUntil && new Date(state.pausedUntil).getTime() > now.getTime());
+};
+
+// Stores that have Steadfast on and the v2 flag set. Read across stores, so as platform.
+const pollEligibleTenants = async () => {
+  const rows = await runAsPlatform(() =>
+    TenantSettings.find({ "data.steadfast.enabled": true, "data.steadfast.courierV2": true })
+      .select("tenantId")
+      .lean(),
+  );
+  return rows.map((r) => r.tenantId);
+};
+
+// The shipments of the current store that are due, earliest first. Active ones come first. A
+// cancelled parcel is not active, but its return is still polled, so it has its own lookup (and
+// its own partial index); both stay tenant-scoped through the plugin.
+const dueShipments = async (now, limit) => {
+  const active = await Shipment.find({ active: true, "sync.nextPollAt": { $lte: now } })
+    .sort({ "sync.nextPollAt": 1 })
+    .limit(limit)
+    .select("_id")
+    .lean();
+  if (active.length >= limit) return active;
+  const cancelled = await Shipment.find({ status: "cancelled", "sync.nextPollAt": { $lte: now } })
+    .sort({ "sync.nextPollAt": 1 })
+    .limit(limit - active.length)
+    .select("_id")
+    .lean();
+  return [...active, ...cancelled];
+};
+
+async function runPollScheduler({
+  now = new Date(),
+  redis,
+  enqueue = enqueueSync,
+  limit = Number(process.env.COURIER_POLL_BATCH) || 200,
+} = {}) {
+  if (!(await acquireCronLock(LOCK_KEY, LOCK_SECONDS, redis ? { redis } : undefined))) {
+    return { result: "locked", queued: 0, tenants: 0 };
+  }
+  let queued = 0;
+  let tenants = 0;
+  let ids = [];
+  try {
+    ids = await pollEligibleTenants();
+  } catch {
+    console.warn("[Courier:poll] failed");
+  }
+  for (const tenantId of ids) {
+    try {
+      const count = await runForTenant(tenantId, async () => {
+        if (!callsAllowed(await getState(PROVIDER), now)) return null;
+        let n = 0;
+        for (const shipment of await dueShipments(now, limit)) {
+          // enqueueSync reports a failed enqueue as false instead of throwing
+          if ((await enqueue(shipment, { delayMs: 0, now: () => now })) !== false) n += 1;
+        }
+        return n;
+      });
+      if (count === null) continue;
+      tenants += 1;
+      queued += count;
+    } catch {
+      // Fixed text only: the error could echo a connection string.
+      console.warn("[Courier:poll] tenant failed");
+    }
+  }
+  if (queued > 0) console.log(`[Courier:poll] queued ${queued}`);
+  return { result: "done", queued, tenants };
+}
+
+function schedulePollScheduler() {
+  const expr = process.env.COURIER_POLL_CRON || "*/5 * * * *";
+  if (expr === "off") return;
+  cron.schedule(expr, () => runPollScheduler(), { timezone: "Asia/Dhaka" });
+  console.log(`[Courier:poll] Scheduler registered — cron "${expr}"`);
+}
+
+module.exports = { LOCK_KEY, LOCK_SECONDS, callsAllowed, pollEligibleTenants, runPollScheduler, schedulePollScheduler };

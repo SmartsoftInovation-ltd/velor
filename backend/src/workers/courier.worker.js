@@ -22,6 +22,7 @@ const { onShutdown } = require("@/lib/gracefulShutdown");
 const { customError } = require("@/lib/CustomError");
 const Shipment = require("@/models/shipment.model");
 const shipmentService = require("@/service/couriers/shipment.service");
+const shipmentSync = require("@/service/couriers/shipmentSync.service");
 const bulkBooking = require("@/service/couriers/bulkBooking.service");
 
 // Boot sequence of the process. The dependencies are injectable so a test can run it
@@ -124,7 +125,45 @@ const processBulkChunkJob = async (
   }
 };
 
+const SYNC_FAILED_RETRY_MS = 15 * 60000;
+
+// One poll or webhook-triggered read. The job never retries (attempts 1): a coded or failed read
+// is already scheduled by syncShipment. A throw it did not handle (a settings read, Mongo) is
+// logged with fixed text and pushes nextPollAt like a failed read, so the scheduler does not
+// re-queue the shipment on every run. Only the result goes into the job's return value.
+const processSyncJob = async (job, { sync = shipmentSync.syncShipment, now = () => new Date() } = {}) => {
+  const { shipmentId, reason } = job.data;
+  try {
+    const { result } = await sync(shipmentId, { source: reason === "webhook" ? "webhook" : "poll" });
+    return { result };
+  } catch {
+    console.warn(`[Courier:sync] job failed shipment=${shipmentId}`);
+    try {
+      await Shipment.updateOne(
+        { _id: shipmentId },
+        { $inc: { "sync.failures": 1 }, $set: { "sync.nextPollAt": new Date(now().getTime() + SYNC_FAILED_RETRY_MS) } },
+      );
+    } catch {
+      console.warn(`[Courier:sync] reschedule failed shipment=${shipmentId}`);
+    }
+    return { result: "failed" };
+  }
+};
+
+// A background tracking fetch (H10). A failure only means the timeline stays as it was.
+const processTrackingJob = async (job, { refresh = shipmentSync.refreshTracking } = {}) => {
+  const { shipmentId } = job.data;
+  try {
+    return await refresh(shipmentId);
+  } catch {
+    console.warn(`[Courier:tracking] job failed shipment=${shipmentId}`);
+    return { result: "failed", eventsAdded: 0 };
+  }
+};
+
 const processCourierJob = (job) => {
+  if (job.name === "sync") return processSyncJob(job);
+  if (job.name === "tracking") return processTrackingJob(job);
   if (job.name === "reconcile") return processReconcileJob(job);
   if (job.name === "bulk-chunk") return processBulkChunkJob(job);
   return Promise.reject(new Error(`Unknown courier job ${job.name}`));
@@ -150,5 +189,5 @@ function startCourierWorker(options = {}) {
 }
 
 module.exports = {
-  bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob, processBulkChunkJob,
+  bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob, processBulkChunkJob, processSyncJob, processTrackingJob,
 };

@@ -267,7 +267,11 @@ const webhookHealthyNow = async (now) => {
 const syncShipment = async (id, { source = "poll", now = () => new Date(), webhookHealthy } = {}) => {
   const setPoll = (at, extra = {}) => Shipment.updateOne({ _id: id }, { $set: { "sync.nextPollAt": at, ...extra } });
   const skipUntilGap = async (polledAt) => {
-    await Shipment.updateOne({ _id: id }, { $max: { "sync.nextPollAt": new Date(ms(polledAt) + MIN_GAP_MS) } });
+    // A stopped shipment (nextPollAt null) stays stopped: $max alone would set a date over null
+    await Shipment.updateOne(
+      { _id: id, "sync.nextPollAt": { $ne: null } },
+      { $max: { "sync.nextPollAt": new Date(ms(polledAt) + MIN_GAP_MS) } },
+    );
   };
 
   const shipment = await Shipment.findById(id).lean();
@@ -339,7 +343,38 @@ const syncShipment = async (id, { source = "poll", now = () => new Date(), webho
   return { result: applied.result, shipment: (await Shipment.findById(id).lean()) ?? latest };
 };
 
+/**
+ * Fetches Steadfast's tracking rows for one shipment into its timeline (H10's background job).
+ * No status read and no 60 s slot: it only adds timeline rows. Returns
+ * { result: "done" | "skipped" | "deferred", eventsAdded }; notify only when something was added.
+ */
+const refreshTracking = async (id, { now = () => new Date() } = {}) => {
+  const shipment = await Shipment.findById(id).lean();
+  if (!shipment || !isRefreshable(shipment)) return { result: "skipped", eventsAdded: 0 };
+  let ctx;
+  let provider;
+  try {
+    ({ ctx, provider } = await shipmentService.loadContext());
+    await integrationState.assertCanCall(PROVIDER, { now: now() });
+  } catch (err) {
+    if (!(err instanceof customError) || typeof err.code !== "string") throw err;
+    return { result: "deferred", eventsAdded: 0 };
+  }
+  let rows;
+  try {
+    rows = await provider.getTracking(shipmentService.providerCtx(ctx, shipment._id), { invoice: shipment.invoice });
+  } catch (err) {
+    if (err instanceof customError && ACCOUNT_CODES.includes(err.code)) return { result: "deferred", eventsAdded: 0 };
+    throw err;
+  }
+  const eventsAdded = await insertEvents(trackingDocs(shipment, rows));
+  await Shipment.updateOne({ _id: shipment._id }, { $set: { "sync.trackingFetchedAt": now() } });
+  if (eventsAdded > 0) await shipmentService.notify(await Shipment.findById(shipment._id).lean());
+  return { result: "done", eventsAdded };
+};
+
 module.exports = {
+  refreshTracking,
   REFRESH_WINDOW_MS, MIN_GAP_MS, INTERVAL_MS, refreshKey, checkKey, takeSlot, releaseSlot, tooSoon,
   isStaleUpdate, nextPollAt, applyProviderStatus, syncShipment, refreshShipment,
 };

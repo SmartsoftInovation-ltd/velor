@@ -10,7 +10,7 @@ const { logAudit } = require("../service/audit.service");
 const shipmentService = require("../service/couriers/shipment.service");
 const bulkBooking = require("../service/couriers/bulkBooking.service");
 const { publicErrorCode, notEligible } = require("../service/couriers/courierErrors");
-const { toShipmentDto, toEventDto } = require("../service/couriers/shipmentDto");
+const { toShipmentDto, toEventDto, isRefreshable } = require("../service/couriers/shipmentDto");
 const { getProvider } = require("../service/couriers/providers");
 const shipmentSync = require("../service/couriers/shipmentSync.service");
 const shipmentQuery = require("../service/couriers/shipmentQuery.service");
@@ -20,6 +20,17 @@ const can = (req) => (moduleName, action) => hasPermission(req.user, moduleName,
 const dto = (req, shipment) => toShipmentDto(shipment, { provider: getProvider("steadfast"), can: can(req) });
 const actorOf = (req) => ({ id: req.user._id, name: req.user.name });
 const iso = (d) => (d ? new Date(d).toISOString() : null);
+
+const TRACKING_STALE_MS = 5 * 60000;
+
+// Required lazily: the queue module opens its Redis connection on load. Never throws.
+const enqueueTrackingSafely = async (shipment) => {
+  try {
+    await require("../queues/courier.queue").enqueueTracking(shipment);
+  } catch {
+    console.warn(`[Courier:queue] tracking enqueue failed shipment=${shipment?._id}`);
+  }
+};
 
 const UNKNOWN_MESSAGE = "Steadfast is slow to answer; we are checking the booking";
 
@@ -141,6 +152,11 @@ exports.listEvents = asynchandeler(async (req, res) => {
   const events = await shipmentService.listEvents(req.params.id);
   // One more read for the timestamp: the service returns the events only
   const shipment = await shipmentService.getShipment(req.params.id);
+  // A stale timeline is refreshed in the background; this request makes no Steadfast call
+  const fetchedAt = shipment.sync?.trackingFetchedAt;
+  if (isRefreshable(shipment) && (!fetchedAt || Date.now() - new Date(fetchedAt).getTime() > TRACKING_STALE_MS)) {
+    await enqueueTrackingSafely(shipment);
+  }
   return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment events", {
     items: events.map(toEventDto),
     trackingFetchedAt: shipment.sync?.trackingFetchedAt ? new Date(shipment.sync.trackingFetchedAt).toISOString() : null,

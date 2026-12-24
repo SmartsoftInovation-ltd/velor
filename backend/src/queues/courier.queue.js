@@ -94,7 +94,72 @@ const enqueueBulkChunks = async (batch, round) => {
   await runForTenant(tenantId, run);
 };
 
+// A sync job that was added claims the shipment for this long: the scheduler skips it until then,
+// so a worker that is down does not collect a new job per run (F11). The sync job itself
+// overwrites nextPollAt from the interval table.
+const SYNC_CLAIM_MS = 15 * 60000;
+
+// One sync per shipment and due minute: a webhook and a scheduled poll in the same minute make
+// one job. No ":" (BullMQ rejects it).
+const syncJobId = (shipmentId, dueAt) => `sync-${shipmentId}-${Math.floor(dueAt.getTime() / 60000)}`;
+
+/**
+ * Queues one sync of a shipment (the poll and webhooks share it). Best effort: a failure is
+ * logged with fixed text and reported as false, never thrown. On success nextPollAt moves
+ * 15 minutes out as a claim.
+ */
+const enqueueSync = async (shipment, { delayMs = 0, now = () => new Date(), reason = "poll" } = {}) => {
+  const tenantId = shipment?.tenantId || getTenantId();
+  const run = async () => {
+    const at = now();
+    const dueAt = new Date(at.getTime() + delayMs);
+    await courierQueue.add(
+      "sync",
+      { shipmentId: String(shipment._id), reason },
+      { jobId: syncJobId(shipment._id, dueAt), delay: delayMs },
+    );
+    await Shipment.updateOne(
+      { _id: shipment._id },
+      { $set: { "sync.nextPollAt": new Date(at.getTime() + delayMs + SYNC_CLAIM_MS) } },
+    );
+    return true;
+  };
+  try {
+    return await (tenantId ? runForTenant(tenantId, run) : run());
+  } catch (_) {
+    console.warn(`[Courier:queue] sync enqueue failed shipment=${shipment?._id}`);
+    return false;
+  }
+};
+
+// One tracking fetch per shipment and 5-minute slot
+const trackingJobId = (shipmentId, now) => `tracking-${shipmentId}-${Math.floor(now.getTime() / 300000)}`;
+
+/** Queues a tracking fetch (H10 asks for one without calling Steadfast itself). Best effort. */
+const enqueueTracking = async (shipment, { now = () => new Date() } = {}) => {
+  const tenantId = shipment?.tenantId || getTenantId();
+  const run = async () => {
+    await courierQueue.add(
+      "tracking",
+      { shipmentId: String(shipment._id) },
+      { jobId: trackingJobId(shipment._id, now()) },
+    );
+    return true;
+  };
+  try {
+    return await (tenantId ? runForTenant(tenantId, run) : run());
+  } catch (_) {
+    console.warn(`[Courier:queue] tracking enqueue failed shipment=${shipment?._id}`);
+    return false;
+  }
+};
+
 module.exports = {
+  SYNC_CLAIM_MS,
+  syncJobId,
+  enqueueSync,
+  trackingJobId,
+  enqueueTracking,
   courierQueue,
   COURIER_QUEUE_NAME,
   RECONCILE_DELAYS_MIN,

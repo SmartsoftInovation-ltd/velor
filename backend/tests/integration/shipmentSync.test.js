@@ -301,6 +301,19 @@ describe("applyProviderStatus guards and syncShipment", () => {
     expect((await load(id)).sync.nextPollAt.getTime()).toBe(polled.getTime() + MIN);
   });
 
+  it("7. the 60 s skip never revives a stopped shipment (nextPollAt null stays null)", async () => {
+    const polled = new Date(Date.now() - 10000);
+    const { id } = await make({ sync: { lastPolledAt: polled, nextPollAt: null } });
+    const r = await syncA(id);
+    expect(r.result).toBe("skipped");
+    expect(nock.pendingMocks()).toHaveLength(0);
+    expect((await load(id)).sync.nextPollAt ?? null).toBeNull();
+    // A shipment that is still scheduled keeps the later of its own time and the gap
+    const { id: id2 } = await make({ consignmentId: "1424199", sync: { lastPolledAt: polled, nextPollAt: new Date(Date.now() - MIN) } });
+    await syncA(id2);
+    expect((await load(id2)).sync.nextPollAt.getTime()).toBe(polled.getTime() + MIN);
+  });
+
   it("8. a paused store is deferred ten minutes with no HTTP", async () => {
     const { id } = await make();
     await inA(() => CourierIntegrationState.updateOne({ provider: "steadfast" }, { $set: { authStatus: "failed" } }, { upsert: true }));

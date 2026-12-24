@@ -171,6 +171,11 @@ shipmentSchema.index(
 shipmentSchema.index({ trackingCode: 1 });
 shipmentSchema.index({ status: 1, createdAt: -1 });
 shipmentSchema.index({ "sync.nextPollAt": 1 }, { partialFilterExpression: { active: true } });
+// A cancelled parcel is not active, yet its return is still polled: the poll scheduler reads it here
+shipmentSchema.index(
+  { status: 1, "sync.nextPollAt": 1 },
+  { name: "poll_cancelled", partialFilterExpression: { status: "cancelled" } },
+);
 // The reconcile sweeper reads across every store, so no tenantId bound applies. tenantId is last so the plugin leaves the index unprefixed (a prefixed one cannot serve
 // a query without a tenant bound). Partial, so only open bookings are in it.
 shipmentSchema.index(
