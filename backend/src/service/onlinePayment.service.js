@@ -8,6 +8,7 @@ const {
   queryTransaction,
 } = require("../integrations/sslcommerz");
 const { claimCouponUse, releaseCouponUse } = require("../utils/coupon.util");
+const { netOfReceived } = require("./returnedStock.service");
 const { bumpNsVersion } = require("../utils/cache.util");
 const { enqueueOrderNotifications } = require("./orderNotification.service");
 
@@ -194,7 +195,7 @@ const settlePayment = async (valId) => {
   // is no longer possible the money is still recorded, and staff decide.
   const releasedByPayment = ["failed", "cancelled"].includes(before.paymentStatus);
   if (releasedByPayment || before.orderStatus === "Cancelled") {
-    if (!(await retakeStock(before.items))) orderStatus = "Hold";
+    if (!(await retakeStock(await netOfReceived(before)))) orderStatus = "Hold";
     if (releasedByPayment && before.coupon) await claimCouponUse(before.coupon).catch(() => {});
   }
 
@@ -219,7 +220,7 @@ const releasePayment = async (order, status, record) => {
   if (!before) return false;
 
   // A staff cancel already put the stock back (but not the coupon use)
-  if (before.orderStatus !== "Cancelled") await restoreStock(before.items);
+  if (before.orderStatus !== "Cancelled") await restoreStock(await netOfReceived(before));
   if (before.coupon) await releaseCouponUse(before.coupon);
   return true;
 };

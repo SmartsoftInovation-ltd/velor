@@ -262,6 +262,18 @@ describe("H17 returns list, H16 receive and the no-double-restock guard", () => 
     expect(await variantNow()).toMatchObject({ stockVariant: 7 });
   });
 
+  it("7d. an unpaid online order given up by the payment service restores only the net quantity", async () => {
+    const { releasePayment } = require("../../src/service/onlinePayment.service");
+    const unpaid = await inA(() => Order.create({
+      totalAmount: 1000, finalAmount: 1060, paymentMethod: "sslcommerz", paymentStatus: "Pending", orderStatus: "Pending",
+      invoiceId: "SL-PAY1", shippingInfo: { fullName: "R", phone: "01712345678", address: "Dhaka" },
+      items: [{ name: "T-Shirt L", quantity: 2, product: shirt._id, variant: variant._id }],
+    }));
+    await inA(() => CourierReturn.create({ orderId: unpaid._id, product: shirt._id, variant: variant._id, receivedQuantity: 1, courierName: "steadfast" }));
+    expect(await inA(() => releasePayment(unpaid, "failed", {}))).toBe(true);
+    expect(await variantNow()).toMatchObject({ stockVariant: 8, totalSales: 2 });
+  });
+
   it("8. an order with no CourierReturn rows is cancelled and deleted as before", async () => {
     await asA().put(`/order/order-update/${order._id}`).send({ orderStatus: "Cancelled" }).expect(200);
     expect(await variantNow()).toMatchObject({ stockVariant: 9, totalSales: 1 });

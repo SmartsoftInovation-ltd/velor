@@ -34,6 +34,9 @@ courierReturnSchema.index(
   { unique: true, partialFilterExpression: { shipment: { $type: "objectId" } } },
 );
 
+// Cancel, un-cancel and delete of an order read its returns by orderId
+courierReturnSchema.index({ orderId: 1 });
+
 courierReturnSchema.plugin(tenantPlugin);
 const CourierReturn =
   mongoose.models.CourierReturn ||

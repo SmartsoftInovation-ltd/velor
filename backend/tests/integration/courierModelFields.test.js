@@ -62,6 +62,10 @@ describe("Order.courier and CourierReturn additive fields", () => {
     expect(tracking[1].partialFilterExpression).toEqual({ "courier.trackingId": { $type: "string" } });
   });
 
+  it("indexes CourierReturn by order (cancel, un-cancel and delete read it)", () => {
+    expect(findIndex(CourierReturn, { tenantId: 1, orderId: 1 })).toBeDefined();
+  });
+
   describe("CourierReturn", () => {
     const row = (extra = {}) => ({ orderId: oid(), product: oid(), receivedQuantity: 1, ...extra });
 
