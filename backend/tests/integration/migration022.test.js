@@ -89,6 +89,14 @@ describe("migration 022-backfill-steadfast-shipments", () => {
     expect(events[0]).toMatchObject({ type: "note", source: "system", text: "Imported from the old courier screen" });
   });
 
+  it("1b. an empty courier.status falls back to the raw consignment status, not exception", async () => {
+    const order = await rawOrder(A, {
+      courier: { name: "Steadfast", trackingId: "T-E", status: "", shipmentId: null, rawResponse: { consignment: { status: "delivered" } } },
+    });
+    await run();
+    expect(await inA(() => Shipment.findOne({ order: order._id }).lean())).toMatchObject({ status: "delivered", providerStatus: "delivered" });
+  });
+
   it("2. a re-run creates nothing: the linked orders are counted under exists", async () => {
     await rawOrder(A);
     await rawOrder(A, { courier: { name: "Steadfast", trackingId: "TRK-2", status: "delivered", shipmentId: null } });
@@ -142,7 +150,8 @@ describe("migration 022-backfill-steadfast-shipments", () => {
     expect(await inB(() => Shipment.countDocuments({}))).toBe(0);
     expect((await run(B)).created).toBe(1);
     expect(await inA(() => Shipment.countDocuments({}))).toBe(1);
-    expect(result.down).toMatch(/legacy/);
+    expect(result.down).toMatch(/source: "legacy"/);
+    expect(result.down).toMatch(/ShipmentEvents/);
   });
 
   it("5. the backfilled orders hold the booking lock and the poll scheduler picks them up", async () => {

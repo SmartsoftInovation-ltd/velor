@@ -633,7 +633,9 @@ exports.deleteOrder = asynchandeler(async (req, res) => {
 
   // R16: a parcel still with the courier keeps its order. A delivered one is over, a failed or
   // cancelled one never left, so those do not block.
-  if (await Shipment.exists({ order: id, active: true, status: { $nin: Shipment.FINAL_STATUSES } })) {
+  // Only a courierV2 store keeps its shipments in step; elsewhere a backfilled legacy shipment is never updated
+  const v2 = (await require("../settings/settings.service").getFeatures(getTenantId())).courierV2;
+  if (v2 && (await Shipment.exists({ order: id, active: true, status: { $nin: Shipment.FINAL_STATUSES } }))) {
     throw new customError(
       "This order has a live Steadfast shipment. Cancel or finish it with Steadfast first.",
       statusCodes.CONFLICT,

@@ -546,6 +546,19 @@ describe("/shipments routes (H1, H2, H3, H9, H10, H11, H13)", () => {
       expect((await del(transit._id)).status).toBe(409);
     });
 
+    it("7b. a store without courierV2 can delete an order whose legacy shipment is in transit; flipping the flag on blocks it", async () => {
+      await connect(A, { courierV2: false });
+      const order = await newOrder({ invoiceId: "SL-LEGACYOFF1" });
+      await rawShipment(order, "in_transit", { source: "legacy" });
+      const kept = await newOrder({ invoiceId: "SL-LEGACYON01" });
+      await rawShipment(kept, "in_transit", { source: "legacy" });
+      await del(order._id).expect(200);
+      await connect(A, { courierV2: true });
+      const res = await del(kept._id);
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("SHIPMENT_EXISTS");
+    });
+
     it("8. H9 says orderDeleted false normally and true for an orphan; lists never carry it", async () => {
       const order = await newOrder({ invoiceId: "SL-ORPHAN001" });
       const booked = await bookOk(order._id);

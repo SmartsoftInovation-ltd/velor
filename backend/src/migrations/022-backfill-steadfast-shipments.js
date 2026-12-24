@@ -8,7 +8,7 @@ const { computeCodAmount } = require("../service/couriers/providers/steadfast/st
 const BATCH = 500;
 const NOTE = "Imported from the old courier screen";
 const DOWN =
-  "Delete the Shipments with source legacy created by this run and $unset order.courier.shipmentId / consignmentId on those orders";
+  "Delete the Shipments with source: \"legacy\" (only this migration writes it) and their ShipmentEvents, then $unset order.courier.shipmentId / consignmentId on those orders";
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 const validDate = (value) => {
@@ -68,7 +68,7 @@ const backfill = async ({ now = new Date() } = {}) => {
     }
 
     const raw = order.courier.rawResponse?.consignment ?? {};
-    const mapped = mapStatus(order.courier.status ?? raw.status ?? "in_review");
+    const mapped = mapStatus(text(order.courier.status) || text(raw.status) || "in_review");
     const consignmentId = raw.consignment_id != null ? String(raw.consignment_id) : null;
 
     let shipment;

@@ -29,6 +29,7 @@ exports.updateSection = (sectionKey) =>
     const tenant = await findTenant(req.params.tenantId);
     const result = await settings.updateSection(tenant._id, sectionKey, req.body, {
       updatedBy: req.platformUser._id,
+      uniqueKey: true,
     });
 
     if (result.changes.length) {

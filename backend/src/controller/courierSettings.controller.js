@@ -2,7 +2,7 @@ const { asynchandeler } = require("../lib/asyncHandeler");
 const { apiResponse } = require("../utils/apiResponse");
 const { customError } = require("../lib/CustomError");
 const { statusCodes } = require("../constant/constant");
-const { getTenantId, runAsPlatform } = require("../tenancy/context");
+const { getTenantId } = require("../tenancy/context");
 const TenantSettings = require("../models/platform/tenantSettings.model");
 const settings = require("../settings/settings.service");
 const { SECTIONS } = require("../settings/definitions");
@@ -72,32 +72,13 @@ exports.getCourierSettings = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.OK, "Courier settings", await viewOf(courier, req));
 });
 
-// R7: one Steadfast key connects one store. The store keeps only a one-way fingerprint of its key
-// (`keyHash`, an internal setting): never shown, never logged, and the 409 does not say who holds it.
-const keyUsedElsewhere = (courier, hash, tenantId) =>
-  runAsPlatform(() => TenantSettings.exists({ [`data.${courier}.keyHash`]: hash, tenantId: { $ne: tenantId } }));
-
-// The fingerprint a save of `apiKey` must store: a new hash, null to clear it, undefined to leave it
-const keyHashFor = async (courier, body, tenantId) => {
-  if (!SECTIONS[courier].fields.keyHash) return undefined;
-  if (body?.apiKey === null) return null;
-  // An empty or non-string key is left for the settings validation to refuse (400)
-  if (typeof body?.apiKey !== "string" || body.apiKey === "") return undefined;
-  const hash = keyFingerprint(body.apiKey);
-  if (await keyUsedElsewhere(courier, hash, tenantId)) {
-    throw new customError("These Steadfast keys are already connected to another store.", statusCodes.CONFLICT, "COURIER_KEY_IN_USE");
-  }
-  return hash;
-};
-
 // @desc  Save the store's courier keys. Secrets are never sent back.
 exports.saveCourierSettings = asynchandeler(async (req, res) => {
   const courier = sectionOr404(req.params.courier);
-  const keyHash = await keyHashFor(courier, req.body, getTenantId());
   const result = await settings.updateSection(getTenantId(), courier, req.body, {
     allowedFields: ownerFields(courier),
     updatedBy: req.user?._id || null,
-    internalValues: keyHash === undefined ? {} : { keyHash },
+    uniqueKey: true,
   });
 
   // The old failure belonged to the old keys
@@ -129,7 +110,7 @@ const stampKeyHash = async (courier, apiKey) => {
     const tenantId = getTenantId();
     const hash = keyFingerprint(apiKey);
     const stored = await TenantSettings.findOne({ tenantId }).select(`data.${courier}.keyHash`).lean();
-    if (stored?.data?.[courier]?.keyHash === hash || (await keyUsedElsewhere(courier, hash, tenantId))) return;
+    if (stored?.data?.[courier]?.keyHash === hash || (await settings.keyUsedElsewhere(courier, hash, tenantId))) return;
     await settings.updateSection(tenantId, courier, {}, { internalValues: { keyHash: hash } });
   } catch {
     console.warn("[Courier:settings] key fingerprint not stored");

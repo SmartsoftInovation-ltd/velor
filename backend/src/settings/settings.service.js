@@ -5,6 +5,7 @@ const { SECTIONS } = require("./definitions");
 const { storeSecret, readSecret, hasSecret, maskSecret } = require("./secret");
 const { customError } = require("../lib/CustomError");
 const { statusCodes } = require("../constant/constant");
+const { runAsPlatform } = require("../tenancy/context");
 
 const INVALIDATION_CHANNEL = "tenant-settings:invalidate";
 const CACHE_TTL_MS = Number(process.env.SETTINGS_CACHE_TTL_MS) || 60_000;
@@ -187,11 +188,29 @@ const getFeatures = async (tenantId) => {
   };
 };
 
+// R7: one Steadfast key connects one store. Sections with an internal keyHash keep a one-way
+// fingerprint of apiKey; every writer (seller, platform) goes through updateSection, so it stays right.
+const keyUsedElsewhere = (sectionKey, hash, tenantId) =>
+  runAsPlatform(() => TenantSettings.exists({ [`data.${sectionKey}.keyHash`]: hash, tenantId: { $ne: tenantId } }));
+
+// `enforce`: API writers refuse a key another store holds; the hash is derived on every write regardless.
+// undefined: apiKey not in the patch; null: cleared; string: the new fingerprint (409 if another store has it)
+const keyHashFor = async (definition, sectionKey, values, tenantId, enforce) => {
+  if (!definition.fields.keyHash || !("apiKey" in values)) return undefined;
+  if (values.apiKey === null || values.apiKey === "") return null;
+  const { keyFingerprint } = require("../service/couriers/courierPauseStore");
+  const hash = keyFingerprint(values.apiKey);
+  if (enforce && (await keyUsedElsewhere(sectionKey, hash, tenantId))) {
+    throw new customError("These Steadfast keys are already connected to another store.", statusCodes.CONFLICT, "COURIER_KEY_IN_USE");
+  }
+  return hash;
+};
+
 /**
  * Applies a partial update to one section.
  * Omitted fields keep their value; null resets a field (clears a secret).
  */
-const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updatedBy = null, allowReadOnly = false, internalValues = {} } = {}) => {
+const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updatedBy = null, allowReadOnly = false, internalValues = {}, uniqueKey = false } = {}) => {
   const definition = sectionOr404(sectionKey);
 
   if (allowedFields) {
@@ -239,7 +258,9 @@ const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updat
 
   // Code-written fields (field.internal): never from a client patch, never listed in `changes`
   let internalChanged = false;
-  for (const [name, value] of Object.entries(internalValues)) {
+  const derived = await keyHashFor(definition, sectionKey, values, tenantId, uniqueKey);
+  const internal = derived === undefined ? internalValues : { ...internalValues, keyHash: derived };
+  for (const [name, value] of Object.entries(internal)) {
     if (!definition.fields[name]?.internal) throw new Error(`${sectionKey}.${name} is not an internal field`);
     if (value === null) {
       if (name in next) {
@@ -303,6 +324,7 @@ module.exports = {
   getSettingsVersion,
   updateSection,
   getWebhookUrls,
+  keyUsedElsewhere,
   featureNotConfigured,
   clearSettingsCache,
   invalidateSettingsCache,

@@ -108,4 +108,27 @@ describe("platform tenant settings API", () => {
     const res = await request(app).get(url("/webhooks")).set(supportAuth).expect(200);
     expect(res.body.data.pathao).toBe(`https://api.example.test/api/v1/hooks/pathao/${tenant.webhookKey}`);
   });
+
+  it("R7: a platform key change updates keyHash, a key another store uses is 409, clearing the key clears it", async () => {
+    const TenantSettings = require("../../src/models/platform/tenantSettings.model");
+    const { keyFingerprint } = require("../../src/service/couriers/courierPauseStore");
+    const other = await Tenant.create({ name: "Other", slug: "othershop", status: "active" });
+    const hashOf = async (t) => (await TenantSettings.findOne({ tenantId: t._id }).lean())?.data?.steadfast?.keyHash;
+    const patch = (t, body) => request(app).patch(`/api/v1/platform/tenants/${t._id}/settings/couriers/steadfast`).set(adminAuth).send(body);
+
+    await patch(tenant, { apiKey: "plat-key-0000001", secretKey: "plat-secret-01" }).expect(200);
+    expect(await hashOf(tenant)).toBe(keyFingerprint("plat-key-0000001"));
+    await patch(tenant, { apiKey: "plat-key-0000002" }).expect(200);
+    expect(await hashOf(tenant)).toBe(keyFingerprint("plat-key-0000002"));
+
+    const clash = await patch(other, { apiKey: "plat-key-0000002", secretKey: "plat-secret-02" });
+    expect(clash.status).toBe(409);
+    expect(clash.body.code).toBe("COURIER_KEY_IN_USE");
+    expect(JSON.stringify(clash.body)).not.toContain("pizzashop");
+    expect(await hashOf(other)).toBeUndefined();
+
+    await patch(tenant, { apiKey: null, enabled: false }).expect(200);
+    expect(await hashOf(tenant)).toBeUndefined();
+    await patch(other, { apiKey: "plat-key-0000002", secretKey: "plat-secret-02" }).expect(200);
+  });
 });
