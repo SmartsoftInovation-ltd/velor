@@ -25,6 +25,7 @@ type Props = {
 const POLL_MS = 2000;
 const LIVE: BatchStatus[] = ["queued", "running"];
 const isLive = (status?: BatchStatus) => LIVE.includes(status ?? "queued");
+const toastIdOf = (batchId: string) => `bulk-${batchId}`;
 
 const PRIMARY = "shine inline-flex h-9 items-center gap-2 rounded bg-accent-500 px-3 text-sm font-semibold text-white transition-[color,background-color,transform] hover:bg-accent-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100";
 const SOFT = "shine inline-flex h-9 items-center gap-2 rounded border border-accent-100 bg-accent-50 px-3 text-sm font-semibold text-accent-600 transition-[color,background-color,transform] hover:bg-accent-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400";
@@ -77,10 +78,26 @@ export default function BulkProgressModal({ batchId, onClose, onReopen }: Props)
     };
   }, []);
 
+  // Opened again (from the toast or any other path): the "booking continues" toast is no longer needed
+  useEffect(() => {
+    toast.dismiss(toastIdOf(batchId));
+  }, [batchId]);
+
   const close = useCallback(() => {
     const b = queryClient.getQueryData<BatchView>(ck.batch(batchId));
     if (b && isLive(b.status)) {
-      const id = `bulk-${batchId}`;
+      const id = toastIdOf(batchId);
+      // The socket keeps patching the cached batch after the modal is gone; clear the toast once it finishes
+      const hash = queryClient.getQueryCache().find({ queryKey: ck.batch(batchId), exact: true })?.queryHash;
+      const stop = queryClient.getQueryCache().subscribe((event) => {
+        if (event.query.queryHash !== hash) return;
+        const data = event.query.state.data as BatchView | undefined;
+        if (event.type === "removed" || (data && !isLive(data.status))) {
+          stop();
+          toast.dismiss(id);
+        }
+      });
+      const dismiss = (toastId: string) => { stop(); toast.dismiss(toastId); };
       toast((t) => (
         <span className="flex items-center gap-3 text-sm text-gray-800">
           Booking {b.total} orders…
@@ -88,12 +105,12 @@ export default function BulkProgressModal({ batchId, onClose, onReopen }: Props)
             <button
               type="button"
               className="font-semibold text-accent-600 underline-offset-2 hover:underline"
-              onClick={() => { toast.dismiss(t.id); onReopen(); }}
+              onClick={() => { dismiss(t.id); onReopen(); }}
             >
               View
             </button>
           ) : null}
-          <button type="button" className="text-gray-500 hover:text-gray-800" onClick={() => toast.dismiss(t.id)}>
+          <button type="button" className="text-gray-500 hover:text-gray-800" onClick={() => dismiss(t.id)}>
             Dismiss
           </button>
         </span>
@@ -127,13 +144,16 @@ function Progress({ batchId, titleId }: { batchId: string; titleId: string }) {
   const { data: b, error, isLoading, refetch } = useQuery({
     queryKey: ck.batch(batchId),
     queryFn: () => courierApi.batch(batchId),
-    refetchInterval: (q) => (isLive(q.state.data?.status) ? POLL_MS : false),
+    // no data yet (a 404 or a failed first load) is not "live": Try again refetches by hand
+    refetchInterval: (q) => (q.state.data && isLive(q.state.data.status) ? POLL_MS : false),
   });
 
   const status = b?.status;
   useEffect(() => {
     const current = queryClient.getQueryData<BatchView>(ck.batch(batchId));
     if (current && status) setAnnouncement(announcementOf(current));
+    // a retry refusal (e.g. BATCH_RUNNING) is stale once the batch moves on
+    setProblem(null);
   }, [status, batchId, queryClient]);
 
   const retry = useMutation({

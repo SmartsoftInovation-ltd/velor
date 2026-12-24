@@ -301,10 +301,47 @@ describe("BulkProgressModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("says the batch was not found on a 404", async () => {
+  it("says the batch was not found on a 404, can be closed, and does not poll", async () => {
     api.batch.mockRejectedValue(axiosError(404, "NOT_FOUND"));
-    setup();
+    const { user, onClose } = setup();
     expect(await screen.findByText("Batch not found")).toBeInTheDocument();
+    await tick(6000);
+    expect(api.batch).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(toastFn).not.toHaveBeenCalled();
+  });
+
+  it("does not poll after a failed first load", async () => {
+    api.batch.mockRejectedValue(axiosError(500, null));
+    setup();
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    await tick(6000);
+    expect(api.batch).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the booking toast when the modal opens again for the same batch", async () => {
+    api.batch.mockResolvedValue(batch());
+    setup();
+    await screen.findByRole("progressbar");
+    expect(toast.dismiss).toHaveBeenCalledWith(`bulk-${ID}`);
+  });
+
+  it("clears the booking toast once the batch finishes after the modal closed", async () => {
+    api.batch.mockResolvedValue(batch());
+    const { user, qc } = setup(vi.fn());
+    await screen.findByRole("progressbar");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    vi.mocked(toast.dismiss).mockClear();
+
+    act(() => {
+      qc.setQueryData<BatchView>(ck.batch(ID), (old) => old && { ...old, counts: { ...old.counts, booked: 90, pending: 22 } });
+    });
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    act(() => {
+      qc.setQueryData<BatchView>(ck.batch(ID), (old) => old && { ...old, status: "completed_with_errors" });
+    });
+    expect(toast.dismiss).toHaveBeenCalledWith(`bulk-${ID}`);
   });
 
   it("offers Try again when loading fails", async () => {
