@@ -7,6 +7,8 @@ const ReadyToShip = lazy(() => import("../pages/Courier/ReadyToShip"));
 const Shipments = lazy(() => import("../pages/Courier/Shipments"));
 const NeedsAttention = lazy(() => import("../pages/Courier/NeedsAttention"));
 const Returns = lazy(() => import("../pages/Courier/Returns"));
+const Overview = lazy(() => import("../pages/Courier/Overview"));
+const Payouts = lazy(() => import("../pages/Courier/Payouts"));
 const CourierSettingsPage = lazy(() => import("../pages/Courier/CourierSettingsPage"));
 
 // Steadfast v2 screens: each needs the courierV2 flag and its own permission.
@@ -43,6 +45,22 @@ export const courierV2Routes = (
       element={
         <ProtectedRoute module="courier-return" action="view">
           <FeatureGate feature="courierV2" label="Steadfast shipping"><Returns /></FeatureGate>
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/courier/overview"
+      element={
+        <ProtectedRoute module="courier-delivery" action="view">
+          <FeatureGate feature="courierV2" label="Steadfast shipping"><Overview /></FeatureGate>
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/courier/payouts"
+      element={
+        <ProtectedRoute module="courier-delivery" action="view">
+          <FeatureGate feature="courierV2" label="Steadfast shipping"><Payouts /></FeatureGate>
         </ProtectedRoute>
       }
     />
