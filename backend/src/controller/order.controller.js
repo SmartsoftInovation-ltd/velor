@@ -11,7 +11,8 @@ const { apiResponse } = require("../utils/apiResponse");
 const { asynchandeler } = require("../lib/asyncHandeler");
 const { customError } = require("../lib/CustomError");
 const { v4: uuidv4 } = require("uuid");
-const { startPayment, restoreStock, retakeStock } = require("../service/onlinePayment.service");
+const { startPayment, restoreStock } = require("../service/onlinePayment.service");
+const { changeOrderStatus } = require("../service/orderStatus.service");
 const { getGeneralConfig } = require("../integrations/config");
 const cartModel = require("../models/cart.model");
 const Variant = require("../models/variant.model");
@@ -23,7 +24,6 @@ const { emitToTenant } = require("../socket/socket");
 const { getTenantId } = require("../tenancy/context");
 const { statusCodes } = require("../constant/constant");
 const { logAudit } = require("@/service/audit.service");
-const { editShipping } = require("../utils/shippingInfo.util");
 
 // applyDeliveryCharge
 const applyDeliveryCharge = async (deliveryChargeID) => {
@@ -522,38 +522,11 @@ exports.updateOrder = asynchandeler(async (req, res) => {
     throw new customError("Order not found", statusCodes.NOT_FOUND);
   }
 
-  // A cancelled order's goods go back on the shelf and stop counting as sold
-  // (totalSales); a delivered order's goods left with the customer, so its
-  // stock stays as it is. Only the move into or out of "Cancelled" touches
-  // stock, so cancelling twice gives nothing back twice, and an order brought
-  // back from "Cancelled" takes its stock again (refused if it is gone).
-  // A line takes stock from its variant when it has one, otherwise its product,
-  // the same as checkout took it.
-  const wasCancelled = singleOrder.orderStatus === "Cancelled";
-  if (orderStatus === "Cancelled" && !wasCancelled) {
-    await restoreStock(singleOrder.items);
-  } else if (orderStatus && orderStatus !== "Cancelled" && wasCancelled) {
-    if (!(await retakeStock(singleOrder.items))) {
-      throw new customError(
-        "Not enough stock left to bring this order back",
-        statusCodes.CONFLICT,
-      );
-    }
-  }
-
-  // Update order fields. Either may come alone: the status picker sends only
-  // the status, the Edit form only the shipping details.
-  const previousStatus = singleOrder.orderStatus;
-  const previousShipping = singleOrder.shippingInfo?.toObject?.() ?? singleOrder.shippingInfo ?? {};
-  if (orderStatus) singleOrder.orderStatus = orderStatus;
-  singleOrder.followUp = req.user?._id || null;
-  if (shippingInfo !== undefined) {
-    singleOrder.shippingInfo = editShipping(previousShipping, shippingInfo);
-    singleOrder.orderType = "complete";
-    singleOrder.isAutoPlaced = false;
-  }
-
-  await singleOrder.save();
+  // Stock moves, the status and the shipping edit live in orderStatus.service
+  const { previousStatus, previousShipping } = await changeOrderStatus(singleOrder, orderStatus, {
+    actorId: req.user?._id || null,
+    shippingInfo,
+  });
 
   if (orderStatus) {
     logAudit({
