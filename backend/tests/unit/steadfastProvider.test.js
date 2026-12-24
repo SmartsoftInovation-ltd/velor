@@ -106,6 +106,23 @@ describe("SteadfastProvider.book", () => {
   });
 });
 
+describe("SteadfastProvider ctx hooks", () => {
+  it("8. passes onCall and onAccountEvent from ctx to the client", async () => {
+    const pauseStore = createPauseStore({ redis: cache });
+    const p = new SteadfastProvider({
+      clientFactory: (o) => createSteadfastClient({ ...o, pauseStore, sleep: async () => {}, random: () => 0 }),
+    });
+    const onCall = jest.fn();
+    const onAccountEvent = jest.fn();
+    orderNock(401, loadFixture("create_order.401").body);
+    const err = await rejection(p.book({ ...ctx, onCall, onAccountEvent }, input()));
+    expect(err.code || err.errorCode).toBe("COURIER_AUTH_FAILED");
+    expect(onAccountEvent).toHaveBeenCalledWith({ type: "auth_failed" });
+    expect(onCall).toHaveBeenCalledTimes(1);
+    expect(onCall.mock.calls[0][0]).toMatchObject({ operation: "create_order", httpStatus: 401 });
+  });
+});
+
 describe("SteadfastProvider.bookMany", () => {
   const bulkInputs = () => [
     input({ invoice: "SL-0001" }),

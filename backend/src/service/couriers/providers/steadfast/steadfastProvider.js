@@ -90,6 +90,8 @@ class SteadfastProvider extends CourierProvider {
       apiKey: ctx.credentials?.apiKey,
       secretKey: ctx.credentials?.secretKey,
       shipmentId: ctx.shipmentId ?? null,
+      onAccountEvent: ctx.onAccountEvent ?? null,
+      onCall: ctx.onCall ?? null,
     });
   }
 

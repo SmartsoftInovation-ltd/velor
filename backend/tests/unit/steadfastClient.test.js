@@ -435,3 +435,68 @@ describe("steadfastClient", () => {
     expect(err2.code).toBe("COURIER_AUTH_FAILED");
   });
 });
+
+describe("steadfastClient onCall hook", () => {
+  it("hook 1. reports a create_order success once, without headers or keys", async () => {
+    const onCall = jest.fn();
+    const req = fx("create_order.request").body;
+    nock(HOST).post(`${P}/create_order`).reply(200, fx("create_order.success").body);
+    await build({ onCall }).createOrder(req);
+    expect(onCall).toHaveBeenCalledTimes(1);
+    const entry = onCall.mock.calls[0][0];
+    expect(entry).toMatchObject({
+      provider: "steadfast",
+      operation: "create_order",
+      method: "POST",
+      path: "/create_order",
+      httpStatus: 200,
+      ok: true,
+      attempt: 1,
+      errorCode: null,
+      params: null,
+    });
+    expect(entry.request).toEqual(req);
+    expect(entry.response.consignment.consignment_id).toBe(1424107);
+    expect(typeof entry.durationMs).toBe("number");
+    const json = JSON.stringify(entry);
+    expect(json).not.toContain(TEST_KEYS.apiKey);
+    expect(json).not.toContain(TEST_KEYS.secretKey);
+    expect(json).not.toMatch(/api-key|secret-key/i);
+  });
+
+  it("hook 2. reports every attempt of a retried read", async () => {
+    const onCall = jest.fn();
+    nock(HOST).get(`${P}/get_balance`).times(2).reply(502, { message: "Bad Gateway" });
+    nock(HOST).get(`${P}/get_balance`).reply(200, fx("balance").body);
+    await build({ onCall }).getBalance();
+    expect(onCall.mock.calls.map(([e]) => e.attempt)).toEqual([1, 2, 3]);
+    expect(onCall.mock.calls.map(([e]) => e.httpStatus)).toEqual([502, 502, 200]);
+  });
+
+  it("hook 3. reports a 401 before the rejection", async () => {
+    const onCall = jest.fn();
+    nock(HOST).post(`${P}/create_order`).reply(401, fx("create_order.401").body);
+    const err = await rejection(build({ onCall }).createOrder(fx("create_order.request").body));
+    expect(err.code || err.errorCode).toBe("COURIER_AUTH_FAILED");
+    expect(onCall).toHaveBeenCalledTimes(1);
+    expect(onCall.mock.calls[0][0]).toMatchObject({ httpStatus: 401, errorCode: "COURIER_AUTH_FAILED", ok: false });
+  });
+
+  it("hook 4. a paused key stops before HTTP and reports nothing", async () => {
+    const onCall = jest.fn();
+    const client = build({ onCall });
+    await pauseStore.setKeyPause("steadfast", client.keyHash, { reason: "lockout", until: new Date(T + 60000) });
+    await rejection(client.getBalance());
+    expect(onCall).not.toHaveBeenCalled();
+  });
+
+  it("hook 5. a throwing hook does not change the result", async () => {
+    const onCall = jest.fn(async () => {
+      throw new Error("boom");
+    });
+    nock(HOST).get(`${P}/get_balance`).reply(200, fx("balance").body);
+    const env = await build({ onCall }).getBalance();
+    expect(env.ok).toBe(true);
+    expect(onCall).toHaveBeenCalledTimes(1);
+  });
+});

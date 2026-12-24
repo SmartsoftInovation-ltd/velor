@@ -35,6 +35,7 @@ function createSteadfastClient({
   pauseStore,
   rateLimiter = createRateLimiter(),
   onAccountEvent = null,
+  onCall = null,
   timeouts = {
     read: Number(process.env.COURIER_HTTP_READ_TIMEOUT_MS) || 15000,
     write: Number(process.env.COURIER_HTTP_WRITE_TIMEOUT_MS) || 30000,
@@ -67,6 +68,16 @@ function createSteadfastClient({
     if (!onAccountEvent) return;
     try {
       await onAccountEvent(event);
+    } catch {
+      // ignored on purpose
+    }
+  }
+
+  // Same rule for the call observer: it only watches, so it can never change the outcome.
+  async function observe(entry) {
+    if (!onCall) return;
+    try {
+      await onCall(entry);
     } catch {
       // ignored on purpose
     }
@@ -113,6 +124,21 @@ function createSteadfastClient({
         ms: Date.now() - t0,
         shipmentId,
         errorCode: env.error?.code,
+        attempt,
+      });
+      // Before any throw below, so a 401 or a lockout still leaves a trace.
+      await observe({
+        provider: "steadfast",
+        operation,
+        method: method.toUpperCase(),
+        path,
+        params: params || null,
+        request: body ?? null,
+        response: res ? res.data : null,
+        httpStatus: env.httpStatus,
+        ok: env.ok,
+        durationMs: Date.now() - t0,
+        errorCode: env.error?.code ?? null,
         attempt,
       });
 
