@@ -75,11 +75,22 @@ describe("OrderTable", () => {
     ["a row already booked", () => { flags.rows = [{ ...order, courier: { trackingId: "T1" } }]; }],
     ["a user without add", () => { flags.canBook = false; }],
     ["a store without courierV2", () => { flags.courierV2 = false; }],
+    // A shipment without a tracking code yet (adopted by reconcile, Sprint 5 sync fills it)
+    ["a row with an active shipment but no tracking code", () => {
+      flags.rows = [{ ...order, courier: { name: "steadfast", shipmentId: "s1", status: "in_review", trackingId: null } }];
+    }],
   ])("has no Book with Steadfast for %s", async (_name, setup) => {
     setup();
     show();
     const menu = await openMenu();
     expect(menu.queryByRole("menuitem", { name: "Book with Steadfast" })).toBeNull();
+  });
+
+  it.each(["failed", "cancelled"])("still offers Book with Steadfast when the order's shipment is %s", async (status) => {
+    flags.rows = [{ ...order, courier: { name: "steadfast", shipmentId: "s1", status, trackingId: null } }];
+    show();
+    const menu = await openMenu();
+    expect(menu.getByRole("menuitem", { name: "Book with Steadfast" })).toBeInTheDocument();
   });
 
   it("leaves the menu exactly as before when courierV2 is off", async () => {

@@ -50,7 +50,7 @@ interface Order {
   paymentMethod?: string;
   paymentStatus?: string;
   orderStatus: OrderStatusType;
-  courier?: { name?: string; trackingId?: string | null; shipmentId?: string | null } | null;
+  courier?: { name?: string; trackingId?: string | null; shipmentId?: string | null; status?: string | null } | null;
 }
 
 type Segment = "all" | string;
@@ -163,10 +163,18 @@ const StatusPill = ({ order, onStatus }: { order: Order; onStatus?: (order: Orde
   );
 };
 
+// Shipment states that leave the order free to book (or retry) again
+const FREE_SHIPMENT_STATUSES = ["failed", "cancelled"];
+
 const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit, onBook, courierV2 }: { order: Order; canDelete: boolean; onDelete: (id: string) => void; onSticker: (id: string) => void; onFraud: (order: Order) => void; onEdit?: (order: Order) => void; onBook?: (order: Order) => void; courierV2?: boolean }) => {
   const navigate = useNavigate();
-  // Booking only from a bookable status and before a tracking code exists
-  const canBookRow = Boolean(onBook) && (BOOKABLE_STATUSES as readonly string[]).includes(order.orderStatus) && !order.courier?.trackingId;
+  // Booking only from a bookable status, before a tracking code exists, and while the order
+  // holds no live shipment (one adopted without a tracking code yet still blocks a booking;
+  // a failed one is retried from the modal, a cancelled one frees the order)
+  const shipmentStatus = order.courier?.shipmentId ? order.courier.status ?? null : null;
+  const hasLiveShipment = Boolean(order.courier?.shipmentId) && !FREE_SHIPMENT_STATUSES.includes(shipmentStatus ?? "");
+  const canBookRow = Boolean(onBook) && (BOOKABLE_STATUSES as readonly string[]).includes(order.orderStatus)
+    && !order.courier?.trackingId && !hasLiveShipment;
   const canViewShipment = Boolean(courierV2 && order.courier?.shipmentId);
   return (
     <div className="flex items-center justify-end gap-1.5">
