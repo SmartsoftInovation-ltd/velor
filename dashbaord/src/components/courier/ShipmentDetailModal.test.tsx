@@ -25,6 +25,16 @@ vi.mock("./booking/BookOrderModal", () => ({
   ),
 }));
 
+vi.mock("./returns/CancelRequestModal", () => ({
+  default: (p: { shipment: { id: string }; onDone: (t: string) => void; onClose: () => void }) => (
+    <div role="dialog" aria-label="cancel-modal" data-id={p.shipment.id}>
+      <button type="button" onClick={() => p.onDone("Cancel request recorded")}>done</button>
+    </div>
+  ),
+}));
+vi.mock("./returns/RecallModal", () => ({ default: () => <div role="dialog" aria-label="recall-modal" /> }));
+vi.mock("./returns/ReceiveReturnModal", () => ({ default: () => <div role="dialog" aria-label="receive-modal" /> }));
+
 const api = vi.mocked(courierApi);
 const ID = "ship-1";
 const ORDER = "order-1";
@@ -265,5 +275,70 @@ describe("ShipmentPanel View timeline", () => {
     renderPanel();
     await screen.findByText("Not booked with Steadfast yet.");
     expect(screen.queryByRole("button", { name: "View timeline" })).toBeNull();
+  });
+
+  describe("return actions and details", () => {
+    const withActions = (over: Partial<Shipment["actions"]>) => ({ ...NO_ACTIONS, ...over });
+    const openMenu = async (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(await screen.findByRole("button", { name: "Shipment actions" }));
+
+    it("Cancel shipment opens the cancel modal and the result is announced in the panel", async () => {
+      api.shipment.mockResolvedValue(shipment({ actions: withActions({ canCancelRequest: true }) }));
+      const { user } = setup();
+      await openMenu(user);
+      expect(screen.queryByRole("menuitem", { name: "Recall parcel" })).toBeNull();
+      await user.click(screen.getByRole("menuitem", { name: "Cancel shipment" }));
+      expect(await screen.findByRole("dialog", { name: "cancel-modal" })).toHaveAttribute("data-id", ID);
+      await user.click(screen.getByRole("button", { name: "done" }));
+      expect(screen.getByRole("status", { name: "Result" })).toHaveTextContent("Cancel request recorded");
+    });
+
+    it("an in-transit parcel offers Recall parcel", async () => {
+      api.shipment.mockResolvedValue(shipment({ status: "in_transit", bucket: "in_transit", actions: withActions({ canRecall: true }) }));
+      const { user } = setup();
+      await openMenu(user);
+      await user.click(screen.getByRole("menuitem", { name: "Recall parcel" }));
+      expect(await screen.findByRole("dialog", { name: "recall-modal" })).toBeInTheDocument();
+    });
+
+    it("a delivered parcel shows the help text and no Recall", async () => {
+      api.shipment.mockResolvedValue(shipment({ status: "delivered", bucket: "final", actions: withActions({}) }));
+      const { user } = setup();
+      expect(await screen.findByText(/Delivered parcels can't be recalled/)).toBeInTheDocument();
+      await openMenu(user);
+      expect(screen.queryByRole("menuitem", { name: "Recall parcel" })).toBeNull();
+    });
+
+    it("canReceive offers Receive return", async () => {
+      api.shipment.mockResolvedValue(shipment({ status: "cancelled", bucket: "returning", actions: withActions({ canReceive: true }) }));
+      const { user } = setup();
+      await openMenu(user);
+      await user.click(screen.getByRole("menuitem", { name: "Receive return" }));
+      expect(await screen.findByRole("dialog", { name: "receive-modal" })).toBeInTheDocument();
+    });
+
+    it("shows the delivery charge, or that it is reported on delivery", async () => {
+      api.shipment.mockResolvedValue(shipment({ deliveryCharge: 100.4 }));
+      setup();
+      expect(await screen.findByText("৳100")).toBeInTheDocument();
+    });
+
+    it("shows return progress, the Steadfast cancel request with the portal link, and a deleted order", async () => {
+      api.shipment.mockResolvedValue(shipment({
+        status: "cancelled", bucket: "returning", orderDeleted: true,
+        flags: { cancelRequested: false, returnStatus: "approved", returnProgress: "cancelled_return_rider_assigned", stale: false,
+          providerCancelRequest: { reason: "Customer is unreachable", note: "Called twice", verifyStatus: null, requestedAt: null } },
+      }));
+      const { user } = setup();
+      const dialog = await screen.findByRole("dialog", { name: "Shipment SL-1001" });
+      expect(within(dialog).getByText("Coming back")).toBeInTheDocument();
+      expect(within(dialog).getByText(/Customer is unreachable/)).toBeInTheDocument();
+      const link = within(dialog).getByRole("link", { name: /Answer in Steadfast portal/ });
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(within(dialog).getByText("Order deleted")).toBeInTheDocument();
+      expect(within(dialog).queryByRole("link", { name: /Open order/ })).toBeNull();
+      await openMenu(user);
+      expect(screen.queryByRole("menuitem", { name: "Open order" })).toBeNull();
+    });
   });
 });

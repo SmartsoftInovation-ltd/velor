@@ -4,9 +4,9 @@ import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FaCheck, FaRegCopy } from "react-icons/fa";
 import { FiExternalLink, FiFileText, FiRefreshCw } from "react-icons/fi";
-import { TbSticker2 } from "react-icons/tb";
+import { TbArrowBackUp, TbPackageImport, TbSticker2, TbTruckReturn } from "react-icons/tb";
 import { Modal } from "../ui/modal";
-import { OptionsMenu } from "../common/OptionsMenu";
+import { OptionsMenu, OptionsMenuItem } from "../common/OptionsMenu";
 import { taka } from "../tables/OrderTable/orderMeta";
 import { usePermission } from "../../hooks/usePermission";
 import { courierApi, courierErrorOf } from "./api";
@@ -17,13 +17,21 @@ import TrackingTimeline from "./TrackingTimeline";
 import DateTimeStamp from "./DateTimeStamp";
 import { MENU_ICON, MENU_LINK, QUIET_BUTTON } from "./courierUi";
 import { useFocusTrap } from "./useFocusTrap";
-import { PILL, REFRESH_GAP_MS, checkText, problemText, retryAtOf, providerStatusLabel, returnProgressLabel, shipmentStatusMeta } from "./shipmentMeta";
+import {
+  PILL, REFRESH_GAP_MS, RETURN_STAGE_LABELS, STEADFAST_PORTAL_URL, checkText, problemText, retryAtOf, providerStatusLabel,
+  returnProgressLabel, returnStageOf, shipmentStatusMeta,
+} from "./shipmentMeta";
+import CancelRequestModal from "./returns/CancelRequestModal";
+import RecallModal from "./returns/RecallModal";
+import ReceiveReturnModal from "./returns/ReceiveReturnModal";
 import type { Shipment } from "./types";
 
 type Props = { shipmentId: string; onClose: () => void };
 
 const PRIMARY = "shine inline-flex h-9 items-center gap-2 rounded bg-accent-500 px-3 text-sm font-semibold text-white transition-[color,background-color,transform] hover:bg-accent-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100";
 const SOFT = "shine inline-flex h-9 items-center gap-2 rounded border border-accent-100 bg-accent-50 px-3 text-sm font-semibold text-accent-600 transition-[color,background-color,transform] hover:bg-accent-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400";
+
+const RECALL_HELP = "Delivered parcels can't be recalled. Handle the customer's return as usual and record the stock here when it arrives.";
 
 const DELIVERY_LABELS: Record<Shipment["deliveryType"], string> = { home: "Home delivery", hub: "Hub pick-up" };
 
@@ -122,6 +130,7 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   const { note: copyNote, copy } = useCopyCode();
   const [retrying, setRetrying] = useState(false);
+  const [returnModal, setReturnModal] = useState<"cancel" | "recall" | "receive" | null>(null);
   const refreshWait = useCountdown();
   const checkWait = useCountdown();
   useFocusTrap(rootRef);
@@ -211,6 +220,7 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
     const secondary = s.providerStatus ? providerStatusLabel(s.providerStatus) : null;
     const canCheck = canEdit && !settled;
     const pills = flagPills(s);
+    const returnStage = returnStageOf(s);
     const busy = refresh.isPending || check.isPending;
 
     body = (
@@ -253,16 +263,33 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
             <OptionsMenu label="Shipment actions">
               {(run) => (
                 <>
-                  {code ? (
+                  {s.actions.canCancelRequest ? (
+                    <OptionsMenuItem tone="danger" icon={<TbArrowBackUp className="size-3.5" aria-hidden="true" />} onClick={run(() => setReturnModal("cancel"))}>
+                      Cancel shipment
+                    </OptionsMenuItem>
+                  ) : null}
+                  {s.actions.canRecall ? (
+                    <OptionsMenuItem tone="edit" icon={<TbTruckReturn className="size-3.5" aria-hidden="true" />} onClick={run(() => setReturnModal("recall"))}>
+                      Recall parcel
+                    </OptionsMenuItem>
+                  ) : null}
+                  {s.actions.canReceive ? (
+                    <OptionsMenuItem icon={<TbPackageImport className="size-3.5" aria-hidden="true" />} onClick={run(() => setReturnModal("receive"))}>
+                      Receive return
+                    </OptionsMenuItem>
+                  ) : null}
+                  {code && !s.orderDeleted ? (
                     <Link role="menuitem" tabIndex={-1} to={`/orderdetails/${s.orderId}`} className={MENU_LINK} onClick={run(() => undefined)}>
                       <span className={MENU_ICON}><TbSticker2 className="size-3.5" aria-hidden="true" /></span>
                       Print sticker
                     </Link>
                   ) : null}
-                  <Link role="menuitem" tabIndex={-1} to={`/orderdetails/${s.orderId}`} className={MENU_LINK} onClick={run(() => undefined)}>
-                    <span className={MENU_ICON}><FiFileText className="size-3.5" aria-hidden="true" /></span>
-                    Open order
-                  </Link>
+                  {s.orderDeleted ? null : (
+                    <Link role="menuitem" tabIndex={-1} to={`/orderdetails/${s.orderId}`} className={MENU_LINK} onClick={run(() => undefined)}>
+                      <span className={MENU_ICON}><FiFileText className="size-3.5" aria-hidden="true" /></span>
+                      Open order
+                    </Link>
+                  )}
                 </>
               )}
             </OptionsMenu>
@@ -290,6 +317,22 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
         ) : null}
         {pills.length ? (
           <ul aria-label="Flags" className="flex flex-wrap gap-2">{pills.map((p) => <Pill key={p}>{p}</Pill>)}</ul>
+        ) : null}
+
+        {s.status === "delivered" && !s.actions.canRecall ? (
+          <p className="text-sm text-gray-600 dark:text-gray-300">{RECALL_HELP}</p>
+        ) : null}
+        {s.flags.providerCancelRequest ? (
+          <div className="space-y-1.5 rounded-xl border border-warning-200 bg-warning-50 p-3 text-sm text-warning-800 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-300">
+            <p className="font-medium">Steadfast cancel request</p>
+            <p>{s.flags.providerCancelRequest.reason ? `Reason: ${s.flags.providerCancelRequest.reason}` : "Steadfast asked to cancel this parcel."}</p>
+            {s.flags.providerCancelRequest.note ? <p>Note: {s.flags.providerCancelRequest.note}</p> : null}
+            <a href={STEADFAST_PORTAL_URL} target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-400">
+              <FiExternalLink className="size-3.5" aria-hidden="true" />
+              Answer in Steadfast portal<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </div>
         ) : null}
 
         {code || consignment ? (
@@ -331,17 +374,22 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
           <Info label="Phone"><span className="font-mono">{s.recipient.phone || "—"}</span></Info>
           <Info label="Address" wide>{s.recipient.address || "—"}</Info>
           <Info label="Order">
-            <Link
-              to={`/orderdetails/${s.orderId}`}
-              className="font-medium text-accent-600 underline-offset-2 hover:underline dark:text-accent-400"
-            >
-              Open order<span className="sr-only"> {s.invoice}</span>
-            </Link>
+            {s.orderDeleted ? (
+              <span className="text-gray-500 dark:text-gray-400">Order deleted</span>
+            ) : (
+              <Link
+                to={`/orderdetails/${s.orderId}`}
+                className="font-medium text-accent-600 underline-offset-2 hover:underline dark:text-accent-400"
+              >
+                Open order<span className="sr-only"> {s.invoice}</span>
+              </Link>
+            )}
           </Info>
           <Info label="Delivery type">{DELIVERY_LABELS[s.deliveryType] ?? s.deliveryType}</Info>
           <Info label="Cash on delivery">{taka(Math.round(s.codAmount))}</Info>
           <Info label="Collected">{s.codCollected === null ? "—" : taka(Math.round(s.codCollected))}</Info>
-          <Info label="Delivery charge">{s.deliveryCharge === null ? "— (reported on delivery)" : taka(s.deliveryCharge)}</Info>
+          <Info label="Delivery charge">{s.deliveryCharge === null ? "— (reported on delivery)" : taka(Math.round(s.deliveryCharge))}</Info>
+          {returnStage ? <Info label="Return">{RETURN_STAGE_LABELS[returnStage]}</Info> : null}
           <Info label="Booked by">{s.createdBy?.name ?? "—"}</Info>
           <Info label="Created"><DateTimeStamp iso={s.createdAt} /></Info>
         </dl>
@@ -358,6 +406,13 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
       </h2>
       {body}
       <span role="status" className="sr-only">{copyNote}</span>
+      {returnModal && s ? (() => {
+        const done = (text: string) => { setProblem(null); setResult(text); settle(); };
+        const close = () => setReturnModal(null);
+        if (returnModal === "cancel") return <CancelRequestModal shipment={s} onClose={close} onDone={done} />;
+        if (returnModal === "recall") return <RecallModal shipment={s} onClose={close} onDone={done} />;
+        return <ReceiveReturnModal shipment={s} onClose={close} onDone={done} />;
+      })() : null}
       {retrying && s ? (
         <BookOrderModal
           orderId={s.orderId}

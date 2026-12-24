@@ -1,7 +1,7 @@
 import { PILL } from "../tables/OrderTable/orderMeta";
 import type { CourierError } from "./api";
 import type {
-  CheckResult, CourierErrorCode, ShipmentBucket, ShipmentStatus, SteadfastReturnStatus, SteadfastStatus,
+  CheckResult, CourierErrorCode, Shipment, ShipmentBucket, ShipmentStatus, SteadfastReturnStatus, SteadfastStatus,
 } from "./types";
 
 export { PILL };
@@ -94,6 +94,29 @@ export const RETURN_PROGRESS_LABELS: Record<SteadfastReturnStatus, string> = {
   partial_delivered_return_proccessing: "Partial return processing",
   partial_delivered_return_rider_assigned: "Partial return rider assigned",
   partial_delivered_return_received: "Partial return received: confirm stock-in",
+};
+
+/** Where staff finish a cancel or answer a Steadfast cancel request (the backend sends the same pair after a cancel request) */
+export const STEADFAST_PORTAL_URL = "https://steadfast.com.bd/login";
+export const STEADFAST_PORTAL_PHONE = "09678045045";
+
+export type ReturnStage = "requested" | "coming-back" | "to-receive" | "received";
+export const RETURN_STAGE_LABELS: Record<ReturnStage, string> = {
+  requested: "Requested",
+  "coming-back": "Coming back",
+  "to-receive": "To receive",
+  received: "Received",
+};
+
+/** Where a parcel is on its way back, from what the shipment carries (the Returns list sends its own `stage`) */
+export const returnStageOf = (s: Pick<Shipment, "flags" | "returnReceivedAt">): ReturnStage | null => {
+  if (s.returnReceivedAt) return "received";
+  const { returnProgress, returnStatus } = s.flags;
+  if (returnProgress) return returnProgress.endsWith("_return_received") ? "to-receive" : "coming-back";
+  if (returnStatus === "completed") return "to-receive";
+  if (returnStatus === "approved" || returnStatus === "processing") return "coming-back";
+  if (returnStatus === "pending") return "requested";
+  return null;
 };
 
 export const COURIER_ERROR_TEXT: Record<CourierErrorCode, string> = {
