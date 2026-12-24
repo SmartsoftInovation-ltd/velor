@@ -86,7 +86,9 @@ describe("CancelRequestModal", () => {
     expect(api.cancelRequest).toHaveBeenCalledWith("s1", "Customer called");
     await act(async () => resolve({ shipment: shipment(), instructions: { portalUrl: "https://portal.example/x", phone: "0123" } }));
     expect(onDone).toHaveBeenCalledWith("Cancel request recorded");
-    expect(await screen.findByRole("status")).toHaveTextContent("Cancel request recorded");
+    expect(await screen.findByText("Cancel request recorded")).toBeInTheDocument();
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
     expect(screen.getByRole("link", { name: /Open Steadfast portal/ })).toHaveAttribute("href", "https://portal.example/x");
   });
 
@@ -135,7 +137,7 @@ describe("RecallModal", () => {
     api.recall.mockResolvedValue({ shipment: shipment(), outcome: "unconfirmed" });
     const { user, onDone } = open();
     await user.click(screen.getByRole("button", { name: "Recall parcel" }));
-    await waitFor(() => expect(onDone).toHaveBeenCalledWith("Recall sent. Steadfast hasn't confirmed yet; we'll check tonight."));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("Recall requested. Waiting for Steadfast to confirm; we'll check tonight."));
   });
 });
 
@@ -200,6 +202,42 @@ describe("ReceiveReturnModal", () => {
     expect(await screen.findByText("T-Shirt: at most 1.")).toBeInTheDocument();
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText(/Cap/)).not.toHaveAttribute("aria-invalid");
+  });
+});
+
+describe("Receive edge cases", () => {
+  it("blocks a submit where every quantity is 0", async () => {
+    const { user } = setup((p) => <ReceiveReturnModal shipment={shipment({ status: "partially_delivered" })} {...p} />);
+    await screen.findByLabelText(/Cap/);
+    await user.click(screen.getByRole("button", { name: "Add to stock" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter at least one returned item.");
+    expect(api.receive).not.toHaveBeenCalled();
+  });
+
+  it("says plainly that nothing was added when the order was already cancelled", async () => {
+    api.receive.mockResolvedValue({ shipment: shipment(), received: [], units: 0 });
+    const { user, onDone } = setup((p) => <ReceiveReturnModal shipment={shipment()} {...p} />);
+    await screen.findByLabelText(/Cap/);
+    await user.click(screen.getByRole("button", { name: "Add to stock" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.stringContaining("Nothing was added to stock")));
+    expect(onDone).not.toHaveBeenCalledWith(expect.stringContaining("0 items"));
+  });
+});
+
+describe("focus return when the opener is gone", () => {
+  it("goes to the fallback element on close", async () => {
+    const fallback = document.createElement("button");
+    fallback.textContent = "Options";
+    document.body.appendChild(fallback);
+    const qc = new QueryClient();
+    const { unmount } = render(
+      <QueryClientProvider client={qc}><MemoryRouter>
+        <RecallModal shipment={shipment()} onClose={() => undefined} restoreFocus={() => fallback} />
+      </MemoryRouter></QueryClientProvider>,
+    );
+    unmount();
+    expect(fallback).toHaveFocus();
+    fallback.remove();
   });
 });
 

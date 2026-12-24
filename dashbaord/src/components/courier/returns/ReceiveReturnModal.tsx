@@ -39,11 +39,13 @@ export const linesOf = (items: OrderLine[] = []): Line[] => {
 };
 
 const plural = (n: number) => `${n} ${n === 1 ? "item" : "items"} added to stock`;
+export const NOTHING_ADDED_TEXT = "Return recorded. Nothing was added to stock; the order was cancelled, so its stock was restored then.";
+export const ALL_ZERO_TEXT = "Enter at least one returned item.";
 
-type Props = { shipment: Shipment; onClose: () => void; onDone?: (text: string) => void };
+type Props = { shipment: Shipment; onClose: () => void; onDone?: (text: string) => void; restoreFocus?: () => HTMLElement | null };
 
 /** Staff confirm what came back; the units go to stock only here, never on their own (Q4) */
-export default function ReceiveReturnModal({ shipment, onClose, onDone }: Props) {
+export default function ReceiveReturnModal({ shipment, onClose, onDone, restoreFocus }: Props) {
   const queryClient = useQueryClient();
   const baseId = useId();
   const sending = useRef(false);
@@ -88,10 +90,12 @@ export default function ReceiveReturnModal({ shipment, onClose, onDone }: Props)
       queryClient.setQueryData(ck.shipment(shipment.id), result.shipment);
       queryClient.invalidateQueries({ queryKey: ck.returnsAll() });
       queryClient.invalidateQueries({ queryKey: ck.shipmentsAll() });
+      queryClient.invalidateQueries({ queryKey: ck.countsAll() });
       queryClient.invalidateQueries({ queryKey: ck.events(shipment.id) });
       queryClient.invalidateQueries({ queryKey: ["order", shipment.orderId] });
-      const total = (result.received ?? lines.map((l) => ({ quantity: parsed(l) }))).reduce((sum, l) => sum + (l.quantity || 0), 0);
-      onDone?.(plural(total));
+      // A cancelled order already got its stock back, so the server writes none and sends no lines
+      const total = typeof result.units === "number" ? result.units : (result.received ?? []).reduce((sum, l) => sum + (l.quantity || 0), 0);
+      onDone?.(total > 0 ? plural(total) : NOTHING_ADDED_TEXT);
       onClose();
     },
     onError: (err) => {
@@ -122,6 +126,10 @@ export default function ReceiveReturnModal({ shipment, onClose, onDone }: Props)
   const submit = () => {
     setTouched(true);
     if (sending.current || invalid || status) return;
+    if (lines.every((l) => parsed(l) === 0)) {
+      setProblem(ALL_ZERO_TEXT);
+      return;
+    }
     sending.current = true;
     setProblem(null);
     setServerErrors({});
@@ -175,8 +183,8 @@ export default function ReceiveReturnModal({ shipment, onClose, onDone }: Props)
   }
 
   return (
-    <ReturnsModal title={`Receive return for ${shipment.invoice}`} onClose={onClose}>
-      <p className="text-sm text-gray-700 dark:text-gray-300">Count what came back. These units go back to stock.</p>
+    <ReturnsModal restoreFocus={restoreFocus} title={`Receive return for ${shipment.invoice}`} onClose={onClose}>
+      <p className="text-sm text-gray-700 dark:text-gray-300">Count what came back. The units go back to stock, unless the order was cancelled: its stock was restored then.</p>
       {body}
       <div>
         <label htmlFor={`${baseId}-note`} className={LABEL}>Note</label>

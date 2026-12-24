@@ -409,9 +409,11 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
       {returnModal && s ? (() => {
         const done = (text: string) => { setProblem(null); setResult(text); settle(); };
         const close = () => setReturnModal(null);
-        if (returnModal === "cancel") return <CancelRequestModal shipment={s} onClose={close} onDone={done} />;
-        if (returnModal === "recall") return <RecallModal shipment={s} onClose={close} onDone={done} />;
-        return <ReceiveReturnModal shipment={s} onClose={close} onDone={done} />;
+        // The menu item that opened the dialog is gone by the time it closes: go back to the Options button
+        const restoreFocus = () => rootRef.current?.querySelector<HTMLElement>('button[aria-label="Shipment actions"]') ?? titleRef.current;
+        if (returnModal === "cancel") return <CancelRequestModal shipment={s} onClose={close} onDone={done} restoreFocus={restoreFocus} />;
+        if (returnModal === "recall") return <RecallModal shipment={s} onClose={close} onDone={done} restoreFocus={restoreFocus} />;
+        return <ReceiveReturnModal shipment={s} onClose={close} onDone={done} restoreFocus={restoreFocus} />;
       })() : null}
       {retrying && s ? (
         <BookOrderModal

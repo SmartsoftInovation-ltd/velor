@@ -21,14 +21,20 @@ export const Counter = ({ id, value, max }: { id: string; value: string; max: nu
   <p id={id} className="mt-1 text-right text-xs tabular-nums text-gray-500 dark:text-gray-400">{value.length}/{max}</p>
 );
 
-type Props = { title: string; onClose: () => void; children: ReactNode };
+type Props = {
+  title: string; onClose: () => void; children: ReactNode;
+  /** Where focus goes on close when the opener is gone (a menu item unmounts as it opens the dialog) */
+  restoreFocus?: () => HTMLElement | null;
+  /** Changes when the content swaps to another view; focus moves back to the heading so it stays inside the dialog */
+  view?: string;
+};
 
 /**
  * The frame of the three return dialogs: a titled Modal that takes focus on open, keeps Tab inside,
  * and gives focus back to the button that opened it. Opened from inside the shipment panel, it
  * stacks on top of it, and Escape closes only this one.
  */
-export default function ReturnsModal({ title, onClose, children }: Props) {
+export default function ReturnsModal({ title, onClose, children, restoreFocus, view }: Props) {
   const titleId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
@@ -37,25 +43,29 @@ export default function ReturnsModal({ title, onClose, children }: Props) {
   useLayoutEffect(() => {
     const back = document.activeElement as HTMLElement | null;
     return () => {
-      if (back && back.isConnected) back.focus();
+      const usable = back && back !== document.body && back.isConnected ? back : null;
+      (usable ?? restoreFocus?.() ?? null)?.focus();
     };
+    // the opener is read once, on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
     <Modal isOpen onClose={onClose} ariaLabelledBy={titleId} mobileVariant="centered" className="max-w-lg">
-      <Body titleId={titleId} title={title} rootRef={rootRef} titleRef={titleRef}>{children}</Body>
+      <Body titleId={titleId} title={title} rootRef={rootRef} titleRef={titleRef} view={view}>{children}</Body>
     </Modal>
   );
 }
 
-function Body({ titleId, title, rootRef, titleRef, children }: {
+function Body({ titleId, title, rootRef, titleRef, view, children }: {
+  view?: string;
   titleId: string; title: string; rootRef: React.MutableRefObject<HTMLDivElement | null>;
   titleRef: React.MutableRefObject<HTMLHeadingElement | null>; children: ReactNode;
 }) {
   useFocusTrap(rootRef);
   useEffect(() => {
     titleRef.current?.focus();
-  }, [titleRef]);
+  }, [titleRef, view]);
   return (
     <div ref={rootRef} className="space-y-4 p-5 sm:p-6">
       <h2 id={titleId} ref={titleRef} tabIndex={-1} className="pr-10 text-lg font-semibold text-gray-900 focus:outline-none dark:text-white/90">{title}</h2>

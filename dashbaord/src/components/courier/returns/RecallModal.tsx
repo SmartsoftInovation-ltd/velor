@@ -8,12 +8,12 @@ import ReturnsModal, { ALERT, Counter, FIELD, FOOT_MAIN, FOOT_QUIET, LABEL, retu
 export const RECALL_REASON_MAX = 500;
 export const RECALL_SENT_TEXT = "Recall requested";
 // A timeout or a 5xx: the request may or may not have reached Steadfast, so we never say it did
-export const RECALL_UNCONFIRMED_TEXT = "Recall sent. Steadfast hasn't confirmed yet; we'll check tonight.";
+export const RECALL_UNCONFIRMED_TEXT = "Recall requested. Waiting for Steadfast to confirm; we'll check tonight.";
 
-type Props = { shipment: Shipment; onClose: () => void; onDone?: (text: string) => void };
+type Props = { shipment: Shipment; onClose: () => void; onDone?: (text: string) => void; restoreFocus?: () => HTMLElement | null };
 
 /** Asks Steadfast to bring an undelivered parcel back. A refusal keeps the dialog open with Steadfast's reason. */
-export default function RecallModal({ shipment, onClose, onDone }: Props) {
+export default function RecallModal({ shipment, onClose, onDone, restoreFocus }: Props) {
   const queryClient = useQueryClient();
   const baseId = useId();
   const [reason, setReason] = useState("");
@@ -25,6 +25,7 @@ export default function RecallModal({ shipment, onClose, onDone }: Props) {
     onSuccess: (result) => {
       queryClient.setQueryData(ck.shipment(shipment.id), result.shipment);
       queryClient.invalidateQueries({ queryKey: ck.shipmentsAll() });
+      queryClient.invalidateQueries({ queryKey: ck.countsAll() });
       queryClient.invalidateQueries({ queryKey: ck.returnsAll() });
       queryClient.invalidateQueries({ queryKey: ck.events(shipment.id) });
       onDone?.(result.outcome === "unconfirmed" ? RECALL_UNCONFIRMED_TEXT : RECALL_SENT_TEXT);
@@ -50,7 +51,7 @@ export default function RecallModal({ shipment, onClose, onDone }: Props) {
   };
 
   return (
-    <ReturnsModal title={`Recall ${shipment.invoice}`} onClose={onClose}>
+    <ReturnsModal restoreFocus={restoreFocus} title={`Recall ${shipment.invoice}`} onClose={onClose}>
       <p className="text-sm text-gray-700 dark:text-gray-300">Ask Steadfast to bring this parcel back before it&rsquo;s delivered.</p>
       <div>
         <label htmlFor={`${baseId}-reason`} className={LABEL}>Reason</label>

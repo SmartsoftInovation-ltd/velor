@@ -12,7 +12,7 @@ export const CANCEL_DONE_TEXT = "Cancel request recorded";
 // What the backend sends back as `instructions`; shown before the call so staff see the steps first
 const PORTAL = { portalUrl: STEADFAST_PORTAL_URL, phone: STEADFAST_PORTAL_PHONE };
 
-type Props = { shipment: Shipment; onClose: () => void; onDone?: (text: string) => void };
+type Props = { shipment: Shipment; onClose: () => void; onDone?: (text: string) => void; restoreFocus?: () => HTMLElement | null };
 
 const Steps = ({ invoice, portalUrl, phone }: { invoice: string; portalUrl: string; phone: string }) => (
   <ol className="list-decimal space-y-2 pl-5 text-sm text-gray-700 dark:text-gray-300">
@@ -32,7 +32,7 @@ const Steps = ({ invoice, portalUrl, phone }: { invoice: string; portalUrl: stri
 );
 
 /** Records that staff asked to cancel a booked parcel. Nothing is sent to Steadfast: the cancel itself is made in their portal. */
-export default function CancelRequestModal({ shipment, onClose, onDone }: Props) {
+export default function CancelRequestModal({ shipment, onClose, onDone, restoreFocus }: Props) {
   const queryClient = useQueryClient();
   const baseId = useId();
   const [reason, setReason] = useState("");
@@ -45,6 +45,7 @@ export default function CancelRequestModal({ shipment, onClose, onDone }: Props)
     onSuccess: (result) => {
       queryClient.setQueryData(ck.shipment(shipment.id), result.shipment);
       queryClient.invalidateQueries({ queryKey: ck.shipmentsAll() });
+      queryClient.invalidateQueries({ queryKey: ck.countsAll() });
       queryClient.invalidateQueries({ queryKey: ck.attentionAll() });
       queryClient.invalidateQueries({ queryKey: ck.events(shipment.id) });
       setDone(result);
@@ -63,8 +64,8 @@ export default function CancelRequestModal({ shipment, onClose, onDone }: Props)
 
   if (done) {
     return (
-      <ReturnsModal title={`Cancel request for ${shipment.invoice}`} onClose={onClose}>
-        <p role="status" className="text-sm font-medium text-accent-700 dark:text-accent-400">{CANCEL_DONE_TEXT}</p>
+      <ReturnsModal view="done" restoreFocus={restoreFocus} title={`Cancel request for ${shipment.invoice}`} onClose={onClose}>
+        <p className="text-sm font-medium text-accent-700 dark:text-accent-400">{CANCEL_DONE_TEXT}</p>
         <Steps invoice={shipment.invoice} portalUrl={done.instructions.portalUrl} phone={done.instructions.phone} />
         <div className="flex justify-end"><button type="button" className={FOOT_MAIN} onClick={onClose}>Done</button></div>
       </ReturnsModal>
@@ -72,7 +73,7 @@ export default function CancelRequestModal({ shipment, onClose, onDone }: Props)
   }
 
   return (
-    <ReturnsModal title={`Cancel ${shipment.invoice}`} onClose={onClose}>
+    <ReturnsModal restoreFocus={restoreFocus} title={`Cancel ${shipment.invoice}`} onClose={onClose}>
       <Steps invoice={shipment.invoice} {...PORTAL} />
       <div>
         <label htmlFor={`${baseId}-reason`} className={LABEL}>Reason</label>
