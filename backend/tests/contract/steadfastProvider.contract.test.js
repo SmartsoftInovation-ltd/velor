@@ -88,6 +88,15 @@ describe("Steadfast extended bulk contract", () => {
     });
   });
 
+  it("3b. a success item with no id is unknown even when it carries an error sentence", async () => {
+    const body = loadFixture("bulk_extended.success_without_id").body;
+    body.data[0].error = ["Something odd"];
+    nock(HOST).post(BULK).reply(200, body);
+    const r = await provider.bookMany(ctx, one());
+    expect(r["SL-0001"].outcome).toBe("unknown");
+    expect(r["SL-0001"].error).toMatchObject({ code: "COURIER_UNAVAILABLE", retryable: true });
+  });
+
   it("4. an error item with no sentence is unknown (F11)", async () => {
     const body = loadFixture("bulk_extended.duplicate").body;
     body.data[0].error = null;

@@ -168,8 +168,8 @@ class SteadfastProvider extends CourierProvider {
           { consignment_id: item.consignmentId, tracking_code: item.trackingCode, tracking_link: item.trackingLink, status: item.providerStatus },
           null,
         );
-      } else if (item.errors.length === 0) {
-        // No sentence from Steadfast: it may still hold the parcel, so reconcile asks by invoice.
+      } else if (item.status === "success" || item.errors.length === 0) {
+        // A "success" item, or one with no sentence: Steadfast may still hold the parcel, so reconcile asks by invoice.
         results[invoice] = {
           outcome: "unknown",
           error: {
