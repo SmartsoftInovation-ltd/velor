@@ -257,7 +257,7 @@ describe("Ready to Ship bulk selection", () => {
     expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Start" })).toBeEnabled();
   });
 
-  it("6b. 503 and 502 answers use honest copy and say nothing was booked", async () => {
+  it("6b. only pre-queue refusals say nothing was booked; a 502, a 504 or no answer may have started", async () => {
     api.ready.mockResolvedValue(page([eligible]));
     api.bulk
       .mockRejectedValueOnce(apiError(503, { code: "RATE_LIMITED_LOCAL", message: "Courier rate limit reached locally" }))
@@ -280,10 +280,13 @@ describe("Ready to Ship bulk selection", () => {
     await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("Could not queue the booking. Try again."));
     alert = within(dialog).getByRole("alert");
     expect(alert).not.toHaveTextContent("retry automatically");
-    expect(alert).toHaveTextContent("Nothing was booked.");
+    // H4 may have queued chunk 0 before a later chunk's enqueue failed
+    expect(alert).toHaveTextContent("the booking may have started");
+    expect(alert).not.toHaveTextContent("Nothing was booked");
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
     await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("Courier booking is switched off right now."));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Nothing was booked.");
 
     // An uncoded gateway answer may have reached H4 after it queued: never claim nothing was booked
     fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));

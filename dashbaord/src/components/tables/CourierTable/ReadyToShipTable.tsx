@@ -82,8 +82,9 @@ const SKIP_TEXT: Record<string, string> = {
 const NOTHING_BOOKED = "Nothing was booked. Your selection is kept.";
 const MAY_HAVE_STARTED = "Check Shipments before trying again: the booking may have started.";
 
-// A coded answer is H4's own refusal, made before anything is locked, sent or queued. An uncoded
-// one (a proxy 502/504, a gateway timeout) or no answer at all may have reached H4 after it queued
+// Only a coded 4xx or 503 is H4 refusing before anything is queued (not eligible, rate limit,
+// disabled, suspended). Any other 5xx may follow a queued chunk: a 502 COURIER_UNAVAILABLE can come
+// after chunk 0 was queued and claimed, and a proxy 502/504 or no answer may have reached H4 at all
 const bulkProblemOf = (error: unknown, rows: ReadyOrder[]): BulkProblem => {
   const e = courierErrorOf(error);
   if (e.status === null) return { message: "No answer from the server.", note: MAY_HAVE_STARTED };
@@ -102,7 +103,8 @@ const bulkProblemOf = (error: unknown, rows: ReadyOrder[]): BulkProblem => {
   }
   // H4's enqueue failure is a 502 COURIER_UNAVAILABLE whose own message is the honest one (nothing retries by itself)
   const message = e.code === "COURIER_UNAVAILABLE" ? e.message || "Could not queue the booking. Try again." : courierErrorText(e.code, e.message);
-  return { message, note: NOTHING_BOOKED };
+  const refusedBeforeQueue = e.status !== null && ((e.status >= 400 && e.status < 500) || e.status === 503);
+  return { message, note: refusedBeforeQueue ? NOTHING_BOOKED : MAY_HAVE_STARTED };
 };
 
 // The most specific thing wrong with a row: a field message beats the general reason
