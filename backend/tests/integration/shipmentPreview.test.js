@@ -179,6 +179,16 @@ describe("shipment.service previewBooking (H2 core, no Steadfast call)", () => {
       expect(preview.payload.invoice).toBe("SL-1A2B3C4D");
     });
 
+    it("an override note is previewed as the complete note, without the default again", async () => {
+      await settings.updateSection(A._id, "steadfast", { defaultNote: "Fragile" });
+      settings.clearSettingsCache();
+      const order = await inA(() => Order.create(fixtureOrder()));
+      const edited = await inA(() => service.previewBooking(order._id, { note: "Call first | Fragile" }));
+      expect(edited.payload.note).toBe("Call first | Fragile");
+      const plain = await inA(() => service.previewBooking(order._id));
+      expect(plain.payload.note).toBe("Fragile | Call before delivery");
+    });
+
     it("applies overrides to the retry preview", async () => {
       const order = await inA(() => Order.create(fixtureOrder()));
       const failed = await failedFor(inA, order);

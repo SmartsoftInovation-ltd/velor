@@ -73,6 +73,7 @@ const buildBookingInput = (order, options = {}, overrides = {}, { attempt = 1 } 
   const ship = order.shippingInfo || {};
   const computed = codFor(order).codAmount;
   const hasCodOverride = overrides.codAmount !== undefined && overrides.codAmount !== null;
+  const hasNoteOverride = typeof overrides.note === "string";
   const lines = itemLines(order);
   const input = {
     invoice: invoiceFor(order, attempt),
@@ -84,8 +85,10 @@ const buildBookingInput = (order, options = {}, overrides = {}, { attempt = 1 } 
       address: overrides.address ?? buildAddress({ address: ship.address, city: ship.city, postalCode: ship.postalCode }),
     },
     codAmount: hasCodOverride ? overrides.codAmount : computed,
-    note: overrides.note ?? ship.note ?? null,
-    defaultNote: options.defaultNote,
+    note: hasNoteOverride ? overrides.note : ship.note ?? null,
+    // An override note is the complete final note: staff edited the preview, which already
+    // carries the store's default, so composing it again would prefix the default twice
+    defaultNote: hasNoteOverride ? null : options.defaultNote,
     itemDescription: buildItemDescription(lines) || undefined,
     totalLot: totalLotOf(order),
     deliveryType: overrides.deliveryType ?? options.defaultDeliveryType ?? "home",

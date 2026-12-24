@@ -172,6 +172,19 @@ describe("BookOrderModal", () => {
     expect(api.book).toHaveBeenCalledWith(ORDER, { codAmount: 1000, codReason: "bKash advance" });
   });
 
+  it("sends an edited note once, as the complete note the preview showed", async () => {
+    api.preview.mockResolvedValue(preview({ payload: { ...preview().payload, note: "Fragile | Call first" } }));
+    const { user } = setup();
+    await waitForForm();
+    const note = screen.getByLabelText("Note");
+    expect(note).toHaveValue("Fragile | Call first");
+    await user.type(note, " after 5pm");
+    api.book.mockResolvedValue(booked(201));
+    await user.click(bookButton());
+    expect(api.book).toHaveBeenCalledTimes(1);
+    expect(api.book).toHaveBeenCalledWith(ORDER, { note: "Fragile | Call first after 5pm" });
+  });
+
   it("on 202 says Steadfast is slow and closes without claiming success", async () => {
     const { user, onClose, onBooked } = setup();
     await waitForForm();

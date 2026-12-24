@@ -139,6 +139,24 @@ describe("bookingInput", () => {
       expect(toCreateOrderPayload(input).payload.note).toBe("Fragile | Call before delivery");
     });
 
+    it("an override note is the complete final note: the default note is not composed again", () => {
+      const options = { ...defaults, defaultNote: "Fragile" };
+      const { input } = buildBookingInput(fixtureOrder(), options, { note: "Call first | Fragile" });
+      expect(input.defaultNote).toBeNull();
+      expect(toCreateOrderPayload(input).payload.note).toBe("Call first | Fragile");
+      // A cleared note sends no note at all, not the default
+      const cleared = buildBookingInput(fixtureOrder(), options, { note: "" }).input;
+      expect(toCreateOrderPayload(cleared).payload.note).toBeUndefined();
+      // Without an override the composition is unchanged
+      expect(toCreateOrderPayload(buildBookingInput(fixtureOrder(), options).input).payload.note)
+        .toBe("Fragile | Call before delivery");
+    });
+
+    it("an override note is still checked against Steadfast's limit", () => {
+      const { input } = buildBookingInput(fixtureOrder(), { ...defaults, defaultNote: "Fragile" }, { note: "n".repeat(481) });
+      expect(toCreateOrderPayload(input).fields.note).toEqual(expect.any(String));
+    });
+
     it("the attempt number reaches the invoice; city and postal code join the address", () => {
       const order = fixtureOrder();
       order.shippingInfo = { ...order.shippingInfo, city: "Chattogram", postalCode: "4000", email: "r@example.com" };
