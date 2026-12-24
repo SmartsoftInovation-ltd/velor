@@ -78,4 +78,14 @@ describe("courierApiLog.service", () => {
     expect(doc.shipment).toBeNull();
     expect(String(doc.tenantId)).not.toBe(String(B));
   });
+
+  it("createCallRecorder with no binding, or only a shipment, leaves the batch empty", async () => {
+    const shipmentId = new mongoose.Types.ObjectId();
+    await inA(() => createCallRecorder()(entry()));
+    await inA(() => createCallRecorder({ shipmentId })(entry()));
+    const docs = await CourierApiLog.collection.find({}).toArray();
+    expect(docs).toHaveLength(2);
+    expect(docs.every((d) => d.batch === null)).toBe(true);
+    expect(docs.map((d) => (d.shipment ? String(d.shipment) : null)).sort()).toEqual([String(shipmentId), null].sort());
+  });
 });

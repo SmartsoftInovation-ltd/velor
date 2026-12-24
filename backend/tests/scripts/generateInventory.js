@@ -237,7 +237,7 @@ const OVERRIDES = {
     '{ name: "reason", in: query, required: false, schema: { type: string, enum: [failed, stalled, unknown, exception, provider-cancel-request, stale] } }',
     '{ name: "cursor", in: query, required: false, schema: { type: string } }',
     '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
-  "POST /shipments/{id}/check": { tag: "shipments", summary: "Check again: ask Steadfast now about a booking still waiting on it (once a minute per shipment)", successResponses: ["202"], extraResponses: ["422", "429", "503"] },
+  "POST /shipments/{id}/check": { tag: "shipments", summary: "Check again: ask Steadfast now about a booking still waiting on it (once a minute per shipment)", successResponses: ["202"], omitResponses: ["201"], extraResponses: ["422", "429", "503"] },
   "POST /shipments/preview": { tag: "shipments", summary: "Preview the Steadfast payload and validation for one order, or for the retry of its failed shipment (no Steadfast call)", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, overrides: { type: object } } }", extraResponses: ["422"] },
   "POST /shipments": { tag: "shipments", summary: "Book one order with Steadfast", body: SHIPMENT_BOOK_BODY, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
   "POST /courier/steadfast-create-order": { tag: "courier", summary: "Deprecated: with courierV2 on, books one order through the shipment service (same answer as POST /shipments); with it off, the legacy flow runs unchanged", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, merchantId: {} } }", deprecated: true, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
@@ -281,7 +281,7 @@ for (const p of Object.keys(byPath).sort()) {
     }
     y.push("      responses:");
     y.push("        \"200\": { $ref: \"#/components/responses/Success\" }");
-    if (r.method === "POST") y.push("        \"201\": { $ref: \"#/components/responses/Success\" }");
+    if (r.method === "POST" && !(ov.omitResponses || []).includes("201")) y.push("        \"201\": { $ref: \"#/components/responses/Success\" }");
     for (const code of ov.successResponses || []) y.push(`        "${code}": { $ref: "#/components/responses/Success" }`);
     y.push("        \"400\": { $ref: \"#/components/responses/Error\" }");
     if (r.auth !== "public") y.push("        \"401\": { $ref: \"#/components/responses/Error\" }");

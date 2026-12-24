@@ -12,7 +12,8 @@ exports.dateRangeMatch = (query = {}) => {
   for (const [key, op] of [["from", "$gte"], ["to", "$lte"]]) {
     const raw = query[key];
     if (raw === undefined || raw === "") continue;
-    const date = new Date(String(raw));
+    // a Date (Joi converts query dates) is used as is: String() would drop its milliseconds
+    const date = raw instanceof Date ? new Date(raw.getTime()) : new Date(String(raw));
     if (Number.isNaN(date.getTime())) {
       throw new customError(`Invalid "${key}" date`, statusCodes.BAD_REQUEST);
     }

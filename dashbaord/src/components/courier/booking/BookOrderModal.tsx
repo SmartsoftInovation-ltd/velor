@@ -8,6 +8,7 @@ import { Modal } from "../../ui/modal";
 import { usePermission } from "../../../hooks/usePermission";
 import { taka } from "../../tables/OrderTable/orderMeta";
 import { courierApi, courierErrorOf } from "../api";
+import { useCopyCode } from "../hooks/useCopyCode";
 import { ck } from "../queryKeys";
 import { courierErrorText } from "../shipmentMeta";
 import { useFocusTrap } from "../useFocusTrap";
@@ -249,14 +250,10 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
     setEdits(null);
   };
 
-  const copy = (code: string) => {
-    const failed = () => setAnnounce("Couldn't copy. Select the code and copy it.");
-    if (!navigator.clipboard) {
-      failed();
-      return;
-    }
-    navigator.clipboard.writeText(code).then(() => setAnnounce("Copied"), failed);
-  };
+  const { note: copyNote, copy } = useCopyCode();
+  useEffect(() => {
+    if (copyNote) setAnnounce(copyNote);
+  }, [copyNote]);
 
   // The order list opens the modal without knowing about a failed booking: when the
   // preview names one (and nothing else blocks the order), go straight to Retry

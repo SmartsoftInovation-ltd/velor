@@ -59,5 +59,9 @@ module.exports = {
     "./src/jobs/cronLock.js": { lines: 100, branches: 100 },
     "./src/jobs/courierReconcileSweep.job.js": { lines: 95, branches: 85 },
     "./src/middleware/courierLegacyProxy.middleware.js": { lines: 95, branches: 90 },
+    // Courier (Sprint 4): bulk, refresh, list
+    "./src/service/couriers/bulkBooking.service.js": { lines: 95, branches: 85 },
+    "./src/service/couriers/shipmentSync.service.js": { lines: 95, branches: 85 },
+    "./src/service/couriers/shipmentQuery.service.js": { lines: 95, branches: 85 },
   },
 };

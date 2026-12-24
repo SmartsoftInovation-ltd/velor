@@ -4,7 +4,7 @@
 const joi = require("joi");
 const { BOOKABLE_ORDER_STATUSES } = require("../service/couriers/bookingInput");
 const { SHIPMENT_STATUSES } = require("../service/couriers/providers/CourierProvider");
-const { ATTENTION_REASONS } = require("../service/couriers/shipmentQuery.service");
+const { ATTENTION_REASONS } = require("../service/couriers/attentionReasons");
 
 const objectId = joi.string().pattern(/^[0-9a-fA-F]{24}$/).messages({ "string.pattern.base": "Invalid id" });
 

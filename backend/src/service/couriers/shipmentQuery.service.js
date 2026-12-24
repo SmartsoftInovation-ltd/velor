@@ -11,14 +11,11 @@ const { dateRangeMatch } = require("../../utils/dateRange.util");
 const UNKNOWN_AFTER_MS = 30 * 60000;
 const STALE_AFTER_MS = 45 * 24 * 3600000;
 const FINAL = Shipment.FINAL_STATUSES;
-const ATTENTION_REASONS = ["failed", "stalled", "unknown", "exception", "provider-cancel-request", "stale"];
+const { ATTENTION_REASONS } = require("./attentionReasons");
 const DONE_CANCEL_VERIFY = ["approved", "rejected"];
 
 const oid = (id) => new mongoose.Types.ObjectId(String(id));
-// Joi hands dates over as Date objects; dateRangeMatch reads String(raw), which would drop the
-// milliseconds of a day-end instant (23:59:59.999), so they go in as ISO text
-const isoOrRaw = (d) => (d instanceof Date ? d.toISOString() : d);
-const createdRange = (from, to) => dateRangeMatch({ from: isoOrRaw(from), to: isoOrRaw(to) });
+const createdRange = (from, to) => dateRangeMatch({ from, to });
 const before = (now, ms) => new Date(now.getTime() - ms);
 
 /**

@@ -130,21 +130,23 @@ const RowActions = ({ item, canRetry, busy, secondsLeft, onCheck, onRefresh, onR
   );
   const check = () => {
     const w = wait("check", "Check again");
+    const text = busy ? "Checking…" : w.text;
     return (
-      <button type="button" className={MAIN} aria-label={`${w.text} ${label}`}
+      <button type="button" className={MAIN} aria-label={`${text} ${label}`}
         disabled={busy || w.s > 0} onClick={() => onCheck(item)}>
         <FiRefreshCw className={`size-3.5 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />
-        {w.text}
+        {text}
       </button>
     );
   };
   const refresh = () => {
     if (!item.actions.canRefresh) return null;
     const w = wait("refresh", "Refresh");
+    const text = busy ? "Refreshing…" : w.text;
     return (
-      <button type="button" className={MAIN} aria-label={`${w.text} ${label}`} disabled={busy || w.s > 0} onClick={() => onRefresh(item)}>
+      <button type="button" className={MAIN} aria-label={`${text} ${label}`} disabled={busy || w.s > 0} onClick={() => onRefresh(item)}>
         <FiRefreshCw className={`size-3.5 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />
-        {w.text}
+        {text}
       </button>
     );
   };
@@ -173,9 +175,9 @@ const RowActions = ({ item, canRetry, busy, secondsLeft, onCheck, onRefresh, onR
       return <>{refresh()}{open}</>;
     case "provider-cancel-request":
       return (
-        <a href={PORTAL_URL} target="_blank" rel="noopener noreferrer" className={PLAIN} aria-label={`Open Steadfast portal for ${label}`}>
+        <a href={PORTAL_URL} target="_blank" rel="noopener noreferrer" className={PLAIN}>
           <FiExternalLink className="size-3.5" aria-hidden="true" />
-          Open Steadfast portal<span className="sr-only"> (opens in a new tab)</span>
+          Open Steadfast portal<span className="sr-only"> for {label} (opens in a new tab)</span>
         </a>
       );
   }
@@ -250,15 +252,16 @@ export default function NeedsAttentionTable() {
     queryClient.invalidateQueries({ queryKey: ck.countsAll() });
   };
 
-  const run = async (item: AttentionItem, action: "check" | "refresh", work: () => Promise<string>) => {
+  const run = async (item: AttentionItem, action: "check" | "refresh", work: () => Promise<{ text: string; hold: boolean }>) => {
     const key = `${action}:${item.id}`;
     if (inFlight.current.has(item.id)) return;
     inFlight.current.add(item.id);
     setBusyIds((ids) => [...ids, item.id]);
     setNote(null);
     try {
-      const text = await work();
-      cooldowns.start(key, Date.now() + REFRESH_GAP_MS);
+      const { text, hold } = await work();
+      // only an answer that used the server's one-minute slot starts the countdown
+      if (hold) cooldowns.start(key, Date.now() + REFRESH_GAP_MS);
       setNote({ text: `${item.invoice}: ${text}`, bad: false });
       settled();
     } catch (err) {
@@ -278,13 +281,12 @@ export default function NeedsAttentionTable() {
   const onCheck = (item: AttentionItem) =>
     run(item, "check", async () => {
       const r = await courierApi.check(item.id);
-      // a 202 leaves the server's slot free for whoever owns the check
-      return checkText(r);
+      return { text: checkText(r), hold: r.httpStatus === 200 };
     });
   const onRefresh = (item: AttentionItem) =>
     run(item, "refresh", async () => {
       await courierApi.refresh(item.id);
-      return "Updated just now";
+      return { text: "Updated just now", hold: true };
     });
 
   const rowProps = {
@@ -385,10 +387,13 @@ export default function NeedsAttentionTable() {
       </div>
 
       {/* What a Check again or Refresh answered; always mounted so screen readers pick it up */}
-      <p aria-live="polite" role="status"
-        className={`min-h-5 text-sm font-medium ${note?.bad ? "text-error-600 dark:text-error-400" : "text-accent-700 dark:text-accent-400"}`}>
-        {note?.text ?? ""}
+      <p aria-live="polite" role="status" className="min-h-5 text-sm font-medium text-accent-700 dark:text-accent-400">
+        {note && !note.bad ? note.text : ""}
       </p>
+      {/* A failed action is announced at once */}
+      {note?.bad ? (
+        <p role="alert" className="text-sm font-medium text-error-600 dark:text-error-400">{note.text}</p>
+      ) : null}
 
       {/* A failed refresh or Load more keeps the rows already loaded */}
       {isError && data ? (

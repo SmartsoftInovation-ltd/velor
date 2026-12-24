@@ -25,7 +25,7 @@ import type { ReadyOrder, ReadyQuery } from "../../courier/types";
 import OrderDateFilter from "../OrderTable/OrderDateFilter";
 import OrderStickerModal from "../OrderTable/OrderStickerModal";
 import { dateRangeParams, type DateRange } from "../OrderTable/orderDates";
-import { taka } from "../OrderTable/orderMeta";
+import Cod from "./Cod";
 
 type BookableStatus = (typeof BOOKABLE_STATUSES)[number];
 type Payment = "cod" | "paid";
@@ -122,9 +122,6 @@ const reasonOf = (row: ReadyOrder) => {
 
 const formatDate = (value: string | null) => (value && moment(value).isValid() ? moment(value).format("DD MMM YYYY") : "—");
 const formatTime = (value: string | null) => (value && moment(value).isValid() ? moment(value).format("hh:mm:ss A") : "");
-
-const Cod = ({ value }: { value: number | null }) =>
-  value == null ? <span className="text-gray-400">—</span> : <>{taka(Math.round(value))}</>;
 
 const InvoiceCell = ({ row }: { row: ReadyOrder }) => (
   <div className="min-w-0">

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useInRouterContext } from "react-router";
@@ -9,6 +9,7 @@ import { Field } from "../order/OrderViewParts";
 import { taka } from "../tables/OrderTable/orderMeta";
 import { usePermission } from "../../hooks/usePermission";
 import { courierApi } from "./api";
+import { useCopyCode } from "./hooks/useCopyCode";
 import { ck } from "./queryKeys";
 import BookOrderModal from "./booking/BookOrderModal";
 import ShipmentDetailModal from "./ShipmentDetailModal";
@@ -58,7 +59,7 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
   // The detail lives in the URL; outside a router (bare unit renders) there is nothing to open it with
   const inRouter = useInRouterContext();
   const [modal, setModal] = useState<{ retryShipmentId?: string } | null>(null);
-  const [copyNote, setCopyNote] = useState("");
+  const { note: copyNote, copy } = useCopyCode();
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ck.byOrder(orderId),
@@ -68,19 +69,6 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
 
   const latest = data?.items?.[0];
   const bookableOrder = (BOOKABLE_STATUSES as readonly string[]).includes(orderStatus ?? "");
-
-  // "Copied" clears after 2 s so a second Copy is announced again
-  useEffect(() => {
-    if (!copyNote) return;
-    const t = setTimeout(() => setCopyNote(""), 2000);
-    return () => clearTimeout(t);
-  }, [copyNote]);
-
-  const copy = (code: string) => {
-    const failed = () => setCopyNote("Couldn't copy. Select the code and copy it.");
-    if (!navigator.clipboard) return failed();
-    navigator.clipboard.writeText(code).then(() => setCopyNote("Copied"), failed);
-  };
 
   const bookButton = (
     <button type="button" className={PRIMARY} onClick={() => setModal({})}>Book with Steadfast</button>

@@ -18,13 +18,14 @@ import ShipmentDetailModal from "../../courier/ShipmentDetailModal";
 import DateTimeStamp from "../../courier/DateTimeStamp";
 import { MENU_ICON, MENU_LINK } from "../../courier/courierUi";
 import { useShipmentParam } from "../../courier/useShipmentParam";
+import { useCopyCode } from "../../courier/hooks/useCopyCode";
+import Cod from "./Cod";
 import { courierApi } from "../../courier/api";
 import { ck } from "../../courier/queryKeys";
 import { PILL, providerStatusLabel, shipmentStatusMeta } from "../../courier/shipmentMeta";
 import type { Shipment, ShipmentCounts, ShipmentQuery, ShipmentStatus } from "../../courier/types";
 import OrderDateFilter from "../OrderTable/OrderDateFilter";
 import { dateRangeParams, type DateRange } from "../OrderTable/orderDates";
-import { taka } from "../OrderTable/orderMeta";
 
 const PAGE_SIZE = 25;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -60,9 +61,6 @@ const HEAD = "px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-w
 const ICON_BUTTON = "shine flex size-10 shrink-0 items-center justify-center !rounded border border-gray-200 bg-white text-gray-500 transition-[background-color,color,transform] active:scale-90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-accent-500/30 dark:border-gray-700 dark:bg-gray-900";
 const VIEW = `${ICON_BUTTON} hover:bg-brand-50 hover:text-brand-500 dark:hover:bg-brand-500/10 max-md:size-11`;
 const COPY = "inline-flex size-7 shrink-0 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40 dark:hover:bg-white/5 dark:hover:text-gray-200";
-
-const Cod = ({ value }: { value: number | null }) =>
-  value == null ? <span className="text-gray-400">—</span> : <>{taka(Math.round(value))}</>;
 
 const StatusCell = ({ s }: { s: Shipment }) => {
   const meta = shipmentStatusMeta(s.status);
@@ -207,17 +205,7 @@ export default function ShipmentsTable() {
   const rows = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data]);
 
   // Copy result, announced in the live region below the toolbar
-  const [note, setNote] = useState("");
-  useEffect(() => {
-    if (!note) return;
-    const t = setTimeout(() => setNote(""), 2000);
-    return () => clearTimeout(t);
-  }, [note]);
-  const copy = (code: string) => {
-    const failed = () => setNote("Couldn't copy. Select the code and copy it.");
-    if (!navigator.clipboard) return failed();
-    navigator.clipboard.writeText(code).then(() => setNote("Copied"), failed);
-  };
+  const { note, copy } = useCopyCode();
 
   // Tabs: roving tabIndex; arrows move focus, Enter / Space select (each pick is a fetch)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);

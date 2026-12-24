@@ -10,6 +10,7 @@ import { OptionsMenu } from "../common/OptionsMenu";
 import { taka } from "../tables/OrderTable/orderMeta";
 import { usePermission } from "../../hooks/usePermission";
 import { courierApi, courierErrorOf } from "./api";
+import { useCopyCode } from "./hooks/useCopyCode";
 import { ck } from "./queryKeys";
 import BookOrderModal from "./booking/BookOrderModal";
 import TrackingTimeline from "./TrackingTimeline";
@@ -119,7 +120,7 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
   const canEdit = usePermission("courier-delivery", "edit");
   const [result, setResult] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const [copyNote, setCopyNote] = useState("");
+  const { note: copyNote, copy } = useCopyCode();
   const [retrying, setRetrying] = useState(false);
   const refreshWait = useCountdown();
   const checkWait = useCountdown();
@@ -134,12 +135,6 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
     queryFn: () => courierApi.shipment(shipmentId),
     staleTime: 15000,
   });
-
-  useEffect(() => {
-    if (!copyNote) return;
-    const t = setTimeout(() => setCopyNote(""), 2000);
-    return () => clearTimeout(t);
-  }, [copyNote]);
 
   const settle = (next?: Shipment) => {
     if (next) queryClient.setQueryData(ck.shipment(shipmentId), next);
@@ -180,12 +175,6 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
     },
     onError: (err) => failWith(err, checkWait),
   });
-
-  const copy = (code: string) => {
-    const failed = () => setCopyNote("Couldn't copy. Select the code and copy it.");
-    if (!navigator.clipboard) return failed();
-    navigator.clipboard.writeText(code).then(() => setCopyNote("Copied"), failed);
-  };
 
   const loadError = error ? courierErrorOf(error) : null;
   const meta = s ? shipmentStatusMeta(s.status) : null;

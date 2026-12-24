@@ -147,7 +147,7 @@ describe("NeedsAttentionTable", () => {
     expect(api.attention.mock.lastCall![0]).toMatchObject({ limit: 50 });
   });
 
-  it("shows 50+ in the heading when there is a next page", async () => {
+  it("adds a + to a group count when there is a next page", async () => {
     api.attention.mockResolvedValue(page([failed()], "c2"));
     setup();
     expect(await screen.findByRole("heading", { name: "Booking failed (1+)" })).toBeInTheDocument();
@@ -203,6 +203,34 @@ describe("NeedsAttentionTable", () => {
     expect(await screen.findByText(/Already being checked/)).toBeInTheDocument();
   });
 
+  it("3d. a 202 starts no countdown, so Check again stays usable", async () => {
+    api.attention.mockResolvedValue(page([unknown()]));
+    api.check.mockResolvedValue({ result: "checking", httpStatus: 202, message: "busy" });
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Check again/ }));
+    await screen.findByText(/Already being checked/);
+    expect(screen.getByRole("button", { name: /^Check again/ })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: / in \d+ s/ })).toBeNull();
+  });
+
+  it("3e. a failed action is announced as an alert", async () => {
+    api.attention.mockResolvedValue(page([unknown()]));
+    api.check.mockRejectedValue({ response: { status: 502, data: { code: "COURIER_UNAVAILABLE", message: "down" } } });
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Check again/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("SL-unknown");
+  });
+
+  it("3f. while a check is in flight the disabled button says so", async () => {
+    api.attention.mockResolvedValue(page([unknown()]));
+    api.check.mockReturnValue(new Promise(() => {}));
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Check again/ }));
+    const busy = await screen.findByRole("button", { name: /^Checking/ });
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveTextContent("Checking…");
+  });
+
   it("3c. a 429 disables the button with a countdown", async () => {
     api.attention.mockResolvedValue(page([unknown()]));
     api.check.mockRejectedValue({
@@ -252,6 +280,7 @@ describe("NeedsAttentionTable", () => {
     expect(link).toHaveAttribute("href", "https://steadfast.com.bd/login");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveAccessibleName(/opens in a new tab/);
     expect(screen.getByText(/Customer not reachable/)).toBeInTheDocument();
     expect(screen.getByText(/Called twice/)).toBeInTheDocument();
   });

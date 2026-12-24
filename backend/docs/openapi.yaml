@@ -6781,7 +6781,6 @@ paths:
         content: { application/json: { schema: { type: object } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
         "202": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
