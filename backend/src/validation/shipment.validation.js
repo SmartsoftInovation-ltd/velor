@@ -33,4 +33,15 @@ const readyQuerySchema = joi.object({
   sort: joi.string().valid("newest", "oldest").default("newest"),
 });
 
-module.exports = { bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema };
+// The legacy /courier/steadfast-* bodies, checked inside the proxy (courierV2 stores only).
+// merchantId is accepted and ignored: the store's own Courier Settings are used.
+const legacyCreateSchema = joi.object({ orderId: objectId.required(), merchantId: joi.any() });
+const legacyBulkSchema = joi.object({
+  orderIds: joi.array().items(objectId).min(1).max(100).unique().required(),
+  merchantId: joi.any(),
+});
+
+module.exports = {
+  bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
+  legacyCreateSchema, legacyBulkSchema,
+};

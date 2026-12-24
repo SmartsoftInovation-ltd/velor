@@ -5,6 +5,7 @@ const { authGuard } = require("../../middleware/authMiddleware");
 const { authorize } = require("../../middleware/checkPermission.middleware");
 const courierSettingsController = require("../../controller/courierSettings.controller");
 const { courierTestLimiter } = require("../../middleware/rateLimit.middleware");
+const { proxySteadfastCreate, proxySteadfastBulk } = require("../../middleware/courierLegacyProxy.middleware");
 
 // Pathao Routes
 _.route("/pathao-create-order").post(
@@ -38,15 +39,19 @@ _.route("/areas/:zoneId").get(
   courierController.getPathaoAreasByZone,
 );
 
-// steadfast Routes
+// steadfast Routes. Deprecated: a courierV2 store books through ShipmentService (the
+// proxy answers, Joi-checked, with a Deprecation header); other stores, or any store with
+// COURIER_LEGACY_PROXY=false, reach the legacy handler unchanged.
 _.route("/steadfast-create-order").post(
   authGuard,
   authorize("courier-delivery", "add"),
+  proxySteadfastCreate,
   courierController.createSteadFastOrder,
 );
 _.route("/steadfast-bulk-create-orders").post(
   authGuard,
   authorize("courier-delivery", "add"),
+  proxySteadfastBulk,
   courierController.bulkSteadFastOrder,
 );
 

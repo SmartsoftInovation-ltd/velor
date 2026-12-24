@@ -63,16 +63,9 @@ exports.preview = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.OK, "Booking preview", result);
 });
 
-// @desc  H3: book one order. 201 booked, 202 when Steadfast's answer is still unknown
-exports.book = asynchandeler(async (req, res) => {
-  const { orderId, overrides } = req.body;
-  assertCodPermission(req, overrides);
-  const { shipment, outcome } = await shipmentService.bookOne(orderId, {
-    overrides,
-    actor: actorOf(req),
-    canOverrideCod: hasPermission(req.user, "courier-delivery", "edit"),
-  });
-
+// The audit entry of one new booking. Shared by H3 and the legacy bulk proxy, so both
+// write the same fields.
+const auditBooking = (req, shipment) =>
   logAudit({
     req,
     action: "CREATE",
@@ -89,6 +82,19 @@ exports.book = asynchandeler(async (req, res) => {
         : {}),
     },
   });
+exports.auditBooking = auditBooking;
+
+// @desc  H3: book one order. 201 booked, 202 when Steadfast's answer is still unknown
+exports.book = asynchandeler(async (req, res) => {
+  const { orderId, overrides } = req.body;
+  assertCodPermission(req, overrides);
+  const { shipment, outcome } = await shipmentService.bookOne(orderId, {
+    overrides,
+    actor: actorOf(req),
+    canOverrideCod: hasPermission(req.user, "courier-delivery", "edit"),
+  });
+
+  auditBooking(req, shipment);
 
   return apiResponse.sendSuccess(res, settledStatus(outcome, statusCodes.CREATED), settledMessage(outcome), await settledDto(req, shipment));
 });
