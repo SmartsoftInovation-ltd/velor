@@ -15,7 +15,7 @@ import { ck } from "./queryKeys";
 import BookOrderModal from "./booking/BookOrderModal";
 import TrackingTimeline from "./TrackingTimeline";
 import DateTimeStamp from "./DateTimeStamp";
-import { QUIET_BUTTON } from "./courierUi";
+import { MENU_ICON, MENU_LINK, QUIET_BUTTON } from "./courierUi";
 import { useFocusTrap } from "./useFocusTrap";
 import { PILL, courierErrorText, providerStatusLabel, returnProgressLabel, shipmentStatusMeta } from "./shipmentMeta";
 import type { CheckResult, Shipment } from "./types";
@@ -26,8 +26,6 @@ const REFRESH_GAP_MS = 60000;
 
 const PRIMARY = "shine inline-flex h-9 items-center gap-2 rounded bg-accent-500 px-3 text-sm font-semibold text-white transition-[color,background-color,transform] hover:bg-accent-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100";
 const SOFT = "shine inline-flex h-9 items-center gap-2 rounded border border-accent-100 bg-accent-50 px-3 text-sm font-semibold text-accent-600 transition-[color,background-color,transform] hover:bg-accent-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400";
-const MENU_LINK = "shine flex w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-xs font-medium text-gray-700 transition-colors hover:bg-accent-50 hover:text-accent-700 focus-visible:bg-accent-50 focus-visible:text-accent-700 focus-visible:outline-none max-md:py-2.5 dark:text-gray-200 dark:hover:bg-accent-500/15 dark:hover:text-accent-300 dark:focus-visible:bg-accent-500/15 dark:focus-visible:text-accent-300";
-const MENU_ICON = "flex size-7 shrink-0 items-center justify-center rounded bg-gray-100 text-gray-500 dark:bg-white/5 dark:text-gray-400";
 
 const DELIVERY_LABELS: Record<Shipment["deliveryType"], string> = { home: "Home delivery", hub: "Hub pick-up" };
 

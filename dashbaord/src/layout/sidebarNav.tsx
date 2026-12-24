@@ -859,6 +859,7 @@ const courierV2Item: NavItem = {
   icon: <MdOutlineLocalShipping />,
   subItems: [
     { name: "Ready to Ship", path: "/courier/ready", module: PERMISSIONS.COURIER_DELIVERY, pro: false },
+    { name: "Shipments", path: "/courier/shipments", module: PERMISSIONS.COURIER_DELIVERY, pro: false },
     { name: "Courier Settings", path: "/courier/settings", module: PERMISSIONS.COURIER_MERCHANT, pro: false },
     { name: "Courier Return List", path: "/courier-return-list", module: PERMISSIONS.COURIER_RETURN, pro: false },
   ],

@@ -236,6 +236,7 @@ describe("Courier group (courierV2)", () => {
     expect(websiteItems().map((i) => i.name)).toEqual(["Web Order", "Courier", "Website Settings", "Flash Sale"]);
     expect(pages("Courier")).toEqual([
       ["Ready to Ship", "/courier/ready"],
+      ["Shipments", "/courier/shipments"],
       ["Courier Settings", "/courier/settings"],
       ["Courier Return List", "/courier-return-list"],
     ]);
@@ -251,6 +252,26 @@ describe("Courier group (courierV2)", () => {
       can: (m: string, a: string) => m === "courier-merchant" && a === "view",
     };
     expect(pages("Courier")).toEqual([["Courier Settings", "/courier/settings"]]);
+  });
+
+  it("lists Shipments after Ready to Ship for courier-delivery:view", () => {
+    auth.value = {
+      ...ownerAuth,
+      isSuperAdmin: false,
+      isOwner: false,
+      features: { courierV2: true },
+      can: (m: string, a: string) => m === "courier-delivery" && a === "view",
+    };
+    expect(pages("Courier")).toEqual([
+      ["Ready to Ship", "/courier/ready"],
+      ["Shipments", "/courier/shipments"],
+    ]);
+  });
+
+  it("shows no Shipments link without courierV2", () => {
+    auth.value = { ...ownerAuth, features: { courierV2: false } };
+    const all = websiteItems().flatMap((i) => i.subItems ?? []).map((s) => s.path);
+    expect(all).not.toContain("/courier/shipments");
   });
 
   it("hides the Courier group from a user with no courier permission", () => {
