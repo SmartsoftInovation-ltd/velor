@@ -1,10 +1,83 @@
 // Contract: `acquire(keyHash)` resolves when a call may be made, or rejects with
 // new customError("Courier rate limit reached locally", 503, "RATE_LIMITED_LOCAL")
-// after waiting at most 2 s. Sprint 1 stub: it always resolves. The real Redis
-// token bucket (`p:courier:steadfast:rl:<keyHash>`) comes in a later sprint.
+// after waiting at most 2 s. One token bucket per key fingerprint lives in Redis, so
+// every API and worker process shares the same COURIER_STEADFAST_RPM_PER_KEY cap.
+const { customError } = require("../../lib/CustomError");
 
-function createRateLimiter({ rpm = Number(process.env.COURIER_STEADFAST_RPM_PER_KEY) || 800 } = {}) {
-  return { rpm, acquire: async () => undefined };
+const BUCKET_TTL_MS = 120000;
+const MAX_WAIT_MS = 2000;
+const WARN_EVERY_MS = 60000;
+
+const rateLimitKey = (keyHash) => `p:courier:steadfast:rl:${keyHash}`;
+
+// One round trip, atomic. Returns 0 when a token was taken, else the ms to wait.
+const TAKE_TOKEN = `
+local data = redis.call('HMGET', KEYS[1], 't', 'ts')
+local capacity = tonumber(ARGV[1])
+local refillPerMs = tonumber(ARGV[2])
+local now = tonumber(ARGV[3])
+local ttl = tonumber(ARGV[4])
+local tokens = tonumber(data[1])
+local ts = tonumber(data[2])
+if tokens == nil or ts == nil then
+  tokens = capacity
+  ts = now
+end
+local refill = math.max(0, now - ts) * refillPerMs
+tokens = math.min(capacity, tokens + refill)
+if tokens >= 1 then
+  redis.call('HSET', KEYS[1], 't', tokens - 1, 'ts', now)
+  redis.call('PEXPIRE', KEYS[1], ttl)
+  return 0
+end
+redis.call('HSET', KEYS[1], 't', tokens, 'ts', now)
+redis.call('PEXPIRE', KEYS[1], ttl)
+return math.ceil((1 - tokens) / refillPerMs)
+`;
+
+function createRateLimiter({
+  rpm = Number(process.env.COURIER_STEADFAST_RPM_PER_KEY) || 800,
+  redis,
+  now = () => Date.now(),
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
+  const capacity = Math.max(1, Math.ceil(rpm / 60));
+  const refillPerMs = rpm / 60000;
+  let lastWarnAt = null;
+
+  // Resolved on first use so building a limiter opens no Redis connection.
+  const client = () => redis || require("../../config/redis.config").cache;
+
+  // A Redis outage fails every call open; warn once a minute, not once per call.
+  const warnOutage = () => {
+    const at = now();
+    if (lastWarnAt !== null && at - lastWarnAt < WARN_EVERY_MS) return;
+    lastWarnAt = at;
+    console.warn("[Courier:rl] redis unavailable");
+  };
+
+  async function acquire(keyHash) {
+    let waited = 0;
+    for (;;) {
+      let wait;
+      try {
+        wait = Number(
+          await client().eval(TAKE_TOKEN, 1, rateLimitKey(keyHash), capacity, refillPerMs, now(), BUCKET_TTL_MS),
+        );
+      } catch {
+        warnOutage();
+        return undefined;
+      }
+      if (wait <= 0) return undefined;
+      if (waited + wait > MAX_WAIT_MS) {
+        throw new customError("Courier rate limit reached locally", 503, "RATE_LIMITED_LOCAL");
+      }
+      await sleep(wait);
+      waited += wait;
+    }
+  }
+
+  return { rpm, capacity, acquire };
 }
 
-module.exports = { createRateLimiter };
+module.exports = { createRateLimiter, rateLimitKey, MAX_WAIT_MS, BUCKET_TTL_MS };

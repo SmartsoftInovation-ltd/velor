@@ -27,6 +27,7 @@ function build(extra = {}) {
     random: () => 0,
     now: () => T,
     onAccountEvent,
+    rateLimiter: { acquire: async () => {} },
     ...extra,
   });
 }

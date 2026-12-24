@@ -31,7 +31,7 @@ beforeEach(() => {
   __reset();
   const pauseStore = createPauseStore({ redis: cache });
   provider = new SteadfastProvider({
-    clientFactory: (o) => createSteadfastClient({ ...o, pauseStore, sleep: async () => {}, random: () => 0 }),
+    clientFactory: (o) => createSteadfastClient({ ...o, pauseStore, sleep: async () => {}, random: () => 0, rateLimiter: { acquire: async () => {} } }),
   });
   jest.spyOn(console, "log").mockImplementation(() => {});
   jest.spyOn(console, "warn").mockImplementation(() => {});
@@ -110,7 +110,7 @@ describe("SteadfastProvider ctx hooks", () => {
   it("8. passes onCall and onAccountEvent from ctx to the client", async () => {
     const pauseStore = createPauseStore({ redis: cache });
     const p = new SteadfastProvider({
-      clientFactory: (o) => createSteadfastClient({ ...o, pauseStore, sleep: async () => {}, random: () => 0 }),
+      clientFactory: (o) => createSteadfastClient({ ...o, pauseStore, sleep: async () => {}, random: () => 0, rateLimiter: { acquire: async () => {} } }),
     });
     const onCall = jest.fn();
     const onAccountEvent = jest.fn();
