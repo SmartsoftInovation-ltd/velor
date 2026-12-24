@@ -7,6 +7,7 @@ const { STAFF_ENV, createTenantWithStaff } = require("../helpers/tenantApp");
 const { invalidateTenantCache } = require("../../src/tenancy/tenantResolver");
 const { flushRedis, closeRedis, closeAppRedis } = require("../helpers/redis");
 const { eventually } = require("../helpers/wait");
+const { runForTenant } = require("../../src/tenancy/context");
 const socketModule = require("../../src/socket/socket");
 const {
   CHANNEL,
@@ -14,6 +15,7 @@ const {
   shipmentUpdatedPayload,
   integrationStatusPayload,
   publish,
+  publishShipmentUpdated,
   startCourierEventsBridge,
   stopCourierEventsBridge,
 } = require("../../src/service/couriers/courierEvents");
@@ -161,7 +163,46 @@ describe("courierEvents", () => {
       integrationStatusPayload("steadfast", { authStatus: "ok", pausedUntil: null, pauseReason: null, providerSuspended: false, apiKey: "k" }),
     ).toEqual({ provider: "steadfast", authStatus: "ok", pausedUntil: null, pauseReason: null, providerSuspended: false });
   });
+
+  it("a payload that is not an object publishes an empty one", async () => {
+    const redis = { publish: jest.fn().mockResolvedValue(1) };
+    expect(await publish(tenantA, EVENTS.SHIPMENT_UPDATED, null, { redis })).toBe(true);
+    expect(JSON.parse(redis.publish.mock.calls[0][1]).payload).toEqual({});
+  });
+
+  it("takes the order id from a plain id and builds an integration payload from no health", () => {
+    const payload = shipmentUpdatedPayload({ _id: "s9", order: "o9", status: "booked" });
+    expect(payload.orderId).toBe("o9");
+    expect(integrationStatusPayload("steadfast")).toMatchObject({ provider: "steadfast", authStatus: undefined });
+  });
+
+  it("publishShipmentUpdated uses the ambient store, else the shipment's own", async () => {
+    const redis = { publish: jest.fn().mockResolvedValue(1) };
+    const shipment = { _id: "s1", order: "o1", status: "booked", tenantId: tenantA };
+    const sent = () => redis.publish.mock.calls.map((c) => JSON.parse(c[1]).tenantId);
+    await publishShipmentUpdated(shipment, { redis });
+    await runForTenant(tenantB, () => publishShipmentUpdated(shipment, { redis }));
+    expect(sent()).toEqual([tenantA, tenantB]);
+  });
+
+  it("ignores a message that arrives on another channel", async () => {
+    const subscriber = await start();
+    subscriber.emit("message", "other-channel", JSON.stringify({ tenantId: tenantA, event: EVENTS.SHIPMENT_UPDATED, payload: FIVE }));
+    await settle(50);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it("a failed subscribe rejects and lets the next start try again", async () => {
+    const IORedisModule = require("ioredis");
+    const spy = jest.spyOn(IORedisModule.prototype, "subscribe").mockRejectedValueOnce(new Error("no"));
+    await expect(start()).rejects.toThrow("no");
+    spy.mockRestore();
+    await start();
+    await publish(tenantA, EVENTS.SHIPMENT_UPDATED, FIVE);
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
+  });
 });
+
 
 describe("courierEvents over sockets", () => {
   let server;

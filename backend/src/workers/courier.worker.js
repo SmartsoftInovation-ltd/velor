@@ -23,24 +23,37 @@ const { customError } = require("@/lib/CustomError");
 const Shipment = require("@/models/shipment.model");
 const shipmentService = require("@/service/couriers/shipment.service");
 
-// Only when run as a process (npm run worker:courier); tests require the module
-// for its processor without connecting or starting a worker.
-if (require.main === module) {
-  dbConnect()
+// Boot sequence of the process. The dependencies are injectable so a test can run it
+// without a database, a worker or signal handlers.
+function bootCourierWorker(overrides) {
+  const deps = {
+    connectDb: dbConnect,
+    startListener: startSettingsInvalidationListener,
+    startWorker: () => startCourierWorker(),
+    registerShutdown: onShutdown,
+    exit: (code) => process.exit(code),
+    ...overrides,
+  };
+  return deps
+    .connectDb()
     .then(() => {
-      startSettingsInvalidationListener().catch((err) =>
+      deps.startListener().catch((err) =>
         console.error("Settings invalidation listener failed:", err.message),
       );
       console.log("✅ Courier Worker DB connected");
-      const worker = startCourierWorker();
+      const worker = deps.startWorker();
       // close() waits for the jobs already running before the process exits
-      onShutdown("courier-worker", () => worker.close());
+      deps.registerShutdown("courier-worker", () => worker.close());
     })
     .catch((err) => {
       console.error("❌ Courier Worker DB connection failed:", err.message);
-      process.exit(1);
+      deps.exit(1);
     });
 }
+
+// Only when run as a process (npm run worker:courier); tests require the module
+// for its processor without connecting or starting a worker.
+if (require.main === module) bootCourierWorker();
 
 // Results after which nothing is left to check: the job chain stops here
 const TERMINAL = ["adopted", "retried_booked", "failed", "skipped", "stalled"];
@@ -110,4 +123,4 @@ function startCourierWorker(options = {}) {
   return worker;
 }
 
-module.exports = { startCourierWorker, processCourierJob, processReconcileJob };
+module.exports = { bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob };

@@ -51,5 +51,13 @@ module.exports = {
     "./src/service/couriers/courierErrors.js": { lines: 95 },
     "./src/service/couriers/courierIntegrationState.service.js": { lines: 95, branches: 85 },
     "./src/service/couriers/courierApiLog.service.js": { lines: 95, branches: 85 },
+    // Courier (Sprint 3): queue, worker, events, rate limit, cron
+    "./src/service/couriers/courierRateLimiter.js": { lines: 95, branches: 90 },
+    "./src/service/couriers/courierEvents.js": { lines: 95, branches: 85 },
+    "./src/queues/courier.queue.js": { lines: 95, branches: 85 },
+    "./src/workers/courier.worker.js": { lines: 90, branches: 85 }, // the require.main boot block is not run by tests
+    "./src/jobs/cronLock.js": { lines: 100, branches: 100 },
+    "./src/jobs/courierReconcileSweep.job.js": { lines: 95, branches: 85 },
+    "./src/middleware/courierLegacyProxy.middleware.js": { lines: 95, branches: 90 },
   },
 };

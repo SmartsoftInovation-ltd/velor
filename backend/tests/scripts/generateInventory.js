@@ -41,7 +41,7 @@ const handlerBody = (handlerExpr) => {
     const start = src.search(new RegExp(`(exports\\.${fn}\\s*=|\\b${fn}\\s*=\\s*asynchandeler|^const ${fn}\\s*=)`, "m"));
     if (start === -1) continue;
     const rest = src.slice(start + 1);
-    const next = rest.search(/\n(exports\.\w+\s*=|  \w+\s*=\s*asynchandeler)/);
+    const next = rest.search(/\n(exports\.\w+\s*=|  \w+\s*=\s*asynchandeler|const auditBooking\s*=)/);
     return { file, body: src.slice(start, next === -1 ? undefined : start + 1 + next) };
   }
   return null;
@@ -52,7 +52,7 @@ const scan = (body = "") => ({
   bumps: uniq([...body.matchAll(/bumpNsVersion\(\s*"([^"]+)"/g)].map((m) => m[1]).concat(/bumpNsVersion\(\s*NS\w*\s*\)/.test(body) ? ["<module NS>"] : [])),
   reads: /buildCacheKey|getCache\(/.test(body),
   jobs: uniq([...body.matchAll(/(\w+Queue)\.(add|addBulk)\(\s*"?([\w-]*)"?/g)].map((m) => `${m[1]}${m[3] ? `:${m[3]}` : ""}`)),
-  audit: /logAudit\(/.test(body),
+  audit: /logAudit\(|auditBooking\(/.test(body),
   models: uniq([...body.matchAll(/\b([A-Z]\w*|\w+Model)\.(find\w*|create|update\w*|delete\w*|aggregate|bulkWrite|countDocuments|exists|insertMany)\(/g)].map((m) => m[1]).filter((n) => !["Promise", "Object", "Array", "JSON", "Math", "Number", "String", "Date"].includes(n))),
   transaction: /withTransaction|startTransaction/.test(body),
 });
@@ -192,7 +192,7 @@ y.push("paths:");
 // table (not docs/openapi.yaml) so a regeneration keeps it.
 // tag: replaces the file-derived tag; summary; query: extra query params (raw
 // flow-mapping text); body: JSON-schema text for the request body;
-// extraResponses: extra status codes documented as Error; successResponses: extra
+// deprecated: true marks the operation deprecated; extraResponses: extra status codes documented as Error; successResponses: extra
 // 2xx codes documented as Success (e.g. 202 for a booking still being checked).
 const SHIPMENT_BOOK_BODY = "{ type: object, required: [orderId], properties: { orderId: { type: string }, overrides: { type: object } } }";
 const OVERRIDES = {
@@ -212,7 +212,7 @@ const OVERRIDES = {
   "PATCH /courier/settings/{courier}": { tag: "courier", summary: "Save the store's courier keys (a new key resets the health)", body: "{ type: object, properties: { enabled: { type: boolean }, apiKey: { type: string }, secretKey: { type: string } } }" },
   "POST /courier/settings/{courier}/test": { tag: "courier", summary: "Test the saved keys through the Steadfast client (a paused key is not sent)" },
   // Courier (Sprint 2): booking and read routes, behind the courierV2 rollout flag
-  "GET /shipments/ready": { tag: "shipments", summary: "Orders that can be booked with Steadfast (cursor)", query: [
+  "GET /shipments/ready": { tag: "shipments", summary: "Orders that can be booked with Steadfast, with the reason a row can't (cursor)", query: [
     '{ name: "cursor", in: query, required: false, schema: { type: string } }',
     '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }',
     '{ name: "q", in: query, required: false, schema: { type: string, maxLength: 100 } }',
@@ -223,6 +223,8 @@ const OVERRIDES = {
     '{ name: "sort", in: query, required: false, schema: { type: string, enum: [newest, oldest], default: newest } }'] },
   "POST /shipments/preview": { tag: "shipments", summary: "Preview the Steadfast payload and validation for one order, or for the retry of its failed shipment (no Steadfast call)", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, overrides: { type: object } } }", extraResponses: ["422"] },
   "POST /shipments": { tag: "shipments", summary: "Book one order with Steadfast", body: SHIPMENT_BOOK_BODY, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
+  "POST /courier/steadfast-create-order": { tag: "courier", summary: "Deprecated: with courierV2 on, books one order through the shipment service (same answer as POST /shipments); with it off, the legacy flow runs unchanged", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, merchantId: {} } }", deprecated: true, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
+  "POST /courier/steadfast-bulk-create-orders": { tag: "courier", summary: "Deprecated: with courierV2 on, books up to 100 orders one by one through the shipment service; with it off, the legacy flow runs unchanged", body: "{ type: object, required: [orderIds], properties: { orderIds: { type: array, maxItems: 100, items: { type: string } }, merchantId: {} } }", deprecated: true },
   "GET /shipments/by-order/{orderId}": { tag: "shipments", summary: "Shipments of one order" },
   "GET /shipments/{id}": { tag: "shipments", summary: "One shipment" },
   "GET /shipments/{id}/events": { tag: "shipments", summary: "Shipment timeline (stored events)" },
@@ -241,6 +243,7 @@ for (const p of Object.keys(byPath).sort()) {
     const ov = OVERRIDES[`${r.method} ${p}`] || {};
     y.push(`      tags: [${q(ov.tag || r.file.replace(/^src\/routes\/(api|platform)\//, "").replace(/\.api\.js$|\.js$/, ""))}]`);
     if (ov.summary) y.push(`      summary: ${q(ov.summary)}`);
+    if (ov.deprecated) y.push("      deprecated: true");
     const sec = { staff: "staffBearer", shopper: "shopperBearer", platform: "platformBearer" }[r.auth];
     y.push(sec ? `      security: [{ ${sec}: [] }]` : "      security: []");
     if (r.permission) y.push(`      x-permission: ${q(`${r.permission[0]}:${r.permission[1]}`)}`);

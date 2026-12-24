@@ -6,6 +6,7 @@ const { signPlatformAccessToken } = require("../../src/utils/platformTokens");
 const Tenant = require("../../src/models/platform/tenant.model");
 const PlatformAuditLog = require("../../src/models/platform/platformAuditLog.model");
 const service = require("../../src/settings/settings.service");
+const { closeAppRedis } = require("../helpers/redis");
 
 describe("platform tenant settings API", () => {
   let app;
@@ -31,6 +32,8 @@ describe("platform tenant settings API", () => {
   afterEach(clearTestDb);
   afterAll(async () => {
     jest.restoreAllMocks();
+    // The platform routes load the queues, which open the app's Redis clients
+    await closeAppRedis();
     await disconnectTestDb();
   });
 

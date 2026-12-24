@@ -566,12 +566,12 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
-| POST | `/api/v1/shipments` | staff | courier-delivery:add | validate(bookOneSchema), requireCourierV2 | shipmentController.book (shipment.controller.js) | — |
+| POST | `/api/v1/shipments` | staff | courier-delivery:add | validate(bookOneSchema), requireCourierV2 | shipmentController.book (shipment.controller.js) | audit |
 | GET | `/api/v1/shipments/:id` | staff | courier-delivery:view | validate(idParamSchema, "params"), requireCourierV2 | shipmentController.getOne (incompleteOrder.controller.js) | — |
 | GET | `/api/v1/shipments/:id/events` | staff | courier-delivery:view | validate(idParamSchema, "params"), requireCourierV2 | shipmentController.listEvents (shipment.controller.js) | — |
 | POST | `/api/v1/shipments/:id/retry` | staff | courier-delivery:add | validate(idParamSchema, "params"), validate(retrySchema), requireCourierV2 | shipmentController.retry (shipment.controller.js) | audit |
 | GET | `/api/v1/shipments/by-order/:orderId` | staff | order:view | validate(orderIdParamSchema, "params"), requireCourierV2 | shipmentController.listByOrder (shipment.controller.js) | — |
-| POST | `/api/v1/shipments/preview` | staff | courier-delivery:add | validate(previewSchema), requireCourierV2 | shipmentController.preview (shipment.controller.js) | audit |
+| POST | `/api/v1/shipments/preview` | staff | courier-delivery:add | validate(previewSchema), requireCourierV2 | shipmentController.preview (shipment.controller.js) | — |
 | GET | `/api/v1/shipments/ready` | staff | courier-delivery:view | validate(readyQuerySchema, "query"), requireCourierV2 | shipmentController.listReady (shipment.controller.js) | — |
 
 ## api/shop.api.js

@@ -17,7 +17,8 @@ const {
   courierQueue, COURIER_QUEUE_NAME, RECONCILE_DELAYS_MIN, BLOCKED_DELAY_MIN,
   reconcileDelayMs, reconcileJobId, scheduleReconcile,
 } = require("../../src/queues/courier.queue");
-const { startCourierWorker, processCourierJob, processReconcileJob } = require("../../src/workers/courier.worker");
+const { startCourierWorker, processCourierJob, processReconcileJob, bootCourierWorker } = require("../../src/workers/courier.worker");
+const { customError } = require("../../src/lib/CustomError");
 
 const ORIGIN = new URL(TEST_BASE_URL).origin;
 const CREATE = "/api/v1/create_order";
@@ -327,6 +328,62 @@ describe("Courier worker (queue: courier)", () => {
       const { state, job: done } = await runJob(job.id);
       expect(state).toBe("failed");
       expect(done.failedReason).toMatch(/has no tenantId/);
+    });
+  });
+
+  it("9b. a coded error for a shipment that is gone defers without enqueueing anything", async () => {
+    const gone = { _id: new (require("mongoose").Types.ObjectId)() };
+    const schedule = jest.fn();
+    const reconcile = jest.fn().mockRejectedValue(new customError("paused", 422, "COURIER_PAUSED"));
+    const out = await inA(() => processReconcileJob({ data: { shipmentId: String(gone._id) } }, { reconcile, schedule }));
+    expect(out).toEqual({ result: "deferred", code: "COURIER_PAUSED" });
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it("3b. scheduleReconcile without options or a tenant uses the first delay and runs bare", async () => {
+    const shipment = { _id: new (require("mongoose").Types.ObjectId)() };
+    expect(await scheduleReconcile(shipment)).toBe(true);
+    const [job] = await delayedFor(shipment._id);
+    expect(job.opts.delay).toBe(60000);
+    await courierQueue.drain(true);
+  });
+
+  describe("14. boot sequence", () => {
+    const deps = (over = {}) => ({
+      connectDb: jest.fn().mockResolvedValue(),
+      startListener: jest.fn().mockResolvedValue(),
+      startWorker: jest.fn(() => ({ close: jest.fn().mockResolvedValue() })),
+      registerShutdown: jest.fn(),
+      exit: jest.fn(),
+      ...over,
+    });
+
+    it("connects, starts the listener and the worker, and closes the worker on shutdown", async () => {
+      const d = deps();
+      await bootCourierWorker(d);
+      expect(d.startListener).toHaveBeenCalledTimes(1);
+      expect(d.startWorker).toHaveBeenCalledTimes(1);
+      const [name, close] = d.registerShutdown.mock.calls[0];
+      expect(name).toBe("courier-worker");
+      await close();
+      expect(d.startWorker.mock.results[0].value.close).toHaveBeenCalledTimes(1);
+      expect(d.exit).not.toHaveBeenCalled();
+    });
+
+    it("a failing settings listener is logged and does not stop the worker", async () => {
+      const d = deps({ startListener: jest.fn().mockRejectedValue(new Error("listener down")) });
+      await bootCourierWorker(d);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(console.error).toHaveBeenCalledWith("Settings invalidation listener failed:", "listener down");
+      expect(d.startWorker).toHaveBeenCalledTimes(1);
+    });
+
+    it("a database failure logs and exits with 1 without starting a worker", async () => {
+      const d = deps({ connectDb: jest.fn().mockRejectedValue(new Error("no db")) });
+      await bootCourierWorker(d);
+      expect(console.error).toHaveBeenCalledWith("❌ Courier Worker DB connection failed:", "no db");
+      expect(d.exit).toHaveBeenCalledWith(1);
+      expect(d.startWorker).not.toHaveBeenCalled();
     });
   });
 

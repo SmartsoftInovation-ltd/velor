@@ -205,4 +205,31 @@ describe("courier cron: shared lock and reconcile sweeper", () => {
     await expect(Shipment.find({})).rejects.toThrow();
     await runForTenant(A._id, async () => expect(await Shipment.countDocuments()).toBeGreaterThan(0));
   });
+
+  it("9. the defaults work: the real redis, the clock and the queue", async () => {
+    await redis().del(LOCK_KEY, "p:test:default");
+    await expect(acquireCronLock("p:test:default", 5)).resolves.toBe(true);
+    await expect(acquireCronLock("p:test:default", 5, {})).resolves.toBe(false);
+    await redis().del("p:test:default");
+    await expect(sweepReconcile()).resolves.toEqual({ result: "done", queued: 0 });
+    await redis().del(LOCK_KEY);
+  });
+
+  it("10. a row whose shipment is gone counts for nothing; a failing search is logged and ends the sweep", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    await make(A, { status: "unknown_booking", nextAt: ago(5 * MIN) });
+    const schedule = jest.fn();
+    const find = jest.spyOn(Shipment, "findById").mockReturnValueOnce({ lean: async () => null });
+    await expect(sweepReconcile({ now: NOW, redis: redis(), schedule })).resolves.toEqual({ result: "done", queued: 0 });
+    expect(schedule).not.toHaveBeenCalled();
+    find.mockRestore();
+
+    await redis().del(LOCK_KEY);
+    const search = jest.spyOn(Shipment.collection, "find").mockImplementation(() => {
+      throw new Error("mongo 10.0.0.5 refused");
+    });
+    await expect(sweepReconcile({ now: NOW, redis: redis(), schedule })).resolves.toEqual({ result: "done", queued: 0 });
+    expect(warn).toHaveBeenCalledWith("[Courier:sweep] failed");
+    search.mockRestore();
+  });
 });

@@ -1399,12 +1399,14 @@ paths:
     post:
       operationId: "post__courier_steadfast_bulk_create_orders"
       tags: ["courier"]
+      summary: "Deprecated: with courierV2 on, books up to 100 orders one by one through the shipment service; with it off, the legacy flow runs unchanged"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:add"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object } } }
+        content: { application/json: { schema: { type: object, required: [orderIds], properties: { orderIds: { type: array, maxItems: 100, items: { type: string } }, merchantId: {} } } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "201": { $ref: "#/components/responses/Success" }
@@ -1416,19 +1418,26 @@ paths:
     post:
       operationId: "post__courier_steadfast_create_order"
       tags: ["courier"]
+      summary: "Deprecated: with courierV2 on, books one order through the shipment service (same answer as POST /shipments); with it off, the legacy flow runs unchanged"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:add"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object } } }
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, merchantId: {} } } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "201": { $ref: "#/components/responses/Success" }
+        "202": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   "/courier/zone/{cityId}":
     get:
       operationId: "get__courier_zone_cityId_"
@@ -6606,7 +6615,7 @@ paths:
     get:
       operationId: "get__shipments_ready"
       tags: ["shipments"]
-      summary: "Orders that can be booked with Steadfast (cursor)"
+      summary: "Orders that can be booked with Steadfast, with the reason a row can't (cursor)"
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:view"
       parameters:
