@@ -329,3 +329,31 @@ exports.recall = asynchandeler(async (req, res) => {
   });
   return apiResponse.sendSuccess(res, statusCodes.OK, "Recall requested", { shipment: dto(req, shipment), outcome });
 });
+
+// @desc  H17: the returns list in its four tabs, with the tab counts
+exports.returns = asynchandeler(async (req, res) => {
+  const { items, nextCursor, counts } = await courierReturn.listReturns(req.query);
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Returns", {
+    items: items.map(({ shipment, type, stage }) => ({ ...dto(req, shipment), type, stage })),
+    nextCursor,
+    counts,
+  });
+});
+
+// @desc  H16: staff confirm what came back; the units go back to stock once
+exports.receive = asynchandeler(async (req, res) => {
+  const { shipment, received, units } = await courierReturn.receiveReturn(req.params.id, {
+    lines: req.body.lines,
+    note: req.body.note,
+    actor: actorOf(req),
+  });
+  logAudit({
+    req,
+    action: "CREATE",
+    entityType: "courier-return",
+    entityId: shipment._id,
+    entityLabel: shipment.invoice,
+    after: { shipmentId: String(shipment._id), units },
+  });
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Returned items added to stock", { shipment: dto(req, shipment), received });
+});

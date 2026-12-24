@@ -6,6 +6,7 @@ const Shipment = require("../../models/shipment.model");
 const { SHIPMENT_STATUSES } = require("./providers/CourierProvider");
 const { SETTLEABLE } = require("./shipment.service");
 const { escapeRegex } = require("../../utils/searchWords.util");
+const { TAB_MATCH } = require("./courierReturn.service");
 const { dateRangeMatch } = require("../../utils/dateRange.util");
 
 const UNKNOWN_AFTER_MS = 30 * 60000;
@@ -14,6 +15,8 @@ const FINAL = Shipment.FINAL_STATUSES;
 const { ATTENTION_REASONS } = require("./attentionReasons");
 // A request Steadfast approved or rejected, or one that left its list ("closed"), needs no one
 const DONE_CANCEL_VERIFY = ["approved", "rejected", "closed"];
+
+const RETURN_BUCKETS = { returning: "coming-back", returned: "received" };
 
 const oid = (id) => new mongoose.Types.ObjectId(String(id));
 const createdRange = (from, to) => dateRangeMatch({ from, to });
@@ -53,6 +56,13 @@ const page = async (filter, { cursor, limit }) => {
   return { items, nextCursor: rows.length > limit ? String(items[items.length - 1]._id) : null };
 };
 
+// Our own statuses, plus the buckets `returning` and `returned` that reuse the H17 tab filters
+const statusClause = (status) => {
+  const plain = status.filter((s) => !RETURN_BUCKETS[s]);
+  const arms = [...(plain.length ? [{ status: { $in: plain } }] : []), ...status.filter((s) => RETURN_BUCKETS[s]).map((s) => TAB_MATCH[RETURN_BUCKETS[s]])];
+  return arms.length === 1 ? arms[0] : { $or: arms };
+};
+
 /**
  * H7: this store's shipments, newest first. status is an array of our statuses (the
  * validator splits the comma list); from / to are on createdAt. Returns { items, nextCursor }.
@@ -60,13 +70,13 @@ const page = async (filter, { cursor, limit }) => {
 const listShipments = ({ status, q, from, to, batch, cursor, limit = 25 } = {}) => {
   const range = createdRange(from, to);
   const text = textMatch(q);
-  const filter = {
-    ...(status?.length ? { status: { $in: status } } : {}),
-    ...(range ? { createdAt: range } : {}),
-    ...(batch ? { batch: oid(batch) } : {}),
-    ...(text ?? {}),
-  };
-  return page(filter, { cursor, limit });
+  const clauses = [
+    ...(status?.length ? [statusClause(status)] : []),
+    ...(range ? [{ createdAt: range }] : []),
+    ...(batch ? [{ batch: oid(batch) }] : []),
+    ...(text ? [text] : []),
+  ];
+  return page(clauses.length > 1 ? { $and: clauses } : (clauses[0] ?? {}), { cursor, limit });
 };
 
 // The six Needs Attention groups, in the ruling's order. Each is one plain filter.

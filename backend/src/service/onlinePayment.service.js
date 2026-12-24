@@ -71,12 +71,13 @@ const refreshCatalogue = async () => {
   await bumpNsVersion("variant");
 };
 
-const restoreStock = async (items = []) => {
+// With a session the caller owns the transaction, so the catalogue cache is refreshed after it commits
+const restoreStock = async (items = [], { session } = {}) => {
   for (const item of items) {
     const { model, id, field } = stockOf(item);
-    await model.updateOne({ _id: id }, { $inc: { [field]: item.quantity, totalSales: -item.quantity } });
+    await model.updateOne({ _id: id }, { $inc: { [field]: item.quantity, totalSales: -item.quantity } }, session ? { session } : undefined);
   }
-  if (items.length) await refreshCatalogue();
+  if (items.length && !session) await refreshCatalogue();
 };
 
 // Takes the order's stock again; all or nothing. False when a line is short.
@@ -272,6 +273,7 @@ const reconcilePayment = async (order, unpaidAs = "failed") => {
 module.exports = {
   restoreStock,
   retakeStock,
+  stockOf,
   refreshCatalogue,
   startPayment,
   settlePayment,

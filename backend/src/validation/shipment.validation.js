@@ -26,6 +26,22 @@ const retrySchema = joi.object({ overrides: overridesSchema });
 // H14 (local note) and H15 (Steadfast's own limit is 500 characters)
 const cancelRequestSchema = joi.object({ reason: joi.string().trim().max(250).allow("").default("") });
 const returnSchema = joi.object({ reason: joi.string().trim().max(500).allow("").default("") });
+// H17 and H16
+const returnsQuerySchema = joi.object({
+  tab: joi.string().valid("recalls", "coming-back", "to-receive", "received").default("to-receive"),
+  from: joi.date().iso(),
+  to: joi.date().iso(),
+  cursor: objectId,
+  limit: joi.number().integer().min(1).max(100).default(25),
+});
+const receiveSchema = joi.object({
+  lines: joi.array().min(1).max(100).items(joi.object({
+    productId: objectId.required(),
+    variantId: objectId.allow(null),
+    quantity: joi.number().integer().min(0).max(100000).required(),
+  })).required(),
+  note: joi.string().trim().max(250).allow(""),
+});
 const idParamSchema = joi.object({ id: objectId.required() });
 const orderIdParamSchema = joi.object({ orderId: objectId.required() });
 // H4: up to 500 orders per batch (CourierBatch MAX_ORDERS, ADR-014)
@@ -43,9 +59,11 @@ const readyQuerySchema = joi.object({
 });
 
 // H7 status filter: a comma list of our own shipment statuses, handed on as an array
+// plus the two return buckets "returning" and "returned" (they filter on the return fields)
+const RETURN_BUCKETS = ["returning", "returned"];
 const statusList = joi.string().max(200).custom((v, h) => {
   const parts = v.split(",").map((s) => s.trim()).filter(Boolean);
-  return parts.length && parts.every((s) => SHIPMENT_STATUSES.includes(s)) ? parts : h.error("any.invalid");
+  return parts.length && parts.every((s) => SHIPMENT_STATUSES.includes(s) || RETURN_BUCKETS.includes(s)) ? parts : h.error("any.invalid");
 });
 const listQuerySchema = joi.object({
   status: statusList,
@@ -74,5 +92,5 @@ const legacyBulkSchema = joi.object({
 module.exports = {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema, listQuerySchema, countsQuerySchema,
-  attentionQuerySchema, cancelRequestSchema, returnSchema,
+  attentionQuerySchema, cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
 };

@@ -31,7 +31,7 @@ const reply = (name) => {
 const DTO_KEYS = [
   "id", "orderId", "invoice", "provider", "status", "bucket", "providerStatus", "consignmentId", "trackingCode",
   "trackingUrl", "recipient", "codAmount", "codCollected", "deliveryCharge", "deliveryType", "flags", "serviceAlert",
-  "error", "actions", "lastSyncedAt", "createdAt", "createdBy",
+  "error", "actions", "returnReceivedAt", "lastSyncedAt", "createdAt", "createdBy",
 ].sort();
 
 const fixtureOrder = (over = {}) => ({

@@ -6775,6 +6775,26 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shipments/returns":
+    get:
+      operationId: "get__shipments_returns"
+      tags: ["shipments"]
+      summary: "The returns list in four tabs (recalls, coming-back, to-receive, received) with the tab counts (cursor)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-return:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "tab", in: query, required: false, schema: { type: string, enum: [recalls, coming-back, to-receive, received] } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/shipments/{id}":
     get:
       operationId: "get__shipments_id_"
@@ -6848,6 +6868,26 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/receive":
+    post:
+      operationId: "post__shipments_id_receive"
+      tags: ["shipments"]
+      summary: "Staff confirm the returned items: the units go back to stock once, in one transaction (409 ALREADY_RECEIVED on a repeat; 422 reasons carry productId and variantId)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-return:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [lines], properties: { lines: { type: array, minItems: 1, maxItems: 100, items: { type: object, required: [productId, quantity], properties: { productId: { type: string }, variantId: { type: string, nullable: true }, quantity: { type: integer, minimum: 0, maximum: 100000 } } } }, note: { type: string, maxLength: 250 } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   "/shipments/{id}/refresh":
     post:
       operationId: "post__shipments_id_refresh"

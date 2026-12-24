@@ -241,6 +241,13 @@ const OVERRIDES = {
     '{ name: "reason", in: query, required: false, schema: { type: string, enum: [failed, stalled, unknown, exception, provider-cancel-request, stale] } }',
     '{ name: "cursor", in: query, required: false, schema: { type: string } }',
     '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  "GET /shipments/returns": { tag: "shipments", summary: "The returns list in four tabs (recalls, coming-back, to-receive, received) with the tab counts (cursor)", query: [
+    '{ name: "tab", in: query, required: false, schema: { type: string, enum: [recalls, coming-back, to-receive, received] } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  "POST /shipments/{id}/receive": { tag: "shipments", summary: "Staff confirm the returned items: the units go back to stock once, in one transaction (409 ALREADY_RECEIVED on a repeat; 422 reasons carry productId and variantId)", body: "{ type: object, required: [lines], properties: { lines: { type: array, minItems: 1, maxItems: 100, items: { type: object, required: [productId, quantity], properties: { productId: { type: string }, variantId: { type: string, nullable: true }, quantity: { type: integer, minimum: 0, maximum: 100000 } } } }, note: { type: string, maxLength: 250 } } }", omitResponses: ["201"], extraResponses: ["409", "422"] },
   "POST /shipments/{id}/check": { tag: "shipments", summary: "Check again: ask Steadfast now about a booking still waiting on it (once a minute per shipment)", successResponses: ["202"], omitResponses: ["201"], extraResponses: ["422", "429", "503"] },
   "POST /shipments/preview": { tag: "shipments", summary: "Preview the Steadfast payload and validation for one order, or for the retry of its failed shipment (no Steadfast call)", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, overrides: { type: object } } }", extraResponses: ["422"] },
   "POST /shipments": { tag: "shipments", summary: "Book one order with Steadfast", body: SHIPMENT_BOOK_BODY, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },

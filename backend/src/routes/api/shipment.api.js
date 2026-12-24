@@ -8,7 +8,7 @@ const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, listQuerySchema, countsQuerySchema, attentionQuerySchema,
-  cancelRequestSchema, returnSchema,
+  cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
 } = require("../../validation/shipment.validation");
 
 // Chain (Global Constraints): authGuard, authorize, validate, requireCourierV2, controller.
@@ -47,6 +47,15 @@ _.route("/attention").get(
   validate(attentionQuerySchema, "query"),
   requireCourierV2,
   shipmentController.attention,
+);
+
+// H17: the returns list (before /:id)
+_.route("/returns").get(
+  authGuard,
+  authorize("courier-return", "view"),
+  validate(returnsQuerySchema, "query"),
+  requireCourierV2,
+  shipmentController.returns,
 );
 
 // H7: the shipments list
@@ -162,6 +171,16 @@ _.route("/:id/return-request").post(
   validate(returnSchema),
   requireCourierV2,
   shipmentController.recall,
+);
+
+// H16: staff confirm the returned items; stock goes back in one transaction
+_.route("/:id/receive").post(
+  authGuard,
+  authorize("courier-return", "edit"),
+  validate(idParamSchema, "params"),
+  validate(receiveSchema),
+  requireCourierV2,
+  shipmentController.receive,
 );
 
 module.exports = _;

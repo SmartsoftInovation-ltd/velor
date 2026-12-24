@@ -1,6 +1,7 @@
 const { customError } = require("../lib/CustomError");
 const { statusCodes } = require("../constant/constant");
 const { restoreStock, retakeStock } = require("./onlinePayment.service");
+const { netOfReceived } = require("./returnedStock.service");
 const { editShipping } = require("../utils/shippingInfo.util");
 
 /**
@@ -23,11 +24,12 @@ const changeOrderStatus = async (order, nextStatus, { actorId = null, shippingIn
   // back from "Cancelled" takes its stock again (refused if it is gone).
   // A line takes stock from its variant when it has one, otherwise its product,
   // the same as checkout took it.
+  // Units a courier return already put back (H16) are not moved again, in either direction.
   const wasCancelled = order.orderStatus === "Cancelled";
   if (nextStatus === "Cancelled" && !wasCancelled) {
-    await restoreStock(order.items);
+    await restoreStock(await netOfReceived(order));
   } else if (nextStatus && nextStatus !== "Cancelled" && wasCancelled) {
-    if (!(await retakeStock(order.items))) {
+    if (!(await retakeStock(await netOfReceived(order)))) {
       throw new customError(
         "Not enough stock left to bring this order back",
         statusCodes.CONFLICT,

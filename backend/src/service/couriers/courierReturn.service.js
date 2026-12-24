@@ -3,12 +3,17 @@
 // local note plus the portal instructions. A recall is claimed locally before Steadfast is asked
 // (F18), so two clicks make one call. Runs inside a tenant; nothing here logs a body, a key or an
 // error object.
+const mongoose = require("mongoose");
 const Order = require("../../models/order.model");
+const CourierReturn = require("../../models/courierReturn.model");
 const Shipment = require("../../models/shipment.model");
 const ShipmentEvent = require("../../models/shipmentEvent.model");
 const { customError } = require("../../lib/CustomError");
 const { withData, notEligible } = require("./courierErrors");
-const { isRecallable, RECALLABLE } = require("./shipmentDto");
+const { isRecallable, isReceivable, RECALLABLE } = require("./shipmentDto");
+const { receivedQuantities, keyOf } = require("../returnedStock.service");
+const { restoreStock, refreshCatalogue } = require("../onlinePayment.service");
+const { dateRangeMatch } = require("../../utils/dateRange.util");
 const integrationState = require("./courierIntegrationState.service");
 const shipmentService = require("./shipment.service");
 
@@ -24,6 +29,8 @@ const TRACKING_STATES = ["in_review", "delivery_processing"];
 const NOT_CANCELLABLE = { code: "NOT_CANCELLABLE", message: "Only a booked parcel that is not picked up yet can be cancelled." };
 const ALREADY_REQUESTED = { code: "CANCEL_ALREADY_REQUESTED", message: "A cancel request is already recorded." };
 const NOT_RECALLABLE = { code: "NOT_RECALLABLE", message: "Only an undelivered parcel with no open request can be recalled." };
+const NOT_RECEIVABLE = { code: "NOT_RECEIVABLE", message: "This parcel is not on its way back yet." };
+const RECEIVE_MESSAGE = "This parcel can't be received.";
 const CANCEL_MESSAGE = "This parcel can't be cancel-requested.";
 const RECALL_MESSAGE = "This parcel can't be recalled.";
 
@@ -139,6 +146,180 @@ const requestRecall = async (id, { actor, reason = "", now = () => new Date() } 
   const shipment = await Shipment.findById(current._id).populate("createdBy", "name").lean();
   await shipmentService.notify(shipment);
   return { shipment, outcome: requested ? "requested" : "unconfirmed" };
+};
+
+// ---- H17 returns list ------------------------------------------------------------------------
+
+const RECEIVED = /_return_received$/;
+// The one definition of the four return tabs. H7's `returning` (= coming-back) and `returned`
+// (= received) reuse it, so no filter exists twice.
+const TAB_MATCH = {
+  recalls: { returnRequest: { $ne: null } },
+  "coming-back": {
+    returnReceivedAt: null,
+    $or: [
+      { status: { $in: ["cancelled", "partially_delivered"] }, "returnProgress.providerStatus": { $not: RECEIVED } },
+      { "returnRequest.status": { $in: ["approved", "processing"] } },
+    ],
+  },
+  "to-receive": {
+    returnReceivedAt: null,
+    $or: [{ "returnProgress.providerStatus": RECEIVED }, { "returnRequest.status": "completed" }],
+  },
+  received: { returnReceivedAt: { $ne: null } },
+};
+const TABS = Object.keys(TAB_MATCH);
+
+const typeOf = (s) => (s.returnRequest ? "recall" : s.status === "partially_delivered" ? "partial" : "cancelled");
+// Where the parcel is on its way back; "requested" is a recall Steadfast has not taken up yet
+const stageOf = (s) => {
+  if (s.returnReceivedAt) return "received";
+  if (RECEIVED.test(s.returnProgress?.providerStatus ?? "") || s.returnRequest?.status === "completed") return "to-receive";
+  if (["cancelled", "partially_delivered"].includes(s.status) || ["approved", "processing"].includes(s.returnRequest?.status)) return "coming-back";
+  return "requested";
+};
+
+/**
+ * H17: one tab of the returns list, newest first (keyset on _id), plus the four tab counts over the
+ * same date range. Returns { items: [{ shipment, type, stage }], nextCursor, counts }.
+ */
+const listReturns = async ({ tab = "to-receive", from, to, cursor, limit = 25 } = {}) => {
+  const range = dateRangeMatch({ from, to });
+  const scoped = (match) => (range ? { $and: [match, { createdAt: range }] } : match);
+  const clauses = [scoped(TAB_MATCH[tab]), ...(cursor ? [{ _id: { $lt: new mongoose.Types.ObjectId(String(cursor)) } }] : [])];
+  const [rows, ...totals] = await Promise.all([
+    Shipment.find({ $and: clauses }).sort({ _id: -1 }).limit(limit + 1).populate("createdBy", "name").lean(),
+    ...TABS.map((t) => Shipment.countDocuments(scoped(TAB_MATCH[t]))),
+  ]);
+  const items = rows.slice(0, limit);
+  return {
+    items: items.map((shipment) => ({ shipment, type: typeOf(shipment), stage: stageOf(shipment) })),
+    nextCursor: rows.length > limit ? String(items[items.length - 1]._id) : null,
+    counts: Object.fromEntries(TABS.map((t, i) => [t, totals[i]])),
+  };
+};
+
+// ---- H16 receive (stock-in) --------------------------------------------------------------------
+
+const alreadyReceived = () => new customError("This return is already received.", 409, "ALREADY_RECEIVED");
+const objectIdOf = (id) => (id ? new mongoose.Types.ObjectId(String(id)) : null);
+const lineRef = (productId, variantId) => ({ productId: String(productId), variantId: variantId ? String(variantId) : null });
+
+// What each order line shipped, less what earlier returns of the order already gave back
+const shippedLines = async (order) => {
+  const left = await receivedQuantities(order._id);
+  const lines = new Map();
+  for (const item of order.items ?? []) {
+    const key = keyOf(item.product, item.variant);
+    const line = lines.get(key) ?? { product: item.product?._id ?? item.product, variant: item.variant?._id ?? item.variant ?? null, name: item.name, quantity: 0 };
+    line.quantity += item.quantity || 0;
+    lines.set(key, line);
+  }
+  for (const [key, line] of lines) line.quantity = Math.max(0, line.quantity - (left.get(key) ?? 0));
+  return lines;
+};
+
+// The request's lines, merged by (product, variant) and checked against the order's own lines.
+// Every problem is reported at once, each with the line it belongs to (F21).
+const checkLines = (requested, shipped) => {
+  const merged = new Map();
+  const reasons = [];
+  for (const line of requested) {
+    const productId = String(objectIdOf(line.productId));
+    const variantId = line.variantId ? String(objectIdOf(line.variantId)) : null;
+    const key = keyOf(productId, variantId);
+    if (!shipped.has(key)) {
+      reasons.push({ code: "UNKNOWN_LINE", message: "This item is not on the order.", ...lineRef(productId, variantId) });
+      continue;
+    }
+    merged.set(key, { key, productId, variantId, quantity: (merged.get(key)?.quantity ?? 0) + line.quantity });
+  }
+  for (const line of merged.values()) {
+    const max = shipped.get(line.key).quantity;
+    if (line.quantity > max) {
+      reasons.push({
+        code: "QUANTITY_EXCEEDS_SHIPPED",
+        message: `${shipped.get(line.key).name || "This item"}: at most ${max}.`,
+        ...lineRef(line.productId, line.variantId),
+      });
+    }
+  }
+  if (reasons.length) throw notEligible(reasons, RECEIVE_MESSAGE);
+  // Fixed order (product, variant) so two receives never take their locks the other way round
+  return [...merged.values()].sort((a, b) => (a.productId + (a.variantId ?? "")).localeCompare(b.productId + (b.variantId ?? "")));
+};
+
+/**
+ * H16: staff confirm what came back. In one transaction the shipment is stamped (so only one of two
+ * parallel receives wins), the CourierReturn rows are written and the stock goes back. It never
+ * writes orderStatus (Q4). An order cancelled earlier already gave all its stock back, so then
+ * nothing is added and no row is written: the unit is not counted twice.
+ * Returns { shipment, received: [{ productId, variantId, quantity }] }.
+ */
+const receiveReturn = async (id, { lines, note = "", actor, now = () => new Date() } = {}) => {
+  const current = await Shipment.findById(id).lean();
+  if (!current) throw notFound();
+  if (current.returnReceivedAt) throw alreadyReceived();
+  if (!isReceivable(current)) throw notEligible([NOT_RECEIVABLE], RECEIVE_MESSAGE);
+  const order = await Order.findById(current.order).lean();
+  if (!order) throw notEligible([{ code: "NOT_RECEIVABLE", message: "The order of this parcel no longer exists." }], RECEIVE_MESSAGE);
+
+  const checked = checkLines(lines, await shippedLines(order));
+  const toStock = checked.filter((l) => l.quantity > 0);
+  const stockBack = order.orderStatus !== "Cancelled";
+  const units = toStock.reduce((sum, l) => sum + l.quantity, 0);
+  const at = now();
+  const reason = current.returnRequest?.status === "completed" ? "return_request" : current.status === "partially_delivered" ? "partial_delivery" : "cancelled_return";
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const claimed = await Shipment.updateOne({ _id: current._id, returnReceivedAt: null }, { $set: { returnReceivedAt: at } }, { session });
+      if (!claimed.matchedCount) throw alreadyReceived();
+      if (stockBack && toStock.length) {
+        await CourierReturn.insertMany(
+          toStock.map((l) => ({
+            orderId: order._id,
+            product: objectIdOf(l.productId),
+            variant: objectIdOf(l.variantId),
+            receivedQuantity: l.quantity,
+            courierName: PROVIDER,
+            shipment: current._id,
+            reason,
+            receivedBy: actor?.id ?? null,
+            receivedAt: at,
+          })),
+          { session },
+        );
+        await restoreStock(toStock.map((l) => ({ product: l.productId, variant: l.variantId, quantity: l.quantity })), { session });
+      }
+      await ShipmentEvent.create(
+        [{
+          shipment: current._id,
+          order: current.order,
+          type: "return_received",
+          source: "staff",
+          status: current.status,
+          text: `Returned items received: ${units} units${note ? `. Note: ${note}` : ""}`.slice(0, 500),
+          occurredAt: at,
+          dedupeKey: "return-received",
+          actor: actorOf(actor),
+        }],
+        { session },
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (stockBack && toStock.length) await refreshCatalogue();
+  const shipment = await Shipment.findById(current._id).populate("createdBy", "name").lean();
+  await shipmentService.notify(shipment);
+  return {
+    shipment,
+    units,
+    received: stockBack ? toStock.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity })) : [],
+  };
 };
 
 // Our shipment for one row of /get_return_requests: by request id, else consignment id, else invoice
@@ -327,4 +508,7 @@ const syncParcelStates = async ({ now = () => new Date(), maxPages = 5 } = {}) =
   return { cancelRequests, closed, trackingCodes };
 };
 
-module.exports = { PORTAL_URL, PORTAL_PHONE, requestCancel, requestRecall, syncReturnRequests, syncParcelStates };
+module.exports = {
+  PORTAL_URL, PORTAL_PHONE, TAB_MATCH, requestCancel, requestRecall, syncReturnRequests, syncParcelStates,
+  listReturns, receiveReturn, receivedQuantities,
+};

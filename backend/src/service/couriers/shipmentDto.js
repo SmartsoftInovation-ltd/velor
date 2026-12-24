@@ -37,12 +37,12 @@ const actionsOf = (s, provider, can) => {
     canRetry: s.status === "failed" && Boolean(can("courier-delivery", "add")),
     canCancelRequest: s.status === "booked" && !s.cancelRequest && Boolean(can("courier-delivery", "edit")),
     canRecall: Boolean(caps.returnRequest === "recall" && isRecallable(s) && can("courier-return", "add")),
-    // Stock-in of a returned parcel arrives in Sprint 5
-    canReceive: false,
+    canReceive: isReceivable(s) && Boolean(can("courier-return", "edit")),
   };
 };
 
-const toShipmentDto = (shipment, { provider = getProvider(shipment.provider), can = () => false } = {}) => {
+// orderDeleted is emitted only when the caller checked it (H9), so a list never claims `false` unchecked
+const toShipmentDto = (shipment, { provider = getProvider(shipment.provider), can = () => false, orderDeleted } = {}) => {
   const s = shipment;
   return {
     id: String(s._id),
@@ -70,6 +70,8 @@ const toShipmentDto = (shipment, { provider = getProvider(shipment.provider), ca
     serviceAlert: s.serviceAlert ? { code: s.serviceAlert.code ?? null, message: s.serviceAlert.message ?? null } : null,
     error: s.error ? { code: publicErrorCode(s.error.code ?? null), message: s.error.message ?? null, fields: s.error.fields ?? null } : null,
     actions: actionsOf(s, provider, can),
+    returnReceivedAt: iso(s.returnReceivedAt),
+    ...(orderDeleted === undefined ? {} : { orderDeleted: Boolean(orderDeleted) }),
     lastSyncedAt: iso(s.sync?.lastPolledAt ?? s.bookedAt),
     createdAt: iso(s.createdAt),
     createdBy: s.createdBy?.name ? { id: String(s.createdBy._id), name: s.createdBy.name } : null,

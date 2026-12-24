@@ -5,7 +5,7 @@ const { steadfastProvider } = require("../../src/service/couriers/providers/stea
 const SHIPMENT_KEYS = [
   "id", "orderId", "invoice", "provider", "status", "bucket", "providerStatus", "consignmentId", "trackingCode",
   "trackingUrl", "recipient", "codAmount", "codCollected", "deliveryCharge", "deliveryType", "flags", "serviceAlert",
-  "error", "actions", "lastSyncedAt", "createdAt", "createdBy",
+  "error", "actions", "returnReceivedAt", "lastSyncedAt", "createdAt", "createdBy",
 ].sort();
 
 const ID = "64b000000000000000000001";
@@ -237,5 +237,27 @@ describe("isRecallable / isReceivable (F19) and notEligible's message", () => {
   it("notEligible keeps the booking message unless one is given", () => {
     expect(notEligible([]).message).toBe("This order can't be booked yet.");
     expect(notEligible([], "This parcel can't be recalled.").message).toBe("This parcel can't be recalled.");
+  });
+});
+
+describe("toShipmentDto: returns (Sprint 5 Task 8)", () => {
+  it("always carries returnReceivedAt, and orderDeleted only when the caller passes it", () => {
+    expect(toShipmentDto(shipment(), opts()).returnReceivedAt).toBeNull();
+    expect(toShipmentDto(shipment({ returnReceivedAt: at("2026-12-21T10:00:00Z") }), opts()).returnReceivedAt).toBe("2026-12-21T10:00:00.000Z");
+    expect("orderDeleted" in toShipmentDto(shipment(), opts())).toBe(false);
+    expect(toShipmentDto(shipment(), { ...opts(), orderDeleted: false }).orderDeleted).toBe(false);
+    expect(toShipmentDto(shipment(), { ...opts(), orderDeleted: true }).orderDeleted).toBe(true);
+  });
+
+  it("canReceive needs a returned parcel, no earlier receive and courier-return edit", () => {
+    const only = (module, action) => (m, a) => m === module && a === action;
+    const cancelled = shipment({ status: "cancelled" });
+    expect(toShipmentDto(cancelled, opts(only("courier-return", "edit"))).actions.canReceive).toBe(true);
+    expect(toShipmentDto(cancelled, opts(only("courier-return", "view"))).actions.canReceive).toBe(false);
+    expect(toShipmentDto(shipment({ status: "partially_delivered" }), opts()).actions.canReceive).toBe(true);
+    expect(toShipmentDto(shipment({ returnRequest: { status: "completed" } }), opts()).actions.canReceive).toBe(true);
+    expect(toShipmentDto(shipment({ returnRequest: { status: "pending" } }), opts()).actions.canReceive).toBe(false);
+    expect(toShipmentDto(shipment({ status: "cancelled", returnReceivedAt: new Date() }), opts()).actions.canReceive).toBe(false);
+    expect(toShipmentDto(shipment(), opts()).actions.canReceive).toBe(false);
   });
 });

@@ -12,6 +12,7 @@ const { asynchandeler } = require("../lib/asyncHandeler");
 const { customError } = require("../lib/CustomError");
 const { v4: uuidv4 } = require("uuid");
 const { startPayment, restoreStock } = require("../service/onlinePayment.service");
+const { netOfReceived } = require("../service/returnedStock.service");
 const { changeOrderStatus } = require("../service/orderStatus.service");
 const { getGeneralConfig } = require("../integrations/config");
 const cartModel = require("../models/cart.model");
@@ -631,7 +632,8 @@ exports.deleteOrder = asynchandeler(async (req, res) => {
 
   // Rollback stock, unless cancelling the order already gave it back
   if (singleOrder.orderStatus !== "Cancelled") {
-    await restoreStock(singleOrder.items);
+    // Units a courier return already put back are not restored again
+    await restoreStock(await netOfReceived(singleOrder));
   }
   // Rollback coupon usage
   if (singleOrder.coupon) {
