@@ -12,6 +12,8 @@ interface ModalProps {
   // Below md the modal renders as a bottom sheet. Opt out for small
   // confirm dialogs that read better centered even on a phone.
   mobileVariant?: "sheet" | "centered";
+  // id of the element that names the dialog (its heading), for screen readers
+  ariaLabelledBy?: string;
 }
 
 // Open modals, oldest first. Shared by every Modal so that stacked modals
@@ -43,6 +45,7 @@ export const Modal: React.FC<ModalProps> = ({
   showCloseButton = true, // Default to true for backwards compatibility
   isFullscreen = false,
   mobileVariant = "sheet",
+  ariaLabelledBy,
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
   const idRef = useRef<symbol>(Symbol("modal"));
@@ -106,6 +109,7 @@ export const Modal: React.FC<ModalProps> = ({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={ariaLabelledBy}
         className={twMerge(contentClasses, className)}
         onClick={(e) => e.stopPropagation()}
       >
@@ -116,6 +120,8 @@ export const Modal: React.FC<ModalProps> = ({
         )}
         {showCloseButton && (
           <button
+            type="button"
+            aria-label="Close"
             onClick={onClose}
               className="absolute right-3 top-3 z-999 flex h-11 w-11 sm:h-9.5 sm:w-9.5 items-center justify-center rounded-full bg-gray-100 text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-[#0A6B43] sm:right-6 sm:top-6 sm:h-11 sm:w-11"
           >

@@ -1,0 +1,600 @@
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { MutableRefObject, ReactNode } from "react";
+import { Link } from "react-router";
+import toast from "react-hot-toast";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FiAlertCircle, FiCheck, FiCopy, FiPrinter } from "react-icons/fi";
+import { Modal } from "../../ui/modal";
+import { usePermission } from "../../../hooks/usePermission";
+import { taka } from "../../tables/OrderTable/orderMeta";
+import { courierApi, courierErrorOf } from "../api";
+import { ck } from "../queryKeys";
+import { courierErrorText } from "../shipmentMeta";
+import type { BookOverrides, BookResult, BookingPreview, DeliveryType, EligibilityReason, FieldErrors, Shipment } from "../types";
+import {
+  ADDRESS_MAX, NOTE_MAX, clientErrors, codChanged, fieldMessage, initialForm, overridesFrom,
+} from "./bookingForm";
+import type { BookingForm } from "./bookingForm";
+
+type Props = {
+  orderId: string | null;
+  retryShipmentId?: string | null;
+  invoiceId?: string | null;
+  onClose: () => void;
+  onBooked?: (s: Shipment) => void;
+  onPrintSticker?: (orderId: string) => void;
+};
+
+// Our own limiter, not a Steadfast state, so it is not a CourierErrorCode (Ruling: local copy)
+const LOCAL_LIMIT_TEXT = "Too many bookings at once. Try again in a few seconds.";
+const SLOW_TEXT = "Steadfast is slow to answer; we'll finish this automatically";
+
+// Field errors these keys belong to show under their own control; every other key
+// (name, phone, address, invoice) has no input here and goes in the shipping list.
+const INPUT_KEYS = ["codAmount", "codReason", "note", "deliveryType"];
+
+const DELIVERY: { value: DeliveryType; label: string }[] = [
+  { value: "home", label: "Home delivery" },
+  { value: "hub", label: "Hub pick-up" },
+];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const hhmm = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const inputClass =
+  "h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-800 shadow-theme-xs placeholder:text-gray-400 transition-colors focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/15 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30";
+const labelClass = "mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300";
+const hintClass = "mt-1.5 text-xs text-gray-500 dark:text-gray-400";
+const errorClass = "mt-1.5 text-xs text-error-600 dark:text-error-400";
+const primaryClass =
+  "shine inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-accent-500 px-5 text-sm font-semibold text-white transition-colors hover:bg-accent-600 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-accent-500/30 disabled:cursor-not-allowed disabled:opacity-50";
+const quietClass =
+  "inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-accent-500/30 disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-300 dark:hover:bg-white/5";
+const softClass =
+  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-accent-50 px-4 text-sm font-medium text-accent-700 transition-colors hover:bg-accent-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-accent-500/30 dark:bg-accent-500/15 dark:text-accent-400 dark:hover:bg-accent-500/25";
+
+type Mode = { kind: "book" } | { kind: "retry"; shipmentId: string };
+type Outcome =
+  | { kind: "booked"; shipment: Shipment }
+  | { kind: "failedExists"; shipmentId: string }
+  | { kind: "activeExists" }
+  | { kind: "notEligible"; reasons: EligibilityReason[] };
+// blocks: Steadfast or the account can't take bookings now, so another click only adds noise
+type ApiProblem = { text: string; blocks: boolean };
+
+const reasonsOf = (data: Record<string, unknown> | null): EligibilityReason[] =>
+  Array.isArray(data?.reasons)
+    ? (data.reasons as unknown[]).filter((r): r is EligibilityReason =>
+      Boolean(r) && typeof (r as EligibilityReason).message === "string")
+    : [];
+
+const problemFor = (status: number | null, code: string | null, message: string, data: Record<string, unknown> | null): ApiProblem => {
+  if (code === "RATE_LIMITED_LOCAL") return { text: LOCAL_LIMIT_TEXT, blocks: false };
+  const blocks = status === 502 || status === 503;
+  if (code === "COURIER_RATE_LIMITED") {
+    const at = typeof data?.retryAt === "string" ? hhmm(data.retryAt) : null;
+    return { text: `${courierErrorText(code)}${at ? ` Booking resumes at ${at}` : ""}`, blocks };
+  }
+  if (code === "COURIER_SUSPENDED" && typeof data?.alert === "string" && data.alert) {
+    return { text: `Steadfast has paused bookings: ${data.alert}. We'll try again automatically.`, blocks };
+  }
+  return { text: courierErrorText(code, message), blocks };
+};
+
+/** Keeps Tab inside the dialog: Modal shows the panel but does not trap focus itself. */
+const useFocusTrap = (inside: MutableRefObject<HTMLElement | null>) => {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const dialog = inside.current?.closest<HTMLElement>('[role="dialog"]');
+      if (!dialog) return;
+      const items = [...dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )];
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      const outside = !active || !dialog.contains(active);
+      if (event.shiftKey && (outside || active === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (outside || active === last)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [inside]);
+};
+
+export default function BookOrderModal(props: Props) {
+  const { orderId, onClose } = props;
+  const open = Boolean(orderId);
+  const titleId = useId();
+  // A booking in flight must finish where the user can see its answer
+  const busyRef = useRef(false);
+  const close = useCallback(() => {
+    if (!busyRef.current) onClose();
+  }, [onClose]);
+
+  // Runs before the flow's passive effect moves focus in, so it records the trigger
+  useLayoutEffect(() => {
+    if (!open) return;
+    const back = document.activeElement as HTMLElement | null;
+    return () => {
+      if (back && back.isConnected) back.focus();
+    };
+  }, [open]);
+
+  return (
+    <Modal isOpen={open} onClose={close} ariaLabelledBy={titleId} className="max-w-xl">
+      {orderId && (
+        <BookingFlow key={orderId} {...props} orderId={orderId} titleId={titleId} busyRef={busyRef} onCancel={close} />
+      )}
+    </Modal>
+  );
+}
+
+type FlowProps = Props & { orderId: string; titleId: string; busyRef: MutableRefObject<boolean>; onCancel: () => void };
+
+function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, onPrintSticker, titleId, busyRef, onCancel }: FlowProps) {
+  const queryClient = useQueryClient();
+  const canEditCod = usePermission("courier-delivery", "edit");
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const stateHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const inFlight = useRef(false);
+  useFocusTrap(rootRef);
+
+  // gcTime 0 + no focus refetch: every opening starts from a fresh preview, and a
+  // refetch never resets what the user has typed
+  const previewQuery = useQuery({
+    queryKey: ck.preview(orderId),
+    queryFn: () => courierApi.preview(orderId),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const preview = previewQuery.data;
+
+  const [mode, setMode] = useState<Mode>({ kind: "book" });
+  const [edits, setEdits] = useState<BookingForm | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [problem, setProblem] = useState<ApiProblem | null>(null);
+  const [serverFields, setServerFields] = useState<FieldErrors>({});
+  const [announce, setAnnounce] = useState("");
+
+  const initial = useMemo(() => (preview ? initialForm(preview) : null), [preview]);
+  const form = edits ?? initial;
+
+  const invalidate = () => {
+    for (const queryKey of [ck.readyAll(), ck.byOrder(orderId), ["order", orderId], ["orders"]]) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+  };
+
+  const mutation = useMutation({
+    mutationFn: (overrides: BookOverrides): Promise<BookResult> =>
+      mode.kind === "retry" ? courierApi.retry(mode.shipmentId, overrides) : courierApi.book(orderId, overrides),
+    onSuccess: (result) => {
+      if (result.httpStatus === 202) {
+        // Steadfast took the request but has not confirmed it; the reconcile job settles it
+        toast(SLOW_TEXT);
+        onClose();
+        return;
+      }
+      setOutcome({ kind: "booked", shipment: result.shipment });
+      setAnnounce(result.shipment.trackingCode ? `Booked. Tracking ${result.shipment.trackingCode}` : "Booked");
+      onBooked?.(result.shipment);
+    },
+    onError: (error) => {
+      const { status, code, message, data } = courierErrorOf(error);
+      if (code === "SHIPMENT_EXISTS") {
+        const shipmentId = typeof data?.shipmentId === "string" ? data.shipmentId : null;
+        setOutcome(data?.status === "failed" && shipmentId ? { kind: "failedExists", shipmentId } : { kind: "activeExists" });
+        return;
+      }
+      if (code === "SHIPMENT_NOT_ELIGIBLE") {
+        setOutcome({ kind: "notEligible", reasons: reasonsOf(data) });
+        return;
+      }
+      if (code === "COURIER_VALIDATION_FAILED") {
+        const fields = data?.fields && typeof data.fields === "object" ? (data.fields as FieldErrors) : {};
+        setServerFields(fields);
+        setAnnounce(courierErrorText(code));
+        return;
+      }
+      setProblem(problemFor(status, code, message, data));
+    },
+    onSettled: () => {
+      inFlight.current = false;
+      busyRef.current = false;
+      invalidate();
+    },
+  });
+  const pending = mutation.isPending;
+
+  // Focus follows the state, so a screen reader hears the new heading
+  const stateKey = previewQuery.isPending ? "loading"
+    : previewQuery.isError ? "preview-error"
+      : outcome ? outcome.kind
+        : mode.kind === "book" && preview && !preview.eligible ? "ineligible"
+          : `form-${mode.kind}`;
+  useEffect(() => {
+    (stateHeadingRef.current ?? titleRef.current)?.focus();
+  }, [stateKey]);
+
+  const errors = form && initial ? clientErrors(form, initial) : {};
+  const fields: FieldErrors = { ...(mode.kind === "book" ? preview?.fields ?? {} : {}), ...serverFields };
+  const shippingIssues = Object.keys(fields).filter((key) => !INPUT_KEYS.includes(key))
+    .map((key) => fieldMessage(fields, key)).filter((m): m is string => Boolean(m));
+  const messageFor = (key: string) => fieldMessage(errors, key) ?? fieldMessage(fields, key);
+
+  const blockedByPreview = mode.kind === "book" && !preview?.eligible;
+  const canSubmit = Boolean(form && initial) && !pending && !blockedByPreview && !problem?.blocks
+    && Object.keys(errors).length === 0 && shippingIssues.length === 0;
+
+  const submit = () => {
+    if (inFlight.current || !canSubmit || !form || !initial) return;
+    inFlight.current = true;
+    busyRef.current = true;
+    setProblem(null);
+    setAnnounce("Booking with Steadfast…");
+    mutation.mutate(overridesFrom(form, initial));
+  };
+
+  const set = (patch: Partial<BookingForm>) => {
+    if (!form) return;
+    setEdits({ ...form, ...patch });
+    // A server message about a field is stale once the field changes
+    setServerFields((prev) => {
+      const next = { ...prev };
+      for (const key of Object.keys(patch)) delete next[key];
+      return next;
+    });
+  };
+
+  const switchToRetry = (shipmentId: string) => {
+    setMode({ kind: "retry", shipmentId });
+    setOutcome(null);
+    setProblem(null);
+    setServerFields({});
+  };
+
+  const copy = (code: string) => {
+    navigator.clipboard?.writeText(code).then(
+      () => setAnnounce("Copied"),
+      () => setAnnounce("Couldn't copy. Select the code and copy it."),
+    );
+  };
+
+  const title = mode.kind === "retry" ? "Retry booking" : "Book with Steadfast";
+  const failedId = retryShipmentId ?? null;
+
+  let body: ReactNode;
+  let footer: ReactNode;
+  const closeButton = (label = "Close") => (
+    <button type="button" className={quietClass} onClick={onCancel}>{label}</button>
+  );
+
+  if (previewQuery.isPending) {
+    body = (
+      <div aria-busy="true" className="space-y-3">
+        <span className="sr-only">Loading the booking preview</span>
+        <div className="h-20 animate-pulse rounded-xl bg-gray-100 dark:bg-white/5" />
+        <div className="h-11 animate-pulse rounded-xl bg-gray-100 dark:bg-white/5" />
+        <div className="h-11 animate-pulse rounded-xl bg-gray-100 dark:bg-white/5" />
+      </div>
+    );
+    footer = closeButton("Cancel");
+  } else if (previewQuery.isError) {
+    const e = courierErrorOf(previewQuery.error);
+    body = (
+      <Notice tone="danger" heading="Couldn't load the preview" headingRef={stateHeadingRef}>
+        {courierErrorText(e.code, e.message)}
+      </Notice>
+    );
+    footer = closeButton();
+  } else if (outcome?.kind === "booked") {
+    const s = outcome.shipment;
+    body = (
+      <div className="space-y-4">
+        <div className="rounded-2xl border border-gray-200 p-5 dark:border-gray-800">
+          <div className="flex items-start justify-between gap-4">
+            <h3 ref={stateHeadingRef} tabIndex={-1} className="text-sm font-medium text-gray-500 focus:outline-none dark:text-gray-400">
+              <span className="inline-flex items-center gap-1.5 text-accent-700 dark:text-accent-400">
+                <FiCheck aria-hidden className="size-4" />Booked
+              </span>
+              {" · Tracking "}
+              <code className="mt-2 block font-mono text-2xl font-medium tracking-wide text-gray-900 tabular-nums dark:text-white/90">
+                {s.trackingCode ?? "—"}
+              </code>
+            </h3>
+            {s.trackingCode && (
+              <button type="button" className={softClass} onClick={() => copy(s.trackingCode as string)}>
+                <FiCopy aria-hidden className="size-4" />Copy
+              </button>
+            )}
+          </div>
+          {s.consignmentId && (
+            <p className="mt-3 text-xs text-gray-500 tabular-nums dark:text-gray-400">Consignment {s.consignmentId}</p>
+          )}
+        </div>
+        {s.serviceAlert?.message && (
+          <p className="rounded-xl bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">
+            Booked. Steadfast says: {s.serviceAlert.message.replace(/\.$/, "")}.
+          </p>
+        )}
+      </div>
+    );
+    footer = (
+      <>
+        {closeButton("Done")}
+        {onPrintSticker && (
+          <button type="button" className={primaryClass} onClick={() => onPrintSticker(orderId)}>
+            <FiPrinter aria-hidden className="size-4" />Print sticker
+          </button>
+        )}
+      </>
+    );
+  } else if (outcome?.kind === "failedExists") {
+    body = (
+      <Notice tone="warning" heading="This order has a failed booking" headingRef={stateHeadingRef}>
+        Retry it with the same invoice, so Steadfast can't book the parcel twice.
+      </Notice>
+    );
+    footer = (
+      <>
+        {closeButton()}
+        <button type="button" className={primaryClass} onClick={() => switchToRetry(outcome.shipmentId)}>Retry booking</button>
+      </>
+    );
+  } else if (outcome?.kind === "activeExists") {
+    body = (
+      <Notice tone="neutral" heading="Already booked" headingRef={stateHeadingRef}>
+        This order already has an active Steadfast shipment.{" "}
+        <Link to={`/orderdetails/${orderId}`} className="font-medium text-accent-700 underline underline-offset-2 dark:text-accent-400">
+          Open the order
+        </Link>
+      </Notice>
+    );
+    footer = closeButton();
+  } else if (outcome?.kind === "notEligible" || (mode.kind === "book" && preview && !preview.eligible)) {
+    const reasons = outcome?.kind === "notEligible" ? outcome.reasons : preview?.reasons ?? [];
+    const canRetry = outcome == null && failedId && reasons.some((r) => r.code === "RETRY_EXISTING");
+    body = (
+      <Notice tone="warning" heading="This order can't be booked yet" headingRef={stateHeadingRef}>
+        <ul className="mt-1 list-disc space-y-1 pl-5">
+          {reasons.map((r) => <li key={`${r.code}-${r.message}`}>{r.message}</li>)}
+        </ul>
+        {canRetry && (
+          <button type="button" className={`${softClass} mt-4`} onClick={() => switchToRetry(failedId)}>Retry booking</button>
+        )}
+      </Notice>
+    );
+    footer = (
+      <>
+        {closeButton()}
+        <button type="button" className={primaryClass} disabled>Book</button>
+      </>
+    );
+  } else if (form && initial && preview) {
+    body = (
+      <BookingFields
+        preview={preview}
+        invoiceId={invoiceId ?? null}
+        form={form}
+        initial={initial}
+        canEditCod={canEditCod}
+        disabled={pending}
+        messageFor={messageFor}
+        onChange={set}
+        shippingIssues={shippingIssues}
+        problem={problem}
+      />
+    );
+    footer = (
+      <>
+        <button type="button" className={quietClass} onClick={onCancel} disabled={pending}>Cancel</button>
+        <button type="button" className={primaryClass} onClick={submit} disabled={!canSubmit}>
+          {pending ? "Booking…" : "Book"}
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <div ref={rootRef} className="p-6 sm:p-8">
+      <h2 id={titleId} ref={titleRef} tabIndex={-1} className="pr-12 text-lg font-semibold text-gray-900 focus:outline-none dark:text-white/90">
+        {title}
+      </h2>
+      <p role="status" aria-live="polite" className="sr-only">{announce}</p>
+      <div className="mt-6">{body}</div>
+      <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">{footer}</div>
+    </div>
+  );
+}
+
+type Tone = "neutral" | "warning" | "danger";
+const NOTICE_TONES: Record<Tone, string> = {
+  neutral: "border-gray-200 dark:border-gray-800",
+  warning: "border-warning-200 bg-warning-50/60 dark:border-warning-500/20 dark:bg-warning-500/10",
+  danger: "border-error-200 bg-error-50/60 dark:border-error-500/20 dark:bg-error-500/10",
+};
+
+function Notice({ tone, heading, headingRef, children }: {
+  tone: Tone; heading: string; headingRef: MutableRefObject<HTMLHeadingElement | null>; children: ReactNode;
+}) {
+  return (
+    <div role={tone === "danger" ? "alert" : undefined} className={`rounded-2xl border p-5 ${NOTICE_TONES[tone]}`}>
+      <h3 ref={headingRef} tabIndex={-1} className="text-base font-medium text-gray-900 focus:outline-none dark:text-white/90">{heading}</h3>
+      <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">{children}</div>
+    </div>
+  );
+}
+
+type FieldsProps = {
+  preview: BookingPreview;
+  invoiceId: string | null;
+  form: BookingForm;
+  initial: BookingForm;
+  canEditCod: boolean;
+  disabled: boolean;
+  messageFor: (key: string) => string | null;
+  onChange: (patch: Partial<BookingForm>) => void;
+  shippingIssues: string[];
+  problem: ApiProblem | null;
+};
+
+function BookingFields({ preview, invoiceId, form, initial, canEditCod, disabled, messageFor, onChange, shippingIssues, problem }: FieldsProps) {
+  const id = useId();
+  const payload = preview.payload ?? {};
+  const str = (key: string) => (typeof payload[key] === "string" ? (payload[key] as string) : null);
+  const name = str("recipient_name");
+  const phone = str("recipient_phone");
+  const address = str("recipient_address");
+  const items = typeof payload.total_lot === "number" ? payload.total_lot : null;
+  const computed = preview.codOriginal ?? preview.codAmount;
+  const changed = codChanged(form, initial);
+
+  const codError = messageFor("codAmount");
+  const reasonError = messageFor("codReason");
+  const noteError = messageFor("note");
+  const deliveryError = messageFor("deliveryType");
+
+  return (
+    <div className="space-y-6">
+      <dl className="grid gap-3 rounded-2xl bg-gray-50 p-4 text-sm dark:bg-white/[0.03] sm:grid-cols-[96px_1fr]">
+        <dt className="text-gray-500 dark:text-gray-400">Invoice</dt>
+        <dd className="flex flex-wrap items-baseline gap-x-2 text-gray-900 dark:text-white/90">
+          <span className="font-mono tabular-nums">{preview.invoice ?? invoiceId ?? "—"}</span>
+          {items !== null && <span className="text-gray-500 dark:text-gray-400">{`${items} ${items === 1 ? "item" : "items"}`}</span>}
+        </dd>
+        <dt className="text-gray-500 dark:text-gray-400">Recipient</dt>
+        <dd className="text-gray-900 tabular-nums dark:text-white/90">{name || phone ? [name ?? "—", phone ?? "—"].join(" · ") : "—"}</dd>
+        <dt className="text-gray-500 dark:text-gray-400">Address</dt>
+        <dd className="text-gray-900 dark:text-white/90">
+          {address ?? "—"}
+          {address && <span className="ml-2 font-mono text-xs text-gray-400 tabular-nums">{`${address.length}/${ADDRESS_MAX}`}</span>}
+        </dd>
+      </dl>
+
+      {shippingIssues.length > 0 && (
+        <div role="alert" aria-labelledby={`${id}-fix`} className="rounded-2xl border border-error-200 bg-error-50/60 p-4 text-sm dark:border-error-500/20 dark:bg-error-500/10">
+          <p id={`${id}-fix`} className="flex items-center gap-2 font-medium text-error-700 dark:text-error-400">
+            <FiAlertCircle aria-hidden className="size-4" />Fix the shipping info first
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-6 text-error-700 dark:text-error-400">
+            {shippingIssues.map((m) => <li key={m}>{m}</li>)}
+          </ul>
+          <p className="mt-2 text-gray-600 dark:text-gray-400">Edit the order's shipping details, then open this again.</p>
+        </div>
+      )}
+
+      <div>
+        {canEditCod ? (
+          <>
+            <label htmlFor={`${id}-cod`} className={labelClass}>Cash to collect (COD)</label>
+            <input
+              id={`${id}-cod`}
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={1_000_000}
+              step="0.01"
+              value={form.codAmount}
+              disabled={disabled}
+              onChange={(e) => onChange({ codAmount: e.target.value })}
+              aria-invalid={Boolean(codError)}
+              aria-describedby={`${id}-cod-hint${codError ? ` ${id}-cod-error` : ""}`}
+              className={`${inputClass} tabular-nums`}
+            />
+            <p id={`${id}-cod-hint`} className={hintClass}>{`computed ${taka(computed)}`}</p>
+            {codError && <p id={`${id}-cod-error`} className={errorClass}>{codError}</p>}
+          </>
+        ) : (
+          <>
+            <p className={labelClass}>Cash to collect (COD)</p>
+            <p className="text-base font-medium text-gray-900 tabular-nums dark:text-white/90">{taka(Number(form.codAmount))}</p>
+          </>
+        )}
+      </div>
+
+      {canEditCod && changed && (
+        <div>
+          <label htmlFor={`${id}-reason`} className={labelClass}>Reason for the change</label>
+          <input
+            id={`${id}-reason`}
+            type="text"
+            required
+            value={form.codReason}
+            disabled={disabled}
+            onChange={(e) => onChange({ codReason: e.target.value })}
+            aria-invalid={Boolean(reasonError)}
+            aria-describedby={reasonError ? `${id}-reason-error` : undefined}
+            placeholder="bKash advance received"
+            className={inputClass}
+          />
+          {reasonError && <p id={`${id}-reason-error`} className={errorClass}>{reasonError}</p>}
+        </div>
+      )}
+
+      <div>
+        <div className="flex items-baseline justify-between">
+          <label htmlFor={`${id}-note`} className={labelClass}>Note</label>
+          <span id={`${id}-note-count`} className="font-mono text-xs text-gray-400 tabular-nums">{`${form.note.length}/${NOTE_MAX}`}</span>
+        </div>
+        <textarea
+          id={`${id}-note`}
+          rows={2}
+          value={form.note}
+          disabled={disabled}
+          onChange={(e) => onChange({ note: e.target.value })}
+          aria-invalid={Boolean(noteError)}
+          aria-describedby={`${id}-note-count${noteError ? ` ${id}-note-error` : ""}`}
+          className={`${inputClass} h-auto min-h-20 py-2.5`}
+        />
+        {noteError && <p id={`${id}-note-error`} className={errorClass}>{noteError}</p>}
+      </div>
+
+      <div>
+        <p id={`${id}-delivery`} className={labelClass}>Delivery</p>
+        <div role="radiogroup" aria-labelledby={`${id}-delivery`} aria-describedby={deliveryError ? `${id}-delivery-error` : undefined} className="grid grid-cols-2 gap-3">
+          {DELIVERY.map((d) => (
+            <label
+              key={d.value}
+              className={`flex h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 text-sm transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-accent-500/30 ${
+                form.deliveryType === d.value
+                  ? "border-accent-400 bg-accent-50/60 text-gray-900 dark:border-accent-500/40 dark:bg-accent-500/10 dark:text-white/90"
+                  : "border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5"
+              }`}
+            >
+              <input
+                type="radio"
+                name={`${id}-delivery-type`}
+                value={d.value}
+                checked={form.deliveryType === d.value}
+                disabled={disabled}
+                onChange={() => onChange({ deliveryType: d.value })}
+                className="size-4 accent-accent-500"
+              />
+              {d.label}
+            </label>
+          ))}
+        </div>
+        {deliveryError && <p id={`${id}-delivery-error`} className={errorClass}>{deliveryError}</p>}
+      </div>
+
+      {problem && (
+        <p role="alert" className="flex gap-2 rounded-xl bg-error-50 px-4 py-3 text-sm text-error-700 dark:bg-error-500/15 dark:text-error-400">
+          <FiAlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>{problem.text}</span>
+        </p>
+      )}
+    </div>
+  );
+}
