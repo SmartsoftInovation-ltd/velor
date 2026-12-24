@@ -204,8 +204,9 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
       });
       if (!claimed) {
         // The item left "pending" after this run read the batch (the batch stopped because its
-        // chunks could not all be queued): never send it. Its shipment fails, so the next H4 or
-        // H6 books it again on the same invoice.
+        // chunks could not all be queued): never send it. Its shipment fails. Retry failed skips
+        // it as RETRY_EXISTING (its item holds no shipment, so H6 does not rebook it); it is
+        // recovered from Ready to Ship or Needs Attention (Retry).
         await abandonLocked(l, { batchId: batch._id, opts });
         continue;
       }
@@ -219,6 +220,29 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
 
   await finishAndPublish(batch._id, { now });
   return done("processed");
+};
+
+const CHUNK_STOPPED_MESSAGE = "The booking stopped before this order was sent. Use Retry failed.";
+
+/**
+ * The chunk's job failed on its last attempt. Items still pending were never claimed, so nothing
+ * was sent for them: they fail with a fixed message, and the batch can finish. "sending" items
+ * are left alone, because a send may have left: reconcile owns them. Never throws.
+ */
+const failChunkPending = async (batchId, { chunk, round = 0 }, { now = () => new Date() } = {}) => {
+  try {
+    const batch = await CourierBatch.findById(batchId).lean();
+    if (!batch) return;
+    const pending = batch.items.filter((i) => i.chunk === chunk && (i.round ?? 0) === round && i.status === PENDING);
+    for (const item of pending) {
+      await recordItem(batch._id, item.order, {
+        from: PENDING, to: "failed", code: "COURIER_UNAVAILABLE", message: CHUNK_STOPPED_MESSAGE,
+      });
+    }
+    await finishAndPublish(batch._id, { now });
+  } catch {
+    console.warn(`[Courier:bulk] could not fail the stopped chunk batch=${batchId}`);
+  }
 };
 
 const NOT_SENT = { code: "COURIER_UNAVAILABLE", message: "The batch stopped before this order was sent.", httpStatus: null };
@@ -536,5 +560,5 @@ const retryFailed = async (batchId, { actor = null, now = () => new Date() } = {
 };
 
 module.exports = {
-  chunkSize, recordItem, finishIfDone, processBulkChunk, recordReconciled, startBulk, getBatch, retryFailed,
+  chunkSize, recordItem, finishIfDone, processBulkChunk, failChunkPending, recordReconciled, startBulk, getBatch, retryFailed,
 };

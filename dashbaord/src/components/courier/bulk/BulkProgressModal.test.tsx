@@ -182,6 +182,49 @@ describe("BulkProgressModal", () => {
     expect(await screen.findByText("Could not start this batch.")).toBeInTheDocument();
   });
 
+  describe("the finished summary and the live region are built from the counts", () => {
+    const done = (status: BatchView["status"], counts: Partial<BatchView["counts"]>, total = 10) =>
+      batch({ status, total, counts: { booked: 0, failed: 0, skipped: 0, pending: 0, checking: 0, ...counts }, finishedAt: "2026-12-24T07:02:00.000Z" });
+    const live = () => screen.getByTestId("bulk-live");
+
+    it("never says All booked while orders are still checking or skipped", async () => {
+      api.batch.mockResolvedValueOnce(done("completed", { booked: 7, checking: 2, skipped: 1 }));
+      setup();
+      expect(await screen.findByText("7 booked, 2 still checking, 1 skipped.")).toBeInTheDocument();
+      expect(screen.queryByText(/All \d+ booked/)).not.toBeInTheDocument();
+      expect(live()).toHaveTextContent("Done: 7 booked, 2 still checking, 1 skipped");
+    });
+
+    it("says All N booked only when every order is booked", async () => {
+      api.batch.mockResolvedValueOnce(done("completed", { booked: 10 }));
+      setup();
+      expect(await screen.findByText("All 10 booked.")).toBeInTheDocument();
+      expect(live()).toHaveTextContent("Done: 10 booked");
+    });
+
+    it("a failed batch that booked orders names what was booked and what was not", async () => {
+      api.batch.mockResolvedValueOnce(done("failed", { booked: 95, failed: 5 }, 100));
+      setup();
+      expect(await screen.findByText("Could not queue every order. 95 booked, 5 failed.")).toBeInTheDocument();
+      expect(screen.queryByText(/Could not start/)).not.toBeInTheDocument();
+      expect(live()).toHaveTextContent("Could not queue every order: 95 booked, 5 failed");
+      expect(live()).not.toHaveTextContent("Could not start");
+    });
+
+    it("a failed batch with parcels still being checked also counts as started", async () => {
+      api.batch.mockResolvedValueOnce(done("failed", { failed: 8, checking: 2 }));
+      setup();
+      expect(await screen.findByText("Could not queue every order. 0 booked, 8 failed, 2 still checking.")).toBeInTheDocument();
+    });
+
+    it("a failed batch with nothing booked still says it could not start", async () => {
+      api.batch.mockResolvedValueOnce(done("failed", { failed: 10 }));
+      setup();
+      expect(await screen.findByText("Could not start this batch.")).toBeInTheDocument();
+      expect(live()).toHaveTextContent("Could not start this batch");
+    });
+  });
+
   it("retries the failed orders once on a double click, then polls again", async () => {
     api.batch.mockResolvedValueOnce(finished()).mockResolvedValue(batch({ round: 1, failed: [] }));
     let answer: (v: Awaited<ReturnType<typeof courierApi.retryFailed>>) => void = () => undefined;

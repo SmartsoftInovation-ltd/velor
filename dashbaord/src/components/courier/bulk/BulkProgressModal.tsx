@@ -34,10 +34,28 @@ const FIX_LINK = "inline-flex shrink-0 items-center gap-1 text-sm font-medium te
 /** Bar position: everything that is no longer waiting for its chunk */
 const doneOf = (b: BatchView) => b.counts.booked + b.counts.failed + b.counts.skipped + b.counts.checking;
 
+// "7 booked, 2 still checking, 1 skipped": built from the counts, so it never claims more than is true
+const tallyOf = (b: BatchView): string => {
+  const { booked, failed, skipped, checking } = b.counts;
+  const parts = [`${booked} booked`];
+  if (failed > 0) parts.push(`${failed} failed`);
+  if (checking > 0) parts.push(`${checking} still checking`);
+  if (skipped > 0) parts.push(`${skipped} skipped`);
+  return parts.join(", ");
+};
+
+// A failed batch is one whose chunks could not all be queued. Orders may already be booked, here or in an earlier round.
+const hasStarted = (b: BatchView): boolean => b.counts.booked > 0 || b.counts.checking > 0;
+
 const summaryOf = (b: BatchView): string | null => {
-  if (b.status === "completed") return `All ${b.counts.booked} booked.`;
-  if (b.status === "completed_with_errors") return `${b.counts.booked} booked, ${b.counts.failed} failed.`;
-  if (b.status === "failed") return "Could not start this batch.";
+  if (b.status === "completed" || b.status === "completed_with_errors") {
+    const { booked, failed, skipped, checking } = b.counts;
+    if (booked === b.total && failed === 0 && skipped === 0 && checking === 0) return `All ${booked} booked.`;
+    return `${tallyOf(b)}.`;
+  }
+  if (b.status === "failed") {
+    return hasStarted(b) ? `Could not queue every order. ${tallyOf(b)}.` : "Could not start this batch.";
+  }
   return null;
 };
 
@@ -45,9 +63,8 @@ const summaryOf = (b: BatchView): string | null => {
 const announcementOf = (b: BatchView): string => {
   if (b.status === "queued") return "Booking queued";
   if (b.status === "running") return "Booking in progress";
-  if (b.status === "completed") return `Done: ${b.counts.booked} booked`;
-  if (b.status === "completed_with_errors") return `Done: ${b.counts.booked} booked, ${b.counts.failed} failed`;
-  if (b.status === "failed") return "Could not start this batch";
+  if (b.status === "completed" || b.status === "completed_with_errors") return `Done: ${tallyOf(b)}`;
+  if (b.status === "failed") return hasStarted(b) ? `Could not queue every order: ${tallyOf(b)}` : "Could not start this batch";
   return "Booking stopped";
 };
 

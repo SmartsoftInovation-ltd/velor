@@ -61,6 +61,11 @@ const scheduleReconcile = async (
   }
 };
 
+// A bulk-chunk job may retry (a Mongo step-down, a deploy race): a re-run touches only items still
+// pending, and "sending" items belong to reconcile. Set on this enqueue only: reconcile stays at 1.
+const BULK_CHUNK_ATTEMPTS = 3;
+const BULK_CHUNK_BACKOFF = { type: "exponential", delay: 1000 };
+
 // One job per chunk and round. BullMQ rejects ":" in custom ids (Sprint 3 Ruling); the id also
 // keeps a second enqueue of the same chunk from adding a second job.
 const bulkChunkJobId = (batchId, round, chunk) => `bulk-${batchId}-${round}-${chunk}`;
@@ -76,7 +81,11 @@ const enqueueBulkChunks = async (batch, round) => {
   const batchId = String(batch._id);
   const run = async () => {
     for (const chunk of chunks) {
-      await courierQueue.add("bulk-chunk", { batchId, chunk, round }, { jobId: bulkChunkJobId(batchId, round, chunk) });
+      await courierQueue.add("bulk-chunk", { batchId, chunk, round }, {
+        jobId: bulkChunkJobId(batchId, round, chunk),
+        attempts: BULK_CHUNK_ATTEMPTS,
+        backoff: BULK_CHUNK_BACKOFF,
+      });
     }
   };
   const tenantId = batch.tenantId || getTenantId();
@@ -93,6 +102,7 @@ module.exports = {
   reconcileDelayMs,
   reconcileJobId,
   scheduleReconcile,
+  BULK_CHUNK_ATTEMPTS,
   bulkChunkJobId,
   enqueueBulkChunks,
 };

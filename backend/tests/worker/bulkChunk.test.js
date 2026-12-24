@@ -528,6 +528,81 @@ describe("bulk-chunk job (processBulkChunk)", () => {
       expect(process).toHaveBeenCalledWith("b1", { chunk: 2, round: 1 });
     });
 
+    it("a bulk-chunk job gets 3 attempts with exponential backoff, and other jobs stay at 1", async () => {
+      const batch = await inT(() => makeBatch([new mongoose.Types.ObjectId()]));
+      await enqueueBulkChunks(batch, 0);
+      const job = await courierQueue.getJob(bulkChunkJobId(batch._id, 0, 0));
+      expect(job.opts).toMatchObject({ attempts: 3, backoff: { type: "exponential" } });
+      expect(courierQueue.defaultJobOptions).toMatchObject({ attempts: 1 });
+    });
+
+    it("a transient throw on attempt 1 is retried and attempt 2 completes the batch with no second send", async () => {
+      const { batch } = await ordersAndBatch(2);
+      const unmatched = noMatch();
+      const sf = nock(ORIGIN).post(BULK).reply(bulkReply());
+      const real = bulk.processBulkChunk;
+      // Attempt 1 books the chunk, then the job dies (a lost connection after the send)
+      jest.spyOn(bulk, "processBulkChunk").mockImplementationOnce(async (...args) => {
+        await real(...args);
+        throw new Error("transient");
+      });
+      await enqueueBulkChunks(batch, 0);
+      env.track(startCourierWorker());
+      const { state, job } = await waitForJob(courierQueue, bulkChunkJobId(batch._id, 0, 0));
+      expect(state).toBe("completed");
+      expect(job.attemptsMade).toBe(2);
+      expect(sf.isDone()).toBe(true);
+      expect(unmatched).toEqual([]);
+      const after = await loadBatch(batch._id);
+      expect(after.status).toBe("completed");
+      expect(counts(after)).toEqual({ booked: 2, failed: 0, skipped: 0, pending: 0, checking: 0 });
+    });
+
+    describe("the last attempt fails", () => {
+      const finalJob = (batch, over = {}) => ({
+        data: { batchId: String(batch._id), chunk: 0, round: 0 },
+        attemptsMade: 2,
+        opts: { attempts: 3 },
+        ...over,
+      });
+      const boom = () => jest.fn().mockRejectedValue(new Error("secret-ish detail"));
+
+      it("fails the pending items with a fixed message, finishes the batch and rethrows", async () => {
+        const { orders, batch } = await ordersAndBatch(3);
+        // An item a crashed attempt left in "sending" belongs to reconcile and must stay as it is
+        await inT(() => bulk.recordItem(batch._id, orders[0]._id, { from: "pending", to: "sending" }));
+        await expect(inT(() => processBulkChunkJob(finalJob(batch), { process: boom() }))).rejects.toThrow("secret-ish detail");
+
+        const after = await loadBatch(batch._id);
+        expect(itemOf(after, orders[0]._id).status).toBe("sending");
+        for (const o of [orders[1], orders[2]]) {
+          const item = itemOf(after, o._id);
+          expect(item).toMatchObject({ status: "failed", code: "COURIER_UNAVAILABLE", message: "The booking stopped before this order was sent. Use Retry failed." });
+          expect(JSON.stringify(item)).not.toContain("secret-ish");
+        }
+        expect(counts(after)).toEqual({ booked: 0, failed: 2, skipped: 0, pending: 1, checking: 0 });
+        // The sending item still holds the batch open: reconcile settles it, then it finishes
+        expect(["queued", "running"]).toContain(after.status);
+        expect(await allShipments()).toHaveLength(0);
+      });
+
+      it("finishes the batch as completed_with_errors when nothing else is open, so Retry failed works", async () => {
+        const { batch } = await ordersAndBatch(2);
+        await expect(inT(() => processBulkChunkJob(finalJob(batch), { process: boom() }))).rejects.toThrow();
+        const after = await loadBatch(batch._id);
+        expect(after.status).toBe("completed_with_errors");
+        expect(counts(after)).toEqual({ booked: 0, failed: 2, skipped: 0, pending: 0, checking: 0 });
+        expect(progress).toHaveBeenCalled();
+      });
+
+      it("an earlier attempt does not fail anything", async () => {
+        const { batch } = await ordersAndBatch(2);
+        await expect(inT(() => processBulkChunkJob(finalJob(batch, { attemptsMade: 1 }), { process: boom() }))).rejects.toThrow();
+        const after = await loadBatch(batch._id);
+        expect(counts(after)).toEqual({ booked: 0, failed: 0, skipped: 0, pending: 2, checking: 0 });
+      });
+    });
+
     it("chunkSize defaults to 100 and is clamped to 1-500", () => {
       expect(bulk.chunkSize()).toBe(100);
       process.env.COURIER_BULK_CHUNK_SIZE = "1000";

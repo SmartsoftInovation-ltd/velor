@@ -108,9 +108,21 @@ const processReconcileJob = async (
   return { result };
 };
 
-// One chunk of a bulk booking. Job data is ids only: the batch holds the orders.
-const processBulkChunkJob = (job, { process = bulkBooking.processBulkChunk } = {}) =>
-  process(job.data.batchId, { chunk: job.data.chunk, round: job.data.round });
+// One chunk of a bulk booking. Job data is ids only: the batch holds the orders. A throw is
+// retried by BullMQ (a re-run books only pending items). On the last attempt the chunk's pending
+// items fail with a fixed message, so the batch can finish and Retry failed works.
+const processBulkChunkJob = async (
+  job,
+  { process = bulkBooking.processBulkChunk, failPending = bulkBooking.failChunkPending } = {},
+) => {
+  const { batchId, chunk, round } = job.data;
+  try {
+    return await process(batchId, { chunk, round });
+  } catch (err) {
+    if ((job.attemptsMade ?? 0) + 1 >= (job.opts?.attempts ?? 1)) await failPending(batchId, { chunk, round });
+    throw err;
+  }
+};
 
 const processCourierJob = (job) => {
   if (job.name === "reconcile") return processReconcileJob(job);
