@@ -12,6 +12,7 @@ const ShipmentEvent = require("../../src/models/shipmentEvent.model");
 const CourierApiLog = require("../../src/models/courierApiLog.model");
 const CourierIntegrationState = require("../../src/models/courierIntegrationState.model");
 const service = require("../../src/service/couriers/shipment.service");
+const integrationState = require("../../src/service/couriers/courierIntegrationState.service");
 
 const ORIGIN = new URL(TEST_BASE_URL).origin;
 const CREATE = "/api/v1/create_order";
@@ -314,6 +315,20 @@ describe("shipment.service bookOne and finalizeBooked", () => {
     const keys = await eventKeys(s._id);
     expect(keys).not.toContain("booking:booked");
     expect(await orderCourier(order._id)).toEqual(untouchedCourier);
+  });
+
+  it("12b. a failed health write after Steadfast booked never breaks the booking", async () => {
+    const order = await newOrder();
+    nock(ORIGIN).post(CREATE).reply(...reply("create_order.success"));
+    spy(integrationState, "recordSuccess").mockRejectedValueOnce(new Error("state down"));
+    const result = await book(order._id);
+    expect(result.outcome).toBe("booked");
+    const [s] = await shipments();
+    expect(s).toMatchObject({ status: "booked", consignmentId: "1424107" });
+    expect((await orderCourier(order._id)).trackingId).toBe("15BAEB8A");
+    const warned = console.warn.mock.calls.filter(([m]) => m === "[Courier:state] write failed");
+    expect(warned.length).toBeGreaterThan(0);
+    expect(warned.every((args) => args.length === 1)).toBe(true);
   });
 
   it("13. finalizeBooked twice is a no-op the second time", async () => {

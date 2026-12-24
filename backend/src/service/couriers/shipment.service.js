@@ -238,6 +238,16 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
 const unavailableAfterRefusal = () =>
   new customError("Steadfast refused the booking. Try again later.", 502, "COURIER_UNAVAILABLE");
 
+// Health bookkeeping after Steadfast answered must never change the booking outcome: the
+// parcel exists, so finalize must still run. Fixed text only, no error object (it may echo data).
+const recordSuccessSafely = async () => {
+  try {
+    await integrationState.recordSuccess(PROVIDER);
+  } catch {
+    console.warn("[Courier:state] write failed");
+  }
+};
+
 /**
  * Makes the one create_order call for a locked shipment and settles it. Shared with retry
  * and reconcile. Returns { shipment, outcome: "booked" | "unknown" }; a refusal throws.
@@ -261,7 +271,7 @@ const sendAndSettle = async (shipment, input, ctx, { actor = null, source = "das
   }
 
   if (result.outcome === "booked") {
-    await integrationState.recordSuccess(PROVIDER);
+    await recordSuccessSafely();
     try {
       const s = await finalizeBooked(shipment, result, opts);
       return { shipment: s, outcome: "booked" };
