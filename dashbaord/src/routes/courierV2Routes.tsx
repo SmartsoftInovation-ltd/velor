@@ -1,0 +1,31 @@
+import { lazy } from "react";
+import { Route } from "react-router";
+import ProtectedRoute from "../components/routes/ProtectedRoute";
+import FeatureGate from "../components/routes/FeatureGate";
+
+const ReadyToShip = lazy(() => import("../pages/Courier/ReadyToShip"));
+const CourierSettingsPage = lazy(() => import("../pages/Courier/CourierSettingsPage"));
+
+// Steadfast v2 screens: each needs the courierV2 flag and its own permission.
+// Its own module so App.tsx stays component-only and the gates are tested
+// without loading the whole app.
+export const courierV2Routes = (
+  <>
+    <Route
+      path="/courier/ready"
+      element={
+        <ProtectedRoute module="courier-delivery" action="view">
+          <FeatureGate feature="courierV2" label="Steadfast shipping"><ReadyToShip /></FeatureGate>
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/courier/settings"
+      element={
+        <ProtectedRoute module="courier-merchant" action="view">
+          <FeatureGate feature="courierV2" label="Steadfast shipping"><CourierSettingsPage /></FeatureGate>
+        </ProtectedRoute>
+      }
+    />
+  </>
+);

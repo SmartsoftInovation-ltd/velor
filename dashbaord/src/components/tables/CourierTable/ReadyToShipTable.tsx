@@ -7,7 +7,8 @@ import { TbAlertTriangle, TbRotateClockwise, TbTruckDelivery } from "react-icons
 import { usePermission } from "../../../hooks/usePermission";
 import useIsMobile from "../../../hooks/useIsMobile";
 import useDebounce from "../../../hooks/useDebounce";
-import { getApiErrorMessage } from "../../../utils/apiError";import ListEmptyState from "../../common/ListEmptyState";
+import { getApiErrorMessage } from "../../../utils/apiError";
+import ListEmptyState from "../../common/ListEmptyState";
 import MobileCardList from "../../common/MobileCardList";
 import MobileCardRow from "../../common/MobileCardRow";
 import Tooltip from "../../ui/tooltip/Tooltip";
@@ -57,7 +58,10 @@ type Booking = { orderId: string; invoiceId: string | null; retryShipmentId: str
 const invoiceOf = (row: ReadyOrder) => row.invoiceId || `Order ${row.orderId.slice(-6)}`;
 
 // The most specific thing wrong with a row: a field message beats the general reason
+// A retry row seen without the Retry button gets neutral copy, not "Retry it"
+const RETRY_TEXT = "The last booking failed";
 const reasonOf = (row: ReadyOrder) => {
+  if (row.retryShipmentId) return { text: RETRY_TEXT, all: RETRY_TEXT };
   const fieldMessages = Object.values(row.fields ?? {}).flat().filter(Boolean);
   const reasonMessages = row.reasons.map((r) => r.message).filter(Boolean);
   return {
@@ -192,7 +196,9 @@ export default function ReadyToShipTable() {
     ...(payment && { payment }),
   }), [urlQ, dates, status, payment]);
 
-  const { data, isPending, isError, error, refetch, isFetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+  const {
+    data, isPending, isError, error, refetch, isFetching, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError,
+  } = useInfiniteQuery({
     queryKey: ck.ready(query),
     queryFn: ({ pageParam }) => courierApi.ready({ ...query, cursor: pageParam, limit: PAGE_SIZE, sort: "oldest" }),
     initialPageParam: undefined as string | undefined,
@@ -294,7 +300,7 @@ export default function ReadyToShipTable() {
       </div>
 
       <p aria-live="polite" className="text-xs text-gray-500 dark:text-gray-400">
-        {isPending ? "Loading orders…" : isError ? "" : (
+        {isPending ? "Loading orders…" : !data ? "" : (
           <>
             <span className="font-semibold text-gray-800 dark:text-white/90">{rows.length}</span>
             {" "}order{rows.length === 1 ? "" : "s"}{hasNextPage ? " loaded" : ""} · oldest first
@@ -302,9 +308,20 @@ export default function ReadyToShipTable() {
         )}
       </p>
 
+      {/* A failed refresh or Load more keeps the rows already loaded */}
+      {isError && data ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-400">
+          <span>{getApiErrorMessage(error, isFetchNextPageError ? "Could not load more orders." : "Could not refresh the orders.")}</span>
+          <button type="button" onClick={() => (isFetchNextPageError ? fetchNextPage() : refetch())}
+            className="h-9 rounded bg-white px-3 text-xs font-semibold text-error-700 ring-1 ring-inset ring-error-200 transition-colors hover:bg-error-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-error-500/30 dark:bg-transparent dark:text-error-400 dark:ring-error-500/30 dark:hover:bg-error-500/15">
+            Try again
+          </button>
+        </div>
+      ) : null}
+
       {isPending ? (
         <SkeletonRows />
-      ) : isError ? (
+      ) : isError && !data ? (
         <div className="py-16 text-center">
           <p role="alert" className="mb-4 font-semibold text-error-500">{getApiErrorMessage(error, "Could not load the orders.")}</p>
           <button type="button" onClick={() => refetch()}

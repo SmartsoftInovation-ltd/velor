@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import ReadyToShipTable from "./ReadyToShipTable";
 import { courierApi } from "../../courier/api";
 import type { ReadyOrder } from "../../courier/types";
-import { courierV2Routes } from "../../../App";
+import { courierV2Routes } from "../../../routes/courierV2Routes";
 import { AppWrapper } from "../../common/PageMeta";
 
 vi.mock("../../courier/api", () => ({ courierApi: { ready: vi.fn(), settings: vi.fn(() => new Promise(() => {})) } }));
@@ -224,6 +224,9 @@ describe("ReadyToShipTable", () => {
     await screen.findByText("INV-1");
     expect(screen.getByText("INV-2")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(Book|Retry)/ })).not.toBeInTheDocument();
+    // The chip does not point at a Retry the user cannot take
+    expect(screen.getByText("The last booking failed")).toBeInTheDocument();
+    expect(screen.queryByText(/Retry it/)).not.toBeInTheDocument();
   });
 
   it("6a. empty without filters", async () => {
@@ -250,6 +253,40 @@ describe("ReadyToShipTable", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("INV-1001")).toBeInTheDocument();
     expect(api.ready).toHaveBeenCalledTimes(2);
+  });
+
+  it("6e. a failed refresh keeps the loaded rows and offers Try again inline", async () => {
+    api.ready.mockResolvedValueOnce(page([row({ orderId: "o1", invoiceId: "INV-1" })]));
+    setup();
+    await screen.findByText("INV-1");
+    api.ready.mockRejectedValueOnce(Object.assign(new Error("boom"), { response: { status: 502, data: { message: "Refresh failed" } } }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Refresh failed");
+    expect(screen.getByText("INV-1")).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+
+    api.ready.mockResolvedValueOnce(page([row({ orderId: "o1", invoiceId: "INV-1" })]));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(api.ready).toHaveBeenCalledTimes(3);
+  });
+
+  it("6f. a failed Load more keeps the rows, and Try again fetches that page again", async () => {
+    api.ready
+      .mockResolvedValueOnce(page([row({ orderId: "o1", invoiceId: "INV-1" })], "c2"))
+      .mockRejectedValueOnce(Object.assign(new Error("boom"), { response: { status: 502, data: { message: "Page failed" } } }));
+    setup();
+    await screen.findByText("INV-1");
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Page failed");
+    expect(screen.getByText("INV-1")).toBeInTheDocument();
+
+    api.ready.mockResolvedValueOnce(page([row({ orderId: "o2", invoiceId: "INV-2" })], null));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("INV-2")).toBeInTheDocument();
+    expect(api.ready.mock.lastCall![0]).toMatchObject({ cursor: "c2" });
+    expect(screen.getByText("INV-1")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("6d. loading shows skeleton rows marked busy", async () => {
