@@ -1,0 +1,111 @@
+"use strict";
+
+require("dotenv").config();
+require("module-alias/register");
+require("../config/timezone");
+
+const { Worker } = require("bullmq");
+const { tenantJob } = require("@/tenancy/queue");
+const {
+  startSettingsInvalidationListener,
+} = require("@/settings/settings.service");
+const {
+  COURIER_QUEUE_NAME,
+  BLOCKED_DELAY_MIN,
+  reconcileDelayMs,
+  scheduleReconcile,
+} = require("@/queues/courier.queue");
+const { connection } = require("@/config/redis.config");
+const { queuePrefix } = require("@/queues/prefix");
+const { dbConnect } = require("@/database/db");
+const { onShutdown } = require("@/lib/gracefulShutdown");
+const { customError } = require("@/lib/CustomError");
+const Shipment = require("@/models/shipment.model");
+const shipmentService = require("@/service/couriers/shipment.service");
+
+// Only when run as a process (npm run worker:courier); tests require the module
+// for its processor without connecting or starting a worker.
+if (require.main === module) {
+  dbConnect()
+    .then(() => {
+      startSettingsInvalidationListener().catch((err) =>
+        console.error("Settings invalidation listener failed:", err.message),
+      );
+      console.log("✅ Courier Worker DB connected");
+      const worker = startCourierWorker();
+      // close() waits for the jobs already running before the process exits
+      onShutdown("courier-worker", () => worker.close());
+    })
+    .catch((err) => {
+      console.error("❌ Courier Worker DB connection failed:", err.message);
+      process.exit(1);
+    });
+}
+
+// Results after which nothing is left to check: the job chain stops here
+const TERMINAL = ["adopted", "retried_booked", "failed", "skipped", "stalled"];
+const SETTLEABLE = ["booking", "unknown_booking"];
+
+/**
+ * One reconcile run. The worker is the only place that enqueues follow-ups (Rulings):
+ * reconcile() itself never touches the queue.
+ */
+const processReconcileJob = async (
+  job,
+  { reconcile = shipmentService.reconcile, schedule = scheduleReconcile, now = () => new Date() } = {},
+) => {
+  const { shipmentId } = job.data;
+  let result;
+  let shipment;
+  try {
+    ({ result, shipment } = await reconcile(shipmentId, { now }));
+  } catch (err) {
+    // A coded courier error before any lookup (store paused, not configured, disabled):
+    // nothing was asked, so wait the blocked delay and ask again. Anything else is a bug
+    // and fails the job; the sweeper picks the shipment up again.
+    if (err instanceof customError && typeof err.code === "string") {
+      const s = await Shipment.findById(shipmentId).lean();
+      if (s && SETTLEABLE.includes(s.status)) {
+        await schedule(s, { delayMs: BLOCKED_DELAY_MIN * 60000, now });
+      }
+      return { result: "deferred", code: err.code };
+    }
+    throw err;
+  }
+
+  if (TERMINAL.includes(result)) {
+    await Shipment.updateOne({ _id: shipmentId }, { $set: { "reconcile.nextAt": null } });
+    return { result };
+  }
+
+  // "undetermined" | "retried_unknown". A blocked re-send refunded its try, so tries is
+  // unchanged and the same delay repeats; the due-minute job id keeps the new job unique.
+  await schedule(shipment, { delayMs: reconcileDelayMs(shipment.reconcile.tries), now });
+  return { result };
+};
+
+const processCourierJob = (job) => {
+  if (job.name === "reconcile") return processReconcileJob(job);
+  return Promise.reject(new Error(`Unknown courier job ${job.name}`));
+};
+
+function startCourierWorker(options = {}) {
+  const worker = new Worker(COURIER_QUEUE_NAME, tenantJob(processCourierJob), {
+    connection,
+    prefix: queuePrefix(),
+    concurrency: Number(process.env.COURIER_WORKER_CONCURRENCY) || 5,
+    ...options,
+  });
+
+  // Job id and result only: job data and errors may carry nothing else worth logging
+  worker.on("ready", () => console.log("✅ Courier Worker ready"));
+  worker.on("completed", (job, result) =>
+    console.log(`✅ Courier Job completed [${job.id}] result=${result?.result}`),
+  );
+  worker.on("failed", (job) => console.error(`❌ Courier Job failed [${job?.id}]`));
+  worker.on("error", () => console.error("🔥 Courier Worker error"));
+
+  return worker;
+}
+
+module.exports = { startCourierWorker, processCourierJob, processReconcileJob };

@@ -123,6 +123,9 @@ const shipmentSchema = new mongoose.Schema(
           tries: { type: Number, default: 0 },
           lastAt: { type: Date, default: null },
           lastResult: { type: String, default: null },
+          // When the next reconcile job is due; the sweeper re-enqueues a shipment whose time
+          // has long passed (a lost Redis job) or that never got one
+          nextAt: { type: Date, default: null },
         },
         { _id: false },
       ),
