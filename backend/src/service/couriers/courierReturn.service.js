@@ -8,7 +8,7 @@ const Shipment = require("../../models/shipment.model");
 const ShipmentEvent = require("../../models/shipmentEvent.model");
 const { customError } = require("../../lib/CustomError");
 const { withData, notEligible } = require("./courierErrors");
-const { isRecallable } = require("./shipmentDto");
+const { isRecallable, RECALLABLE } = require("./shipmentDto");
 const integrationState = require("./courierIntegrationState.service");
 const shipmentService = require("./shipment.service");
 
@@ -101,7 +101,7 @@ const requestRecall = async (id, { actor, reason = "", now = () => new Date() } 
 
   const at = now();
   const claimed = await Shipment.updateOne(
-    { _id: current._id, active: true, status: { $in: ["booked", "in_transit", "on_hold"] }, returnRequest: null, returnProgress: null },
+    { _id: current._id, active: true, status: { $in: RECALLABLE }, returnRequest: null, returnProgress: null },
     { $set: { returnRequest: { externalId: null, status: "pending", reason, at, by: actor?.id ?? null } } },
   );
   if (!claimed.matchedCount) throw notEligible([NOT_RECALLABLE], RECALL_MESSAGE);
@@ -211,15 +211,17 @@ const syncReturnRequests = async ({ now = () => new Date(), maxPages = 10 } = {}
 // keeps its verifyStatus, a request that came back after "closed" is open again.
 const upsertCancelRequest = async (shipment, row, at) => {
   const current = shipment.providerCancelRequest;
-  const same = current?.externalId === row.externalId;
-  const verifyStatus = same && current.verifyStatus && current.verifyStatus !== "closed" ? current.verifyStatus : "pending";
+  // A webhook without a request id stores String(event._id); Steadfast's own ids are numeric. The
+  // shipment was matched by consignment, so such a request is this one: adopt the real id.
+  const same = Boolean(current) && (current.externalId === row.externalId || !/^\d+$/.test(String(current.externalId ?? "")));
+  const kept = same && current.verifyStatus && current.verifyStatus !== "closed";
   const next = {
     externalId: row.externalId,
-    reasonId: row.reasonId === null || row.reasonId === undefined ? null : String(row.reasonId),
-    reason: row.reason ?? null,
-    note: row.note ?? null,
-    verifyStatus,
-    requestedAt: row.requestedAt ?? current?.requestedAt ?? at,
+    reasonId: row.reasonId === null || row.reasonId === undefined ? (same ? current.reasonId ?? null : null) : String(row.reasonId),
+    reason: row.reason ?? (same ? current.reason ?? null : null),
+    note: row.note ?? (same ? current.note ?? null : null),
+    verifyStatus: kept ? current.verifyStatus : "pending",
+    requestedAt: (same && current.requestedAt) || row.requestedAt || at,
     syncedAt: at,
   };
   const updated = await Shipment.findOneAndUpdate({ _id: shipment._id }, { $set: { providerCancelRequest: next } }, { new: true }).lean();
@@ -279,7 +281,7 @@ const syncCancelRequests = async (ctx, provider, { now, maxPages }) => {
         source: "poll",
         text: "Steadfast cancel request closed",
         occurredAt: at,
-        dedupeKey: `provider-cancel-closed:${s.providerCancelRequest.externalId}`,
+        dedupeKey: `provider-cancel-closed:${s.providerCancelRequest.externalId}:${at.getTime()}`,
       });
       await shipmentService.notify({ ...s, providerCancelRequest: { ...s.providerCancelRequest, verifyStatus: "closed" } });
     }

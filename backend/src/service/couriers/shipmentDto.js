@@ -87,4 +87,4 @@ const toEventDto = (event) => ({
   actor: event.actor ? { id: str(event.actor.userId), name: event.actor.name ?? null } : null,
 });
 
-module.exports = { toShipmentDto, toEventDto, isRefreshable, isRecallable, isReceivable };
+module.exports = { toShipmentDto, toEventDto, isRefreshable, isRecallable, isReceivable, RECALLABLE };

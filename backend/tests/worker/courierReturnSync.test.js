@@ -177,6 +177,38 @@ describe("courier worker: returns-sync and parcel-states-sync", () => {
     expect((await load(gone._id)).providerCancelRequest.verifyStatus).toBe("pending");
   });
 
+  it("10c. a webhook-stored request (fallback id, approved, with a note) keeps its status and note; the real id is adopted", async () => {
+    const s = await make({
+      consignmentId: "1424107",
+      providerCancelRequest: { externalId: "64b000000000000000000009", verifyStatus: "approved", note: "from webhook", reason: "webhook reason", requestedAt: new Date() },
+    });
+    const f = loadFixture("parcel_states.return_requests");
+    nock(ORIGIN).get(states("return_requests")).query(true).reply(200, f.body);
+    quiet();
+    await inA(() => syncParcelStates({}));
+    const r = (await load(s._id)).providerCancelRequest;
+    expect(r).toMatchObject({ externalId: "77", verifyStatus: "approved", note: "from webhook" });
+    expect((await inA(() => listAttention({ reason: "provider-cancel-request" }))).items).toHaveLength(0);
+  });
+
+  it("10d. a request closed, reopened and closed again writes a second close event", async () => {
+    const s = await make({ consignmentId: "1424107" });
+    const f = loadFixture("parcel_states.return_requests");
+    const cycle = async (body) => {
+      nock(ORIGIN).get(states("return_requests")).query(true).reply(200, body);
+      quiet();
+      await inA(() => syncParcelStates({ now: () => new Date() }));
+      await new Promise((r) => setTimeout(r, 5));
+    };
+    await cycle(f.body);
+    await cycle(parcelBody([]));
+    await cycle(f.body);
+    await cycle(parcelBody([]));
+    expect((await load(s._id)).providerCancelRequest.verifyStatus).toBe("closed");
+    const closes = (await rows(s._id, "provider_cancel_request")).filter((e) => /closed/.test(e.text));
+    expect(closes).toHaveLength(2);
+  });
+
   it("11. adopted shipments get their tracking code, and an order that has one keeps it", async () => {
     const a = await make({ consignmentId: "1424107", trackingCode: null });
     const b = await make({ consignmentId: "1424108", trackingCode: null, orderCourier: { trackingId: "KEEP-ME" } });
