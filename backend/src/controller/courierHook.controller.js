@@ -16,6 +16,7 @@ const courierController = require("./courier.controller");
 const ALLOWED_HEADERS = ["user-agent", "content-type", "content-length", "idempotency-key"];
 const MAX_HEADER_VALUE = 200;
 const UNAUTH_WINDOW_SECONDS = 60;
+const UNAUTH_REDIS_TIMEOUT_MS = 250;
 
 const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
@@ -35,7 +36,13 @@ const unauthorized = (res) => res.status(401).json({ status: "error", message: "
 async function recordUnauthorized(req, raw, verdict) {
   try {
     const { cache } = require("../config/redis.config");
-    const claimed = await cache.set(`p:courier:hook:unauth:${getTenantId()}`, "1", "EX", UNAUTH_WINDOW_SECONDS, "NX");
+    // A 401 must go out fast even while Redis is down (its retries can take 10-20 s)
+    if (cache.status !== "ready") return;
+    let timer;
+    const claimed = await Promise.race([
+      cache.set(`p:courier:hook:unauth:${getTenantId()}`, "1", "EX", UNAUTH_WINDOW_SECONDS, "NX"),
+      new Promise((resolve) => { timer = setTimeout(resolve, UNAUTH_REDIS_TIMEOUT_MS); }),
+    ]).finally(() => clearTimeout(timer));
     if (claimed !== "OK") return;
     await CourierWebhookEvent.create({
       provider: "steadfast",

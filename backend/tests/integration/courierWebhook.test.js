@@ -207,6 +207,7 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
   it("13. S4: the owner gets a one-time 43-char token; S1 shows the masked token and the URL; others are refused", async () => {
     const as = (user = owner, slug = "couriershop") => api(ctx.server, { token: tokenFor(user), tenant: slug });
     const res = await as().post("/courier/settings/steadfast/webhook-token").expect(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
     const { token, previousValidUntil } = res.body.data;
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(previousValidUntil).toBeTruthy();
@@ -236,6 +237,38 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
 
     await settings.updateSection(tenant._id, "steadfast", { courierV2: false });
     await as().post("/courier/settings/steadfast/webhook-token").expect(404);
+  });
+
+  it("15. a first rotation with no earlier token gives previousValidUntil null and no previous token", async () => {
+    await settings.updateSection(tenant._id, "steadfast", { webhookToken: null });
+    const res = await api(ctx.server, { token: tokenFor(owner), tenant: "couriershop" })
+      .post("/courier/settings/steadfast/webhook-token").expect(200);
+    expect(res.body.data.previousValidUntil).toBeNull();
+    expect(res.body.data.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const stored = (await settings.getSettings(tenant._id)).steadfast;
+    expect(stored.webhookToken).toBe(res.body.data.token);
+    expect(stored.webhookTokenPrevious || null).toBeNull();
+    await signed(delivery, { token: res.body.data.token }).expect(200);
+  });
+
+  it("16. a body already parsed upstream (F12) is 401 for a v2 store and stores no event", async () => {
+    const express = require("express");
+    const app = express();
+    app.use(express.json());
+    app.use("/api/v1/hooks", require("../../src/routes/api/hooks.api"));
+    const headers = webhookHeaders(delivery);
+    await request(app).post(url()).set(headers).send(delivery).expect(401);
+    expect((await events()).filter((e) => e.result !== "unauthorized")).toHaveLength(0);
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it("17. a Redis that never answers does not slow the 401", async () => {
+    const { cache } = require("../../src/config/redis.config");
+    jest.spyOn(cache, "set").mockImplementation(() => new Promise(() => {}));
+    const t0 = Date.now();
+    await post(delivery, webhookHeaders(delivery, { token: "nope" })).expect(401);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(await events()).toHaveLength(0);
   });
 
   it("14. an unknown key is 404; a disabled Steadfast is 401", async () => {

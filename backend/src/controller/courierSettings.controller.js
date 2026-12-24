@@ -134,6 +134,8 @@ exports.rotateWebhookToken = asynchandeler(async (req, res) => {
     after: { changed: [`${courier}.webhookToken`] },
   });
 
+  // The token leaves the server only here: no cache or proxy may keep it
+  res.set("Cache-Control", "no-store");
   return apiResponse.sendSuccess(res, statusCodes.OK, "Webhook token created", {
     token,
     previousValidUntil: previous ? new Date(rotatedAt.getTime() + PREVIOUS_TOKEN_GRACE_MS).toISOString() : null,
