@@ -444,7 +444,12 @@ const lookupByInvoice = async (provider, ctx, shipment) => {
     return await provider.findByInvoice(providerCtx(ctx, shipment._id), shipment.invoice);
   } catch (err) {
     if (err instanceof customError) return { found: null };
-    await Shipment.updateOne({ _id: shipment._id }, { $inc: { "reconcile.tries": -1 } });
+    try {
+      await Shipment.updateOne({ _id: shipment._id }, { $inc: { "reconcile.tries": -1 } });
+    } catch {
+      // The bug is what must surface, not the failed refund
+      console.warn(`[Courier:reconcile] try refund failed shipment=${shipment._id}`);
+    }
     throw err;
   }
 };

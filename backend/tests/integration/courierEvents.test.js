@@ -51,13 +51,15 @@ describe("courierEvents", () => {
   const tenantB = String(new mongoose.Types.ObjectId());
   // Redis pub/sub ignores the database index, so bookings in other test files running in
   // parallel publish on the same channel. Only this file's own tenants count here.
+  // Only well-formed foreign tenant ids are filtered out: a malformed one (undefined, "", 5)
+  // must still reach the assertions, so a lost bridge guard fails the tests.
   const OWN = new Set([tenantA, tenantB]);
-  const ownOnly = (fn) => (tenantId, ...rest) => (OWN.has(tenantId) ? fn(tenantId, ...rest) : undefined);
+  const isForeignTenant = (tenantId) => typeof tenantId === "string" && tenantId !== "" && !OWN.has(tenantId);
+  const ownOnly = (fn) => (tenantId, ...rest) => (isForeignTenant(tenantId) ? undefined : fn(tenantId, ...rest));
   const start = () => startCourierEventsBridge({ emit: ownOnly(emit) });
   const isForeign = (message) => {
     try {
-      const { tenantId } = JSON.parse(message);
-      return typeof tenantId === "string" && tenantId !== "" && !OWN.has(tenantId);
+      return isForeignTenant(JSON.parse(message).tenantId);
     } catch {
       return false;
     }

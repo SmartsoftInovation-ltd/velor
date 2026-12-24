@@ -278,6 +278,15 @@ describe("shipment.service reconcile and retry", () => {
     expect(s.reconcile.lastResult).toBeNull();
   });
 
+  it("3d2. a failed try refund still surfaces the original bug, with a fixed warning", async () => {
+    const { shipment } = await unknownBooking();
+    console.warn.mockClear();
+    spy(getProvider("steadfast"), "findByInvoice").mockRejectedValueOnce(new TypeError("bug"));
+    spy(Shipment, "updateOne").mockRejectedValueOnce(new Error("db down"));
+    await expect(reconcile(shipment._id)).rejects.toThrow("bug");
+    expect(console.warn).toHaveBeenCalledWith(`[Courier:reconcile] try refund failed shipment=${shipment._id}`);
+  });
+
   it("3e. a non-courier error while settling the re-send is rethrown, not reported as failed", async () => {
     const { shipment } = await unknownBooking();
     nock(ORIGIN).get(STATUS).reply(404, { message: "Not found" });
