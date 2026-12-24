@@ -52,7 +52,7 @@ describe("migration 021-courier-indexes", () => {
     expect(courierConflicts(first)).toEqual([]);
 
     const shipments = await indexNames("shipments");
-    expect(shipments).toHaveLength(11); // 9 declared + _id_ + the plugin's tenantId_1
+    expect(shipments).toHaveLength(12); // 10 declared + _id_ + the plugin's tenantId_1
     expect(shipments).toEqual(expect.arrayContaining(["_id_", "tenantId_1"]));
 
     const logs = await mongoose.connection.db.collection("courierapilogs").indexes();

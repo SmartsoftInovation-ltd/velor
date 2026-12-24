@@ -89,6 +89,14 @@ describe("courier cron: shared lock and reconcile sweeper", () => {
     await expect(probeProviderSuspension({ pauseStore, redis: redis() })).resolves.toEqual({ result: "locked" });
   });
 
+  it("3b. a Redis failure makes the probe answer locked, never idle or a call", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const pauseStore = { getProviderSuspension: jest.fn().mockResolvedValue({ reason: "x" }) };
+    const broken = { set: jest.fn().mockRejectedValue(new Error("down")) };
+    await expect(probeProviderSuspension({ pauseStore, redis: broken })).resolves.toEqual({ result: "locked" });
+    expect(warn).toHaveBeenCalledWith("[Cron:lock] redis unavailable");
+  });
+
   it("4. the sweeper picks overdue and backlog rows, each in its own tenant", async () => {
     const { a1, a2, b1 } = await seed();
     const calls = [];
@@ -121,20 +129,30 @@ describe("courier cron: shared lock and reconcile sweeper", () => {
     const schedule = jest.fn(async () => true);
     await expect(sweepReconcile({ now: NOW, redis: redis(), schedule })).resolves.toEqual({ result: "done", queued: 0 });
     expect(schedule).not.toHaveBeenCalled();
-    expect([stalled, stalledNoNext]).toHaveLength(2);
+    const rows = await Shipment.collection.find({ _id: { $in: [stalled, stalledNoNext] } }).toArray();
+    expect(rows.find((r) => String(r._id) === String(stalled)).reconcile.nextAt).toEqual(ago(5 * MIN));
+    expect(rows.find((r) => String(r._id) === String(stalledNoNext)).reconcile.nextAt).toBeNull();
+    expect(await courierQueue.getJobCounts("delayed", "waiting")).toMatchObject({ delayed: 0, waiting: 0 });
   });
 
-  it("5. a second sweep is locked; after the lock is gone the same job ids are reused", async () => {
+  it("5. a second sweep is locked; once the lock is gone and the rows are overdue again, the same job ids are reused", async () => {
     await seed();
-    await sweepReconcile({ now: NOW, redis: redis() });
-    const before = await courierQueue.getJobCounts();
     const total = (c) => Object.values(c).reduce((s, n) => s + n, 0);
+    await expect(sweepReconcile({ now: NOW, redis: redis() })).resolves.toEqual({ result: "done", queued: 3 });
+    const before = await courierQueue.getJobCounts();
+    expect(total(before)).toBe(3);
     await expect(sweepReconcile({ now: NOW, redis: redis() })).resolves.toEqual({ result: "locked", queued: 0 });
     expect(total(await courierQueue.getJobCounts())).toBe(total(before));
+    // the first sweep moved nextAt to NOW; put the three rows back to overdue, same minute
     await redis().del(LOCK_KEY);
-    await expect(sweepReconcile({ now: NOW, redis: redis() })).resolves.toMatchObject({ result: "done" });
+    await Shipment.collection.updateMany(
+      { "reconcile.nextAt": NOW },
+      { $set: { "reconcile.nextAt": ago(5 * MIN) } },
+    );
+    await expect(sweepReconcile({ now: NOW, redis: redis() })).resolves.toEqual({ result: "done", queued: 3 });
     expect(total(await courierQueue.getJobCounts())).toBe(total(before));
     const jobs = await courierQueue.getJobs(["delayed", "waiting"]);
+    expect(jobs).toHaveLength(3);
     for (const j of jobs) expect(j.id).toBe(reconcileJobId(j.data.shipmentId, NOW));
   });
 
@@ -150,6 +168,22 @@ describe("courier cron: shared lock and reconcile sweeper", () => {
     await expect(sweepReconcile({ now: NOW, redis: redis(), schedule })).resolves.toEqual({ result: "done", queued: 2 });
     expect(done.sort()).toEqual([a2, b1].map(String).sort());
     expect(warn).toHaveBeenCalledWith(`[Courier:sweep] shipment ${a1} failed`);
+  });
+
+  it("6b. the cross-tenant query is served by an index, not a collection scan", async () => {
+    await seed();
+    const cutoff = new Date();
+    const plan = await Shipment.collection
+      .find({
+        status: { $in: ["booking", "unknown_booking"] },
+        "reconcile.lastResult": { $ne: "stalled" },
+        $or: [{ "reconcile.nextAt": { $lt: cutoff } }, { "reconcile.nextAt": null, createdAt: { $lt: cutoff } }],
+      })
+      .explain("queryPlanner");
+    const text = JSON.stringify(plan.queryPlanner.winningPlan);
+    expect(text).toContain("IXSCAN");
+    expect(text).not.toContain("COLLSCAN");
+    expect(text).toContain("reconcile.nextAt_1_tenantId_1");
   });
 
   it("7. the schedule can be turned off, and defaults to every 5 minutes in Dhaka", () => {

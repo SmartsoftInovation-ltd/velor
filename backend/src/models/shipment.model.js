@@ -161,6 +161,12 @@ shipmentSchema.index(
 shipmentSchema.index({ trackingCode: 1 });
 shipmentSchema.index({ status: 1, createdAt: -1 });
 shipmentSchema.index({ "sync.nextPollAt": 1 }, { partialFilterExpression: { active: true } });
+// The reconcile sweeper reads across every store, so no tenantId bound applies. tenantId is last so the plugin leaves the index unprefixed (a prefixed one cannot serve
+// a query without a tenant bound). Partial, so only open bookings are in it.
+shipmentSchema.index(
+  { "reconcile.nextAt": 1, tenantId: 1 },
+  { partialFilterExpression: { status: { $in: ["booking", "unknown_booking"] } } },
+);
 shipmentSchema.index({ batch: 1 });
 shipmentSchema.index(
   { "providerCancelRequest.verifyStatus": 1 },

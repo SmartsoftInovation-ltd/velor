@@ -40,10 +40,15 @@ describe("Shipment and ShipmentEvent models", () => {
     expect(find({ batch: 1 })).toBeDefined();
     expect(find({ "providerCancelRequest.verifyStatus": 1 })).toBeDefined();
     expect(find({ createdAt: -1 })).toBeDefined();
-    // the plugin adds its own {tenantId: 1} index on top of the nine declared ones
-    expect(indexes).toHaveLength(10);
+    // the plugin adds its own {tenantId: 1} index on top of the ten declared ones
+    expect(indexes).toHaveLength(11);
     indexes.forEach(([fields, options]) => {
-      expect(Object.keys(fields)[0]).toBe("tenantId");
+      // the sweeper index is the one cross-tenant read: it leads with nextAt on purpose
+      if (fields["reconcile.nextAt"]) {
+        expect(options.partialFilterExpression).toEqual({ status: { $in: ["booking", "unknown_booking"] } });
+      } else {
+        expect(Object.keys(fields)[0]).toBe("tenantId");
+      }
       expect(options.sparse).toBeFalsy();
     });
     ShipmentEvent.schema.indexes().forEach(([fields]) => expect(Object.keys(fields)[0]).toBe("tenantId"));
