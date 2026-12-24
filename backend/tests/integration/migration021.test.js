@@ -52,8 +52,8 @@ describe("migration 021-courier-indexes", () => {
     expect(courierConflicts(first)).toEqual([]);
 
     const shipments = await indexNames("shipments");
-    expect(shipments).toHaveLength(14); // 12 declared + _id_ + the plugin's tenantId_1
-    expect(shipments).toEqual(expect.arrayContaining(["_id_", "tenantId_1", "tenantId_1_sync.nextPollAt_1", "poll_cancelled"]));
+    expect(shipments).toHaveLength(16); // 14 declared + _id_ + the plugin's tenantId_1
+    expect(shipments).toEqual(expect.arrayContaining(["_id_", "tenantId_1", "tenantId_1_sync.nextPollAt_1", "poll_cancelled", "tenantId_1_bookedAt_-1", "tenantId_1_sync.finalAt_-1"]));
 
     const logs = await mongoose.connection.db.collection("courierapilogs").indexes();
     expect(logs.some((i) => i.expireAfterSeconds != null && i.key.createdAt === 1)).toBe(true);

@@ -174,6 +174,8 @@ describe("Task 11: overview, per-reason attention counts, health", () => {
     expectErrorEnvelope((await asA().get("/shipments/overview").query({ to: TO })).body, 400);
     const long = await asA().get("/shipments/overview").query({ from: "2029-01-01T00:00:00Z", to: "2030-03-01T00:00:00Z" });
     expectErrorEnvelope(long.body, 400);
+    const backwards = await get(asA(), { from: TO, to: FROM });
+    expectErrorEnvelope(backwards.body, 400);
     const ok = await asA().get("/shipments/overview").query({ from: "2029-03-01T00:00:00Z", to: "2030-03-01T00:00:00Z" });
     expect(ok.status).toBe(200);
   });
@@ -197,6 +199,8 @@ describe("Task 11: overview, per-reason attention counts, health", () => {
     settings.clearSettingsCache();
     expectErrorEnvelope((await asA().get("/shipments/health")).body, 404);
     expectErrorEnvelope((await get(asA())).body, 404);
+    // the gate answers before validation: a bad query on a flag-off store is still 404
+    expectErrorEnvelope((await asA().get("/shipments/overview")).body, 404);
   });
 
   it("9. /overview, /health and /returns are not captured by /:id", async () => {

@@ -78,8 +78,12 @@ const countsQuerySchema = joi.object({ from: joi.date().iso(), to: joi.date().is
 // H19: both ends are required and the range is at most 366 days
 const MAX_OVERVIEW_MS = 366 * 24 * 3600000;
 const overviewQuerySchema = joi.object({ from: joi.date().iso().required(), to: joi.date().iso().required() })
-  .custom((v, h) => (v.to.getTime() - v.from.getTime() > MAX_OVERVIEW_MS ? h.error("any.invalid") : v))
-  .messages({ "any.invalid": "The range can be at most 366 days" });
+  .custom((v, h) => {
+    const span = v.to.getTime() - v.from.getTime();
+    if (span < 0) return h.error("any.invalid", { reason: "to must not be before from" });
+    return span > MAX_OVERVIEW_MS ? h.error("any.invalid", { reason: "The range can be at most 366 days" }) : v;
+  })
+  .messages({ "any.invalid": "Invalid date range" });
 const attentionQuerySchema = joi.object({
   reason: joi.string().valid(...ATTENTION_REASONS),
   cursor: objectId,

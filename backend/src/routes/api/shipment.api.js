@@ -53,8 +53,8 @@ _.route("/attention").get(
 _.route("/overview").get(
   authGuard,
   authorize("courier-delivery", "view"),
-  validate(overviewQuerySchema, "query"),
   requireCourierV2,
+  validate(overviewQuerySchema, "query"),
   shipmentController.overview,
 );
 

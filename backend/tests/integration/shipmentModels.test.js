@@ -44,8 +44,11 @@ describe("Shipment and ShipmentEvent models", () => {
     expect(find({ _id: -1 })).toBeDefined();
     // the poll scheduler reads cancelled parcels (not active) through their own partial index
     expect(find({ status: 1, "sync.nextPollAt": 1 })[1].partialFilterExpression).toEqual({ status: "cancelled" });
-    // the plugin adds its own {tenantId: 1} index on top of the twelve declared ones
-    expect(indexes).toHaveLength(13);
+    // H19 overview: the daily booked series and the newest deliveries
+    expect(find({ bookedAt: -1 })).toBeDefined();
+    expect(find({ "sync.finalAt": -1 })).toBeDefined();
+    // the plugin adds its own {tenantId: 1} index on top of the fourteen declared ones
+    expect(indexes).toHaveLength(15);
     indexes.forEach(([fields, options]) => {
       // the sweeper index is the one cross-tenant read: it leads with nextAt on purpose
       if (fields["reconcile.nextAt"]) {
