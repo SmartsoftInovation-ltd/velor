@@ -155,6 +155,16 @@ describe("courier nightly and health jobs", () => {
       expect(d.sync.nextPollAt).not.toBeNull();
     });
 
+    it("2b. marking stale in one store leaves a store without the v2 flag untouched", async () => {
+      const mine = await make(A, { createdAt: ago(46 * DAY) });
+      const theirs = await make(C, { createdAt: ago(46 * DAY) });
+      expect((await run()).stale).toBe(1);
+      expect((await inT(A, () => Shipment.findById(mine).lean())).sync.stale).toBe(true);
+      const other = await inT(C, () => Shipment.findById(theirs).lean());
+      expect(other.sync.stale).toBeUndefined();
+      expect(other.sync.nextPollAt).not.toBeNull();
+    });
+
     it("3. a store with failed keys gets no enqueue", async () => {
       await setState(A, { authStatus: "failed" });
       await make(A);
@@ -277,22 +287,35 @@ describe("courier nightly and health jobs", () => {
     });
 
     it("8. clearing the suspension publishes health once per enabled store with providerSuspended null", async () => {
-      const pauseStore = {
-        getProviderSuspension: jest.fn().mockResolvedValue({ message: "down" }),
-        clearProviderSuspension: jest.fn().mockResolvedValue(true),
-      };
+      // The real store on the real Redis: the service reads it through its own createPauseStore
+      const real = require("../../src/service/couriers/courierPauseStore").createPauseStore();
+      await real.setProviderSuspension("steadfast", { message: "down", at: NOW });
       const clientFactory = () => ({
         ping: async () => ({ ok: true }),
         getBalance: async () => ({ ok: true }),
       });
       await setState(A, { authStatus: "ok" });
-      jest.spyOn(require("../../src/service/couriers/courierPauseStore"), "createPauseStore")
-        .mockReturnValue({ getProviderSuspension: async () => null });
-      const out = await probeProviderSuspension({ pauseStore, clientFactory, redis: testRedis() });
+      await inT(A, () => state.publishHealth("steadfast"));
+      expect(statusEvents(A).pop()[2].providerSuspended).toBe("down");
+      publish.mockClear();
+      const out = await probeProviderSuspension({ pauseStore: real, clientFactory, redis: testRedis() });
       expect(out.result).toBe("cleared");
+      expect(await real.getProviderSuspension("steadfast")).toBeFalsy();
       const sent = publish.mock.calls.filter((c) => c[1] === courierEvents.EVENTS.INTEGRATION_STATUS);
       expect(sent.map((c) => String(c[0])).sort()).toEqual([A, B, C].map((t) => String(t._id)).sort());
       expect(sent.every((c) => c[2].providerSuspended === null)).toBe(true);
+    });
+
+    it("8b. the event payload keeps alerts (max 4, code and at only) and drops other fields", async () => {
+      const redis = { publish: jest.fn().mockResolvedValue(1) };
+      publish.mockRestore();
+      await courierEvents.publish(A._id, courierEvents.EVENTS.INTEGRATION_STATUS, {
+        provider: "steadfast", authStatus: "ok", apiKey: "k",
+        alerts: [1, 2, 3, 4, 5].map((n) => ({ code: `C${n}`, at: "t", extra: "x" })),
+      }, { redis });
+      const sent = JSON.parse(redis.publish.mock.calls[0][1]).payload;
+      expect(sent.apiKey).toBeUndefined();
+      expect(sent.alerts).toEqual([1, 2, 3, 4].map((n) => ({ code: `C${n}`, at: "t" })));
     });
 
     it("9. toHealth with no alerts gives an empty list; the event allowlist rebuilds alerts", () => {
