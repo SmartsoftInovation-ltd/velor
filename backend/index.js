@@ -36,8 +36,9 @@ dbConnect()
     startSettingsInvalidationListener().catch((err) =>
       console.error("Settings invalidation listener failed:", err.message),
     );
-    startCourierEventsBridge().catch((err) =>
-      console.error("Courier events bridge failed:", err.message),
+    // Fixed text only: a Redis error message can carry the host or credentials
+    startCourierEventsBridge().catch(() =>
+      console.error("[Courier:events] bridge failed to start"),
     );
     const PORT = process.env.PORT || 3000;
     server.listen(PORT, () => {

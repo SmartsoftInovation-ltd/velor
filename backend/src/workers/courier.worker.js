@@ -37,16 +37,17 @@ function bootCourierWorker(overrides) {
   return deps
     .connectDb()
     .then(() => {
-      deps.startListener().catch((err) =>
-        console.error("Settings invalidation listener failed:", err.message),
+      // Fixed text only: a Mongo or Redis message can carry a host name or credentials
+      deps.startListener().catch(() =>
+        console.error("[Courier:worker] settings invalidation listener failed"),
       );
       console.log("✅ Courier Worker DB connected");
       const worker = deps.startWorker();
       // close() waits for the jobs already running before the process exits
       deps.registerShutdown("courier-worker", () => worker.close());
     })
-    .catch((err) => {
-      console.error("❌ Courier Worker DB connection failed:", err.message);
+    .catch(() => {
+      console.error("❌ Courier Worker DB connection failed");
       deps.exit(1);
     });
 }

@@ -388,14 +388,16 @@ describe("Courier worker (queue: courier)", () => {
       const d = deps({ startListener: jest.fn().mockRejectedValue(new Error("listener down")) });
       await bootCourierWorker(d);
       await new Promise((resolve) => setImmediate(resolve));
-      expect(console.error).toHaveBeenCalledWith("Settings invalidation listener failed:", "listener down");
+      expect(console.error).toHaveBeenCalledWith("[Courier:worker] settings invalidation listener failed");
+      expect(JSON.stringify(console.error.mock.calls)).not.toContain("listener down");
       expect(d.startWorker).toHaveBeenCalledTimes(1);
     });
 
     it("a database failure logs and exits with 1 without starting a worker", async () => {
       const d = deps({ connectDb: jest.fn().mockRejectedValue(new Error("no db")) });
       await bootCourierWorker(d);
-      expect(console.error).toHaveBeenCalledWith("❌ Courier Worker DB connection failed:", "no db");
+      expect(console.error).toHaveBeenCalledWith("❌ Courier Worker DB connection failed");
+      expect(JSON.stringify(console.error.mock.calls)).not.toContain("no db");
       expect(d.exit).toHaveBeenCalledWith(1);
       expect(d.startWorker).not.toHaveBeenCalled();
     });
