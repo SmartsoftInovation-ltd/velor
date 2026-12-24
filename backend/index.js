@@ -15,6 +15,10 @@ const { scheduleProviderProbe } = require("./src/jobs/courierProviderProbe.job")
 const {
   startSettingsInvalidationListener,
 } = require("./src/settings/settings.service");
+const {
+  startCourierEventsBridge,
+  stopCourierEventsBridge,
+} = require("./src/service/couriers/courierEvents");
 const { onShutdown } = require("./src/lib/gracefulShutdown");
 
 // Before anything listens: a weak or missing token secret makes every tenant
@@ -30,6 +34,10 @@ dbConnect()
     startSettingsInvalidationListener().catch((err) =>
       console.error("Settings invalidation listener failed:", err.message),
     );
+    startCourierEventsBridge().catch((err) =>
+      console.error("Courier events bridge failed:", err.message),
+    );
+    onShutdown("courier-events", stopCourierEventsBridge);
     const PORT = process.env.PORT || 3000;
     server.listen(PORT, () => {
       console.log(`🚀 Server is running on http://localhost:${PORT}`);

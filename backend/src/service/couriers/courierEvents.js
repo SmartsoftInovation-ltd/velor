@@ -1,0 +1,137 @@
+// Courier events for the dashboards. Any process (API or worker:courier)
+// publishes on the Redis channel `courier-events`; the API process subscribes
+// and hands each message to emitToTenant (a no-op in a worker, which has no
+// socket server). Payloads are built from an allowlist, field by field, so a
+// key, phone or address can never ride along. A message without a string
+// tenantId is dropped: an event never crosses stores.
+
+const IORedis = require("ioredis");
+const { getTenantId } = require("../../tenancy/context");
+
+const CHANNEL = "courier-events";
+const EVENTS = Object.freeze({
+  SHIPMENT_UPDATED: "courier:shipment-updated",
+  INTEGRATION_STATUS: "courier:integration-status",
+});
+const PAYLOAD_FIELDS = {
+  "courier:shipment-updated": ["shipmentId", "orderId", "status", "providerStatus", "trackingCode"],
+  "courier:integration-status": ["provider", "authStatus", "pausedUntil", "pauseReason", "providerSuspended"],
+};
+
+const WARN_DROPPED = "[Courier:events] dropped";
+const WARN_FAILED = "[Courier:events] publish failed";
+
+const isKnownEvent = (event) => Object.prototype.hasOwnProperty.call(PAYLOAD_FIELDS, event);
+
+function pick(event, payload) {
+  const source = payload && typeof payload === "object" ? payload : {};
+  const out = {};
+  for (const field of PAYLOAD_FIELDS[event]) {
+    if (source[field] !== undefined) out[field] = source[field];
+  }
+  return out;
+}
+
+function shipmentUpdatedPayload(shipment) {
+  const s = shipment;
+  return {
+    shipmentId: String(s._id),
+    orderId: String(s.order?._id ?? s.order),
+    status: s.status,
+    providerStatus: s.providerStatus ?? null,
+    trackingCode: s.trackingCode ?? null,
+  };
+}
+
+function integrationStatusPayload(provider, health) {
+  const h = health || {};
+  return {
+    provider,
+    authStatus: h.authStatus,
+    pausedUntil: h.pausedUntil,
+    pauseReason: h.pauseReason,
+    providerSuspended: h.providerSuspended,
+  };
+}
+
+// Never throws. Resolves true once the message went to Redis.
+async function publish(tenantId, event, payload, { redis } = {}) {
+  if (!tenantId || !isKnownEvent(event)) {
+    console.warn(WARN_DROPPED);
+    return false;
+  }
+  try {
+    // Resolved on first use: requiring redis.config opens a connection.
+    const client = redis || require("../../config/redis.config").cache;
+    await client.publish(CHANNEL, JSON.stringify({ tenantId: String(tenantId), event, payload: pick(event, payload) }));
+    return true;
+  } catch {
+    console.warn(WARN_FAILED);
+    return false;
+  }
+}
+
+function publishShipmentUpdated(shipment, opts) {
+  return publish(getTenantId() ?? shipment.tenantId, EVENTS.SHIPMENT_UPDATED, shipmentUpdatedPayload(shipment), opts);
+}
+
+let subscriberPromise = null;
+
+function handleMessage(message, emit) {
+  let data;
+  try {
+    data = JSON.parse(message);
+  } catch {
+    return;
+  }
+  if (!data || typeof data.tenantId !== "string" || data.tenantId === "" || !isKnownEvent(data.event)) return;
+  try {
+    emit(data.tenantId, data.event, pick(data.event, data.payload));
+  } catch {
+    // a failing socket emit must not stop later messages
+  }
+}
+
+// One subscriber per process; a second call returns the same one.
+function startCourierEventsBridge({
+  redisUrl = process.env.REDIS_URL,
+  emit = require("../../socket/socket").emitToTenant,
+} = {}) {
+  if (subscriberPromise) return subscriberPromise;
+  const subscriber = new IORedis(redisUrl);
+  subscriber.on("message", (channel, message) => {
+    if (channel === CHANNEL) handleMessage(message, emit);
+  });
+  subscriberPromise = subscriber.subscribe(CHANNEL).then(
+    () => subscriber,
+    (err) => {
+      subscriberPromise = null;
+      subscriber.disconnect();
+      throw err;
+    },
+  );
+  return subscriberPromise;
+}
+
+async function stopCourierEventsBridge() {
+  if (!subscriberPromise) return;
+  const pending = subscriberPromise;
+  subscriberPromise = null;
+  try {
+    const subscriber = await pending;
+    await subscriber.quit();
+  } catch {
+    // already closed
+  }
+}
+
+module.exports = {
+  CHANNEL,
+  EVENTS,
+  shipmentUpdatedPayload,
+  integrationStatusPayload,
+  publish,
+  publishShipmentUpdated,
+  startCourierEventsBridge,
+  stopCourierEventsBridge,
+};

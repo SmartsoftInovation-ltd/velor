@@ -1,0 +1,215 @@
+const http = require("http");
+const mongoose = require("mongoose");
+const IORedis = require("ioredis");
+const { io: connect } = require("socket.io-client");
+const { connectTestDb, clearTestDb, disconnectTestDb } = require("../helpers/db");
+const { STAFF_ENV, createTenantWithStaff } = require("../helpers/tenantApp");
+const { invalidateTenantCache } = require("../../src/tenancy/tenantResolver");
+const { flushRedis, closeRedis, closeAppRedis } = require("../helpers/redis");
+const { eventually } = require("../helpers/wait");
+const socketModule = require("../../src/socket/socket");
+const {
+  CHANNEL,
+  EVENTS,
+  shipmentUpdatedPayload,
+  integrationStatusPayload,
+  publish,
+  startCourierEventsBridge,
+  stopCourierEventsBridge,
+} = require("../../src/service/couriers/courierEvents");
+
+const FIVE = {
+  shipmentId: "s1",
+  orderId: "o1",
+  status: "booked",
+  providerStatus: "in_review",
+  trackingCode: "TRK1",
+};
+const settle = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe("courierEvents", () => {
+  let emit;
+  let warn;
+
+  beforeAll(() => {
+    Object.assign(process.env, STAFF_ENV);
+    jest.spyOn(console, "log").mockImplementation(() => {});
+  });
+
+  beforeEach(async () => {
+    await flushRedis();
+    emit = jest.fn();
+    warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(async () => {
+    await stopCourierEventsBridge();
+    warn.mockRestore();
+  });
+
+  const tenantA = String(new mongoose.Types.ObjectId());
+  const tenantB = String(new mongoose.Types.ObjectId());
+
+  it("publishes an allowlisted payload to the bridge", async () => {
+    await startCourierEventsBridge({ emit });
+    expect(await publish(tenantA, EVENTS.SHIPMENT_UPDATED, { ...FIVE, extra: "x", apiKey: "k" })).toBe(true);
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
+    expect(emit).toHaveBeenCalledWith(tenantA, "courier:shipment-updated", FIVE);
+  });
+
+  it("keeps tenants apart", async () => {
+    await startCourierEventsBridge({ emit });
+    await publish(tenantA, EVENTS.SHIPMENT_UPDATED, { ...FIVE, shipmentId: "a" });
+    await publish(tenantB, EVENTS.SHIPMENT_UPDATED, { ...FIVE, shipmentId: "b" });
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(2));
+    expect(emit.mock.calls[0][0]).toBe(tenantA);
+    expect(emit.mock.calls[0][2].shipmentId).toBe("a");
+    expect(emit.mock.calls[1][0]).toBe(tenantB);
+    expect(emit.mock.calls[1][2].shipmentId).toBe("b");
+    expect(emit.mock.calls.some(([t]) => t === undefined)).toBe(false);
+  });
+
+  it("drops a missing tenant or unknown event without publishing", async () => {
+    await startCourierEventsBridge({ emit });
+    const spy = new IORedis(process.env.REDIS_URL);
+    const seen = [];
+    spy.on("message", (_c, m) => seen.push(m));
+    await spy.subscribe(CHANNEL);
+    expect(await publish(null, EVENTS.SHIPMENT_UPDATED, FIVE)).toBe(false);
+    expect(await publish(tenantA, "courier:unknown", {})).toBe(false);
+    await settle();
+    await spy.quit();
+    expect(seen).toEqual([]);
+    expect(emit).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith("[Courier:events] dropped");
+  });
+
+  it("ignores malformed messages and keeps working", async () => {
+    await startCourierEventsBridge({ emit });
+    const raw = new IORedis(process.env.REDIS_URL);
+    await raw.publish(CHANNEL, "not json");
+    await raw.publish(CHANNEL, JSON.stringify({ event: EVENTS.SHIPMENT_UPDATED, payload: {} }));
+    await raw.publish(CHANNEL, JSON.stringify({ tenantId: 5, event: EVENTS.SHIPMENT_UPDATED, payload: {} }));
+    await raw.publish(CHANNEL, JSON.stringify({ tenantId: tenantA, event: "courier:other", payload: {} }));
+    await raw.quit();
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+    await publish(tenantA, EVENTS.SHIPMENT_UPDATED, FIVE);
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
+  });
+
+  it("is idempotent: two starts, one subscriber, one emit", async () => {
+    const first = await startCourierEventsBridge({ emit });
+    const second = await startCourierEventsBridge({ emit });
+    expect(second).toBe(first);
+    await publish(tenantA, EVENTS.SHIPMENT_UPDATED, FIVE);
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+
+  it("survives a throwing emit", async () => {
+    emit.mockImplementationOnce(() => {
+      throw new Error("boom");
+    });
+    await startCourierEventsBridge({ emit });
+    await publish(tenantA, EVENTS.SHIPMENT_UPDATED, FIVE);
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
+    await publish(tenantA, EVENTS.SHIPMENT_UPDATED, { ...FIVE, shipmentId: "next" });
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(2));
+  });
+
+  it("resolves false and warns when redis publish rejects", async () => {
+    const redis = { publish: jest.fn().mockRejectedValue(new Error("down")) };
+    expect(await publish(tenantA, EVENTS.SHIPMENT_UPDATED, FIVE, { redis })).toBe(false);
+    expect(warn).toHaveBeenCalledWith("[Courier:events] publish failed");
+  });
+
+  it("builds payloads from a lean shipment and a health object", () => {
+    const order = new mongoose.Types.ObjectId();
+    const payload = shipmentUpdatedPayload({
+      _id: new mongoose.Types.ObjectId(),
+      order: { _id: order, phone: "017" },
+      status: "booked",
+      providerStatus: null,
+      trackingCode: undefined,
+      address: "secret",
+    });
+    expect(payload.orderId).toBe(String(order));
+    expect(typeof payload.shipmentId).toBe("string");
+    expect(payload.providerStatus).toBeNull();
+    expect(payload.trackingCode).toBeNull();
+    expect(Object.keys(payload).sort()).toEqual(["orderId", "providerStatus", "shipmentId", "status", "trackingCode"]);
+    expect(
+      integrationStatusPayload("steadfast", { authStatus: "ok", pausedUntil: null, pauseReason: null, providerSuspended: false, apiKey: "k" }),
+    ).toEqual({ provider: "steadfast", authStatus: "ok", pausedUntil: null, pauseReason: null, providerSuspended: false });
+  });
+});
+
+describe("courierEvents over sockets", () => {
+  let server;
+  let url;
+  let pizza;
+  let burger;
+  const clients = [];
+  const envBackup = { ...process.env };
+
+  beforeAll(async () => {
+    Object.assign(process.env, STAFF_ENV);
+    await connectTestDb();
+    server = http.createServer();
+    socketModule.initSocket(server);
+    await new Promise((resolve) => server.listen(0, resolve));
+    url = `http://127.0.0.1:${server.address().port}`;
+    jest.spyOn(console, "log").mockImplementation(() => {});
+  });
+
+  beforeEach(async () => {
+    await flushRedis();
+    invalidateTenantCache();
+    pizza = await createTenantWithStaff({ slug: "pizzashop" });
+    burger = await createTenantWithStaff({ slug: "burgerhub" });
+  });
+
+  afterEach(async () => {
+    await stopCourierEventsBridge();
+    clients.splice(0).forEach((c) => c.close());
+    await clearTestDb();
+  });
+
+  afterAll(async () => {
+    socketModule.getIO().close();
+    await new Promise((resolve) => server.close(resolve));
+    process.env = { ...envBackup };
+    jest.restoreAllMocks();
+    await closeRedis();
+    await closeAppRedis();
+    await disconnectTestDb();
+  });
+
+  const open = async (user) => {
+    const token = await user.generateJwtAccessToken();
+    return new Promise((resolve, reject) => {
+      const client = connect(url, { transports: ["websocket"], auth: { token }, reconnection: false, forceNew: true });
+      clients.push(client);
+      client.on("connect", () => resolve(client));
+      client.on("connect_error", reject);
+    });
+  };
+
+  it("reaches only the publishing store's staff", async () => {
+    const pizzaClient = await open(pizza.user);
+    const burgerClient = await open(burger.user);
+    const pizzaSeen = [];
+    const burgerSeen = [];
+    pizzaClient.on(EVENTS.SHIPMENT_UPDATED, (p) => pizzaSeen.push(p));
+    burgerClient.on(EVENTS.SHIPMENT_UPDATED, (p) => burgerSeen.push(p));
+
+    await startCourierEventsBridge();
+    await publish(pizza.tenant._id, EVENTS.SHIPMENT_UPDATED, { ...FIVE, extra: "x" });
+
+    await eventually(() => expect(pizzaSeen).toEqual([FIVE]));
+    await settle(300);
+    expect(burgerSeen).toEqual([]);
+  });
+});
