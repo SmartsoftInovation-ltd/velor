@@ -407,6 +407,24 @@ describe("shipment.service reconcile and retry", () => {
     expect(await stalledEvents(shipment._id)).toHaveLength(1);
   });
 
+  it("12d. a forced check of a stalled shipment that now gets 'not found' never re-sends create_order", async () => {
+    const { shipment } = await stalledBooking();
+    const status = nock(ORIGIN).get(STATUS).once().reply(404, { message: "Not found" });
+    const create = nock(ORIGIN).post(CREATE).reply(...reply("create_order.success"));
+    const out = await reconcile(shipment._id, { force: true });
+    expect(status.isDone()).toBe(true);
+    expect(create.isDone()).toBe(false);
+    expect(out.result).toBe("stalled");
+    const s = await load(shipment._id);
+    expect(s).toMatchObject({
+      status: "unknown_booking", active: true, consignmentId: null, reconcile: { lastResult: "stalled" },
+    });
+    expect(s.error.message).toBe(service.STALLED_MESSAGE);
+    // Only the original booking's call: nothing was sent again
+    expect(await inA(() => CourierApiLog.countDocuments({ operation: "create_order" }))).toBe(1);
+    expect(await stalledEvents(shipment._id)).toHaveLength(1);
+  });
+
   it("14. a stalled shipment still holds the order: a new booking is SHIPMENT_EXISTS", async () => {
     const { shipment } = await stalledBooking();
     const err = await book(shipment.order).catch((e) => e);

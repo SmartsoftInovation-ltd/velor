@@ -505,8 +505,7 @@ const reconcile = async (shipmentId, { now = () => new Date(), force = false } =
     { new: true },
   ).lean();
   if (!claimed) return { result: "skipped", shipment: await Shipment.findById(current._id).lean() };
-  // Only a forced check reaches here for a stalled shipment: Steadfast has proved the
-  // parcel exists, so no inconclusive answer may fail it or lift the stall
+  // Only a forced check reaches here for a stalled shipment
   const wasStalled = claimed.reconcile?.lastResult === "stalled";
 
   const opts = { source: "system", now };
@@ -524,18 +523,24 @@ const reconcile = async (shipmentId, { now = () => new Date(), force = false } =
       serviceAlert: null,
     }, opts);
     result = "adopted";
+  } else if (wasStalled) {
+    // Steadfast once said this invoice exists, so a stalled shipment is never re-sent and
+    // never failed: only a consignment id (above) moves it. Not found, found without id or
+    // no answer all keep it stalled with its lock (Ruling, Task 4 C2).
+    const s = await Shipment.findById(claimed._id).lean();
+    if (!SETTLEABLE.includes(s.status)) return { result: "skipped", shipment: s };
+    return stall(s, { now, announce: false });
   } else if (found.found === false && (await resendBlocked(ctx))) {
     // Not found, but booking writes are off: send nothing and hand the try back, so a
     // switched-off store never exhausts its reconciles. The next run asks again. `blocked`
     // tells the worker to wait the blocked delay: tries never advance here, so a tries-based
     // delay would ask Steadfast every minute for as long as the switch stays off (Rulings).
-    const kept = wasStalled ? "stalled" : "undetermined";
     const s = await Shipment.findOneAndUpdate(
       { _id: claimed._id },
-      { $inc: { "reconcile.tries": -1 }, $set: { "reconcile.lastResult": kept } },
+      { $inc: { "reconcile.tries": -1 }, $set: { "reconcile.lastResult": "undetermined" } },
       { new: true },
     ).lean();
-    return { result: kept, blocked: true, shipment: s };
+    return { result: "undetermined", blocked: true, shipment: s };
   } else if (found.found === false) {
     // Two concurrent "not found" answers can both re-send; Steadfast's per-account invoice
     // uniqueness is the backstop (the second gets a duplicate, stays unknown, and is adopted next run).
@@ -556,13 +561,9 @@ const reconcile = async (shipmentId, { now = () => new Date(), force = false } =
     if (!SETTLEABLE.includes(shipment.status)) return { result: "skipped", shipment };
     // Found without a consignment id: counted like any undetermined run until the budget is
     // spent, then it stalls instead of counting forever
-    if (found.found === true && shipment.reconcile.tries >= reconcileMaxTries()) {
-      return stall(shipment, { now, announce: !wasStalled });
-    }
+    if (found.found === true && shipment.reconcile.tries >= reconcileMaxTries()) return stall(shipment, { now });
     result = "undetermined";
   }
-
-  if (wasStalled && SETTLEABLE.includes(shipment.status)) return stall(shipment, { now, announce: false });
 
   // Exhaustion is for checks that could not tell whether the parcel exists. A run whose lookup
   // FOUND the invoice (only the consignment id was missing) proves the parcel is real: failing it
