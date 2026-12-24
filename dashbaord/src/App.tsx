@@ -63,6 +63,8 @@ const Courier = lazy(() => import("./pages/Courier/Courier"));
 const CreateCourierDelivery = lazy(
   () => import("./pages/Courier/CreateCourierDelivery"),
 );
+const ReadyToShip = lazy(() => import("./pages/Courier/ReadyToShip"));
+const CourierSettingsPage = lazy(() => import("./pages/Courier/CourierSettingsPage"));
 
 // Components - Discount/Coupon
 const CouponList = lazy(() => import("./components/discount/CouponList"));
@@ -608,6 +610,29 @@ const SizeChartUpdate = lazy(
 );
 const SizeChartView = lazy(() => import("./pages/SizeChart/SizeChartView"));
 
+// Steadfast v2 screens: each needs the courierV2 flag and its own permission.
+// Exported so the gate and permission are tested without rendering the whole app.
+export const courierV2Routes = (
+  <>
+    <Route
+      path="/courier/ready"
+      element={
+        <ProtectedRoute module="courier-delivery" action="view">
+          <FeatureGate feature="courierV2" label="Steadfast shipping"><ReadyToShip /></FeatureGate>
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/courier/settings"
+      element={
+        <ProtectedRoute module="courier-merchant" action="view">
+          <FeatureGate feature="courierV2" label="Steadfast shipping"><CourierSettingsPage /></FeatureGate>
+        </ProtectedRoute>
+      }
+    />
+  </>
+);
+
 export default function App() {
   return (
     <>
@@ -783,6 +808,7 @@ export default function App() {
                 <Route path="/invoice/:id" element={<InvoicePreview />} />
 
                 {/* Courier */}
+                {courierV2Routes}
                 <Route
                   path="/courier"
                   element={
