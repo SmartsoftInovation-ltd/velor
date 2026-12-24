@@ -15,7 +15,7 @@ const {
   INTERNAL_ERROR_CODES, shipmentExists, notEligible, validationFailed, courierDisabled, withShipment,
 } = require("./courierErrors");
 const {
-  bookableStatuses, eligibilityReasons, buildBookingInput, invoiceFor, snapshotFromPayload,
+  bookableStatuses, eligibilityReasons, buildBookingInput, invoiceFor, snapshotFromPayload, inputFromSnapshot,
 } = require("./bookingInput");
 const { computeCodAmount, toCreateOrderPayload } = require("./providers/steadfast/steadfastMapper");
 
@@ -318,6 +318,15 @@ const conflictingShipment = async (orderId, invoice) => {
   return shipmentExists(s._id, s.status);
 };
 
+const codOverrideFor = (codOriginal, overrides, actor) =>
+  (codOriginal != null ? { original: codOriginal, reason: overrides.codReason.trim(), by: actor?.id ?? null } : null);
+
+// Kill switches, then the store's health: a stop here leaves every Shipment untouched.
+const assertCanBook = async (ctx) => {
+  if (process.env.COURIER_STEADFAST_ENABLED === "false" || !ctx.options.bookingEnabled) throw courierDisabled();
+  await integrationState.assertCanCall(PROVIDER);
+};
+
 /**
  * Books one order (data-flow section 1). Every pre-flight stop happens before the lock and
  * creates no Shipment; the unique active-shipment index is the lock, taken before Steadfast
@@ -329,8 +338,7 @@ const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod =
   if (codRefusal) throw codRefusal;
 
   const { ctx } = await loadContext();
-  if (process.env.COURIER_STEADFAST_ENABLED === "false" || !ctx.options.bookingEnabled) throw courierDisabled();
-  await integrationState.assertCanCall(PROVIDER);
+  await assertCanBook(ctx);
 
   const p = await prepareBooking(orderId, overrides);
   if (!p.eligible) {
@@ -352,7 +360,7 @@ const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod =
       status: "booking",
       active: true,
       ...snapshotFromPayload(p.mapped.payload, input),
-      codOverride: codOriginal != null ? { original: codOriginal, reason: overrides.codReason.trim(), by: actor?.id ?? null } : null,
+      codOverride: codOverrideFor(codOriginal, overrides, actor),
       source: "dashboard",
       createdBy: actor?.id ?? null,
     })).toObject();
@@ -375,7 +383,153 @@ const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod =
   return sendAndSettle(shipment, input, ctx, { actor, source: "dashboard", now });
 };
 
+// Read per call so an operator (and a test) can change it without a restart.
+const reconcileMaxTries = () => Number(process.env.COURIER_RECONCILE_MAX_TRIES) || 4;
+
+// A lookup that throws (401, 429, suspension) is as inconclusive as a 503: the try is
+// already counted and the account handler has recorded the stop (F11).
+const lookupByInvoice = async (provider, ctx, shipment) => {
+  try {
+    return await provider.findByInvoice(providerCtx(ctx, shipment._id), shipment.invoice);
+  } catch {
+    return { found: null };
+  }
+};
+
+/**
+ * Resolves a booking whose result we never learned (ADR-003, FR-SH-4). Steadfast is asked
+ * by invoice first; create_order is re-sent, with the stored invoice and payload, only
+ * when Steadfast answers "not found". Returns { result, shipment } where result is
+ * "adopted" | "retried_booked" | "retried_unknown" | "failed" | "undetermined" | "skipped".
+ */
+const reconcile = async (shipmentId, { now = () => new Date() } = {}) => {
+  const current = await Shipment.findById(shipmentId).lean();
+  if (!current || !SETTLEABLE.includes(current.status)) return { result: "skipped", shipment: current };
+
+  const { ctx, provider } = await loadContext();
+  await integrationState.assertCanCall(PROVIDER);
+
+  const claimed = await Shipment.findOneAndUpdate(
+    { _id: current._id, status: { $in: SETTLEABLE } },
+    { $inc: { "reconcile.tries": 1 }, $set: { "reconcile.lastAt": now() } },
+    { new: true },
+  ).lean();
+  if (!claimed) return { result: "skipped", shipment: await Shipment.findById(current._id).lean() };
+
+  const opts = { source: "system", now };
+  const found = await lookupByInvoice(provider, ctx, claimed);
+  let result;
+  let shipment = claimed;
+  if (found.found === true && found.consignmentId) {
+    // status_by_invoice / trackings_by_invoice carry no tracking code; sync fills it (Rulings)
+    shipment = await finalizeBooked(claimed, {
+      outcome: "booked",
+      consignmentId: found.consignmentId,
+      trackingCode: null,
+      trackingLink: null,
+      providerStatus: found.providerStatus,
+      serviceAlert: null,
+    }, opts);
+    result = "adopted";
+  } else if (found.found === false) {
+    try {
+      const settled = await sendAndSettle(claimed, inputFromSnapshot(claimed), ctx, opts);
+      shipment = settled.shipment;
+      result = settled.outcome === "booked" ? "retried_booked" : "retried_unknown";
+    } catch {
+      // sendAndSettle marked the shipment failed before throwing; nobody waits on this call
+      shipment = await Shipment.findById(claimed._id).lean();
+      result = "failed";
+    }
+  } else {
+    shipment = await Shipment.findById(claimed._id).lean();
+    // A concurrent reconcile (or the booking itself) settled it while we were asking
+    if (!SETTLEABLE.includes(shipment.status)) return { result: "skipped", shipment };
+    result = "undetermined";
+  }
+
+  if (SETTLEABLE.includes(shipment.status) && shipment.reconcile.tries >= reconcileMaxTries()) {
+    const tries = shipment.reconcile.tries;
+    shipment = await markFailed(shipment, {
+      code: "COURIER_UNAVAILABLE",
+      message: `Steadfast could not confirm this booking after ${tries} checks`,
+    }, opts);
+    result = "failed";
+  }
+
+  shipment = await Shipment.findOneAndUpdate(
+    { _id: claimed._id },
+    { $set: { "reconcile.lastResult": result } },
+    { new: true },
+  ).lean();
+  return { result, shipment };
+};
+
+const NOT_FAILED = [{ code: "NOT_FAILED", message: "Only a failed booking can be retried." }];
+
+/**
+ * Staff retry of a failed booking (H13 core): the same document and the same invoice
+ * (ADR-003), rebuilt from the order as it is now so a fixed phone or address is sent.
+ * canOverrideCod: the caller holds courier-delivery:edit. Returns { shipment, outcome }.
+ */
+const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod = false, now = () => new Date() } = {}) => {
+  const shipment = await Shipment.findById(shipmentId).lean();
+  if (!shipment) throw new customError("Shipment not found", 404);
+  if (shipment.status !== "failed") throw notEligible(NOT_FAILED);
+  const codRefusal = codOverrideRefusal(overrides, canOverrideCod);
+  if (codRefusal) throw codRefusal;
+
+  const { ctx } = await loadContext();
+  await assertCanBook(ctx);
+
+  const p = await prepareBooking(shipment.order, overrides, { attempt: shipment.attempt, ignoreFailed: true });
+  if (!p.eligible) {
+    if (p.state.activeShipment) throw shipmentExists(p.state.activeShipment._id, p.state.activeShipment.status);
+    throw notEligible(p.reasons);
+  }
+  // The stored invoice wins even if the order's invoiceId was edited since: a new invoice
+  // would let Steadfast book the parcel twice.
+  let { input, mapped } = p;
+  if (input.invoice !== shipment.invoice) {
+    input = { ...input, invoice: shipment.invoice };
+    mapped = toCreateOrderPayload(input);
+  }
+  if (!mapped.ok) throw validationFailed(mapped.fields, { shipmentId: String(shipment._id) });
+
+  let flipped;
+  try {
+    flipped = await Shipment.findOneAndUpdate(
+      { _id: shipment._id, status: "failed" },
+      {
+        $set: {
+          status: "booking",
+          active: true,
+          error: null,
+          ...snapshotFromPayload(mapped.payload, input),
+          codOverride: codOverrideFor(p.codOriginal, overrides, actor),
+        },
+      },
+      { new: true },
+    ).lean();
+  } catch (err) {
+    if (err && err.code === 11000) throw await conflictingShipment(shipment.order, shipment.invoice);
+    throw err;
+  }
+  if (!flipped) {
+    // Another retry flipped it first
+    const latest = await Shipment.findById(shipment._id).lean();
+    throw shipmentExists(shipment._id, latest?.status ?? null);
+  }
+
+  await ShipmentEvent.create(eventsFor(flipped, [{
+    type: "note", status: "booking", text: "Booking retried", dedupeKey: `retry:${randomUUID()}`,
+  }], { actor, source: "dashboard", now }));
+
+  return sendAndSettle(flipped, input, ctx, { actor, source: "dashboard", now });
+};
+
 module.exports = {
   loadContext, findBookingState, prepareBooking, previewBooking, providerCtx,
   bookOne, sendAndSettle, finalizeBooked, markFailed, markUnknown,
+  reconcileMaxTries, reconcile, retry,
 };
