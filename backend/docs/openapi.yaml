@@ -6613,6 +6613,12 @@ paths:
         - $ref: "#/components/parameters/Tenant"
         - { name: "cursor", in: query, required: false, schema: { type: string } }
         - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: "q", in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "status", in: query, required: false, schema: { type: string, enum: [Confirmed, Packaging, CourierPending] } }
+        - { name: "payment", in: query, required: false, schema: { type: string, enum: [cod, paid] } }
+        - { name: "sort", in: query, required: false, schema: { type: string, enum: [newest, oldest], default: newest } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }

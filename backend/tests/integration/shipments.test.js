@@ -387,10 +387,15 @@ describe("/shipments routes (H1, H2, H3, H9, H10, H11, H13)", () => {
       orderId: String(second._id),
       invoiceId: "SL-READY002",
       orderStatus: "Confirmed",
+      paymentStatus: expect.anything(),
       recipient: { name: "Rahim Uddin", phone: "+880 1712-345678", address: "House 12, Road 5, Dhanmondi, Dhaka-1209" },
       codAmount: 1060,
       itemsCount: 1,
       createdAt: expect.any(String),
+      eligible: true,
+      reasons: [],
+      fields: {},
+      retryShipmentId: null,
     });
 
     const page1 = await asA().get("/shipments/ready?limit=1");

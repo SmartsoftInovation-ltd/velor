@@ -23,6 +23,8 @@ const {
 } = require("./bookingInput");
 const { computeCodAmount, toCreateOrderPayload } = require("./providers/steadfast/steadfastMapper");
 
+const { dateRangeMatch } = require("../../utils/dateRange.util");
+
 const PROVIDER = "steadfast";
 
 const STALLED_MESSAGE = "Steadfast has this invoice but sent no consignment id. Check the parcel in the Steadfast portal.";
@@ -659,21 +661,45 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
   return settled;
 };
 
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
- * H1: orders the store can book now, newest first, keyset-paged on _id. An order with an
- * active shipment is left out; a failed one stays listed (staff retry it from the order).
- * Returns { items: [{ order, codAmount }], nextCursor } with the lean orders.
+ * H1: orders the store can book now, keyset-paged on _id (newest first unless sort is "oldest").
+ * An order with an active shipment is left out; one whose last shipment failed stays listed with
+ * retryShipmentId (staff Retry it, never Book). Every row says whether it can be booked and why not.
+ * Returns { items: [{ order, codAmount, eligible, reasons, fields, retryShipmentId }], nextCursor }.
  */
-const listReady = async ({ cursor, limit = 25 } = {}) => {
+const listReady = async ({ cursor, limit = 25, q, from, to, status, payment, sort = "newest" } = {}) => {
   const { ctx } = await loadContext();
+  const bookable = bookableStatuses(ctx.options.bookableFrom);
+  const statuses = status ? bookable.filter((s) => s === status) : bookable;
+  if (statuses.length === 0) return { items: [], nextCursor: null };
+
+  const range = dateRangeMatch({ from, to });
+  const text = q ? q.trim() : "";
+  const digits = text.replace(/\D/g, "");
+  const textMatch = text
+    ? {
+        $or: [
+          { invoiceId: new RegExp(escapeRegex(text), "i") },
+          { "shippingInfo.fullName": new RegExp(escapeRegex(text), "i") },
+          ...(digits.length >= 3 ? [{ "shippingInfo.phone": new RegExp(digits.split("").join("\\D*")) }] : []),
+        ],
+      }
+    : {};
+  const oldest = sort === "oldest";
+  const cursorId = cursor ? new mongoose.Types.ObjectId(cursor) : null;
   const rows = await Order.aggregate([
     {
       $match: {
-        orderStatus: { $in: bookableStatuses(ctx.options.bookableFrom) },
-        ...(cursor ? { _id: { $lt: new mongoose.Types.ObjectId(cursor) } } : {}),
+        orderStatus: { $in: statuses },
+        ...(range ? { createdAt: range } : {}),
+        ...(payment === "paid" ? { paymentStatus: "success" } : payment === "cod" ? { paymentStatus: { $ne: "success" } } : {}),
+        ...textMatch,
+        ...(cursorId ? { _id: oldest ? { $gt: cursorId } : { $lt: cursorId } } : {}),
       },
     },
-    { $sort: { _id: -1 } },
+    { $sort: { _id: oldest ? 1 : -1 } },
     {
       $lookup: {
         from: Shipment.collection.collectionName,
@@ -689,18 +715,49 @@ const listReady = async ({ cursor, limit = 25 } = {}) => {
     },
     { $match: { active: { $size: 0 } } },
     { $limit: limit + 1 },
+    {
+      $lookup: {
+        from: Shipment.collection.collectionName,
+        let: { oid: "$_id" },
+        pipeline: [
+          { $match: { tenantId: getTenantId(), status: "failed", $expr: { $eq: ["$order", "$$oid"] } } },
+          { $sort: { createdAt: -1 } },
+          { $limit: 1 },
+          { $project: { _id: 1, status: 1 } },
+        ],
+        as: "failed",
+      },
+    },
     { $project: { active: 0 } },
   ]);
   const page = rows.slice(0, limit);
   const nextCursor = rows.length > limit ? String(page[page.length - 1]._id) : null;
-  const items = page.map((order) => {
+  const items = page.map(({ failed, ...order }) => {
+    const failedShipment = failed[0] ?? null;
     const cod = computeCodAmount({
       paymentMethod: order.paymentMethod,
       paymentStatus: order.paymentStatus,
       finalAmount: order.finalAmount,
       paidAmount: 0,
     });
-    return { order, codAmount: cod.ok ? cod.codAmount : null };
+    const reasons = eligibilityReasons(order, { bookable, activeShipment: null, failedShipment });
+    let fields = {};
+    if (reasons.length === 0) {
+      const { input } = buildBookingInput(order, ctx.options, {}, { attempt: 1 });
+      const mapped = toCreateOrderPayload(input);
+      if (mapped.ok === false) {
+        reasons.push({ code: "INVALID_FIELDS", message: "Fix the highlighted shipping details first." });
+        fields = mapped.fields;
+      }
+    }
+    return {
+      order,
+      codAmount: cod.ok ? cod.codAmount : null,
+      eligible: reasons.length === 0,
+      reasons,
+      fields,
+      retryShipmentId: failedShipment ? String(failedShipment._id) : null,
+    };
   });
   return { items, nextCursor };
 };

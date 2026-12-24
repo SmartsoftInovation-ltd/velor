@@ -214,7 +214,13 @@ const OVERRIDES = {
   // Courier (Sprint 2): booking and read routes, behind the courierV2 rollout flag
   "GET /shipments/ready": { tag: "shipments", summary: "Orders that can be booked with Steadfast (cursor)", query: [
     '{ name: "cursor", in: query, required: false, schema: { type: string } }',
-    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }',
+    '{ name: "q", in: query, required: false, schema: { type: string, maxLength: 100 } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "status", in: query, required: false, schema: { type: string, enum: [Confirmed, Packaging, CourierPending] } }',
+    '{ name: "payment", in: query, required: false, schema: { type: string, enum: [cod, paid] } }',
+    '{ name: "sort", in: query, required: false, schema: { type: string, enum: [newest, oldest], default: newest } }'] },
   "POST /shipments/preview": { tag: "shipments", summary: "Preview the Steadfast payload and validation for one order (no Steadfast call)", body: SHIPMENT_BOOK_BODY, extraResponses: ["422"] },
   "POST /shipments": { tag: "shipments", summary: "Book one order with Steadfast", body: SHIPMENT_BOOK_BODY, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
   "GET /shipments/by-order/{orderId}": { tag: "shipments", summary: "Shipments of one order" },

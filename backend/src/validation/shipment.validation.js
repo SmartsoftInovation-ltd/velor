@@ -2,6 +2,7 @@
 // Steadfast's own limits (phone format after normalisation, COD bounds per order) are
 // checked by the mapper and answer 422 COURIER_VALIDATION_FAILED, not 400.
 const joi = require("joi");
+const { BOOKABLE_ORDER_STATUSES } = require("../service/couriers/bookingInput");
 
 const objectId = joi.string().pattern(/^[0-9a-fA-F]{24}$/).messages({ "string.pattern.base": "Invalid id" });
 
@@ -21,6 +22,15 @@ const previewSchema = bookOneSchema;
 const retrySchema = joi.object({ overrides: overridesSchema });
 const idParamSchema = joi.object({ id: objectId.required() });
 const orderIdParamSchema = joi.object({ orderId: objectId.required() });
-const readyQuerySchema = joi.object({ cursor: objectId, limit: joi.number().integer().min(1).max(100).default(25) });
+const readyQuerySchema = joi.object({
+  cursor: objectId,
+  limit: joi.number().integer().min(1).max(100).default(25),
+  q: joi.string().trim().max(100).allow(""),
+  from: joi.date().iso(),
+  to: joi.date().iso(),
+  status: joi.string().valid(...BOOKABLE_ORDER_STATUSES),
+  payment: joi.string().valid("cod", "paid"),
+  sort: joi.string().valid("newest", "oldest").default("newest"),
+});
 
 module.exports = { bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema };

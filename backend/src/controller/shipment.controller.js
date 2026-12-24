@@ -34,10 +34,11 @@ const settledDto = async (req, shipment) => dto(req, await shipmentService.getSh
 exports.listReady = asynchandeler(async (req, res) => {
   const { items, nextCursor } = await shipmentService.listReady(req.query);
   const data = {
-    items: items.map(({ order, codAmount }) => ({
+    items: items.map(({ order, codAmount, eligible, reasons, fields, retryShipmentId }) => ({
       orderId: String(order._id),
       invoiceId: order.invoiceId ?? null,
       orderStatus: order.orderStatus,
+      paymentStatus: order.paymentStatus ?? null,
       recipient: {
         name: order.shippingInfo?.fullName ?? null,
         phone: order.shippingInfo?.phone ?? null,
@@ -46,6 +47,10 @@ exports.listReady = asynchandeler(async (req, res) => {
       codAmount,
       itemsCount: Array.isArray(order.items) ? order.items.length : 0,
       createdAt: order.createdAt ? new Date(order.createdAt).toISOString() : null,
+      eligible,
+      reasons,
+      fields,
+      retryShipmentId,
     })),
     nextCursor,
   };
