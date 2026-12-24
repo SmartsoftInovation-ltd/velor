@@ -382,7 +382,8 @@ const enqueueOrFail = async (batch, round, { now }) => {
 /**
  * Pre-checks the orders of one request in a few batched queries (Rulings): which can go in a
  * batch now, and why the others can't. Request order is kept; the worker re-checks each order.
- * Returns { accepted: [{ order, retryOf }], skipped: [{ orderId, reason }] }.
+ * Returns { accepted: [{ order, retryOf }], skipped: [{ orderId, reason, message }] }: the code plus
+ * the sentence single booking would show, so the dashboard need not keep its own copy.
  */
 const precheck = async (orderIds, ctx) => {
   const objectIds = orderIds.map((id) => new mongoose.Types.ObjectId(id));
@@ -406,17 +407,17 @@ const precheck = async (orderIds, ctx) => {
   for (const orderId of orderIds) {
     const order = orderById.get(orderId);
     if (!order) {
-      skipped.push({ orderId, reason: "NOT_FOUND" });
+      skipped.push({ orderId, reason: "NOT_FOUND", message: "Order not found." });
       continue;
     }
     const reasons = eligibilityReasons(order, { bookable, activeShipment: activeByOrder.get(orderId) ?? null, failedShipment: null });
     if (reasons.length > 0) {
-      skipped.push({ orderId, reason: reasons[0].code });
+      skipped.push({ orderId, reason: reasons[0].code, message: reasons[0].message });
       continue;
     }
     const { input } = buildBookingInput(order, ctx.options, {}, { attempt: 1 });
     if (!toCreateOrderPayload(input).ok) {
-      skipped.push({ orderId, reason: "INVALID_FIELDS" });
+      skipped.push({ orderId, reason: "INVALID_FIELDS", message: "Fix the highlighted shipping details first." });
       continue;
     }
     accepted.push({ order: order._id, retryOf: failedByOrder.get(orderId) ?? null });

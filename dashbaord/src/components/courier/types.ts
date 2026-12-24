@@ -59,7 +59,7 @@ export type BookResult = { shipment: Shipment; httpStatus: 200 | 201 | 202; mess
 // Sprint 4: bulk batches, shipment lists, attention queue, timeline
 export type BatchStatus = "queued" | "running" | "completed" | "completed_with_errors" | "failed" | "cancelled";
 export type BatchCounts = { booked: number; failed: number; skipped: number; pending: number; checking: number };
-export type BulkStart = { batchId: string; total: number; accepted: number; skipped: { orderId: string; reason: string }[]; round: number };
+export type BulkStart = { batchId: string; total: number; accepted: number; skipped: { orderId: string; reason: string; message?: string }[]; round: number };
 export type BatchFailure = { orderId: string; invoice: string | null; shipmentId: string | null; code: string | null; message: string | null };
 export type BatchView = { id: string; status: BatchStatus; total: number; round: number; counts: BatchCounts; failed: BatchFailure[];
   skipped: { orderId: string; code: string | null }[]; checking: { orderId: string; invoice: string | null; shipmentId: string | null }[];

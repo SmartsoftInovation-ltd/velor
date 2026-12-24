@@ -68,11 +68,10 @@ const CAP_TEXT = "Only the first 500 can be booked at once";
 const isSelectable = (row: ReadyOrder) => row.eligible || Boolean(row.retryShipmentId);
 const CHECKBOX = "size-4 shrink-0 cursor-pointer rounded border-gray-300 accent-accent-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600";
 
-// H4 names a skipped order by a reason code only; these words match the single-booking reasons
+// H4 sends each skipped order's sentence; this copy of the single-booking reasons is only a fallback
 const SKIP_TEXT: Record<string, string> = {
   NOT_FOUND: "Order not found.",
   ALREADY_SHIPPED: "This order already has an active shipment.",
-  SHIPMENT_EXISTS: "This order already has a shipment.",
   ORDER_STATUS: "The order's status can't be booked.",
   NO_INVOICE: "This order has no invoice number.",
   UNPAID_ONLINE_ORDER: "An online-payment order must be paid before it ships.",
@@ -81,24 +80,23 @@ const SKIP_TEXT: Record<string, string> = {
 };
 
 const NOTHING_BOOKED = "Nothing was booked. Your selection is kept.";
+const MAY_HAVE_STARTED = "Check Shipments before trying again: the booking may have started.";
 
-// Every H4 refusal happens before anything is locked or sent, so a server answer means nothing was booked
+// A coded answer is H4's own refusal, made before anything is locked, sent or queued. An uncoded
+// one (a proxy 502/504, a gateway timeout) or no answer at all may have reached H4 after it queued
 const bulkProblemOf = (error: unknown, rows: ReadyOrder[]): BulkProblem => {
   const e = courierErrorOf(error);
-  if (e.status === null) {
-    return {
-      message: "No answer from the server.",
-      note: "Check Shipments before trying again: the booking may have started.",
-    };
-  }
+  if (e.status === null) return { message: "No answer from the server.", note: MAY_HAVE_STARTED };
+  if (!e.code) return { message: e.message || "The server did not finish the request.", note: MAY_HAVE_STARTED };
   if (e.code === "SHIPMENT_NOT_ELIGIBLE") {
     // F15: H4 puts the reasons in data.skipped, not data.reasons
-    const skipped = Array.isArray(e.data?.skipped) ? (e.data.skipped as { orderId?: unknown; reason?: unknown }[]) : [];
+    const skipped = Array.isArray(e.data?.skipped) ? (e.data.skipped as { orderId?: unknown; reason?: unknown; message?: unknown }[]) : [];
     const invoices = new Map(rows.map((r) => [r.orderId, invoiceOf(r)]));
     const reasons = skipped.slice(0, 3).map((s) => {
       const orderId = String(s.orderId ?? "");
       const code = typeof s.reason === "string" ? s.reason : "";
-      return { orderId, invoice: invoices.get(orderId) ?? `Order ${orderId.slice(-6)}`, text: SKIP_TEXT[code] ?? "Not ready to book." };
+      const text = typeof s.message === "string" && s.message ? s.message : SKIP_TEXT[code] ?? "Not ready to book.";
+      return { orderId, invoice: invoices.get(orderId) ?? `Order ${orderId.slice(-6)}`, text };
     });
     return { message: "None of these orders can be booked now.", reasons };
   }
@@ -324,6 +322,8 @@ export default function ReadyToShipTable() {
   const [problem, setProblem] = useState<BulkProblem | null>(null);
   const [batchId, setBatchId] = useState<string | null>(null);
   const startLock = useRef(false);
+  // What the last Start sent: the confirm keeps showing it if a refetch empties the selection meanwhile
+  const sentRows = useRef<ReadyOrder[]>([]);
 
   useEffect(() => {
     setSelected((prev) => (prev.size === 0 ? prev : new Set()));
@@ -340,6 +340,10 @@ export default function ReadyToShipTable() {
 
   const selectableRows = useMemo(() => (canBook ? rows.filter(isSelectable) : []), [rows, canBook]);
   const selectedRows = useMemo(() => selectableRows.filter((r) => selected.has(r.orderId)), [selectableRows, selected]);
+  // A refetch that empties the selection closes the confirm for good, so a later tick can't reopen it
+  useEffect(() => {
+    if (selectedRows.length === 0 && !starting && !problem) setConfirming(false);
+  }, [selectedRows.length, starting, problem]);
 
   const capToast = () => toast(CAP_TEXT, { id: "bulk-cap" });
   const toggleRow = (row: ReadyOrder) => {
@@ -367,6 +371,7 @@ export default function ReadyToShipTable() {
   const clearSelection = () => setSelected(new Set());
 
   const openConfirm = () => {
+    sentRows.current = [];
     setProblem(null);
     setConfirming(true);
   };
@@ -376,6 +381,7 @@ export default function ReadyToShipTable() {
     const batch = selectedRows.slice(0, MAX_BULK);
     if (batch.length === 0) return;
     startLock.current = true;
+    sentRows.current = batch;
     setStarting(true);
     setProblem(null);
     try {
@@ -646,9 +652,9 @@ export default function ReadyToShipTable() {
         <BulkBookBar count={selectedRows.length} max={MAX_BULK} onClear={clearSelection} onBook={openConfirm} busy={starting} />
       ) : null}
 
-      {confirming && selectedRows.length > 0 ? (
+      {confirming && (selectedRows.length > 0 || sentRows.current.length > 0) ? (
         <BulkConfirmModal
-          rows={selectedRows}
+          rows={selectedRows.length > 0 ? selectedRows : sentRows.current}
           onCancel={() => setConfirming(false)}
           onStart={startBulk}
           starting={starting}

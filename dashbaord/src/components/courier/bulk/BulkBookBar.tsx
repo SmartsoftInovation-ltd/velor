@@ -30,7 +30,7 @@ export default function BulkBookBar({ count, max, onClear, onBook, busy = false 
       aria-label="Bulk booking"
       className={`${position} flex items-center justify-between gap-3 border-gray-200 bg-white dark:border-white/[0.08] dark:bg-gray-900`}
     >
-      <p className="text-sm text-gray-600 dark:text-gray-300">
+      <p aria-live="polite" className="text-sm text-gray-600 dark:text-gray-300">
         <span className="font-semibold tabular-nums text-gray-900 dark:text-white/90">{count}</span> selected
         <span className="text-gray-400 dark:text-gray-500"> (max {max})</span>
       </p>

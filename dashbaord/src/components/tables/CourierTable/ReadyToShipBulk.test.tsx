@@ -234,7 +234,10 @@ describe("Ready to Ship bulk selection", () => {
     api.bulk.mockRejectedValue(apiError(422, {
       code: "SHIPMENT_NOT_ELIGIBLE",
       message: "This order can't be booked yet.",
-      data: { reasons: [], skipped: [{ orderId: "o1", reason: "ALREADY_SHIPPED" }, { orderId: "o2", reason: "ORDER_STATUS" }] },
+      data: { reasons: [], skipped: [
+        { orderId: "o1", reason: "ALREADY_SHIPPED", message: "This order already has an active shipment." },
+        { orderId: "o2", reason: "ORDER_STATUS", message: "Orders in Pending can't be booked (bookable: Confirmed, Packaging)." },
+      ] },
     }));
     setup();
     await screen.findByText("INV-1");
@@ -248,7 +251,7 @@ describe("Ready to Ship bulk selection", () => {
     expect(alert).toHaveTextContent("INV-1");
     expect(alert).toHaveTextContent("This order already has an active shipment.");
     expect(alert).toHaveTextContent("INV-2");
-    expect(alert).toHaveTextContent("The order's status can't be booked.");
+    expect(alert).toHaveTextContent("Orders in Pending can't be booked (bookable: Confirmed, Packaging).");
     expect(progressProps).not.toHaveBeenCalled();
     expect(bar()).toHaveTextContent("2 selected");
     expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Start" })).toBeEnabled();
@@ -259,7 +262,9 @@ describe("Ready to Ship bulk selection", () => {
     api.bulk
       .mockRejectedValueOnce(apiError(503, { code: "RATE_LIMITED_LOCAL", message: "Courier rate limit reached locally" }))
       .mockRejectedValueOnce(apiError(502, { code: "COURIER_UNAVAILABLE", message: "Could not queue the booking. Try again." }))
-      .mockRejectedValueOnce(apiError(503, { code: "COURIER_DISABLED", message: "Courier booking is switched off right now." }));
+      .mockRejectedValueOnce(apiError(503, { code: "COURIER_DISABLED", message: "Courier booking is switched off right now." }))
+      .mockRejectedValueOnce(apiError(504, {}))
+      .mockRejectedValueOnce(Object.assign(new Error("Network Error"), { request: {} }));
     setup();
     await screen.findByText("INV-1");
     fireEvent.click(box("INV-1"));
@@ -279,7 +284,68 @@ describe("Ready to Ship bulk selection", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
     await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("Courier booking is switched off right now."));
-    expect(api.bulk).toHaveBeenCalledTimes(3);
+
+    // An uncoded gateway answer may have reached H4 after it queued: never claim nothing was booked
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("the booking may have started"));
+    expect(within(dialog).getByRole("alert")).not.toHaveTextContent("Nothing was booked");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("No answer from the server."));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("the booking may have started");
+    expect(within(dialog).getByRole("alert")).not.toHaveTextContent("Nothing was booked");
+    expect(api.bulk).toHaveBeenCalledTimes(5);
+  });
+
+  it("6c. a skipped entry without a message falls back to the local reason text", async () => {
+    api.ready.mockResolvedValue(page([eligible]));
+    api.bulk.mockRejectedValue(apiError(422, {
+      code: "SHIPMENT_NOT_ELIGIBLE", message: "None of these orders can be booked.",
+      data: { reasons: [], skipped: [{ orderId: "o1", reason: "NO_INVOICE" }] },
+    }));
+    setup();
+    await screen.findByText("INV-1");
+    fireEvent.click(box("INV-1"));
+    fireEvent.click(within(bar()!).getByRole("button", { name: "Book 1 with Steadfast" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(alert).toHaveTextContent("INV-1: This order has no invoice number.");
+  });
+
+  it("6d. the confirm can't be closed while Start is in flight, so its answer is always seen", async () => {
+    api.ready.mockResolvedValue(page([eligible]));
+    let reject!: (e: unknown) => void;
+    api.bulk.mockReturnValue(new Promise((_r, j) => { reject = j; }) as never);
+    const user = userEvent.setup();
+    setup();
+    await screen.findByText("INV-1");
+    fireEvent.click(box("INV-1"));
+    fireEvent.click(within(bar()!).getByRole("button", { name: "Book 1 with Steadfast" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
+
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(within(dialog).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await act(async () => { reject(apiError(504, {})); });
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("the booking may have started");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("6e. the selected count is announced politely", async () => {
+    api.ready.mockResolvedValue(page([eligible, retry]));
+    setup();
+    await screen.findByText("INV-1");
+    fireEvent.click(box("INV-1"));
+    const live = within(bar()!).getByText((_, el) => el?.getAttribute("aria-live") === "polite");
+    expect(live).toHaveTextContent("1 selected (max 500)");
+    expect(within(live).queryByRole("button")).not.toBeInTheDocument();
+    fireEvent.click(box("INV-2"));
+    expect(live).toHaveTextContent("2 selected (max 500)");
   });
 
   it("7. selection survives Load more and clears on a filter change", async () => {

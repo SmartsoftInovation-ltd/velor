@@ -152,7 +152,7 @@ describe("bulk booking API (H4, H5, H6)", () => {
     });
   });
 
-  it("2. skips ineligible orders in request order, with the first reason code", async () => {
+  it("2. skips ineligible orders in request order, with the first reason code and its sentence", async () => {
     const pending = await newOrder(0, { orderStatus: "Pending" });
     const booked = await newOrder(1, { invoiceId: "SL-1A2B3C4D" });
     nock(ORIGIN).post(CREATE).once().reply(...reply("create_order.success"));
@@ -165,10 +165,10 @@ describe("bulk booking API (H4, H5, H6)", () => {
     expect(res.status).toBe(202);
     expect(res.body.data).toMatchObject({ total: 5, accepted: 1, round: 0 });
     expect(res.body.data.skipped).toEqual([
-      { orderId: String(pending._id), reason: "ORDER_STATUS" },
-      { orderId: String(booked._id), reason: "ALREADY_SHIPPED" },
-      { orderId: String(badPhone._id), reason: "INVALID_FIELDS" },
-      { orderId: String(unknown), reason: "NOT_FOUND" },
+      { orderId: String(pending._id), reason: "ORDER_STATUS", message: expect.stringMatching(/^Orders in Pending can't be booked/) },
+      { orderId: String(booked._id), reason: "ALREADY_SHIPPED", message: "This order already has an active shipment." },
+      { orderId: String(badPhone._id), reason: "INVALID_FIELDS", message: "Fix the highlighted shipping details first." },
+      { orderId: String(unknown), reason: "NOT_FOUND", message: "Order not found." },
     ]);
     const batch = await loadBatch(res.body.data.batchId);
     expect(batch.items.map((i) => String(i.order))).toEqual([String(ok._id)]);
@@ -190,7 +190,7 @@ describe("bulk booking API (H4, H5, H6)", () => {
     const [order] = await inA(() => makeOrders(1));
     const res = await asA().post("/shipments/bulk").send({ orderIds: [unknown, String(order._id)] });
     expect(res.status).toBe(202);
-    expect(res.body.data.skipped).toEqual([{ orderId: unknown, reason: "NOT_FOUND" }]);
+    expect(res.body.data.skipped).toEqual([{ orderId: unknown, reason: "NOT_FOUND", message: "Order not found." }]);
   });
 
   it("3. nothing acceptable: 422 SHIPMENT_NOT_ELIGIBLE with data.skipped and no batch", async () => {
@@ -203,8 +203,8 @@ describe("bulk booking API (H4, H5, H6)", () => {
     expect(res.body.data).toEqual({
       reasons: [],
       skipped: [
-        { orderId: String(pending._id), reason: "ORDER_STATUS" },
-        { orderId: String(unknown), reason: "NOT_FOUND" },
+        { orderId: String(pending._id), reason: "ORDER_STATUS", message: expect.stringMatching(/^Orders in Pending can't be booked/) },
+        { orderId: String(unknown), reason: "NOT_FOUND", message: "Order not found." },
       ],
     });
     expect(await batchesIn(inA)).toEqual([]);
@@ -692,7 +692,7 @@ describe("bulk booking API (H4, H5, H6)", () => {
     const res = await asB().post("/shipments/bulk").send({ orderIds: ids(orders) });
     expect(res.status).toBe(422);
     expect(res.body.code).toBe("SHIPMENT_NOT_ELIGIBLE");
-    expect(res.body.data.skipped).toEqual(ids(orders).map((orderId) => ({ orderId, reason: "NOT_FOUND" })));
+    expect(res.body.data.skipped).toEqual(ids(orders).map((orderId) => ({ orderId, reason: "NOT_FOUND", message: "Order not found." })));
     expect(await batchesIn(inA)).toEqual([]);
     expect(await batchesIn(inB)).toEqual([]);
   });

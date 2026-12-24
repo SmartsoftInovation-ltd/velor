@@ -22,8 +22,9 @@ type Props = {
 };
 
 const PRIMARY = "shine inline-flex h-10 items-center justify-center gap-2 rounded bg-accent-500 px-5 text-sm font-semibold text-white transition-[color,background-color,transform] hover:bg-accent-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100";
-const SECONDARY = "shine inline-flex h-10 items-center justify-center rounded bg-white px-4 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-200 transition-[color,background-color,transform] hover:bg-gray-50 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-white/5";
+const SECONDARY = "shine inline-flex h-10 items-center justify-center rounded bg-white px-4 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-200 transition-[color,background-color,transform] hover:bg-gray-50 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-60";
 
+const noop = () => {};
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Last look before a bulk booking starts: what is in it, the COD at stake, and Start */
@@ -49,7 +50,8 @@ export default function BulkConfirmModal({ rows, onCancel, onStart, starting, pr
   const cod = rows.reduce((sum, r) => sum + (r.codAmount ?? 0), 0);
 
   return (
-    <Modal isOpen onClose={onCancel} ariaLabelledBy={titleId} className="max-w-lg">
+    // Not closable while H4 is in flight: its answer (or a "may have started" note) must be seen
+    <Modal isOpen onClose={starting ? noop : onCancel} showCloseButton={!starting} ariaLabelledBy={titleId} className="max-w-lg">
       <div ref={rootRef} className="space-y-5 p-5 sm:p-6">
         <h2 id={titleId} ref={titleRef} tabIndex={-1} className="pr-12 text-lg font-semibold text-gray-900 focus:outline-none dark:text-white/90">
           Book {plural(rows.length, "order", "orders")} with Steadfast
@@ -90,7 +92,7 @@ export default function BulkConfirmModal({ rows, onCancel, onStart, starting, pr
         ) : null}
 
         <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end dark:border-white/[0.05]">
-          <button type="button" className={SECONDARY} onClick={onCancel}>Cancel</button>
+          <button type="button" className={SECONDARY} onClick={onCancel} disabled={starting}>Cancel</button>
           <button type="button" className={PRIMARY} onClick={onStart} disabled={starting} aria-busy={starting || undefined}>
             {starting ? "Starting…" : "Start"}
           </button>
