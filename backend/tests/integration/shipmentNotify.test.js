@@ -198,7 +198,11 @@ describe("shipment service: reconcile enqueue and courier events", () => {
     const res = await bookWithTimeout(order._id);
     expectAccepted(res);
     expect(add).toHaveBeenCalledTimes(1);
-    expect((await load(res.body.data.id)).reconcile.nextAt).toBeNull();
+    // nextAt keeps the booking's in-flight grace (no job was queued); the sweeper takes the
+    // shipment once that grace is long past
+    const s = await load(res.body.data.id);
+    expect(s.reconcile.nextAt.getTime()).toBeGreaterThan(Date.now());
+    expect(s.reconcile.leaseUntil).toBeNull();
     const lines = warnings().filter((w) => w.startsWith("[Courier:queue]"));
     expect(lines).toEqual([`[Courier:queue] reconcile enqueue failed shipment=${res.body.data.id}`]);
     expect(warnings().join("\n")).not.toContain("redis down");

@@ -484,6 +484,79 @@ describe("shipment.service reconcile and retry", () => {
     expect(await load(shipment._id)).toMatchObject({ status: "in_transit", consignmentId: "1424107" });
   });
 
+  it("7b. two concurrent reconciles of a not-found invoice: exactly one lookup and one create_order (lease, I1)", async () => {
+    const { shipment } = await unknownBooking();
+    let lookups = 0;
+    nock(ORIGIN).persist().get(STATUS).delay(150).reply(() => {
+      lookups += 1;
+      return [404, { message: "Not found" }];
+    });
+    const resent = [];
+    nock(ORIGIN).persist().post(CREATE, (body) => {
+      resent.push(body);
+      return true;
+    }).reply(...reply("create_order.success"));
+
+    const results = await Promise.all([reconcile(shipment._id), reconcile(shipment._id)]);
+    expect(results.map((r) => r.result).sort()).toEqual(["retried_booked", "skipped"]);
+    expect(lookups).toBe(1);
+    expect(resent).toHaveLength(1);
+    const s = await load(shipment._id);
+    expect(s).toMatchObject({ status: "booked", reconcile: { tries: 1, leaseUntil: null } });
+  });
+
+  it("7c. a held lease skips with no HTTP and spends no try; an expired lease is taken over and cleared", async () => {
+    const { shipment } = await unknownBooking();
+    const at = new Date();
+    await inA(() => Shipment.updateOne({ _id: shipment._id }, { $set: { "reconcile.leaseUntil": new Date(at.getTime() + 60000) } }));
+    // net connect is off and nothing is mocked: any Steadfast call would throw
+    const held = await reconcile(shipment._id, { now: () => at });
+    expect(held).toMatchObject({ result: "skipped", leased: true });
+    expect((await load(shipment._id)).reconcile.tries).toBe(0);
+
+    await inA(() => Shipment.updateOne({ _id: shipment._id }, { $set: { "reconcile.leaseUntil": new Date(at.getTime() - 1) } }));
+    nock(ORIGIN).get(STATUS).reply(503, { message: "busy" });
+    const taken = await reconcile(shipment._id, { now: () => at });
+    expect(taken.result).toBe("undetermined");
+    expect(await load(shipment._id)).toMatchObject({ reconcile: { tries: 1, leaseUntil: null } });
+  });
+
+  it("7d. a retry in flight: grace nextAt and the lease keep the sweeper and a forced reconcile away (I1)", async () => {
+    const { sweepReconcile } = require("../../src/jobs/courierReconcileSweep.job");
+    const { shipment } = await failedBooking();
+    // An old failed document whose reconcile.nextAt is null, as the worker leaves it
+    const old = new Date(Date.now() - 60 * 60000);
+    await Shipment.collection.updateOne({ _id: shipment._id }, { $set: { createdAt: old, "reconcile.nextAt": null } });
+
+    const sent = [];
+    nock(ORIGIN).post(CREATE, (body) => {
+      sent.push(body);
+      return true;
+    }).delay(400).reply(...reply("create_order.success"));
+    const pending = retry(shipment._id);
+    const { eventually } = require("../helpers/wait");
+    const inFlight = await eventually(async () => {
+      const s = await load(shipment._id);
+      if (s.status !== "booking") throw new Error("not flipped yet");
+      return s;
+    });
+    expect(inFlight.reconcile.nextAt.getTime()).toBeGreaterThanOrEqual(Date.now() + 30000);
+    expect(inFlight.reconcile.leaseUntil.getTime()).toBeGreaterThan(Date.now());
+
+    const schedule = jest.fn(async () => true);
+    const out = await sweepReconcile({ now: new Date(), redis: { set: async () => "OK" }, schedule });
+    expect(out).toEqual({ result: "done", queued: 0 });
+    expect(schedule).not.toHaveBeenCalled();
+
+    const forced = await reconcile(shipment._id, { force: true });
+    expect(forced).toMatchObject({ result: "skipped", leased: true });
+
+    const done = await pending;
+    expect(done.outcome).toBe("booked");
+    expect(sent).toHaveLength(1);
+    expect((await load(shipment._id)).reconcile.leaseUntil).toBeNull();
+  });
+
   it("8. retry a failed booking on the same document and invoice", async () => {
     const { order, shipment } = await failedBooking();
     await inA(() => Order.updateOne({ _id: order._id }, { $set: { "shippingInfo.phone": "01812345678" } }));

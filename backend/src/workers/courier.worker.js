@@ -71,8 +71,9 @@ const processReconcileJob = async (
   let result;
   let shipment;
   let blocked;
+  let leased;
   try {
-    ({ result, shipment, blocked } = await reconcile(shipmentId, { now }));
+    ({ result, shipment, blocked, leased } = await reconcile(shipmentId, { now }));
   } catch (err) {
     // A coded courier error before any lookup (store paused, not configured, disabled):
     // nothing was asked, so wait the blocked delay and ask again. Anything else is a bug
@@ -86,6 +87,10 @@ const processReconcileJob = async (
     }
     throw err;
   }
+
+  // Another run holds the shipment's lease: it owns the outcome and schedules the follow-up,
+  // so this one must not clear the nextAt that run is about to set.
+  if (result === "skipped" && leased) return { result, leased: true };
 
   if (TERMINAL.includes(result)) {
     await Shipment.updateOne({ _id: shipmentId }, { $set: { "reconcile.nextAt": null } });

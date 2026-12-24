@@ -58,6 +58,28 @@ const scheduleSafely = async (shipment) => {
   }
 };
 
+// How long one run may hold a shipment while it talks to Steadfast: a lookup (reads) plus a
+// create_order (write) and a margin. Read per call, like the client's own timeouts. A run
+// that dies keeps others out only this long. Also the grace a retried booking gets before the
+// sweeper may treat it as lost, so the sweeper never re-checks a create_order still in flight.
+const leaseMs = () =>
+  2 * (Number(process.env.COURIER_HTTP_READ_TIMEOUT_MS) || 15000)
+  + (Number(process.env.COURIER_HTTP_WRITE_TIMEOUT_MS) || 30000)
+  + 60000;
+
+// Releases only the lease this run took: a later holder (a retry after this run failed the
+// shipment) keeps its own. A failed release is harmless, the lease expires.
+const releaseLease = async (shipmentId, lease) => {
+  try {
+    await Shipment.updateOne(
+      { _id: shipmentId, "reconcile.leaseUntil": lease },
+      { $set: { "reconcile.leaseUntil": null } },
+    );
+  } catch {
+    console.warn(`[Courier:lease] release failed shipment=${shipmentId}`);
+  }
+};
+
 const loadContext = async () => {
   const ctx = await getCourierContext(PROVIDER);
   return { ctx, provider: getProvider(PROVIDER) };
@@ -421,6 +443,8 @@ const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod =
   if (!p.mapped.ok) throw validationFailed(p.mapped.fields);
 
   const { input, codOriginal } = p;
+  const startedAt = now();
+  const lease = new Date(startedAt.getTime() + leaseMs());
   let shipment;
   try {
     shipment = (await Shipment.create({
@@ -434,6 +458,8 @@ const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod =
       codOverride: codOverrideFor(codOriginal, overrides, actor),
       source: "dashboard",
       createdBy: actor?.id ?? null,
+      // Held while create_order is in flight; no reconcile may ask about it meanwhile
+      reconcile: { leaseUntil: lease, nextAt: lease },
     })).toObject();
   } catch (err) {
     if (err && err.code === 11000) throw await conflictingShipment(p.order._id, input.invoice);
@@ -449,9 +475,13 @@ const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod =
       dedupeKey: "cod_override:0",
     });
   }
-  await ShipmentEvent.create(eventsFor(shipment, events, { actor, source: "dashboard", now }));
-
-  const settled = await sendAndSettle(shipment, input, ctx, { actor, source: "dashboard", now });
+  let settled;
+  try {
+    await ShipmentEvent.create(eventsFor(shipment, events, { actor, source: "dashboard", now }));
+    settled = await sendAndSettle(shipment, input, ctx, { actor, source: "dashboard", now });
+  } finally {
+    await releaseLease(shipment._id, lease);
+  }
   if (settled.outcome === "unknown") await scheduleSafely(settled.shipment);
   return settled;
 };
@@ -528,12 +558,33 @@ const reconcile = async (shipmentId, { now = () => new Date(), force = false } =
   const { ctx, provider } = await loadContext();
   await integrationState.assertCanCall(PROVIDER);
 
+  // The claim is exclusive: it takes the lease only when no other run (a booking, a retry or
+  // another reconcile) holds a live one, so two runs never both ask and both re-send (I1, I2).
+  const at = now();
+  const lease = new Date(at.getTime() + leaseMs());
   const claimed = await Shipment.findOneAndUpdate(
-    { _id: current._id, status: { $in: SETTLEABLE } },
-    { $inc: { "reconcile.tries": 1 }, $set: { "reconcile.lastAt": now() } },
+    {
+      _id: current._id,
+      status: { $in: SETTLEABLE },
+      $or: [{ "reconcile.leaseUntil": null }, { "reconcile.leaseUntil": { $lte: at } }],
+    },
+    { $inc: { "reconcile.tries": 1 }, $set: { "reconcile.lastAt": at, "reconcile.leaseUntil": lease } },
     { new: true },
   ).lean();
-  if (!claimed) return { result: "skipped", shipment: await Shipment.findById(current._id).lean() };
+  if (!claimed) {
+    const latest = await Shipment.findById(current._id).lean();
+    // Still settleable means another run holds it: that run owns the outcome and its follow-up
+    if (latest && SETTLEABLE.includes(latest.status)) return { result: "skipped", leased: true, shipment: latest };
+    return { result: "skipped", shipment: latest };
+  }
+  try {
+    return await reconcileClaimed(claimed, { provider, ctx, now });
+  } finally {
+    await releaseLease(claimed._id, lease);
+  }
+};
+
+const reconcileClaimed = async (claimed, { provider, ctx, now }) => {
   // Only a forced check reaches here for a stalled shipment
   const wasStalled = claimed.reconcile?.lastResult === "stalled";
 
@@ -571,8 +622,7 @@ const reconcile = async (shipmentId, { now = () => new Date(), force = false } =
     ).lean();
     return { result: "undetermined", blocked: true, shipment: s };
   } else if (found.found === false) {
-    // Two concurrent "not found" answers can both re-send; Steadfast's per-account invoice
-    // uniqueness is the backstop (the second gets a duplicate, stays unknown, and is adopted next run).
+    // The lease makes this run the only one asking, so a "not found" is re-sent once.
     try {
       const settled = await sendAndSettle(claimed, inputFromSnapshot(claimed), ctx, opts);
       shipment = settled.shipment;
@@ -645,6 +695,11 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
   }
   if (!mapped.ok) throw validationFailed(mapped.fields, { shipmentId: String(shipment._id) });
 
+  // A retried document is old and its nextAt is null, so the sweeper would take it for a
+  // booking that never got a job the moment it turns "booking". The lease keeps every
+  // reconcile out while create_order is in flight, and nextAt gives the sweeper the same grace.
+  const startedAt = now();
+  const lease = new Date(startedAt.getTime() + leaseMs());
   let flipped;
   try {
     flipped = await Shipment.findOneAndUpdate(
@@ -657,6 +712,8 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
           // A retried booking gets a full reconcile budget again, not the exhausted one
           "reconcile.tries": 0,
           "reconcile.lastResult": null,
+          "reconcile.leaseUntil": lease,
+          "reconcile.nextAt": lease,
           ...snapshotFromPayload(mapped.payload, input),
           codOverride: codOverrideFor(p.codOriginal, overrides, actor),
         },
@@ -673,12 +730,16 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
     throw shipmentExists(shipment._id, latest?.status ?? null);
   }
 
-  await ShipmentEvent.create(eventsFor(flipped, [{
-    type: "note", status: "booking", text: "Booking retried", dedupeKey: `retry:${randomUUID()}`,
-  }], { actor, source: "dashboard", now }));
-  await notify(flipped);
-
-  const settled = await sendAndSettle(flipped, input, ctx, { actor, source: "dashboard", now });
+  let settled;
+  try {
+    await ShipmentEvent.create(eventsFor(flipped, [{
+      type: "note", status: "booking", text: "Booking retried", dedupeKey: `retry:${randomUUID()}`,
+    }], { actor, source: "dashboard", now }));
+    await notify(flipped);
+    settled = await sendAndSettle(flipped, input, ctx, { actor, source: "dashboard", now });
+  } finally {
+    await releaseLease(flipped._id, lease);
+  }
   if (settled.outcome === "unknown") await scheduleSafely(settled.shipment);
   return settled;
 };

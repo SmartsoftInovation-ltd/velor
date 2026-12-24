@@ -266,6 +266,20 @@ describe("Courier worker (queue: courier)", () => {
       expect((await load(shipment._id)).reconcile.nextAt).toBeNull();
     });
 
+    it("a lease-skipped run leaves nextAt to the run holding the lease (I1)", async () => {
+      const shipment = await unknownBooking();
+      const due = new Date(Date.now() + 120000);
+      await inA(() => Shipment.updateOne({ _id: shipment._id }, { $set: { "reconcile.nextAt": due } }));
+      const schedule = jest.fn();
+      const out = await inA(() => processReconcileJob(
+        { name: "reconcile", data: { shipmentId: String(shipment._id) } },
+        { reconcile: async () => ({ result: "skipped", leased: true, shipment }), schedule },
+      ));
+      expect(out).toEqual({ result: "skipped", leased: true });
+      expect(schedule).not.toHaveBeenCalled();
+      expect((await load(shipment._id)).reconcile.nextAt).toEqual(due);
+    });
+
     it("stalled clears nextAt and schedules nothing", async () => {
       const shipment = await unknownBooking();
       await inA(() => Shipment.updateOne({ _id: shipment._id }, { $set: { "reconcile.nextAt": new Date() } }));
