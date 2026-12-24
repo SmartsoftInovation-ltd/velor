@@ -212,7 +212,7 @@ const OVERRIDES = {
   "PATCH /courier/settings/{courier}": { tag: "courier", summary: "Save the store's courier keys (a new key resets the health)", body: "{ type: object, properties: { enabled: { type: boolean }, apiKey: { type: string }, secretKey: { type: string } } }" },
   "POST /courier/settings/{courier}/test": { tag: "courier", summary: "Test the saved keys through the Steadfast client (a paused key is not sent)" },
   "POST /courier/settings/{courier}/webhook-token": { tag: "courier", summary: "Make a new webhook token and show it once; the previous token stays valid for 48 hours (courierV2 stores only)" },
-  "POST /hooks/steadfast/{webhookKey}": { tag: "hooks", summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; others keep the Bearer-only handler). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key", successResponses: [], extraResponses: ["413", "503"] },
+  "POST /hooks/steadfast/{webhookKey}": { tag: "hooks", summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; others keep the Bearer-only handler). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key", successResponses: [], omitResponses: ["201"], extraResponses: ["413", "503"] },
   "POST /shipments/{id}/cancel-request": { tag: "shipments", summary: "Record a cancel request on a booked parcel (local only; the seller cancels in the Steadfast portal)", body: "{ type: object, properties: { reason: { type: string, maxLength: 250 } } }", omitResponses: ["201"], extraResponses: ["422"] },
   "POST /shipments/{id}/return-request": { tag: "shipments", summary: "Ask Steadfast to bring an undelivered parcel back (recall); 422 RECALL_NOT_ALLOWED carries Steadfast's reason", body: "{ type: object, properties: { reason: { type: string, maxLength: 500 } } }", omitResponses: ["201"], extraResponses: ["422", "502", "503"] },
   // Sprint 5 Task 12: S5 integration logs, P1 / P2 platform courier health and logs
@@ -279,7 +279,7 @@ const OVERRIDES = {
     '{ name: "cursor", in: query, required: false, schema: { type: string } }',
     '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
   "GET /courier-finance/steadfast/payouts/{paymentId}": { tag: "courier-finance", summary: "One payout with its parcels, each matched to our shipment by invoice (or null)" },
-  "GET /courier-finance/cod-report": { tag: "courier-finance", summary: "COD reconciliation for shipments created in a range: summary and rows (cursor), or a CSV download with format=csv (up to 10 000 rows; X-Truncated when capped). Only confirmed deliveries count as delivered", query: [
+  "GET /courier-finance/cod-report": { tag: "courier-finance", csvResponse: true, summary: "COD reconciliation for shipments created in a range: summary and rows (cursor), or a CSV download with format=csv (up to 10 000 rows; X-Truncated when capped). Only confirmed deliveries count as delivered", query: [
     '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
     '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
     '{ name: "cursor", in: query, required: false, schema: { type: string } }',
@@ -329,7 +329,8 @@ for (const p of Object.keys(byPath).sort()) {
       y.push(`        content: { ${r.upload ? "multipart/form-data" : "application/json"}: { schema: ${ov.body && !r.upload ? ov.body : "{ type: object }"} } }`);
     }
     y.push("      responses:");
-    y.push("        \"200\": { $ref: \"#/components/responses/Success\" }");
+    if (ov.csvResponse) y.push("        \"200\": { description: OK, content: { application/json: { schema: { $ref: \"#/components/schemas/SuccessEnvelope\" } }, text/csv: { schema: { type: string } } } }");
+    else y.push("        \"200\": { $ref: \"#/components/responses/Success\" }");
     if (r.method === "POST" && !(ov.omitResponses || []).includes("201")) y.push("        \"201\": { $ref: \"#/components/responses/Success\" }");
     for (const code of ov.successResponses || []) y.push(`        "${code}": { $ref: "#/components/responses/Success" }`);
     y.push("        \"400\": { $ref: \"#/components/responses/Error\" }");

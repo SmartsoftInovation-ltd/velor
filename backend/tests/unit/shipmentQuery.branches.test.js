@@ -130,3 +130,26 @@ describe("listAttention", () => {
     expect(JSON.stringify(f)).toContain("$nor");
   });
 });
+
+describe("attentionCounts and overview defaults", () => {
+  it("counts every reason with the clock when no now is given", async () => {
+    const count = jest.spyOn(Shipment, "countDocuments").mockResolvedValue(2);
+    const out = await query.attentionCounts();
+    expect(Object.keys(out)).toEqual(query.ATTENTION_REASONS);
+    expect(count).toHaveBeenCalledTimes(query.ATTENTION_REASONS.length);
+  });
+
+  it("ignores an unknown status group, shows a recipient-less delivery with a null name, and reports no rate without finals", async () => {
+    const from = new Date("2026-05-30T00:00:00Z");
+    const to = new Date("2026-06-01T00:00:00Z");
+    jest.spyOn(Shipment, "countDocuments").mockResolvedValue(0);
+    jest.spyOn(Shipment, "aggregate").mockImplementation((pipeline) => Promise.resolve(pipeline[1]?.$group?._id === "$status" && pipeline[0].$match.createdAt ? [{ _id: "legacy_status", n: 4 }] : []));
+    jest.spyOn(Shipment, "find").mockReturnValue({ sort: () => ({ limit: () => ({ select: () => ({ lean: () => Promise.resolve([{ _id: new mongoose.Types.ObjectId(), invoice: "I-1", codAmount: 5, sync: { finalAt: to } }]) }) }) }) });
+    const out = await query.overview({ from, to });
+    expect(out.counts.booked).toBe(0);
+    expect(out.successRate).toBeNull();
+    expect(out.avgHoursToDeliver).toBeNull();
+    expect(out.recentDelivered[0].recipientName).toBeNull();
+    expect(out.daily.length).toBeGreaterThan(1);
+  });
+});

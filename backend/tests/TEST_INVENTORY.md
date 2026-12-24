@@ -122,7 +122,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | GET | `/api/v1/courier/order-shortinfo/:id` | staff | courier-delivery:view | — | courierController.getPathaoOrderShortInfo (courier.controller.js) | — |
 | POST | `/api/v1/courier/pathao-bulk-create-orders` | staff | courier-delivery:add | — | courierController.bulkPathaoOrder (courier.controller.js) | — |
 | POST | `/api/v1/courier/pathao-create-order` | staff | courier-delivery:add | — | courierController.createPathaoOrder (courier.controller.js) | — |
-| PATCH | `/api/v1/courier/settings/:courier` | staff | courier-merchant:edit | — | courierSettingsController.saveCourierSettings (courierSettings.controller.js) | audit |
+| PATCH | `/api/v1/courier/settings/:courier` | staff | courier-merchant:edit | — | courierSettingsController.saveCourierSettings (courierSettings.controller.js) | audit; models: TenantSettings |
 | GET | `/api/v1/courier/settings/:courier` | staff | courier-merchant:view | — | courierSettingsController.getCourierSettings (courierSettings.controller.js) | — |
 | GET | `/api/v1/courier/settings/:courier/logs` | staff | courier-merchant:view | validate(logsQuerySchema, "query"), requireCourierV2 | courierSettingsController.listLogs (courierSettings.controller.js) | — |
 | POST | `/api/v1/courier/settings/:courier/test` | staff | courier-merchant:edit | courierTestLimiter | courierSettingsController.testCourierSettings (courierSettings.controller.js) | — |
@@ -367,7 +367,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | GET | `/api/v1/order/couriersendedorders` | staff | order:view | — | orderController.getDeliveryBoyOrders (order.controller.js) | models: Order |
 | POST | `/api/v1/order/createorder` | staff | order:add | — | orderController.createOrder (order.controller.js) | audit; models: Invoice, Order, Product, Variant, cartModel |
 | GET | `/api/v1/order/datewiseordersummary` | staff | order:view | — | orderController.getTodayOrderCountAndAmount (order.controller.js) | models: Order |
-| DELETE | `/api/v1/order/delete-Order/:id` | staff | order:delete | — | orderController.deleteOrder (order.controller.js) | audit; models: Coupon, Invoice, Order |
+| DELETE | `/api/v1/order/delete-Order/:id` | staff | order:delete | — | orderController.deleteOrder (order.controller.js) | audit; models: Coupon, Invoice, Order, Shipment |
 | GET | `/api/v1/order/filterorderbydate` | staff | order:view | — | orderController.filterOrderdatewise (order.controller.js) | models: Order |
 | GET | `/api/v1/order/getallcourierpendingorder` | staff | order:view | — | orderController.getAllPendingOrders (order.controller.js) | models: Order |
 | GET | `/api/v1/order/getcourierinfo` | staff | order:view | — | orderController.getCourierInfo (order.controller.js) | models: Order |
@@ -379,7 +379,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | PATCH | `/api/v1/order/incomplete-orders/:id` | staff | incomplete-order:edit | — | incompleteOrderController.update (flashSale.controller.js) | — |
 | GET | `/api/v1/order/incomplete-orders/:id` | staff | incomplete-order:view | — | incompleteOrderController.getOne (incompleteOrder.controller.js) | — |
 | POST | `/api/v1/order/incomplete-orders/:id/convert` | staff | incomplete-order:edit | — | incompleteOrderController.convert (incompleteOrder.controller.js) | — |
-| DELETE | `/api/v1/order/order-delete/:id` | staff | order:delete | — | orderController.deleteOrder (order.controller.js) | audit; models: Coupon, Invoice, Order |
+| DELETE | `/api/v1/order/order-delete/:id` | staff | order:delete | — | orderController.deleteOrder (order.controller.js) | audit; models: Coupon, Invoice, Order, Shipment |
 | PUT | `/api/v1/order/order-update/:id` | staff | order:edit | — | orderController.updateOrder (order.controller.js) | audit; models: Order |
 | POST | `/api/v1/order/pos` | staff | order:add | — | posOrderController.createPosOrder (posOrder.controller.js) | models: DeliveryCharge, Order, OrderSource |
 | POST | `/api/v1/order/pos/quote` | staff | order:add | — | posOrderController.quotePosOrder (posOrder.controller.js) | models: DeliveryCharge |

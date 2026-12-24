@@ -173,4 +173,27 @@ describe("migration 022-backfill-steadfast-shipments", () => {
     expect(out.queued).toBe(1);
     expect(String(enqueue.mock.calls[0][0]._id)).toBe(String((await inA(() => Shipment.findOne({ order: legacy._id }).lean()))._id));
   });
+  it("6. odd legacy data: an unparsable date, a bad COD amount, an unpaid online order, no shipping info, no status and no dates", async () => {
+    const badDate = await rawOrder(A, { courier: { name: "Steadfast", trackingId: "T-1", status: "delivered", shipmentId: null, rawResponse: { consignment: { created_at: "not a date", cod_amount: "abc" } } } });
+    const unpaid = await rawOrder(A, { paymentMethod: "sslcommerz", paymentStatus: "pending" });
+    const noInfo = await rawOrder(A, { shippingInfo: undefined });
+    const bare = await rawOrder(A, { updatedAt: undefined, courier: { name: "Steadfast", trackingId: "T-2", shipmentId: null } });
+    const now = new Date("2026-06-01T00:00:00Z");
+    const out = await run(A, { now });
+    expect(out).toMatchObject({ orders: 4, created: 3, skipped: { noRecipient: 1 } });
+    expect(await inA(() => Shipment.findOne({ order: badDate._id }).lean())).toMatchObject({ codAmount: 0, status: "delivered" });
+    expect((await inA(() => Shipment.findOne({ order: badDate._id }).lean())).bookedAt).toEqual(new Date("2026-01-02"));
+    expect(await inA(() => Shipment.findOne({ order: unpaid._id }).lean())).toMatchObject({ codAmount: 0 });
+    expect(await inA(() => Shipment.findOne({ order: noInfo._id }).lean())).toBeNull();
+    expect((await inA(() => Shipment.findOne({ order: bare._id }).lean())).bookedAt).toEqual(now);
+  });
+
+  it("7. runs with its default clock, and rethrows a failure that is not a duplicate key", async () => {
+    await rawOrder(A);
+    const create = jest.spyOn(Shipment, "create").mockRejectedValueOnce(new Error("disk full"));
+    await expect(run()).rejects.toThrow("disk full");
+    create.mockRestore();
+    const out = await inA(() => migration.backfill());
+    expect(out.created).toBe(1);
+  });
 });

@@ -63,5 +63,17 @@ module.exports = {
     "./src/service/couriers/bulkBooking.service.js": { lines: 99, branches: 86 },
     "./src/service/couriers/shipmentSync.service.js": { lines: 100, branches: 98 },
     "./src/service/couriers/shipmentQuery.service.js": { lines: 100, branches: 98 },
+    // Courier (Sprint 5): sync, webhooks, returns, finance. shipmentSync.service.js keeps its Sprint 4 entry above.
+    "./src/service/couriers/providers/steadfast/steadfastWebhook.js": { lines: 100, branches: 95 },
+    "./src/service/couriers/courierWebhook.service.js": { lines: 95, branches: 85 },
+    "./src/controller/courierHook.controller.js": { lines: 95, branches: 90 },
+    "./src/service/couriers/courierOrderStatus.js": { lines: 100, branches: 95 },
+    "./src/service/couriers/courierReturn.service.js": { lines: 95, branches: 85 },
+    "./src/service/couriers/courierPayout.service.js": { lines: 95, branches: 85 },
+    "./src/service/couriers/courierLogs.service.js": { lines: 95, branches: 85 },
+    "./src/jobs/courierPollScheduler.job.js": { lines: 95, branches: 85 },
+    "./src/jobs/courierNightly.job.js": { lines: 90, branches: 80 },
+    "./src/jobs/courierHealth.job.js": { lines: 90, branches: 80 },
+    "./src/migrations/022-backfill-steadfast-shipments.js": { lines: 95, branches: 85 },
   },
 };
