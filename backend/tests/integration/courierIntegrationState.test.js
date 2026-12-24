@@ -257,6 +257,8 @@ describe("courier integration state, pause logic and provider probe", () => {
 
     it("17. a 401 during the probe is recorded on the store, so it is not picked again", async () => {
       await suspend();
+      // The client logs the 401 itself (fixed format); keep the test output quiet
+      spy(console, "warn").mockImplementation(() => {});
       nock(ORIGIN).get("/api/v1/ping").reply(loadFixture("create_order.401").httpStatus, loadFixture("create_order.401").body);
       await probeProviderSuspension();
       const s = await inA(() => state.getState(P));
