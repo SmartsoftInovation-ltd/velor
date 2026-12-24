@@ -7,7 +7,7 @@ const EXPECTED = [
   "create_order.service_alert", "create_order.400_errors", "create_order.401",
   "create_order.403_kyc", "create_order.422", "create_order.429_lockout",
   "create_order.suspended", "create_order.unavailable_retryable", "create_order.duplicate",
-  "bulk_extended.mixed", "bulk_legacy.mixed", "status_by_invoice", "trackings",
+  "bulk_extended.mixed", "bulk_extended.duplicate", "bulk_extended.success_without_id", "bulk_legacy.mixed", "status_by_invoice", "trackings",
   "parcel_states.return_requests", "balance", "balance.negative", "return.created",
   "return.422", "payments.list",
 ];
@@ -15,7 +15,7 @@ const NO_STATUS = ["booking_input.sample", "create_order.request"];
 
 describe("Steadfast fixtures", () => {
   it("lists every fixture", () => {
-    expect(EXPECTED).toHaveLength(23);
+    expect(EXPECTED).toHaveLength(25);
     expect(fx.fixtureNames()).toEqual(expect.arrayContaining(EXPECTED));
   });
 

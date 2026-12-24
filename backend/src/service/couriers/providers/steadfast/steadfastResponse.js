@@ -227,6 +227,7 @@ function parseBulkItems(body) {
     const errors = toErrorList(item.error);
     return {
       invoice: item.invoice,
+      status: item.status ?? null,
       ok,
       consignmentId: item.consignment_id != null ? String(item.consignment_id) : null,
       trackingCode: item.tracking_code ?? null,

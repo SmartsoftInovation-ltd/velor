@@ -162,6 +162,18 @@ describe("SteadfastProvider.bookMany", () => {
     expect(r2["SL-0003"].outcome).toBe("rejected");
   });
 
+  it("9b. success without a consignment id, or an error with no sentence, is unknown", async () => {
+    const body = loadFixture("bulk_extended.mixed").body;
+    body.data = [
+      { invoice: "SL-0001", status: "success", consignment_id: null },
+      { invoice: "SL-0002", status: "error", error: null, consignment_id: null },
+    ];
+    bulkNock(200, body);
+    const r = await provider.bookMany(ctx, bulkInputs());
+    expect(r["SL-0001"]).toMatchObject({ outcome: "unknown", error: { message: "Steadfast accepted this parcel without a consignment id" } });
+    expect(r["SL-0002"]).toMatchObject({ outcome: "unknown", error: { message: "Steadfast did not give a reason" } });
+  });
+
   it("makes no call when every input is invalid", async () => {
     const bad = (invoice) => input({ invoice, recipient: { ...input().recipient, phone: "1" } });
     const r = await provider.bookMany(ctx, [bad("A"), bad("B"), { ...bad("C"), invoice: undefined }]);
@@ -191,6 +203,24 @@ describe("SteadfastProvider.bookMany", () => {
 });
 
 describe("SteadfastProvider lookups", () => {
+  it("9c. getTracking maps rows, drops bad dates, [] on 404, throws on 503", async () => {
+    const body = loadFixture("trackings").body;
+    body.tracking.push({ text: "bad", created_at: "nope" }, { created_at: "2026-09-21T01:00:00Z" });
+    nock(HOST).get(`${P}/trackings_by_invoice/SL-1`).reply(200, body);
+    const rows = await provider.getTracking(ctx, { invoice: "SL-1" });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ text: "Consignment created by Sender(API).", occurredAt: "2026-09-20T07:05:31.000Z", consignmentId: "1424107" });
+    expect(rows[0].externalId).toMatch(/^[0-9a-f]{24}$/);
+    expect(rows[1]).toMatchObject({ text: "", consignmentId: null });
+    nock(HOST).get(`${P}/trackings_by_invoice/SL-1`).reply(200, { status: 200 });
+    expect(await provider.getTracking(ctx, { invoice: "SL-1" })).toEqual([]);
+    nock(HOST).get(`${P}/trackings_by_invoice/SL-1`).reply(404, { status: 404, message: "Not found" });
+    expect(await provider.getTracking(ctx, { invoice: "SL-1" })).toEqual([]);
+    nock(HOST).get(`${P}/trackings_by_invoice/SL-1`).times(3).reply(503, { message: "down" });
+    const err = await rejection(provider.getTracking(ctx, { invoice: "SL-1" }));
+    expect(err.code || err.errorCode).toBe("COURIER_UNAVAILABLE");
+  });
+
   it("10. findByInvoice found, not found, could not tell", async () => {
     nock(HOST).get(`${P}/status_by_invoice/SL-1A2B3C4D`).reply(200, loadFixture("status_by_invoice").body);
     nock(HOST).get(`${P}/trackings_by_invoice/SL-1A2B3C4D`).reply(200, loadFixture("trackings").body);
@@ -274,7 +304,7 @@ describe("SteadfastProvider static surface", () => {
   });
 
   it("16. unimplemented methods are not supported", async () => {
-    for (const m of ["getTracking", "requestReturn", "listCancelRequests", "listReturns", "listPayouts", "getPayout"]) {
+    for (const m of ["requestReturn", "listCancelRequests", "listReturns", "listPayouts", "getPayout"]) {
       const err = await rejection(provider[m](ctx, {}));
       expect(err.code || err.errorCode).toBe("ACTION_NOT_SUPPORTED");
     }

@@ -179,6 +179,7 @@ describe("parseBulkItems", () => {
     expect(items).toHaveLength(2);
     expect(items.find((i) => i.invoice === "SL-0001")).toEqual({
       invoice: "SL-0001",
+      status: "success",
       ok: true,
       consignmentId: "1424107",
       trackingCode: "15BAEB8A",

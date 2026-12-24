@@ -1,0 +1,16 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "body": {
+    "status": 200,
+    "message": "Processed bulk order entries.",
+    "data": [
+      {
+        "invoice": "SL-0001",
+        "status": "success",
+        "consignment_id": null,
+        "tracking_code": null
+      }
+    ]
+  }
+}

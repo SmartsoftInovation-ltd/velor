@@ -3,6 +3,7 @@
 // Account-level errors thrown by the client (401, 403, 429, suspended, not configured,
 // local rate limit) propagate unchanged. Methods not listed here stay "not supported".
 
+const crypto = require("crypto");
 const { CourierProvider } = require("../CourierProvider");
 const { customError } = require("../../../../lib/CustomError");
 const { createSteadfastClient } = require("./steadfastClient");
@@ -167,6 +168,20 @@ class SteadfastProvider extends CourierProvider {
           { consignment_id: item.consignmentId, tracking_code: item.trackingCode, tracking_link: item.trackingLink, status: item.providerStatus },
           null,
         );
+      } else if (item.errors.length === 0) {
+        // No sentence from Steadfast: it may still hold the parcel, so reconcile asks by invoice.
+        results[invoice] = {
+          outcome: "unknown",
+          error: {
+            code: "COURIER_UNAVAILABLE",
+            message: item.status === "success"
+              ? "Steadfast accepted this parcel without a consignment id"
+              : "Steadfast did not give a reason",
+            fields: null,
+            httpStatus: env.httpStatus,
+            retryable: true,
+          },
+        };
       } else {
         results[invoice] = {
           outcome: item.duplicate ? "unknown" : "rejected",
@@ -190,6 +205,27 @@ class SteadfastProvider extends CourierProvider {
       : await client.statusByInvoice(ref && ref.invoice);
     if (!env.ok) throw unavailable("Steadfast status unavailable");
     return statusResult(env.data.delivery_status);
+  }
+
+  async getTracking(ctx, { invoice } = {}) {
+    const env = await this.client(ctx).trackingsByInvoice(invoice);
+    if (!env.ok) {
+      if (env.error.code === "COURIER_NOT_FOUND") return [];
+      throw unavailable("Steadfast tracking unavailable");
+    }
+    const rows = Array.isArray(env.data.tracking) ? env.data.tracking : [];
+    const events = [];
+    for (const row of rows) {
+      const when = new Date(row.created_at);
+      if (Number.isNaN(when.getTime())) continue;
+      events.push({
+        externalId: crypto.createHash("sha1").update(`${row.created_at}|${row.text}`).digest("hex").slice(0, 24),
+        text: String(row.text ?? "").slice(0, 500),
+        occurredAt: when.toISOString(),
+        consignmentId: row.consignment_id != null ? String(row.consignment_id) : null,
+      });
+    }
+    return events;
   }
 
   async getReturnProgress(ctx, { consignmentId } = {}) {
