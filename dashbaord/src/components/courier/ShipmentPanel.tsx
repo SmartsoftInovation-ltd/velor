@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import moment from "moment";
 import { FaCheck, FaRegCopy } from "react-icons/fa";
@@ -48,6 +49,13 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
   const latest = data?.items?.[0];
   const bookableOrder = (BOOKABLE_STATUSES as readonly string[]).includes(orderStatus ?? "");
 
+  // "Copied" clears after 2 s so a second Copy is announced again
+  useEffect(() => {
+    if (!copyNote) return;
+    const t = setTimeout(() => setCopyNote(""), 2000);
+    return () => clearTimeout(t);
+  }, [copyNote]);
+
   const copy = (code: string) => {
     const failed = () => setCopyNote("Couldn't copy. Select the code and copy it.");
     if (!navigator.clipboard) return failed();
@@ -58,7 +66,8 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
     <button type="button" className={PRIMARY} onClick={() => setModal({})}>Book with Steadfast</button>
   );
 
-  let body;
+  let status: ReactNode = null; // the only part announced on change
+  let body: ReactNode = null;
   if (isLoading) {
     body = (
       <div aria-busy="true" className="animate-pulse space-y-2.5 py-1">
@@ -76,9 +85,9 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
       </div>
     );
   } else if (!latest || latest.status === "cancelled") {
+    status = <p className="text-sm text-gray-500 dark:text-gray-400">Not booked with Steadfast yet.</p>;
     body = (
       <div className="space-y-3">
-        <p className="text-sm text-gray-500 dark:text-gray-400">Not booked with Steadfast yet.</p>
         {canBook && bookableOrder ? bookButton : null}
         {!bookableOrder ? <p className="text-sm text-gray-500 dark:text-gray-400">Confirm the order to book it.</p> : null}
       </div>
@@ -90,7 +99,7 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
     const consignment = unknown ? null : latest.consignmentId;
     const secondary = latest.providerStatus ? providerStatusLabel(latest.providerStatus) : null;
     const synced = latest.lastSyncedAt ? moment(latest.lastSyncedAt) : null;
-    body = (
+    status = (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className={`${PILL} ${meta.pill}`}>
@@ -103,6 +112,10 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
         {unknown ? <p className="text-sm text-gray-600 dark:text-gray-300">Checking with Steadfast. This finishes by itself.</p> : null}
         {unknown && latest.error?.message ? <Notice tone="warning">{latest.error.message}</Notice> : null}
         {latest.status === "failed" && latest.error?.message ? <Notice tone="danger">{latest.error.message}</Notice> : null}
+      </div>
+    );
+    body = (
+      <div className="space-y-3">
         {latest.serviceAlert?.message ? (
           <p className="text-sm text-warning-700 dark:text-warning-400">Steadfast says: {latest.serviceAlert.message}</p>
         ) : null}
@@ -164,7 +177,8 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
   return (
     <div data-testid="shipment-panel" aria-labelledby={headingId} role="group" className="mt-3 border-t border-gray-100 pt-3 dark:border-white/[0.05]">
       <h3 id={headingId} className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Shipment</h3>
-      <div aria-live="polite">{body}</div>
+      <div aria-live="polite" className="mb-3 empty:hidden">{status}</div>
+      {body}
       <span role="status" className="sr-only">{copyNote}</span>
       {modal ? (
         <BookOrderModal

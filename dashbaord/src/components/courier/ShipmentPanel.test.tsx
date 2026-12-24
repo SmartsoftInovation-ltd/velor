@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -90,6 +90,31 @@ describe("ShipmentPanel", () => {
     setup({ orderStatus: "Pending" });
     expect(await screen.findByText("Confirm the order to book it.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Book with Steadfast" })).toBeNull();
+  });
+
+  it("shows no Book button for an order below the bookable statuses", async () => {
+    api.byOrder.mockResolvedValue({ items: [] });
+    setup({ orderStatus: "Processing" });
+    await screen.findByText("Not booked with Steadfast yet.");
+    expect(screen.queryByRole("button", { name: "Book with Steadfast" })).toBeNull();
+  });
+
+  it("keeps ids and last update outside the live region", async () => {
+    api.byOrder.mockResolvedValue({ items: [shipment({ lastSyncedAt: "2026-12-24T07:00:00.000Z" })] });
+    setup();
+    await screen.findByText("Booked");
+    const live = screen.getByTestId("shipment-panel").querySelector("[aria-live='polite']") as HTMLElement;
+    expect(within(live).queryByText("1424107")).toBeNull();
+    expect(within(live).queryByText("Last update")).toBeNull();
+  });
+
+  it("clears Copied after 2 s so the next copy is announced", async () => {
+    api.byOrder.mockResolvedValue({ items: [shipment()] });
+    const { user } = setup();
+    vi.spyOn(navigator.clipboard, "writeText");
+    await user.click(await screen.findByRole("button", { name: "Copy tracking code" }));
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Copied")).toBeNull(), { timeout: 3000 });
   });
 
   it("shows a booked shipment with ids, copy, link and COD", async () => {
