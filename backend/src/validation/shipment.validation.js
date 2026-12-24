@@ -23,6 +23,9 @@ const previewSchema = bookOneSchema.keys({ shipmentId: objectId });
 const retrySchema = joi.object({ overrides: overridesSchema });
 const idParamSchema = joi.object({ id: objectId.required() });
 const orderIdParamSchema = joi.object({ orderId: objectId.required() });
+// H4: up to 500 orders per batch (CourierBatch MAX_ORDERS, ADR-014)
+const bulkSchema = joi.object({ orderIds: joi.array().items(objectId).min(1).max(500).unique().required() });
+const batchIdParamSchema = joi.object({ batchId: objectId.required() });
 const readyQuerySchema = joi.object({
   cursor: objectId,
   limit: joi.number().integer().min(1).max(100).default(25),
@@ -44,5 +47,5 @@ const legacyBulkSchema = joi.object({
 
 module.exports = {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
-  legacyCreateSchema, legacyBulkSchema,
+  bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema,
 };

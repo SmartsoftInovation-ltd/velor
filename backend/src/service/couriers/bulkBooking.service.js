@@ -2,10 +2,15 @@
 // through the same lock, settle and lease steps as a single booking (Rulings: one booking
 // path). Nothing here creates a booking Shipment or flips failed -> booking itself: that is
 // lockNew / lockRetry in shipment.service.js.
+const mongoose = require("mongoose");
 const CourierBatch = require("../../models/courierBatch.model");
+const Order = require("../../models/order.model");
 const Shipment = require("../../models/shipment.model");
 const { customError } = require("../../lib/CustomError");
-const { INTERNAL_ERROR_CODES, publicErrorCode } = require("./courierErrors");
+const { enqueueBulkChunks } = require("../../queues/courier.queue");
+const { INTERNAL_ERROR_CODES, publicErrorCode, notEligible, withData } = require("./courierErrors");
+const { bookableStatuses, eligibilityReasons, buildBookingInput } = require("./bookingInput");
+const { toCreateOrderPayload } = require("./providers/steadfast/steadfastMapper");
 const courierEvents = require("./courierEvents");
 const shipmentService = require("./shipment.service");
 
@@ -302,4 +307,204 @@ const recordReconciled = async (shipment) => {
   }
 };
 
-module.exports = { chunkSize, recordItem, finishIfDone, processBulkChunk, recordReconciled };
+const batchNotFound = () => new customError("Batch not found", 404);
+const BATCH_RUNNING = [{ code: "BATCH_RUNNING", message: "This batch is still running." }];
+const NO_FAILED_ITEMS = [{ code: "NO_FAILED_ITEMS", message: "Nothing failed in this batch." }];
+const QUEUE_FAILED_MESSAGE = "Could not queue the booking. Try again.";
+
+/**
+ * The chunks of this round could not all be queued (H4 and H6 answer 502, Rulings). Every item
+ * of the round still pending fails, and the batch with it, in one update: a chunk queued before
+ * the failure then finds nothing pending and books nothing.
+ */
+const failUnqueued = async (batchId, round, { now }) => {
+  const unqueued = { $and: [{ $eq: ["$$i.status", PENDING] }, { $eq: [{ $ifNull: ["$$i.round", 0] }, round] }] };
+  const k = { $size: { $filter: { input: "$items", as: "i", cond: unqueued } } };
+  await CourierBatch.updateOne({ _id: batchId }, [
+    {
+      $set: {
+        status: "failed",
+        finishedAt: now(),
+        "counts.pending": { $subtract: ["$counts.pending", k] },
+        "counts.failed": { $add: ["$counts.failed", k] },
+      },
+    },
+    {
+      $set: {
+        items: {
+          $map: {
+            input: "$items",
+            as: "i",
+            in: {
+              $cond: [
+                unqueued,
+                { $mergeObjects: ["$$i", { status: "failed", code: "COURIER_UNAVAILABLE", message: QUEUE_FAILED_MESSAGE }] },
+                "$$i",
+              ],
+            },
+          },
+        },
+      },
+    },
+  ]);
+};
+
+const enqueueOrFail = async (batch, round, { now }) => {
+  try {
+    await enqueueBulkChunks(batch, round);
+  } catch {
+    console.warn(`[Courier:bulk] chunk enqueue failed batch=${batch._id} round=${round}`);
+    await failUnqueued(batch._id, round, { now });
+    throw new customError(QUEUE_FAILED_MESSAGE, 502, "COURIER_UNAVAILABLE");
+  }
+};
+
+/**
+ * Pre-checks the orders of one request in a few batched queries (Rulings): which can go in a
+ * batch now, and why the others can't. Request order is kept; the worker re-checks each order.
+ * Returns { accepted: [{ order, retryOf }], skipped: [{ orderId, reason }] }.
+ */
+const precheck = async (orderIds, ctx) => {
+  const objectIds = orderIds.map((id) => new mongoose.Types.ObjectId(id));
+  const [orders, active, failed] = await Promise.all([
+    Order.find({ _id: { $in: objectIds } }).lean(),
+    Shipment.find({ order: { $in: objectIds }, active: true }, { order: 1, status: 1 }).lean(),
+    // The latest failed shipment per order: a retry item books it again on its own invoice
+    Shipment.aggregate([
+      { $match: { order: { $in: objectIds }, status: "failed" } },
+      { $sort: { createdAt: -1 } },
+      { $group: { _id: "$order", shipment: { $first: "$_id" } } },
+    ]),
+  ]);
+  const orderById = new Map(orders.map((o) => [String(o._id), o]));
+  const activeByOrder = new Map(active.map((s) => [String(s.order), s]));
+  const failedByOrder = new Map(failed.map((f) => [String(f._id), f.shipment]));
+  const bookable = bookableStatuses(ctx.options.bookableFrom);
+
+  const accepted = [];
+  const skipped = [];
+  for (const orderId of orderIds) {
+    const order = orderById.get(orderId);
+    if (!order) {
+      skipped.push({ orderId, reason: "NOT_FOUND" });
+      continue;
+    }
+    const reasons = eligibilityReasons(order, { bookable, activeShipment: activeByOrder.get(orderId) ?? null, failedShipment: null });
+    if (reasons.length > 0) {
+      skipped.push({ orderId, reason: reasons[0].code });
+      continue;
+    }
+    const { input } = buildBookingInput(order, ctx.options, {}, { attempt: 1 });
+    if (!toCreateOrderPayload(input).ok) {
+      skipped.push({ orderId, reason: "INVALID_FIELDS" });
+      continue;
+    }
+    accepted.push({ order: order._id, retryOf: failedByOrder.get(orderId) ?? null });
+  }
+  return { accepted, skipped };
+};
+
+/**
+ * H4: pre-checks up to 500 orders, saves a CourierBatch and queues its chunks. Locks nothing
+ * and calls nobody: the chunks book in the worker. Returns { batch, total, skipped }.
+ */
+const startBulk = async (orderIds, { actor = null, now = () => new Date() } = {}) => {
+  const { ctx } = await shipmentService.loadContext();
+  // A paused or disabled store answers its own code, and no batch is made
+  await shipmentService.assertCanBook(ctx);
+
+  // The same order twice is one item (an id may differ only in case)
+  const unique = [...new Set(orderIds.map((id) => String(id).toLowerCase()))];
+  const { accepted, skipped } = await precheck(unique, ctx);
+  if (accepted.length === 0) {
+    throw withData(new customError("None of these orders can be booked.", 422, "SHIPMENT_NOT_ELIGIBLE"), { reasons: [], skipped });
+  }
+
+  const size = chunkSize();
+  const n = accepted.length;
+  const batch = await CourierBatch.create({
+    provider: "steadfast",
+    status: "queued",
+    total: n,
+    counts: { booked: 0, failed: 0, skipped: 0, pending: n, checking: 0 },
+    orderIds: accepted.map((a) => a.order),
+    chunkSize: size,
+    chunks: Math.ceil(n / size),
+    items: accepted.map((a, i) => ({ order: a.order, retryOf: a.retryOf, chunk: Math.floor(i / size), round: 0 })),
+    createdBy: actor?.id ?? null,
+    round: 0,
+  });
+  await enqueueOrFail(batch, 0, { now });
+  return { batch: batch.toObject(), total: unique.length, skipped };
+};
+
+const getBatch = async (batchId) => {
+  const batch = await CourierBatch.findById(batchId).lean();
+  if (!batch) throw batchNotFound();
+  return batch;
+};
+
+/**
+ * H6: re-queues a finished batch's failed items as the next round, numbered into chunks from 0.
+ * One conditional update guarded by the status and round it read, so of two parallel calls
+ * only one wins; the other answers BATCH_RUNNING. Returns { batch, accepted }.
+ */
+const retryFailed = async (batchId, { now = () => new Date() } = {}) => {
+  const batch = await getBatch(batchId);
+  if (LIVE.includes(batch.status)) throw notEligible(BATCH_RUNNING);
+  const failed = batch.items.filter((i) => i.status === "failed");
+  if (failed.length === 0) throw notEligible(NO_FAILED_ITEMS);
+
+  const k = failed.length;
+  const round = (batch.round ?? 0) + 1;
+  const size = batch.chunkSize || chunkSize();
+  const orders = failed.map((i) => i.order);
+  // Only failed items move (nothing else touches a failed item of a finished batch), each from
+  // the server's current copy, so a reconcile settling a checking item meanwhile is kept
+  const retried = { $and: [{ $eq: ["$$i.status", "failed"] }, { $in: ["$$i.order", orders] }] };
+  const updated = await CourierBatch.findOneAndUpdate(
+    { _id: batch._id, status: batch.status, round: batch.round ?? 0 },
+    [{
+      $set: {
+        items: {
+          $map: {
+            input: "$items",
+            as: "i",
+            in: {
+              $cond: [
+                retried,
+                {
+                  $mergeObjects: ["$$i", {
+                    status: PENDING,
+                    round,
+                    chunk: { $floor: { $divide: [{ $indexOfArray: [orders, "$$i.order"] }, size] } },
+                    // Its own failed shipment again (lockRetry), or the order's earlier one
+                    retryOf: { $ifNull: ["$$i.shipment", { $ifNull: ["$$i.retryOf", null] }] },
+                    code: null,
+                    message: null,
+                  }],
+                },
+                "$$i",
+              ],
+            },
+          },
+        },
+        "counts.failed": { $subtract: ["$counts.failed", k] },
+        "counts.pending": { $add: ["$counts.pending", k] },
+        status: "queued",
+        round,
+        chunks: Math.ceil(k / size),
+        finishedAt: null,
+      },
+    }],
+    { new: true },
+  ).lean();
+  if (!updated) throw notEligible(BATCH_RUNNING);
+
+  await enqueueOrFail(updated, round, { now });
+  return { batch: updated, accepted: k };
+};
+
+module.exports = {
+  chunkSize, recordItem, finishIfDone, processBulkChunk, recordReconciled, startBulk, getBatch, retryFailed,
+};

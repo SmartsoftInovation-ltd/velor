@@ -8,6 +8,8 @@ const { statusCodes } = require("../constant/constant");
 const { hasPermission } = require("../middleware/checkPermission.middleware");
 const { logAudit } = require("../service/audit.service");
 const shipmentService = require("../service/couriers/shipment.service");
+const bulkBooking = require("../service/couriers/bulkBooking.service");
+const { publicErrorCode } = require("../service/couriers/courierErrors");
 const { toShipmentDto, toEventDto } = require("../service/couriers/shipmentDto");
 const { getProvider } = require("../service/couriers/providers");
 
@@ -143,4 +145,64 @@ exports.listEvents = asynchandeler(async (req, res) => {
 exports.listByOrder = asynchandeler(async (req, res) => {
   const shipments = await shipmentService.listByOrder(req.params.orderId);
   return apiResponse.sendSuccess(res, statusCodes.OK, "Order shipments", { items: shipments.map((s) => dto(req, s)) });
+});
+
+const iso = (d) => (d ? new Date(d).toISOString() : null);
+const idOrNull = (id) => (id ? String(id) : null);
+
+// H5 answer: only these fields of a batch leave the server; internal codes are mapped to public ones
+const toBatchDto = (batch) => {
+  const items = batch.items || [];
+  const withStatus = (status) => items.filter((i) => i.status === status);
+  const c = batch.counts || {};
+  return {
+    id: String(batch._id),
+    status: batch.status,
+    total: batch.total,
+    round: batch.round ?? 0,
+    counts: {
+      booked: c.booked ?? 0, failed: c.failed ?? 0, skipped: c.skipped ?? 0, pending: c.pending ?? 0, checking: c.checking ?? 0,
+    },
+    failed: withStatus("failed").map((i) => ({
+      orderId: String(i.order),
+      invoice: i.invoice ?? null,
+      shipmentId: idOrNull(i.shipment),
+      code: i.code ? publicErrorCode(i.code) : null,
+      message: i.message ?? null,
+    })),
+    skipped: withStatus("skipped").map((i) => ({ orderId: String(i.order), code: i.code ?? null })),
+    checking: withStatus("checking").map((i) => ({ orderId: String(i.order), invoice: i.invoice ?? null, shipmentId: idOrNull(i.shipment) })),
+    startedAt: iso(batch.startedAt),
+    finishedAt: iso(batch.finishedAt),
+    createdAt: iso(batch.createdAt),
+  };
+};
+exports.toBatchDto = toBatchDto;
+
+const auditBatch = (req, action, batch, after) =>
+  logAudit({ req, action, entityType: "courier-batch", entityId: batch._id, entityLabel: String(batch._id), after });
+
+// @desc  H4: start a bulk booking. 202 at once: the worker books the chunks
+exports.startBulk = asynchandeler(async (req, res) => {
+  const { batch, total, skipped } = await bulkBooking.startBulk(req.body.orderIds, { actor: actorOf(req) });
+  const accepted = batch.items.length;
+  auditBatch(req, "CREATE", batch, { total, accepted, round: 0 });
+  return apiResponse.sendSuccess(res, statusCodes.ACCEPTED, "Bulk booking started", {
+    batchId: String(batch._id), total, accepted, skipped, round: 0,
+  });
+});
+
+// @desc  H5: one batch's progress
+exports.getBatch = asynchandeler(async (req, res) => {
+  const batch = await bulkBooking.getBatch(req.params.batchId);
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Bulk booking", toBatchDto(batch));
+});
+
+// @desc  H6: re-queue the failed items of a finished batch as a new round
+exports.retryFailed = asynchandeler(async (req, res) => {
+  const { batch, accepted } = await bulkBooking.retryFailed(req.params.batchId, { actor: actorOf(req) });
+  auditBatch(req, "UPDATE", batch, { total: accepted, accepted, round: batch.round });
+  return apiResponse.sendSuccess(res, statusCodes.ACCEPTED, "Retrying the failed orders", {
+    batchId: String(batch._id), total: accepted, accepted, skipped: [], round: batch.round,
+  });
 });

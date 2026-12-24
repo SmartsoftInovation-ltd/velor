@@ -40,5 +40,5 @@ const withShipment = (err, shipmentId) => {
 };
 
 module.exports = {
-  INTERNAL_ERROR_CODES, publicErrorCode, shipmentExists, notEligible, validationFailed, courierDisabled, withShipment,
+  INTERNAL_ERROR_CODES, publicErrorCode, withData, shipmentExists, notEligible, validationFailed, courierDisabled, withShipment,
 };

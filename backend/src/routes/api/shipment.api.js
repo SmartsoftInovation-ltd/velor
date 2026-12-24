@@ -7,6 +7,7 @@ const validate = require("../../middleware/validate");
 const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
+  bulkSchema, batchIdParamSchema,
 } = require("../../validation/shipment.validation");
 
 // Chain (Global Constraints): authGuard, authorize, validate, requireCourierV2, controller.
@@ -35,6 +36,33 @@ _.route("/").post(
   validate(bookOneSchema),
   requireCourierV2,
   shipmentController.book,
+);
+
+// H4: start a bulk booking (202 at once; the worker books the chunks)
+_.route("/bulk").post(
+  authGuard,
+  authorize("courier-delivery", "add"),
+  validate(bulkSchema),
+  requireCourierV2,
+  shipmentController.startBulk,
+);
+
+// H5: a batch's progress, with the per-item failures
+_.route("/batches/:batchId").get(
+  authGuard,
+  authorize("courier-delivery", "view"),
+  validate(batchIdParamSchema, "params"),
+  requireCourierV2,
+  shipmentController.getBatch,
+);
+
+// H6: re-queue only the failed items of a finished batch
+_.route("/batches/:batchId/retry-failed").post(
+  authGuard,
+  authorize("courier-delivery", "add"),
+  validate(batchIdParamSchema, "params"),
+  requireCourierV2,
+  shipmentController.retryFailed,
 );
 
 _.route("/by-order/:orderId").get(

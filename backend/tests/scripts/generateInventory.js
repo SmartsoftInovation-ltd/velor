@@ -225,6 +225,10 @@ const OVERRIDES = {
   "POST /shipments": { tag: "shipments", summary: "Book one order with Steadfast", body: SHIPMENT_BOOK_BODY, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
   "POST /courier/steadfast-create-order": { tag: "courier", summary: "Deprecated: with courierV2 on, books one order through the shipment service (same answer as POST /shipments); with it off, the legacy flow runs unchanged", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, merchantId: {} } }", deprecated: true, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
   "POST /courier/steadfast-bulk-create-orders": { tag: "courier", summary: "Deprecated: with courierV2 on, books up to 100 orders one by one through the shipment service; with it off, the legacy flow runs unchanged", body: "{ type: object, required: [orderIds], properties: { orderIds: { type: array, maxItems: 100, items: { type: string } }, merchantId: {} } }", deprecated: true },
+  // Courier (Sprint 4): bulk booking
+  "POST /shipments/bulk": { tag: "shipments", summary: "Start a bulk booking of up to 500 orders (202 at once; the worker books them in chunks)", body: "{ type: object, required: [orderIds], properties: { orderIds: { type: array, minItems: 1, maxItems: 500, uniqueItems: true, items: { type: string } } } }", successResponses: ["202"], extraResponses: ["422", "502", "503"] },
+  "GET /shipments/batches/{batchId}": { tag: "shipments", summary: "A bulk booking's progress, with the failed, skipped and still-checking orders" },
+  "POST /shipments/batches/{batchId}/retry-failed": { tag: "shipments", summary: "Re-queue only the failed orders of a finished bulk booking (202)", successResponses: ["202"], extraResponses: ["422", "502"] },
   "GET /shipments/by-order/{orderId}": { tag: "shipments", summary: "Shipments of one order" },
   "GET /shipments/{id}": { tag: "shipments", summary: "One shipment" },
   "GET /shipments/{id}/events": { tag: "shipments", summary: "Shipment timeline (stored events)" },
