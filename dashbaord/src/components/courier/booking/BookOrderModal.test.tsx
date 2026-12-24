@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
+import { Modal } from "../../ui/modal";
 import toast from "react-hot-toast";
 import BookOrderModal from "./BookOrderModal";
 import { courierApi } from "../api";
@@ -191,6 +192,8 @@ describe("BookOrderModal", () => {
 
     await user.click(screen.getByRole("button", { name: "Retry booking" }));
     expect(await screen.findByRole("heading", { name: "Retry booking" })).toBeInTheDocument();
+    await screen.findByText("Rahima Akter · 01711000000");
+    expect(api.preview).toHaveBeenLastCalledWith(ORDER, undefined, FAILED);
     api.retry.mockResolvedValue(booked(200));
     await user.click(bookButton());
     expect(api.retry).toHaveBeenCalledWith(FAILED, {});
@@ -271,21 +274,58 @@ describe("BookOrderModal", () => {
     expect(bookButton()).toBeDisabled();
   });
 
+  const retryExisting = preview({
+    eligible: false, payload: null,
+    reasons: [{ code: "RETRY_EXISTING", message: "This order has a failed booking. Retry it instead." }],
+  });
+  // What the store will actually re-send: its Hub default and composed note
+  const retryPreview = preview({
+    payload: { ...preview().payload, delivery_type: 1, note: "Handle with care | Call before delivery" },
+  });
+  const byMode = () => api.preview.mockImplementation(async (_o, _ov, shipmentId) => (shipmentId ? retryPreview : retryExisting));
+
   it("an ineligible preview with RETRY_EXISTING offers Retry booking, and retry books", async () => {
-    api.preview.mockResolvedValue(preview({
-      eligible: false, payload: null,
-      reasons: [{ code: "RETRY_EXISTING", message: "This order has a failed booking. Retry it instead." }],
-    }));
+    byMode();
     const { user } = setup({ retryShipmentId: FAILED });
     expect(await screen.findByText("This order has a failed booking. Retry it instead.")).toBeInTheDocument();
     expect(bookButton()).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Retry booking" }));
     expect(await screen.findByRole("heading", { name: "Retry booking" })).toBeInTheDocument();
+    await screen.findByText("Rahima Akter · 01711000000");
     api.retry.mockResolvedValue(booked(200));
     await user.click(bookButton());
     expect(api.retry).toHaveBeenCalledWith(FAILED, {});
     expect(await screen.findByRole("heading", { name: /Booked/ })).toBeInTheDocument();
+  });
+
+  it("retry mode shows what the retry will send, and a changed delivery is sent as an override", async () => {
+    byMode();
+    const { user } = setup({ retryShipmentId: FAILED });
+    await user.click(await screen.findByRole("button", { name: "Retry booking" }));
+    expect(await screen.findByText("Rahima Akter · 01711000000")).toBeInTheDocument();
+    expect(api.preview).toHaveBeenLastCalledWith(ORDER, undefined, FAILED);
+    expect(screen.getByText("House 12, Road 5, Dhanmondi, Dhaka")).toBeInTheDocument();
+    expect(screen.getByLabelText("Note")).toHaveValue("Handle with care | Call before delivery");
+    expect(screen.getByRole("radio", { name: "Hub pick-up" })).toBeChecked();
+
+    await user.click(screen.getByRole("radio", { name: "Home delivery" }));
+    api.retry.mockResolvedValue(booked(200));
+    await user.click(bookButton());
+    expect(api.retry).toHaveBeenCalledWith(FAILED, { deliveryType: "home" });
+  });
+
+  it("offers no Retry when another reason also blocks the order", async () => {
+    api.preview.mockResolvedValue(preview({
+      eligible: false, payload: null,
+      reasons: [
+        { code: "RETRY_EXISTING", message: "This order has a failed booking. Retry it instead." },
+        { code: "ORDER_STATUS", message: "Orders in Hold can't be booked (bookable: Confirmed)." },
+      ],
+    }));
+    setup({ retryShipmentId: FAILED });
+    expect(await screen.findByText("Orders in Hold can't be booked (bookable: Confirmed).")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry booking" })).not.toBeInTheDocument();
   });
 
   it("shows the server's status reason instead of judging the order status itself", async () => {
@@ -354,5 +394,27 @@ describe("BookOrderModal", () => {
     }
     rerender(<Harness open={false} />);
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("leaves Tab alone in a dialog stacked on top of it", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <BookOrderModal orderId={ORDER} onClose={() => {}} />
+          <Modal isOpen onClose={() => {}} showCloseButton={false}>
+            <button type="button">Sticker one</button>
+            <button type="button">Sticker two</button>
+          </Modal>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitForForm();
+    screen.getByRole("button", { name: "Sticker one" }).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sticker two" }));
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sticker one" }));
   });
 });

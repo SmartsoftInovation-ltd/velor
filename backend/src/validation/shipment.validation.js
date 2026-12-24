@@ -18,7 +18,8 @@ const overridesSchema = joi.object({
 }).default({});
 
 const bookOneSchema = joi.object({ orderId: objectId.required(), overrides: overridesSchema });
-const previewSchema = bookOneSchema;
+// shipmentId: preview the retry of that failed shipment (same invoice, same inputs as H13)
+const previewSchema = bookOneSchema.keys({ shipmentId: objectId });
 const retrySchema = joi.object({ overrides: overridesSchema });
 const idParamSchema = joi.object({ id: objectId.required() });
 const orderIdParamSchema = joi.object({ orderId: objectId.required() });

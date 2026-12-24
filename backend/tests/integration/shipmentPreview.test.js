@@ -145,6 +145,72 @@ describe("shipment.service previewBooking (H2 core, no Steadfast call)", () => {
     expect(prepared.provider.name).toBe("steadfast");
   });
 
+  describe("16. retry preview (shipmentId)", () => {
+    const failedFor = (inX, order, over = {}) =>
+      inX(() => Shipment.create({
+        order: order._id, provider: "steadfast", invoice: "SL-1A2B3C4D", status: "failed", active: false, ...snapshot, ...over,
+      }));
+
+    it("previews the failed shipment's re-send: same invoice, the store's defaults, eligible with a payload", async () => {
+      await settings.updateSection(A._id, "steadfast", { defaultNote: "Handle with care", defaultDeliveryType: "hub" });
+      settings.clearSettingsCache();
+      const order = await inA(() => Order.create(fixtureOrder()));
+      const failed = await failedFor(inA, order);
+
+      const preview = await inA(() => service.previewBooking(order._id, {}, { shipmentId: failed._id }));
+      expect(preview).toMatchObject({ eligible: true, reasons: [], invoice: "SL-1A2B3C4D", fields: {} });
+      expect(preview.payload).toMatchObject({
+        invoice: "SL-1A2B3C4D",
+        recipient_name: "Rahim Uddin",
+        recipient_address: "House 12, Road 5, Dhanmondi, Dhaka-1209",
+        delivery_type: 1,
+        note: "Handle with care | Call before delivery",
+      });
+      // Without shipmentId the same order still asks for a retry
+      expect((await inA(() => service.previewBooking(order._id))).reasons.map((r) => r.code)).toEqual(["RETRY_EXISTING"]);
+    });
+
+    it("keeps the stored invoice even if the order's invoice changed since", async () => {
+      const order = await inA(() => Order.create(fixtureOrder()));
+      const failed = await failedFor(inA, order);
+      await inA(() => Order.updateOne({ _id: order._id }, { $set: { invoiceId: "SL-EDITED01" } }));
+      const preview = await inA(() => service.previewBooking(order._id, {}, { shipmentId: failed._id }));
+      expect(preview.invoice).toBe("SL-1A2B3C4D");
+      expect(preview.payload.invoice).toBe("SL-1A2B3C4D");
+    });
+
+    it("applies overrides to the retry preview", async () => {
+      const order = await inA(() => Order.create(fixtureOrder()));
+      const failed = await failedFor(inA, order);
+      const preview = await inA(() => service.previewBooking(order._id, { deliveryType: "hub" }, { shipmentId: failed._id }));
+      expect(preview.payload.delivery_type).toBe(1);
+    });
+
+    it("another store's shipment is a 404", async () => {
+      await connect(B);
+      const orderB = await inB(() => Order.create(fixtureOrder()));
+      const failedB = await failedFor(inB, orderB);
+      const orderA = await inA(() => Order.create(fixtureOrder()));
+      await expect(inA(() => service.previewBooking(orderA._id, {}, { shipmentId: failedB._id })))
+        .rejects.toMatchObject({ statusCode: 404, message: "Shipment not found" });
+    });
+
+    it("a shipment of a different order is a 404", async () => {
+      const order = await inA(() => Order.create(fixtureOrder()));
+      const other = await inA(() => Order.create(fixtureOrder({ invoiceId: "SL-OTHER001" })));
+      const failed = await failedFor(inA, other);
+      await expect(inA(() => service.previewBooking(order._id, {}, { shipmentId: failed._id })))
+        .rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    it("a shipment that is not failed is refused with SHIPMENT_NOT_ELIGIBLE", async () => {
+      const order = await inA(() => Order.create(fixtureOrder()));
+      const booked = await failedFor(inA, order, { status: "booked", active: true });
+      await expect(inA(() => service.previewBooking(order._id, {}, { shipmentId: booked._id })))
+        .rejects.toMatchObject({ statusCode: 422, code: "SHIPMENT_NOT_ELIGIBLE" });
+    });
+  });
+
   it("15. an unknown order is a 404", async () => {
     await expect(inA(() => service.previewBooking(new mongoose.Types.ObjectId()))).rejects.toMatchObject({
       statusCode: 404, message: "Order not found",

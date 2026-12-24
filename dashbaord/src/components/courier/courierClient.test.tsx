@@ -50,6 +50,8 @@ describe("courierApi", () => {
     const overrides = { codAmount: 10, note: "x" };
     expect(await courierApi.preview("o1", overrides)).toEqual({ eligible: true });
     expect(post).toHaveBeenCalledWith("/shipments/preview", { orderId: "o1", overrides });
+    await courierApi.preview("o1", undefined, "s1");
+    expect(post).toHaveBeenLastCalledWith("/shipments/preview", { orderId: "o1", shipmentId: "s1", overrides: undefined });
   });
 
   it("book posts {orderId, overrides} and reports the HTTP status and message", async () => {

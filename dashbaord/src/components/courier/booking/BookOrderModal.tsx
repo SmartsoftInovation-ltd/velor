@@ -84,31 +84,36 @@ const problemFor = (status: number | null, code: string | null, message: string,
   return { text: courierErrorText(code, message), blocks };
 };
 
-/** Keeps Tab inside the dialog: Modal shows the panel but does not trap focus itself. */
+/**
+ * Keeps Tab inside the dialog: Modal shows the panel but does not trap focus itself.
+ * Listens on this dialog only, and ignores keys from a dialog nested in it, so a modal
+ * stacked on top (the sticker) keeps its own Tab order.
+ */
 const useFocusTrap = (inside: MutableRefObject<HTMLElement | null>) => {
   useEffect(() => {
+    const dialog = inside.current?.closest<HTMLElement>('[role="dialog"]');
+    if (!dialog) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
-      const dialog = inside.current?.closest<HTMLElement>('[role="dialog"]');
-      if (!dialog) return;
+      const from = event.target instanceof Element ? event.target.closest('[role="dialog"]') : null;
+      if (from !== dialog) return;
       const items = [...dialog.querySelectorAll<HTMLElement>(
         'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
       )];
       if (items.length === 0) return;
       const first = items[0];
       const last = items[items.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      const outside = !active || !dialog.contains(active);
-      if (event.shiftKey && (outside || active === first)) {
+      const active = document.activeElement;
+      if (event.shiftKey && active === first) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && (outside || active === last)) {
+      } else if (!event.shiftKey && active === last) {
         event.preventDefault();
         first.focus();
       }
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    dialog.addEventListener("keydown", onKey);
+    return () => dialog.removeEventListener("keydown", onKey);
   }, [inside]);
 };
 
@@ -153,15 +158,18 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
 
   // gcTime 0 + no focus refetch: every opening starts from a fresh preview, and a
   // refetch never resets what the user has typed
+  const [mode, setMode] = useState<Mode>({ kind: "book" });
+  // Retry mode previews the failed shipment's re-send (same invoice, the store's current
+  // defaults), so the form confirms exactly what the retry will send
+  const retryId = mode.kind === "retry" ? mode.shipmentId : null;
   const previewQuery = useQuery({
-    queryKey: ck.preview(orderId),
-    queryFn: () => courierApi.preview(orderId),
+    queryKey: retryId ? [...ck.preview(orderId), "retry", retryId] : ck.preview(orderId),
+    queryFn: () => (retryId ? courierApi.preview(orderId, undefined, retryId) : courierApi.preview(orderId)),
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
   const preview = previewQuery.data;
 
-  const [mode, setMode] = useState<Mode>({ kind: "book" });
   const [edits, setEdits] = useState<BookingForm | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
@@ -208,7 +216,9 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
         setAnnounce(courierErrorText(code));
         return;
       }
-      setProblem(problemFor(status, code, message, data));
+      const next = problemFor(status, code, message, data);
+      setProblem(next);
+      setAnnounce(next.text);
     },
     onSettled: () => {
       inFlight.current = false;
@@ -222,19 +232,19 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
   const stateKey = previewQuery.isPending ? "loading"
     : previewQuery.isError ? "preview-error"
       : outcome ? outcome.kind
-        : mode.kind === "book" && preview && !preview.eligible ? "ineligible"
+        : preview && !preview.eligible ? `ineligible-${mode.kind}`
           : `form-${mode.kind}`;
   useEffect(() => {
     (stateHeadingRef.current ?? titleRef.current)?.focus();
   }, [stateKey]);
 
   const errors = form && initial ? clientErrors(form, initial) : {};
-  const fields: FieldErrors = { ...(mode.kind === "book" ? preview?.fields ?? {} : {}), ...serverFields };
+  const fields: FieldErrors = { ...(preview?.fields ?? {}), ...serverFields };
   const shippingIssues = Object.keys(fields).filter((key) => !INPUT_KEYS.includes(key))
     .map((key) => fieldMessage(fields, key)).filter((m): m is string => Boolean(m));
   const messageFor = (key: string) => fieldMessage(errors, key) ?? fieldMessage(fields, key);
 
-  const blockedByPreview = mode.kind === "book" && !preview?.eligible;
+  const blockedByPreview = !preview?.eligible;
   const canSubmit = Boolean(form && initial) && !pending && !blockedByPreview && !problem?.blocks
     && Object.keys(errors).length === 0 && shippingIssues.length === 0;
 
@@ -263,13 +273,17 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
     setOutcome(null);
     setProblem(null);
     setServerFields({});
+    // The retry preview brings its own starting values
+    setEdits(null);
   };
 
   const copy = (code: string) => {
-    navigator.clipboard?.writeText(code).then(
-      () => setAnnounce("Copied"),
-      () => setAnnounce("Couldn't copy. Select the code and copy it."),
-    );
+    const failed = () => setAnnounce("Couldn't copy. Select the code and copy it.");
+    if (!navigator.clipboard) {
+      failed();
+      return;
+    }
+    navigator.clipboard.writeText(code).then(() => setAnnounce("Copied"), failed);
   };
 
   const title = mode.kind === "retry" ? "Retry booking" : "Book with Steadfast";
@@ -363,9 +377,10 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
       </Notice>
     );
     footer = closeButton();
-  } else if (outcome?.kind === "notEligible" || (mode.kind === "book" && preview && !preview.eligible)) {
+  } else if (outcome?.kind === "notEligible" || (preview && !preview.eligible)) {
     const reasons = outcome?.kind === "notEligible" ? outcome.reasons : preview?.reasons ?? [];
-    const canRetry = outcome == null && failedId && reasons.some((r) => r.code === "RETRY_EXISTING");
+    // Only when the failed booking is the sole blocker; with another reason the retry would be refused too
+    const canRetry = mode.kind === "book" && outcome == null && failedId && reasons.length > 0 && reasons.every((r) => r.code === "RETRY_EXISTING");
     body = (
       <Notice tone="warning" heading="This order can't be booked yet" headingRef={stateHeadingRef}>
         <ul className="mt-1 list-disc space-y-1 pl-5">
@@ -519,7 +534,7 @@ function BookingFields({ preview, invoiceId, form, initial, canEditCod, disabled
         ) : (
           <>
             <p className={labelClass}>Cash to collect (COD)</p>
-            <p className="text-base font-medium text-gray-900 tabular-nums dark:text-white/90">{taka(Number(form.codAmount))}</p>
+            <p className="text-base font-medium text-gray-900 tabular-nums dark:text-white/90">{form.codAmount.trim() === "" ? "—" : taka(Number(form.codAmount))}</p>
           </>
         )}
       </div>

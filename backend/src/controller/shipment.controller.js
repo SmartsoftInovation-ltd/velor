@@ -59,7 +59,9 @@ exports.listReady = asynchandeler(async (req, res) => {
 
 // @desc  H2: the Steadfast payload and checks for one order, without calling Steadfast
 exports.preview = asynchandeler(async (req, res) => {
-  const result = await shipmentService.previewBooking(req.body.orderId, req.body.overrides);
+  const result = await shipmentService.previewBooking(req.body.orderId, req.body.overrides, {
+    shipmentId: req.body.shipmentId,
+  });
   return apiResponse.sendSuccess(res, statusCodes.OK, "Booking preview", result);
 });
 

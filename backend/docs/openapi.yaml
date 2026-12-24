@@ -6587,13 +6587,13 @@ paths:
     post:
       operationId: "post__shipments_preview"
       tags: ["shipments"]
-      summary: "Preview the Steadfast payload and validation for one order (no Steadfast call)"
+      summary: "Preview the Steadfast payload and validation for one order, or for the retry of its failed shipment (no Steadfast call)"
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:add"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, overrides: { type: object } } } } }
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, overrides: { type: object } } } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "201": { $ref: "#/components/responses/Success" }

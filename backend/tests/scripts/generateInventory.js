@@ -221,7 +221,7 @@ const OVERRIDES = {
     '{ name: "status", in: query, required: false, schema: { type: string, enum: [Confirmed, Packaging, CourierPending] } }',
     '{ name: "payment", in: query, required: false, schema: { type: string, enum: [cod, paid] } }',
     '{ name: "sort", in: query, required: false, schema: { type: string, enum: [newest, oldest], default: newest } }'] },
-  "POST /shipments/preview": { tag: "shipments", summary: "Preview the Steadfast payload and validation for one order (no Steadfast call)", body: SHIPMENT_BOOK_BODY, extraResponses: ["422"] },
+  "POST /shipments/preview": { tag: "shipments", summary: "Preview the Steadfast payload and validation for one order, or for the retry of its failed shipment (no Steadfast call)", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, overrides: { type: object } } }", extraResponses: ["422"] },
   "POST /shipments": { tag: "shipments", summary: "Book one order with Steadfast", body: SHIPMENT_BOOK_BODY, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
   "GET /shipments/by-order/{orderId}": { tag: "shipments", summary: "Shipments of one order" },
   "GET /shipments/{id}": { tag: "shipments", summary: "One shipment" },

@@ -20,8 +20,12 @@ export const courierApi = {
   saveSettings: async (patch: Record<string, unknown>) => unwrap<CourierSettingsView>(await axiosSecure.patch(SETTINGS, patch)),
   test: async () => unwrap<CourierTestResult>(await axiosSecure.post(`${SETTINGS}/test`)),
   ready: async (q: ReadyQuery) => unwrap<Paged<ReadyOrder>>(await axiosSecure.get("/shipments/ready", { params: q })),
-  preview: async (orderId: string, overrides?: BookOverrides) =>
-    unwrap<BookingPreview>(await axiosSecure.post("/shipments/preview", { orderId, overrides })),
+  // shipmentId: preview the retry of that failed shipment instead of a new booking
+  preview: async (orderId: string, overrides?: BookOverrides, shipmentId?: string | null) =>
+    unwrap<BookingPreview>(await axiosSecure.post(
+      "/shipments/preview",
+      shipmentId ? { orderId, shipmentId, overrides } : { orderId, overrides },
+    )),
   book: async (orderId: string, overrides?: BookOverrides) =>
     toBookResult(await axiosSecure.post("/shipments", { orderId, overrides })),
   retry: async (shipmentId: string, overrides?: BookOverrides) =>

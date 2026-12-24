@@ -107,8 +107,28 @@ const prepareBooking = async (orderId, overrides = {}, { attempt, ignoreFailed =
   return { order, ctx, provider, state, attempt: resolvedAttempt, reasons, eligible, input, codOriginal, mapped };
 };
 
-const previewBooking = async (orderId, overrides = {}) => {
-  const p = await prepareBooking(orderId, overrides);
+/**
+ * H2. With opts.shipmentId (a failed shipment of this order) it previews the retry of that
+ * shipment instead: the same prepareBooking call and stored invoice retry() uses, so the
+ * dashboard confirms exactly what a retry would send.
+ */
+const previewBooking = async (orderId, overrides = {}, { shipmentId = null } = {}) => {
+  let retryOf = null;
+  if (shipmentId) {
+    retryOf = await Shipment.findById(shipmentId).lean();
+    if (!retryOf || String(retryOf.order) !== String(orderId)) throw new customError("Shipment not found", 404);
+    if (retryOf.status !== "failed") throw notEligible(NOT_FAILED);
+  }
+  const p = await prepareBooking(
+    orderId,
+    overrides,
+    retryOf ? { attempt: retryOf.attempt, ignoreFailed: true } : {},
+  );
+  // Same rule as retry(): the stored invoice wins over an edited order invoice
+  if (retryOf && p.eligible && p.input.invoice !== retryOf.invoice) {
+    p.input = { ...p.input, invoice: retryOf.invoice };
+    p.mapped = toCreateOrderPayload(p.input);
+  }
   if (!p.eligible) {
     const cod = computeCodAmount({
       paymentMethod: p.order.paymentMethod,
@@ -119,7 +139,7 @@ const previewBooking = async (orderId, overrides = {}) => {
     return {
       eligible: false,
       reasons: p.reasons,
-      invoice: invoiceFor(p.order, p.attempt),
+      invoice: retryOf ? retryOf.invoice : invoiceFor(p.order, p.attempt),
       codAmount: cod.ok ? cod.codAmount : null,
       codOriginal: null,
       payload: null,

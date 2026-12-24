@@ -125,8 +125,8 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | PATCH | `/api/v1/courier/settings/:courier` | staff | courier-merchant:edit | — | courierSettingsController.saveCourierSettings (courierSettings.controller.js) | audit |
 | GET | `/api/v1/courier/settings/:courier` | staff | courier-merchant:view | — | courierSettingsController.getCourierSettings (courierSettings.controller.js) | — |
 | POST | `/api/v1/courier/settings/:courier/test` | staff | courier-merchant:edit | courierTestLimiter | courierSettingsController.testCourierSettings (courierSettings.controller.js) | — |
-| POST | `/api/v1/courier/steadfast-bulk-create-orders` | staff | courier-delivery:add | — | courierController.bulkSteadFastOrder (courier.controller.js) | — |
-| POST | `/api/v1/courier/steadfast-create-order` | staff | courier-delivery:add | — | courierController.createSteadFastOrder (courier.controller.js) | — |
+| POST | `/api/v1/courier/steadfast-bulk-create-orders` | staff | courier-delivery:add | proxySteadfastBulk | courierController.bulkSteadFastOrder (courier.controller.js) | — |
+| POST | `/api/v1/courier/steadfast-create-order` | staff | courier-delivery:add | proxySteadfastCreate | courierController.createSteadFastOrder (courier.controller.js) | — |
 | GET | `/api/v1/courier/zone/:cityId` | staff | courier-delivery:view | — | courierController.getPathaoZonesByCity (courier.controller.js) | — |
 
 ## api/courierReturn.api.js
@@ -566,12 +566,12 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
-| POST | `/api/v1/shipments` | staff | courier-delivery:add | validate(bookOneSchema), requireCourierV2 | shipmentController.book (shipment.controller.js) | audit |
+| POST | `/api/v1/shipments` | staff | courier-delivery:add | validate(bookOneSchema), requireCourierV2 | shipmentController.book (shipment.controller.js) | — |
 | GET | `/api/v1/shipments/:id` | staff | courier-delivery:view | validate(idParamSchema, "params"), requireCourierV2 | shipmentController.getOne (incompleteOrder.controller.js) | — |
 | GET | `/api/v1/shipments/:id/events` | staff | courier-delivery:view | validate(idParamSchema, "params"), requireCourierV2 | shipmentController.listEvents (shipment.controller.js) | — |
 | POST | `/api/v1/shipments/:id/retry` | staff | courier-delivery:add | validate(idParamSchema, "params"), validate(retrySchema), requireCourierV2 | shipmentController.retry (shipment.controller.js) | audit |
 | GET | `/api/v1/shipments/by-order/:orderId` | staff | order:view | validate(orderIdParamSchema, "params"), requireCourierV2 | shipmentController.listByOrder (shipment.controller.js) | — |
-| POST | `/api/v1/shipments/preview` | staff | courier-delivery:add | validate(previewSchema), requireCourierV2 | shipmentController.preview (shipment.controller.js) | — |
+| POST | `/api/v1/shipments/preview` | staff | courier-delivery:add | validate(previewSchema), requireCourierV2 | shipmentController.preview (shipment.controller.js) | audit |
 | GET | `/api/v1/shipments/ready` | staff | courier-delivery:view | validate(readyQuerySchema, "query"), requireCourierV2 | shipmentController.listReady (shipment.controller.js) | — |
 
 ## api/shop.api.js

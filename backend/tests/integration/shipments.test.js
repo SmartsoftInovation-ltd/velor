@@ -372,6 +372,19 @@ describe("/shipments routes (H1, H2, H3, H9, H10, H11, H13)", () => {
     expect(await shipmentsIn(inA)).toEqual([]);
   });
 
+  it("11b. H2 preview takes a failed shipmentId for a retry preview; a bad id is a 400", async () => {
+    const order = await newOrder();
+    const failed = await inA(() => Shipment.create({
+      order: order._id, provider: "steadfast", invoice: order.invoiceId, status: "failed", active: false,
+      recipient: { name: "Rahim Uddin", phone: "01712345678", address: "House 12, Road 5, Dhanmondi, Dhaka-1209" }, codAmount: 1060,
+    }));
+    const res = await asA().post("/shipments/preview").send({ orderId: String(order._id), shipmentId: String(failed._id) });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ eligible: true, payload: REQUEST_BODY });
+    const bad = await asA().post("/shipments/preview").send({ orderId: String(order._id), shipmentId: "nope" });
+    expect(bad.status).toBe(400);
+  });
+
   it("12. H1 ready: bookable orders without a shipment, cursor paging, limit capped", async () => {
     const booked = await newOrder();
     await bookOk(booked._id);
