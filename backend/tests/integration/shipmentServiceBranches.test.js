@@ -77,6 +77,7 @@ describe("shipment.service defaults and sparse inputs", () => {
     const out = await inA(() => service.bookOne(order._id, { actor: {} }));
     expect(out.outcome).toBe("unknown");
     const events = await inA(() => ShipmentEvent.find({ shipment: out.shipment._id }).lean());
+    expect(events.length).toBeGreaterThan(0);
     expect(events.every((e) => e.actor && e.actor.userId === null && e.actor.name === null)).toBe(true);
   });
 
@@ -152,6 +153,9 @@ describe("shipment.service defaults and sparse inputs", () => {
     const all = await inA(() => service.listReady());
     expect(all.items).toHaveLength(2);
     expect(all.nextCursor).toBeNull();
+    const codOf = (o) => all.items.find((i) => String(i.order._id) === String(o._id)).codAmount;
+    expect(codOf(second)).toBeNull();
+    expect(codOf(first)).toBe(1060);
     const page = await inA(() => service.listReady({ limit: 1 }));
     expect(String(page.items[0].order._id)).toBe(String(second._id));
     expect(page.nextCursor).toBe(String(second._id));
