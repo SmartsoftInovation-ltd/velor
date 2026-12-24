@@ -107,6 +107,10 @@ const SECTIONS = {
       apiKey: { type: "secret", required: true, ownerEditable: true },
       secretKey: { type: "secret", required: true, ownerEditable: true },
       webhookToken: { type: "secret" },
+      // W1/S4: the token before the last rotation stays valid for 48 h; both are platform-only (the
+      // seller rotates through POST /courier/settings/steadfast/webhook-token, never through PATCH)
+      webhookTokenPrevious: { type: "secret" },
+      webhookTokenRotatedAt: { type: "string" },
       // The seller edits the three booking defaults (note, delivery type, earliest bookable status);
       // the rollout flag and the safety switch stay with the platform; the seller also owns the automatic order status switch
       courierV2: { type: "boolean", default: false }, // ADR-009 rollout flag; /shipments answers 404 while off

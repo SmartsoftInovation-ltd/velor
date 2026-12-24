@@ -1395,6 +1395,25 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
+  "/courier/settings/{courier}/webhook-token":
+    post:
+      operationId: "post__courier_settings_courier_webhook_token"
+      tags: ["courier"]
+      summary: "Make a new webhook token and show it once; the previous token stays valid for 48 hours (courierV2 stores only)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-merchant:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "courier", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/courier/steadfast-bulk-create-orders":
     post:
       operationId: "post__courier_steadfast_bulk_create_orders"
@@ -2967,7 +2986,9 @@ paths:
     post:
       operationId: "post__hooks_steadfast_webhookKey_"
       tags: ["hooks"]
+      summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; others keep the Bearer-only handler). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key"
       security: []
+      x-rate-limit: ["steadfastHookLimiter"]
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "webhookKey", in: path, required: true, schema: { type: string } }
@@ -2979,6 +3000,9 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   "/invoice/buyreturn-invoice":
     post:
       operationId: "post__invoice_buyreturn_invoice"

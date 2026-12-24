@@ -143,6 +143,27 @@ async function recordSuccess(provider, { now = new Date() } = {}) {
   if (changed) await publishHealth(provider);
 }
 
+// A busy store gets many deliveries a minute; the dashboards only need the last minute.
+const WEBHOOK_DEBOUNCE_MS = 60000;
+
+/**
+ * Remembers that a webhook arrived (lastWebhookAt) and, when it passed Bearer and HMAC,
+ * that a signed one did (lastSignedWebhookAt). Debounced to one write per minute per
+ * field. Best effort: a failure is logged with fixed text and never changes the answer.
+ */
+async function recordWebhook(provider, { signed = false, now = new Date() } = {}) {
+  try {
+    const state = await CourierIntegrationState.findOne({ provider }).lean();
+    const fresh = (at) => at && new Date(at).getTime() > now.getTime() - WEBHOOK_DEBOUNCE_MS;
+    const $set = {};
+    if (!fresh(state?.lastWebhookAt)) $set.lastWebhookAt = now;
+    if (signed && !fresh(state?.lastSignedWebhookAt)) $set.lastSignedWebhookAt = now;
+    if (Object.keys($set).length) await write(provider, { $set });
+  } catch {
+    console.warn("[Courier:state] write failed");
+  }
+}
+
 // New keys deserve a clean slate: the old failure belonged to the old keys.
 async function resetForNewKeys(provider) {
   await write(provider, {
@@ -193,6 +214,8 @@ module.exports = {
   assertCanCall,
   recordAccountEvent,
   recordSuccess,
+  WEBHOOK_DEBOUNCE_MS,
+  recordWebhook,
   resetForNewKeys,
   accountEventHandler,
   toHealth,

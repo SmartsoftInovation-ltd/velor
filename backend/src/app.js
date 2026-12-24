@@ -82,6 +82,9 @@ const limiter = rateLimit({
 });
 app.use(limiter);
 
+// Steadfast's signed webhook: the HMAC covers the exact bytes, so this path alone gets the raw
+// body (capped at 64 KB). body-parser marks the request as parsed, so express.json skips it.
+app.use(`${process.env.BASE_URL || "/api/v1"}/hooks/steadfast`, express.raw({ type: () => true, limit: "64kb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static("public"));

@@ -227,6 +227,19 @@ const domainVerifyLimiter = rateLimit({
   handler: tooMany("Too many verification attempts. DNS changes take a few minutes to propagate."),
 });
 
+// Steadfast's webhook, per store key: far above any real delivery rate, low enough that a
+// guessed key cannot be used to flood the event collection. Counts every request, signed or not.
+const steadfastHookLimiter = rateLimit({
+  store: newStore(),
+  windowMs: 60 * 1000,
+  limit: Number(process.env.COURIER_WEBHOOK_RATE_PER_MIN) || 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: statusCodes.TOO_MANY_REQUESTS,
+  keyGenerator: (req) => `steadfast:${req.params.webhookKey}`,
+  handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
+});
+
 const resetRateLimitCounters = () => stores.forEach((store) => store.resetAll());
 
 // Product search is public (the storefront calls it without a token), so it
@@ -361,6 +374,7 @@ module.exports = {
   reportLimiter,
   dashboardLimiter,
   courierTestLimiter,
+  steadfastHookLimiter,
   domainVerifyLimiter,
   platformLoginLimiter,
   platformOtpLimiter,

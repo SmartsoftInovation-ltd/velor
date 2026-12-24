@@ -211,6 +211,8 @@ const OVERRIDES = {
   "GET /courier/settings/{courier}": { tag: "courier", summary: "The store's courier connection: schema, masked values, health, capabilities" },
   "PATCH /courier/settings/{courier}": { tag: "courier", summary: "Save the store's courier keys (a new key resets the health)", body: "{ type: object, properties: { enabled: { type: boolean }, apiKey: { type: string }, secretKey: { type: string } } }" },
   "POST /courier/settings/{courier}/test": { tag: "courier", summary: "Test the saved keys through the Steadfast client (a paused key is not sent)" },
+  "POST /courier/settings/{courier}/webhook-token": { tag: "courier", summary: "Make a new webhook token and show it once; the previous token stays valid for 48 hours (courierV2 stores only)" },
+  "POST /hooks/steadfast/{webhookKey}": { tag: "hooks", summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; others keep the Bearer-only handler). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key", successResponses: [], extraResponses: ["413", "503"] },
   // Courier (Sprint 2): booking and read routes, behind the courierV2 rollout flag
   "GET /shipments/ready": { tag: "shipments", summary: "Orders that can be booked with Steadfast, with the reason a row can't (cursor)", query: [
     '{ name: "cursor", in: query, required: false, schema: { type: string } }',

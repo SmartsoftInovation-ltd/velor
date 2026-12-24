@@ -154,7 +154,46 @@ const enqueueTracking = async (shipment, { now = () => new Date() } = {}) => {
   }
 };
 
+// One processing job per stored webhook event. No ":" (BullMQ rejects it).
+const webhookJobId = (eventId) => `webhook-${eventId}`;
+
+const WEBHOOK_ATTEMPTS = 3;
+const WEBHOOK_BACKOFF = { type: "exponential", delay: 30000 };
+
+/**
+ * Queues the processing of one stored webhook event (Task 6 consumes it). The receiver answers
+ * Steadfast within its 5 s, so the add is raced against timeoutMs. Never throws: false means the
+ * event is stored but not queued, and the unprocessed-event sweeper picks it up. This does not
+ * enqueue a shipment sync, so a webhook cannot revive a shipment whose polling has stopped.
+ */
+const enqueueWebhook = async (event, { timeoutMs = 1500 } = {}) => {
+  const tenantId = event?.tenantId || getTenantId();
+  let timer;
+  try {
+    const run = async () => courierQueue.add(
+      "webhook",
+      { eventId: String(event._id) },
+      { jobId: webhookJobId(event._id), attempts: WEBHOOK_ATTEMPTS, backoff: WEBHOOK_BACKOFF },
+    );
+    const adding = tenantId ? runForTenant(tenantId, run) : run();
+    adding.catch(() => {}); // a late rejection after the timeout must not go unhandled
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
+    });
+    await Promise.race([adding, timeout]);
+    return true;
+  } catch (_) {
+    console.warn("[Courier:webhook] enqueue failed or timed out");
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 module.exports = {
+  webhookJobId,
+  enqueueWebhook,
+  WEBHOOK_ATTEMPTS,
   SYNC_CLAIM_MS,
   syncJobId,
   enqueueSync,

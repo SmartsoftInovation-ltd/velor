@@ -5,6 +5,7 @@ const { authGuard } = require("../../middleware/authMiddleware");
 const { authorize } = require("../../middleware/checkPermission.middleware");
 const courierSettingsController = require("../../controller/courierSettings.controller");
 const { courierTestLimiter } = require("../../middleware/rateLimit.middleware");
+const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const { proxySteadfastCreate, proxySteadfastBulk } = require("../../middleware/courierLegacyProxy.middleware");
 
 // Pathao Routes
@@ -64,6 +65,13 @@ _.route("/settings/:courier/test").post(
   authorize("courier-merchant", "edit"),
   courierTestLimiter,
   courierSettingsController.testCourierSettings,
+);
+// Makes a new webhook token and shows it once (the old one stays valid for 48 h)
+_.route("/settings/:courier/webhook-token").post(
+  authGuard,
+  authorize("courier-merchant", "edit"),
+  requireCourierV2,
+  courierSettingsController.rotateWebhookToken,
 );
 
 module.exports = _;

@@ -10,6 +10,9 @@ const { runSettingsTest } = require("../settings/testers");
 const { logAudit } = require("../service/audit.service");
 const integrationState = require("../service/couriers/courierIntegrationState.service");
 const { createPauseStore } = require("../service/couriers/courierPauseStore");
+const crypto = require("crypto");
+const Tenant = require("../models/platform/tenant.model");
+const { PREVIOUS_TOKEN_GRACE_MS } = require("../service/couriers/providers/steadfast/steadfastWebhook");
 const { getProvider } = require("../service/couriers/providers");
 
 // A seller connects their own courier account from Courier Settings. Only the
@@ -35,11 +38,12 @@ const schemaFor = (courier) => {
   return { ...section, fields: section.fields.filter((field) => allowed.includes(field.name)) };
 };
 
-const viewOf = async (courier) => {
+const viewOf = async (courier, req) => {
   const tenantId = getTenantId();
-  const [masked, features] = await Promise.all([
+  const [masked, features, tenant] = await Promise.all([
     settings.getMaskedSettings(tenantId),
     settings.getFeatures(tenantId),
+    Tenant.findById(tenantId).select("webhookKey").lean(),
   ]);
   const allowed = ownerFields(courier);
   const values = Object.fromEntries(Object.entries(masked[courier]).filter(([name]) => allowed.includes(name)));
@@ -53,13 +57,16 @@ const viewOf = async (courier) => {
     }),
     capabilities: getProvider(courier).capabilities(),
     editable: allowed,
+    // The URL to paste into Steadfast, and whether a token is set (never the token itself)
+    webhookUrl: tenant ? settings.getWebhookUrls(tenant, `${req.protocol}://${req.get("host")}`)[courier] ?? null : null,
+    webhookToken: masked[courier].webhookToken ?? { isSet: false, last4: "", updatedAt: null },
   };
 };
 
 // @desc  The store's courier connection: form schema, masked values, status
 exports.getCourierSettings = asynchandeler(async (req, res) => {
   const courier = sectionOr404(req.params.courier);
-  return apiResponse.sendSuccess(res, statusCodes.OK, "Courier settings", await viewOf(courier));
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Courier settings", await viewOf(courier, req));
 });
 
 // @desc  Save the store's courier keys. Secrets are never sent back.
@@ -88,7 +95,7 @@ exports.saveCourierSettings = asynchandeler(async (req, res) => {
     });
   }
 
-  return apiResponse.sendSuccess(res, statusCodes.OK, "Courier settings saved", await viewOf(courier));
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Courier settings saved", await viewOf(courier, req));
 });
 
 // @desc  Test the saved keys against the courier (Steadfast: read the balance)
@@ -98,4 +105,37 @@ exports.testCourierSettings = asynchandeler(async (req, res) => {
   const result = await runSettingsTest(courier, values, { onAccountEvent: integrationState.accountEventHandler(courier) });
   if (result.ok) await integrationState.recordSuccess(courier);
   return apiResponse.sendSuccess(res, statusCodes.OK, result.ok ? "Connection OK" : "Connection failed", result);
+});
+
+// @desc  Make a new webhook token. It is shown once, in this answer; the old one keeps working for 48 h.
+exports.rotateWebhookToken = asynchandeler(async (req, res) => {
+  const courier = sectionOr404(req.params.courier);
+  const tenantId = getTenantId();
+  const current = (await settings.getSettings(tenantId))[courier];
+  const previous = current.webhookToken || null;
+
+  const token = crypto.randomBytes(32).toString("base64url");
+  const rotatedAt = new Date();
+  await settings.updateSection(
+    tenantId,
+    courier,
+    { webhookToken: token, webhookTokenPrevious: previous, webhookTokenRotatedAt: rotatedAt.toISOString() },
+    { allowedFields: ["webhookToken", "webhookTokenPrevious", "webhookTokenRotatedAt"], updatedBy: req.user?._id || null },
+  );
+
+  // Field names only: the audit log must never hold a token
+  logAudit({
+    req,
+    action: "UPDATE",
+    entityType: "courier-settings",
+    entityId: tenantId,
+    entityLabel: courier,
+    before: { changed: [] },
+    after: { changed: [`${courier}.webhookToken`] },
+  });
+
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Webhook token created", {
+    token,
+    previousValidUntil: previous ? new Date(rotatedAt.getTime() + PREVIOUS_TOKEN_GRACE_MS).toISOString() : null,
+  });
 });
