@@ -11,6 +11,8 @@ const ShipmentEvent = require("../../src/models/shipmentEvent.model");
 const CourierIntegrationState = require("../../src/models/courierIntegrationState.model");
 const service = require("../../src/service/couriers/shipment.service");
 const integrationState = require("../../src/service/couriers/courierIntegrationState.service");
+const CourierApiLog = require("../../src/models/courierApiLog.model");
+const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
 
 const ORIGIN = new URL(TEST_BASE_URL).origin;
 const CREATE = "/api/v1/create_order";
@@ -196,6 +198,39 @@ describe("shipment.service reconcile and retry", () => {
     expect(s).toMatchObject({ status: "failed", active: false });
     expect(s.error.code).toBe("COURIER_VALIDATION_FAILED");
     expect(s.reconcile.lastResult).toBe("failed");
+  });
+
+  describe("2d. not found while booking writes are blocked: no create_order, no try spent (C4)", () => {
+    const expectBlocked = async (shipment) => {
+      nock(ORIGIN).get(STATUS).reply(404, { message: "Not found" });
+      const create = nock(ORIGIN).post(CREATE).reply(...reply("create_order.success"));
+      const out = await reconcile(shipment._id);
+      expect(out.result).toBe("undetermined");
+      expect(create.isDone()).toBe(false);
+      const s = await load(shipment._id);
+      expect(s).toMatchObject({ status: "unknown_booking", active: true, consignmentId: null, reconcile: { tries: 0 } });
+      expect(s.error).toEqual(shipment.error);
+      expect(await inA(() => CourierApiLog.countDocuments({ operation: "create_order" }))).toBe(1);
+    };
+
+    it("COURIER_STEADFAST_ENABLED=false", async () => {
+      const { shipment } = await unknownBooking();
+      process.env.COURIER_STEADFAST_ENABLED = "false";
+      await expectBlocked(shipment);
+    });
+
+    it("bookingEnabled:false", async () => {
+      const { shipment } = await unknownBooking();
+      await settings.updateSection(A._id, "steadfast", { bookingEnabled: false });
+      settings.clearSettingsCache();
+      await expectBlocked(shipment);
+    });
+
+    it("a provider suspension", async () => {
+      const { shipment } = await unknownBooking();
+      await createPauseStore().setProviderSuspension("steadfast", { message: "Paused", at: new Date() });
+      await expectBlocked(shipment);
+    });
   });
 
   it("3. undetermined: a 503 lookup leaves the shipment unknown_booking and counts one try", async () => {

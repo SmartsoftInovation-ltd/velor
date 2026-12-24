@@ -11,6 +11,7 @@ const { getCourierContext } = require("../../integrations/config");
 const { getProvider } = require("./providers");
 const integrationState = require("./courierIntegrationState.service");
 const { createCallRecorder } = require("./courierApiLog.service");
+const { createPauseStore } = require("./courierPauseStore");
 const {
   INTERNAL_ERROR_CODES, shipmentExists, notEligible, validationFailed, courierDisabled, withShipment,
 } = require("./courierErrors");
@@ -321,11 +322,19 @@ const conflictingShipment = async (orderId, invoice) => {
 const codOverrideFor = (codOriginal, overrides, actor) =>
   (codOriginal != null ? { original: codOriginal, reason: overrides.codReason.trim(), by: actor?.id ?? null } : null);
 
+// The kill switches for every create_order this service sends (booking, retry, reconcile).
+const bookingSwitchedOff = (ctx) => process.env.COURIER_STEADFAST_ENABLED === "false" || !ctx.options.bookingEnabled;
+
 // Kill switches, then the store's health: a stop here leaves every Shipment untouched.
 const assertCanBook = async (ctx) => {
-  if (process.env.COURIER_STEADFAST_ENABLED === "false" || !ctx.options.bookingEnabled) throw courierDisabled();
+  if (bookingSwitchedOff(ctx)) throw courierDisabled();
   await integrationState.assertCanCall(PROVIDER);
 };
+
+// Reconcile's re-send is a booking write, so it honours the same switches plus the
+// provider suspension the client checks on every write (it would throw before HTTP).
+const resendBlocked = async (ctx) =>
+  bookingSwitchedOff(ctx) || (await createPauseStore().getProviderSuspension(PROVIDER)) !== null;
 
 /**
  * Books one order (data-flow section 1). Every pre-flight stop happens before the lock and
@@ -431,7 +440,18 @@ const reconcile = async (shipmentId, { now = () => new Date() } = {}) => {
       serviceAlert: null,
     }, opts);
     result = "adopted";
+  } else if (found.found === false && (await resendBlocked(ctx))) {
+    // Not found, but booking writes are off: send nothing and hand the try back, so a
+    // switched-off store never exhausts its reconciles. The next run asks again.
+    const s = await Shipment.findOneAndUpdate(
+      { _id: claimed._id },
+      { $inc: { "reconcile.tries": -1 }, $set: { "reconcile.lastResult": "undetermined" } },
+      { new: true },
+    ).lean();
+    return { result: "undetermined", shipment: s };
   } else if (found.found === false) {
+    // Two concurrent "not found" answers can both re-send; Steadfast's per-account invoice
+    // uniqueness is the backstop (the second gets a duplicate, stays unknown, and is adopted next run).
     try {
       const settled = await sendAndSettle(claimed, inputFromSnapshot(claimed), ctx, opts);
       shipment = settled.shipment;
