@@ -1,6 +1,7 @@
 const Tenant = require("../models/platform/tenant.model");
 const { getTenantId, isPlatform } = require("../tenancy/context");
 const settings = require("../settings/settings.service");
+const { customError } = require("../lib/CustomError");
 
 // Resolves third-party configuration for the current request.
 //
@@ -151,6 +152,35 @@ const getCourierConfig = async (provider) => {
   throw new Error(`Unknown courier provider: ${provider}`);
 };
 
+// Native courier context for the shipment service (CourierProvider ctx + booking
+// options). Unlike getCourierConfig it has no null fallback: booking always needs
+// a store, so a missing tenant is a TenancyError.
+const getCourierContext = async (provider) => {
+  const tenant = await requireTenant("Courier");
+
+  if (provider !== "steadfast") {
+    throw new customError(`Unknown courier provider: ${provider}`, 422, "COURIER_UNKNOWN_PROVIDER");
+  }
+
+  await requireConfigured(tenant.tenantId, "couriers.steadfast", "COURIER_NOT_CONFIGURED", "steadfast courier");
+
+  const s = tenant.values.steadfast;
+  return {
+    tenantId: tenant.tenantId,
+    provider: "steadfast",
+    baseUrl: s.baseUrl,
+    credentials: { apiKey: s.apiKey, secretKey: s.secretKey },
+    options: {
+      courierV2: s.courierV2 === true,
+      bookingEnabled: s.bookingEnabled !== false,
+      defaultNote: s.defaultNote || null,
+      defaultDeliveryType: s.defaultDeliveryType,
+      bookableFrom: s.bookableFrom,
+      autoUpdateOrderStatus: s.autoUpdateOrderStatus === true,
+    },
+  };
+};
+
 const getCloudinaryConfig = async () => {
   const tenant = await requireTenant("Image storage (Cloudinary)");
   await requireConfigured(tenant.tenantId, "cloudinary", "CLOUDINARY_NOT_CONFIGURED", "Image storage (Cloudinary)");
@@ -165,5 +195,6 @@ module.exports = {
   getMailConfig,
   getSslCommerzConfig,
   getCourierConfig,
+  getCourierContext,
   getCloudinaryConfig,
 };

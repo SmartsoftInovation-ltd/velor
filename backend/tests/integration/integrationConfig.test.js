@@ -139,6 +139,45 @@ describe("integrations/config", () => {
       await expect(inTenant(() => config.getCourierConfig("steadfast"))).rejects.toMatchObject({ code: "COURIER_NOT_CONFIGURED" });
     });
 
+    describe("getCourierContext", () => {
+      const SF = { enabled: true, baseUrl: "https://portal.packzy.com/api/v1", apiKey: "sfkey", secretKey: "sfsec" };
+
+      it("returns the native shape with the default options", async () => {
+        await service.updateSection(T, "steadfast", SF);
+        const tenantId = await inTenant(async () => require("../../src/tenancy/context").getTenantId());
+        await expect(inTenant(() => config.getCourierContext("steadfast"))).resolves.toEqual({
+          tenantId, provider: "steadfast", baseUrl: "https://portal.packzy.com/api/v1",
+          credentials: { apiKey: "sfkey", secretKey: "sfsec" },
+          options: { courierV2: false, bookingEnabled: true, defaultNote: null, defaultDeliveryType: "home", bookableFrom: "confirmed", autoUpdateOrderStatus: false },
+        });
+      });
+
+      it("reflects every platform-set option and never leaks a secret into options", async () => {
+        await service.updateSection(T, "steadfast", SF);
+        await service.updateSection(T, "steadfast", {
+          courierV2: true, bookingEnabled: false, defaultNote: "Fragile", defaultDeliveryType: "hub", bookableFrom: "packaging",
+        }, { allowReadOnly: true });
+        const ctx = await inTenant(() => config.getCourierContext("steadfast"));
+        expect(ctx.options).toEqual({
+          courierV2: true, bookingEnabled: false, defaultNote: "Fragile", defaultDeliveryType: "hub", bookableFrom: "packaging", autoUpdateOrderStatus: false,
+        });
+        expect(JSON.stringify(ctx.options)).not.toMatch(/sfkey|sfsec/);
+      });
+
+      it("rejects when disabled, outside a tenant, or for an unknown provider", async () => {
+        await service.updateSection(T, "steadfast", { ...SF, enabled: false });
+        await expect(inTenant(() => config.getCourierContext("steadfast"))).rejects.toMatchObject({ code: "COURIER_NOT_CONFIGURED", statusCode: 422 });
+        await expect(config.getCourierContext("steadfast")).rejects.toMatchObject({ name: "TenancyError" });
+        await expect(inTenant(() => config.getCourierContext("dhl"))).rejects.toMatchObject({ code: "COURIER_UNKNOWN_PROVIDER", statusCode: 422 });
+      });
+
+      it("refuses a bad defaultNote or delivery type", async () => {
+        await expect(service.updateSection(T, "steadfast", { defaultNote: "x".repeat(201) }, { allowReadOnly: true })).rejects.toMatchObject({ statusCode: 400 });
+        await expect(service.updateSection(T, "steadfast", { defaultNote: "a\nb" }, { allowReadOnly: true })).rejects.toMatchObject({ statusCode: 400 });
+        await expect(service.updateSection(T, "steadfast", { defaultDeliveryType: "express" }, { allowReadOnly: true })).rejects.toMatchObject({ statusCode: 400 });
+      });
+    });
+
     it("getMailConfig: sends through the store's own SMTP, falls back to the SMTP user as sender, disabled throws", async () => {
       await service.updateSection(T, "email", {
         mode: "smtp", fromName: "Pizza Shop", smtpHost: "smtp.pizza.test", smtpPort: 465,

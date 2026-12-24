@@ -60,6 +60,10 @@ describe("courier settings (/courier/settings/:courier)", () => {
   it("refuses the fields that stay with the platform", async () => {
     await as().patch("/courier/settings/steadfast").send({ baseUrl: "https://evil.example/api" }).expect(403);
     await as().patch("/courier/settings/steadfast").send({ webhookToken: "mine" }).expect(403);
+    // Booking defaults, the safety switch and the rollout flag are platform-only
+    await as().patch("/courier/settings/steadfast").send({ courierV2: true }).expect(403);
+    await as().patch("/courier/settings/steadfast").send({ bookingEnabled: false }).expect(403);
+    await as().patch("/courier/settings/steadfast").send({ defaultNote: "x" }).expect(403);
   });
 
   it("cannot be turned on without both keys", async () => {
