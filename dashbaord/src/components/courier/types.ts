@@ -59,8 +59,14 @@ export type CourierTestResult = { ok: true; detail: { current_balance: number | 
   | { ok: false; error: string; reason?: "AUTH_FAILED" | "RESTRICTED" | "RATE_LIMITED" | "UNREACHABLE"; retryAt?: string };
 export type CourierSettingsView = { schema: SectionSchema; values: SectionValues; connected: boolean; health: CourierHealth;
   capabilities: CourierCapabilities; editable: string[];
-  /** The address to paste into Steadfast */
-  webhookUrl: string; webhookToken: { isSet: boolean; last4: string | null } };
+  /** The address to paste into Steadfast; null when the store has no webhook key yet */
+  webhookUrl: string | null;
+  /** Masked: whether a token is set and its last four characters ("" when none); never the token */
+  webhookToken: { isSet: boolean; last4: string; updatedAt: string | null } };
+/** P1: one store's courier health as the Platform Console reads it */
+export type PlatformCourierHealth = { health: CourierHealth;
+  webhook: { lastWebhookAt: string | null; lastSignedWebhookAt: string | null; rejected24h: number };
+  counts: { active: number; attention: number; unknownBooking: number }; lastPollAt: string | null; courierV2: boolean; enabled: boolean };
 export type ShipmentUpdatedEvent = { shipmentId: string; orderId: string; status: ShipmentStatus; providerStatus: string | null; trackingCode: string | null };
 export type IntegrationStatusEvent = { provider: "steadfast" }
   & Pick<CourierHealth, "authStatus" | "pausedUntil" | "pauseReason" | "providerSuspended"> & Partial<Pick<CourierHealth, "alerts">>;

@@ -11,6 +11,7 @@ import { taka } from "../tables/OrderTable/orderMeta";
 import { courierApi, courierErrorOf } from "./api";
 import BookingDefaultsCard, { BOOKING_DEFAULT_FIELDS } from "./BookingDefaultsCard";
 import { ck } from "./queryKeys";
+import WebhookPanel from "./WebhookPanel";
 import { PILL, TONE_CLASSES, type Tone } from "./shipmentMeta";
 import type { CourierHealth, CourierSettingsView, CourierTestResult } from "./types";
 
@@ -126,6 +127,8 @@ const SteadfastSettings = ({ showV2Cards = false }: Props) => {
 
   const saveConnection = async (patch: Record<string, unknown>) => {
     queryClient.setQueryData(ck.settings(), await courierApi.saveSettings(patch));
+    // New keys reset the server's health; the banner reads this other cache
+    queryClient.invalidateQueries({ queryKey: ck.health() });
     setVersion((v) => v + 1);
     toast.success("Steadfast settings saved");
     // Booking pages are gated on the store's connected couriers
@@ -147,6 +150,7 @@ const SteadfastSettings = ({ showV2Cards = false }: Props) => {
     } finally {
       // The test updates authStatus, lastSuccessAt and the lock-out on the server
       queryClient.invalidateQueries({ queryKey: ck.settings() });
+      queryClient.invalidateQueries({ queryKey: ck.health() });
     }
   };
 
@@ -212,7 +216,15 @@ const SteadfastSettings = ({ showV2Cards = false }: Props) => {
       </aside>
       <div className="space-y-6 lg:col-start-1 lg:row-start-1">
         {connectionCard}
-        {defaultsEditable && <BookingDefaultsCard values={data.values} canEdit={canEdit} onSave={saveDefaults} />}
+        {defaultsEditable && (
+          <BookingDefaultsCard
+            values={data.values}
+            canEdit={canEdit}
+            onSave={saveDefaults}
+            showAutoStatus={data.editable?.includes("autoUpdateOrderStatus")}
+          />
+        )}
+        <WebhookPanel view={data} canEdit={canEdit} />
       </div>
     </div>
   );

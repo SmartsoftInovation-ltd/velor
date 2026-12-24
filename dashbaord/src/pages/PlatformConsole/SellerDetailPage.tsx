@@ -27,6 +27,7 @@ import type {
   SectionSchema,
   SectionValues,
 } from "../Settings/StoreSettings/types";
+import CourierHealthCard from "./CourierHealthCard";
 import OwnerPasswordCard from "./OwnerPasswordCard";
 import SellerBillingCard from "./SellerBillingCard";
 import SellerColorTab from "./SellerColorTab";
@@ -359,6 +360,7 @@ const IntegrationsTab = ({ tenantId }: { tenantId: string }) => {
         }}
         onTest={(section) => settingsApi.test(tenantId, section.path)}
       />
+      <CourierHealthCard tenantId={tenantId} />
     </div>
   );
 };

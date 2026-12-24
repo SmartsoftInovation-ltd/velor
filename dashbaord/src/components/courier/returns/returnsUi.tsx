@@ -27,6 +27,10 @@ type Props = {
   restoreFocus?: () => HTMLElement | null;
   /** Changes when the content swaps to another view; focus moves back to the heading so it stays inside the dialog */
   view?: string;
+  /** A phone gets a bottom sheet instead of a centred dialog (long, scrollable content) */
+  sheet?: boolean;
+  /** Room for code or tables */
+  wide?: boolean;
 };
 
 /**
@@ -34,7 +38,7 @@ type Props = {
  * and gives focus back to the button that opened it. Opened from inside the shipment panel, it
  * stacks on top of it, and Escape closes only this one.
  */
-export default function ReturnsModal({ title, onClose, children, restoreFocus, view }: Props) {
+export default function ReturnsModal({ title, onClose, children, restoreFocus, view, sheet = false, wide = false }: Props) {
   const titleId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
@@ -51,7 +55,7 @@ export default function ReturnsModal({ title, onClose, children, restoreFocus, v
   }, []);
 
   return (
-    <Modal isOpen onClose={onClose} ariaLabelledBy={titleId} mobileVariant="centered" className="max-w-lg">
+    <Modal isOpen onClose={onClose} ariaLabelledBy={titleId} mobileVariant={sheet ? "sheet" : "centered"} className={wide ? "max-w-2xl" : "max-w-lg"}>
       <Body titleId={titleId} title={title} rootRef={rootRef} titleRef={titleRef} view={view}>{children}</Body>
     </Modal>
   );

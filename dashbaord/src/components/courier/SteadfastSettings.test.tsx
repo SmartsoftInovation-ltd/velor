@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import toast from "react-hot-toast";
@@ -37,10 +37,10 @@ const schema = {
     { name: "bookableFrom", type: "enum", required: false, values: ["confirmed", "packaging", "courier_pending"], default: "confirmed" },
   ],
 };
-const editable = ["enabled", "apiKey", "secretKey", "defaultNote", "defaultDeliveryType", "bookableFrom"];
+const editable = ["enabled", "apiKey", "secretKey", "defaultNote", "defaultDeliveryType", "bookableFrom", "autoUpdateOrderStatus"];
 const unset = { isSet: false, last4: "", updatedAt: null };
 const keys = { apiKey: { isSet: true, last4: "0001" }, secretKey: { isSet: true, last4: "0002" } };
-const defaults = { defaultNote: "", defaultDeliveryType: "home", bookableFrom: "confirmed" };
+const defaults = { defaultNote: "", defaultDeliveryType: "home", bookableFrom: "confirmed", autoUpdateOrderStatus: false };
 const okHealth = {
   authStatus: "ok", lastSuccessAt: null, lastWebhookAt: null, lastSignedWebhookAt: null,
   pausedUntil: null, pauseReason: null, providerSuspended: null,
@@ -54,6 +54,8 @@ const settingsView = ({ connected = true, values = {}, health = {} }: Over = {})
   health: { ...okHealth, ...health },
   capabilities: {},
   editable,
+  webhookUrl: "https://api.shop.test/hooks/steadfast/K1",
+  webhookToken: { isSet: true, last4: "Qx8P", updatedAt: null },
 });
 const res = (data: unknown) => ({ data: { data } });
 const view = (connected: boolean, values: Record<string, unknown>) => res(settingsView({ connected, values, health: { authStatus: "unknown" } }));
@@ -383,5 +385,59 @@ describe("SteadfastSettings", () => {
     expect(await screen.findByText("Could not load the Steadfast settings.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /try again/i }));
     expect(await screen.findByRole("switch", { name: /enable steadfast/i })).toBeInTheDocument();
+  });
+
+  // Task 17 case 9: the auto-status switch
+  it("shows the auto-status switch off by default with its mapping, and saves it alone", async () => {
+    get.mockResolvedValue(res(settingsView()));
+    patch.mockResolvedValue(res(settingsView({ values: { autoUpdateOrderStatus: true } })));
+    setupV2();
+    const toggle = await screen.findByRole("switch", { name: "Update order status from Steadfast" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText(/Booked → With Courier · In transit → Shipped · Delivered \/ partly delivered → Delivered/)).toBeInTheDocument();
+    expect(screen.getByText(/Never cancels an order or changes one your staff changed/)).toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(patch).toHaveBeenCalledWith("/courier/settings/steadfast", { autoUpdateOrderStatus: true });
+    expect(await screen.findByRole("switch", { name: "Update order status from Steadfast" })).toHaveAttribute("aria-checked", "true");
+    // it does not make the booking defaults form dirty
+    expect(screen.getByRole("button", { name: /save defaults/i })).toBeDisabled();
+  });
+
+  it("disables the auto-status switch without edit permission", async () => {
+    perms.canEdit = false;
+    get.mockResolvedValue(res(settingsView()));
+    setupV2();
+    expect(await screen.findByRole("switch", { name: "Update order status from Steadfast" })).toBeDisabled();
+  });
+
+  it("shows a failed auto-status save as an alert and leaves the switch as it was", async () => {
+    get.mockResolvedValue(res(settingsView()));
+    patch.mockRejectedValue({ response: { status: 500, data: { message: "Server down" } } });
+    setupV2();
+    await userEvent.click(await screen.findByRole("switch", { name: "Update order status from Steadfast" }));
+    expect(await screen.findByText("Server down")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Update order status from Steadfast" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  // Task 17 carry-in: the banner reads ck.health(), so a save or a test must refresh it
+  it("invalidates the health cache after saving keys and after a test", async () => {
+    get.mockResolvedValue(res(settingsView()));
+    patch.mockResolvedValue(res(settingsView()));
+    post.mockResolvedValue(res({ ok: true, detail: { current_balance: 10 } }));
+    const { client } = setupV2();
+    const spy = vi.spyOn(client, "invalidateQueries");
+    await userEvent.click(await screen.findByRole("switch", { name: /enable steadfast/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ck.health() }));
+    spy.mockClear();
+    await userEvent.click(screen.getByRole("button", { name: /test connection/i }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ck.health() }));
+  });
+
+  it("renders the webhook panel on the settings page", async () => {
+    get.mockResolvedValue(res(settingsView()));
+    setupV2();
+    expect(await screen.findByText("Set (…Qx8P)")).toBeInTheDocument();
+    expect(screen.getByText("https://api.shop.test/hooks/steadfast/K1")).toBeInTheDocument();
   });
 });

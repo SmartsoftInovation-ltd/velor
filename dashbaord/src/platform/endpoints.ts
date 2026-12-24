@@ -1,4 +1,5 @@
 import { platformApi as api } from "./api";
+import type { ApiLog, LogsQuery, Paged, PlatformCourierHealth, WebhookLog } from "../components/courier/types";
 import type {
   AuditEntry,
   BillingCycle,
@@ -196,4 +197,11 @@ export const usersApi = {
   update: (id: string, body: Partial<{ name: string; phone: string; password: string; role: PlatformUser["role"]; isActive: boolean }>) =>
     data<PlatformUser>(api.patch(`/users/${id}`, body)),
   remove: (id: string) => data<{ _id: string }>(api.delete(`/users/${id}`)),
+};
+
+// P1 / P2: one seller's Steadfast health and integration logs (the platform token, never the store's)
+export const tenantCourierApi = {
+  health: (tenantId: string) => data<PlatformCourierHealth>(api.get(`/tenants/${tenantId}/courier/health`)),
+  logs: (tenantId: string, params: LogsQuery) =>
+    data<Paged<ApiLog | WebhookLog>>(api.get(`/tenants/${tenantId}/courier/logs`, { params })),
 };

@@ -36,13 +36,64 @@ interface Props {
   values: SectionValues;
   canEdit: boolean;
   onSave: (patch: Record<string, unknown>) => Promise<void>;
+  /** The server lets this seller edit the auto-status flag (its own field, not part of the defaults form) */
+  showAutoStatus?: boolean;
 }
+
+export const AUTO_STATUS_MAPPING = "Booked → With Courier · In transit → Shipped · Delivered / partly delivered → Delivered. Never cancels an order or changes one your staff changed.";
+
+/**
+ * Q3: copy Steadfast's progress onto the order. Off until the seller turns it on, and saved the
+ * moment it is switched, on its own, so it never rides along with the defaults form.
+ */
+const AutoStatusSwitch = ({ checked, canEdit, onSave }: { checked: boolean; canEdit: boolean; onSave: Props["onSave"] }) => {
+  const uid = useId();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const toggle = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      await onSave({ autoUpdateOrderStatus: !checked });
+    } catch (err) {
+      setError(courierErrorOf(err).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="space-y-2 border-t border-gray-100 pt-6 dark:border-gray-800">
+      <div className="flex items-center justify-between gap-4">
+        <label htmlFor={`${uid}-auto`} className="text-sm font-medium text-gray-700 dark:text-gray-300">Update order status from Steadfast</label>
+        <button
+          id={`${uid}-auto`}
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-describedby={`${uid}-auto-help`}
+          disabled={!canEdit || saving}
+          onClick={toggle}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-accent-500/30 disabled:cursor-not-allowed disabled:opacity-60 ${checked ? "bg-accent-500" : "bg-gray-200 dark:bg-white/10"}`}
+        >
+          <span aria-hidden className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition ${checked ? "translate-x-5" : ""}`} />
+        </button>
+      </div>
+      <p id={`${uid}-auto-help`} className="text-xs text-gray-500 dark:text-gray-400">{AUTO_STATUS_MAPPING}</p>
+      {error && (
+        <p role="alert" className="flex items-start gap-2 text-sm text-error-700 dark:text-error-400">
+          <FiAlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
+          {error}
+        </p>
+      )}
+    </div>
+  );
+};
 
 /**
  * What every new Steadfast booking starts with. Only changed fields are sent,
  * so saving the note never rewrites a delivery type someone else just changed.
  */
-const BookingDefaultsCard = ({ values, canEdit, onSave }: Props) => {
+const BookingDefaultsCard = ({ values, canEdit, onSave, showAutoStatus = false }: Props) => {
   const saved = useMemo(() => toDraft(values), [values]);
   // Only the fields the seller touched; every other field follows the saved
   // values, so a refetch or socket push of another admin's change shows up
@@ -183,6 +234,8 @@ const BookingDefaultsCard = ({ values, canEdit, onSave }: Props) => {
             {error}
           </div>
         )}
+
+        {showAutoStatus && <AutoStatusSwitch checked={values.autoUpdateOrderStatus === true} canEdit={canEdit} onSave={onSave} />}
       </div>
 
       {canEdit && (

@@ -32,6 +32,27 @@ const logo = {
   upload: vi.fn(async () => ({ url: "https://x/old.png", status: "pending", lastError: "", hasSiteInformation: true })),
 };
 
+const courier = {
+  health: vi.fn(async () => ({
+    health: {
+      authStatus: "failed", lastSuccessAt: "2026-12-20T05:07:09.000Z", lastWebhookAt: "2026-12-20T05:07:09.000Z", lastSignedWebhookAt: null,
+      pausedUntil: "2026-12-25T09:00:00.000Z", pauseReason: "lockout", providerSuspended: "Account under review",
+      alerts: [{ code: "WEBHOOK_UNSIGNED", at: "2026-12-20T05:07:09.000Z" }, { code: "NO_SUCCESS_2H", at: "2026-12-20T05:07:09.000Z" }],
+    },
+    webhook: { lastWebhookAt: "2026-12-20T05:07:09.000Z", lastSignedWebhookAt: null, rejected24h: 7 },
+    counts: { active: 42, attention: 3, unknownBooking: 1 },
+    lastPollAt: "2026-12-20T05:00:00.000Z", courierV2: true, enabled: true,
+  })),
+  logs: vi.fn(async () => ({
+    items: [{
+      id: "w1", receivedAt: "2026-12-20T06:00:00.000Z", authOk: false, signatureOk: false, result: "unauthorized",
+      parsed: { notificationType: "delivery_status", consignmentId: "1", invoice: "SL-9", status: "delivered", updatedAt: null },
+      shipmentId: "s2", body: { status: "delivered" },
+    }],
+    nextCursor: null,
+  })),
+};
+
 vi.mock("../../platform/endpoints", () => {
   // Resolved lazily: the mock factory is hoisted above the mocks it forwards to
   const forward = (pick: () => Record<string, (...a: unknown[]) => unknown>) =>
@@ -41,6 +62,7 @@ vi.mock("../../platform/endpoints", () => {
     settingsApi: forward(() => settings as never),
     domainsApi: { list: async () => [] },
     logoApi: forward(() => logo as never),
+    tenantCourierApi: forward(() => courier as never),
   };
 });
 vi.mock("../../platform/PlatformAuthContext", () => ({ usePlatformAuth: () => ({ isSuperadmin: true }) }));
@@ -215,5 +237,37 @@ describe("SellerDetailPage (Platform Console)", () => {
 
     await waitFor(() => expect(logo.upload).toHaveBeenCalledWith("t1", file));
     expect(await screen.findByText(/uploading to the seller's image storage/i)).toBeInTheDocument();
+  });
+
+  it("shows the courier health card and logs on the Integrations tab", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: /integrations/i }));
+
+    const card = await screen.findByRole("region", { name: "Steadfast health" });
+    expect(courier.health).toHaveBeenCalledWith("t1");
+    expect(within(card).getByText("Auth failed")).toBeInTheDocument();
+    expect(within(card).getByText("Account under review")).toBeInTheDocument();
+    expect(within(card).getByText(/Steadfast's last webhooks failed the signature check/)).toBeInTheDocument();
+    expect(within(card).getByText(/No answer from Steadfast for 2 hours/)).toBeInTheDocument();
+    expect(within(card).getByText("7")).toBeInTheDocument();
+    expect(within(card).getByText("42")).toBeInTheDocument();
+    expect(within(card).getByText("Paused until")).toBeInTheDocument();
+
+    const logs = await screen.findByRole("region", { name: "Courier logs" });
+    expect(courier.logs).toHaveBeenCalledWith("t1", expect.objectContaining({ type: "api" }));
+    await userEvent.click(within(logs).getByRole("tab", { name: "Webhooks" }));
+    expect(courier.logs).toHaveBeenLastCalledWith("t1", expect.objectContaining({ type: "webhook" }));
+    await userEvent.click(await within(logs).findByRole("button", { name: /^View delivery_status/ }));
+    expect(await screen.findByTestId("log-json")).toHaveTextContent('"status": "delivered"');
+  });
+
+  it("shows Try again when the courier health cannot load", async () => {
+    courier.health.mockRejectedValueOnce(new Error("down"));
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: /integrations/i }));
+    const card = await screen.findByRole("region", { name: "Steadfast health" });
+    const retry = await within(card).findByRole("button", { name: "Try again" });
+    await userEvent.click(retry);
+    expect(await within(card).findByText("Auth failed")).toBeInTheDocument();
   });
 });
