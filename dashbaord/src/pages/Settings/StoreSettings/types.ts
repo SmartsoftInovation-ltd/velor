@@ -32,4 +32,6 @@ export interface TestResult {
   ok: boolean;
   detail?: unknown;
   error?: string;
+  /** Replaces the default result heading ("Connection works." / "Connection failed") */
+  message?: string;
 }
