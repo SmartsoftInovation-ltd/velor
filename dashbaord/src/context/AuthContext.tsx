@@ -35,6 +35,8 @@ export interface Features {
   sslcommerz: boolean;
   couriers: { pathao: boolean; steadfast: boolean };
   cloudinary: boolean;
+  /** The store books couriers through the shipment service (Steadfast V2 screens) */
+  courierV2?: boolean;
 }
 
 export interface AuthUser {

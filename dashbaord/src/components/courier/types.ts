@@ -1,3 +1,4 @@
+import type { SectionSchema, SectionValues } from "../../pages/Settings/StoreSettings/types";
 // Mirrors the planned Shipment API (internal-api-contracts section 2). Status values match the backend constants.
 export type ShipmentStatus = "booking" | "booked" | "unknown_booking" | "failed" | "in_transit" | "on_hold"
   | "awaiting_approval" | "delivered" | "partially_delivered" | "cancelled" | "exception";
@@ -32,3 +33,23 @@ export type CourierCapabilities = { cancel: boolean; sandbox: boolean; bulk: "sy
 export type CourierHealth = { authStatus: "unknown" | "ok" | "failed" | "restricted"; lastSuccessAt: string | null;
   lastWebhookAt: string | null; lastSignedWebhookAt: string | null; pausedUntil: string | null;
   pauseReason: "auth" | "restricted" | "lockout" | "manual" | null; providerSuspended: string | null };
+
+// Sprint 3 dashboard client (api.ts / queryKeys.ts / useCourierSocket)
+export type EligibilityReason = { code: string; message: string };
+export type FieldErrors = Record<string, string | string[]>;
+export type ReadyOrder = { orderId: string; invoiceId: string | null; orderStatus: string; paymentStatus: string;
+  recipient: { name: string | null; phone: string | null; address: string | null }; codAmount: number | null; itemsCount: number;
+  createdAt: string | null; eligible: boolean; reasons: EligibilityReason[]; fields: FieldErrors; retryShipmentId: string | null };
+export type ReadyQuery = { q?: string; from?: string; to?: string; status?: "Confirmed" | "Packaging" | "CourierPending";
+  payment?: "cod" | "paid"; sort?: "newest" | "oldest"; limit?: number; cursor?: string };
+export type Paged<T> = { items: T[]; nextCursor: string | null };
+export type BookOverrides = { codAmount?: number; codReason?: string; note?: string; deliveryType?: DeliveryType };
+export type BookingPreview = { eligible: boolean; reasons: EligibilityReason[]; invoice: string | null; codAmount: number | null;
+  codOriginal: number | null; payload: Record<string, unknown> | null; fields: FieldErrors; warnings: string[] };
+export type CourierTestResult = { ok: true; detail: { current_balance: number | null } }
+  | { ok: false; error: string; reason?: "AUTH_FAILED" | "RESTRICTED" | "RATE_LIMITED" | "UNREACHABLE"; retryAt?: string };
+export type CourierSettingsView = { schema: SectionSchema; values: SectionValues; connected: boolean; health: CourierHealth;
+  capabilities: CourierCapabilities; editable: string[] };
+export type ShipmentUpdatedEvent = { shipmentId: string; orderId: string; status: ShipmentStatus; providerStatus: string | null; trackingCode: string | null };
+export type IntegrationStatusEvent = { provider: "steadfast" } & Pick<CourierHealth, "authStatus" | "pausedUntil" | "pauseReason" | "providerSuspended">;
+export type BookResult = { shipment: Shipment; httpStatus: 200 | 201 | 202; message: string };

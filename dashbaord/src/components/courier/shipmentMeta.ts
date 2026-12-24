@@ -136,3 +136,6 @@ export const courierErrorText = (code?: string | null, fallback?: string): strin
   has(COURIER_ERROR_TEXT, code)
     ? COURIER_ERROR_TEXT[code as CourierErrorCode]
     : fallback ?? "Something went wrong with the courier. Try again.";
+
+// Order statuses a shipment can be booked from (mirrors the backend's BOOKABLE_ORDER_STATUSES)
+export const BOOKABLE_STATUSES = ["Confirmed", "Packaging", "CourierPending"] as const;
