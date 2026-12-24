@@ -3,7 +3,7 @@
 const cron = require("node-cron");
 const Shipment = require("../models/shipment.model");
 const { runAsPlatform, runForTenant } = require("../tenancy/context");
-const { scheduleReconcile } = require("../queues/courier.queue");
+const { courierQueue, reconcileJobId, scheduleReconcile } = require("../queues/courier.queue");
 const { acquireCronLock } = require("./cronLock");
 
 // A reconcile job lives only in Redis. If it is lost (Redis flush, failed enqueue), the
@@ -16,8 +16,30 @@ const LOCK_KEY = "p:courier:cron:reconcile-sweep";
 const LOCK_SECONDS = 240;
 const OVERDUE_MS = 2 * 60000;
 const BATCH = 200;
+// A job in one of these states will still run: queuing another would only pile up duplicates
+// while the worker is down, and they would all run at once when it comes back (I2).
+const LIVE_STATES = ["waiting", "delayed", "prioritized", "waiting-children", "active"];
 
-async function sweepReconcile({ now = new Date(), redis, schedule = scheduleReconcile } = {}) {
+// Whether the job recorded by nextAt is still queued. A lookup error counts as "not queued":
+// re-queuing is safe (the reconcile lease stops a concurrent run), stranding is not.
+async function jobStillQueued(shipment) {
+  const nextAt = shipment?.reconcile?.nextAt;
+  if (!nextAt) return false;
+  try {
+    const job = await courierQueue.getJob(reconcileJobId(shipment._id, new Date(nextAt)));
+    if (!job) return false;
+    return LIVE_STATES.includes(await job.getState());
+  } catch {
+    return false;
+  }
+}
+
+async function sweepReconcile({
+  now = new Date(),
+  redis,
+  schedule = scheduleReconcile,
+  isQueued = jobStillQueued,
+} = {}) {
   if (!(await acquireCronLock(LOCK_KEY, LOCK_SECONDS, redis ? { redis } : undefined))) {
     return { result: "locked", queued: 0 };
   }
@@ -45,6 +67,7 @@ async function sweepReconcile({ now = new Date(), redis, schedule = scheduleReco
         const ok = await runForTenant(tenantId, async () => {
           const shipment = await Shipment.findById(_id).lean();
           if (!shipment) return false;
+          if (await isQueued(shipment)) return false;
           // scheduleReconcile reports a failed enqueue as false instead of throwing
           return (await schedule(shipment, { delayMs: 0, now: () => now })) !== false;
         });

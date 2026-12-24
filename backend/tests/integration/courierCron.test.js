@@ -215,6 +215,23 @@ describe("courier cron: shared lock and reconcile sweeper", () => {
     await redis().del(LOCK_KEY);
   });
 
+  it("11. worker down: a second sweep adds no job for a shipment whose job is still waiting (I2)", async () => {
+    const id = await make(A, { status: "unknown_booking", nextAt: ago(5 * MIN) });
+    await expect(sweepReconcile({ now: NOW, redis: redis() })).resolves.toEqual({ result: "done", queued: 1 });
+    await redis().del(LOCK_KEY);
+    const later = new Date(NOW.getTime() + 5 * MIN);
+    await expect(sweepReconcile({ now: later, redis: redis() })).resolves.toEqual({ result: "done", queued: 0 });
+    const live = (await courierQueue.getJobs(["waiting", "delayed", "active", "prioritized"]))
+      .filter((j) => j.data.shipmentId === String(id));
+    expect(live).toHaveLength(1);
+    expect(live[0].id).toBe(reconcileJobId(id, NOW));
+
+    // once that job is gone (a lost Redis job), the next sweep queues again
+    await courierQueue.drain(true);
+    await redis().del(LOCK_KEY);
+    await expect(sweepReconcile({ now: later, redis: redis() })).resolves.toEqual({ result: "done", queued: 1 });
+  });
+
   it("10. a row whose shipment is gone counts for nothing; a failing search is logged and ends the sweep", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     await make(A, { status: "unknown_booking", nextAt: ago(5 * MIN) });
