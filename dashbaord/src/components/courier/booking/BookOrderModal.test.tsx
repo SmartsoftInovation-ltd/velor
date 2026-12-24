@@ -297,15 +297,16 @@ describe("BookOrderModal", () => {
   });
   const byMode = () => api.preview.mockImplementation(async (_o, _ov, shipmentId) => (shipmentId ? retryPreview : retryExisting));
 
-  it("an ineligible preview with RETRY_EXISTING offers Retry booking, and retry books", async () => {
+  it("a retryShipmentId prop opens straight on the Retry form, and retry books", async () => {
     byMode();
     const { user } = setup({ retryShipmentId: FAILED });
-    expect(await screen.findByText("This order has a failed booking. Retry it instead.")).toBeInTheDocument();
-    expect(bookButton()).toBeDisabled();
-
-    await user.click(screen.getByRole("button", { name: "Retry booking" }));
     expect(await screen.findByRole("heading", { name: "Retry booking" })).toBeInTheDocument();
     await screen.findByText("Rahima Akter · 01711000000");
+    // The retry preview is the only one asked for: no "can't be booked yet" detour
+    expect(api.preview).toHaveBeenCalledTimes(1);
+    expect(api.preview).toHaveBeenCalledWith(ORDER, undefined, FAILED);
+    expect(screen.queryByText("This order can't be booked yet")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry booking" })).not.toBeInTheDocument();
     api.retry.mockResolvedValue(booked(200));
     await user.click(bookButton());
     expect(api.retry).toHaveBeenCalledWith(FAILED, {});
@@ -328,7 +329,6 @@ describe("BookOrderModal", () => {
   it("retry mode shows what the retry will send, and a changed delivery is sent as an override", async () => {
     byMode();
     const { user } = setup({ retryShipmentId: FAILED });
-    await user.click(await screen.findByRole("button", { name: "Retry booking" }));
     expect(await screen.findByText("Rahima Akter · 01711000000")).toBeInTheDocument();
     expect(api.preview).toHaveBeenLastCalledWith(ORDER, undefined, FAILED);
     expect(screen.getByText("House 12, Road 5, Dhanmondi, Dhaka")).toBeInTheDocument();

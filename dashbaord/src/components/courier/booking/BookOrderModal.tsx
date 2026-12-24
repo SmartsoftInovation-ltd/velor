@@ -158,7 +158,11 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
 
   // gcTime 0 + no focus refetch: every opening starts from a fresh preview, and a
   // refetch never resets what the user has typed
-  const [mode, setMode] = useState<Mode>({ kind: "book" });
+  // A caller that already knows the failed booking (the Ready row's Retry, the shipment
+  // panel) opens straight on the Retry form, never on a "can't be booked yet" detour
+  const [mode, setMode] = useState<Mode>(
+    retryShipmentId ? { kind: "retry", shipmentId: retryShipmentId } : { kind: "book" },
+  );
   // Retry mode previews the failed shipment's re-send (same invoice, the store's current
   // defaults), so the form confirms exactly what the retry will send
   const retryId = mode.kind === "retry" ? mode.shipmentId : null;
