@@ -62,9 +62,12 @@ const scheduleSafely = async (shipment) => {
 // create_order (write) and a margin. Read per call, like the client's own timeouts. A run
 // that dies keeps others out only this long. Also the grace a retried booking gets before the
 // sweeper may treat it as lost, so the sweeper never re-checks a create_order still in flight.
-const leaseMs = () =>
+// "bulk": a chunk's one bulk request runs on the longer bulk timeout, so its lease does too.
+const leaseMs = (kind = "single") =>
   2 * (Number(process.env.COURIER_HTTP_READ_TIMEOUT_MS) || 15000)
-  + (Number(process.env.COURIER_HTTP_WRITE_TIMEOUT_MS) || 30000)
+  + (kind === "bulk"
+    ? (Number(process.env.COURIER_HTTP_BULK_TIMEOUT_MS) || 60000)
+    : (Number(process.env.COURIER_HTTP_WRITE_TIMEOUT_MS) || 30000))
   + 60000;
 
 // Releases only the lease this run took: a later holder (a retry after this run failed the
@@ -201,15 +204,16 @@ const eventsFor = (shipment, docs, { actor = null, source = "dashboard", now = (
 
 /**
  * The ctx for every Steadfast call made for one shipment (booking now, reconcile and retry
- * later), so each call feeds the store's health and leaves an API log row (F11).
+ * later), so each call feeds the store's health and leaves an API log row (F11). A bulk
+ * chunk's one request belongs to no single shipment: its log row carries the batch instead.
  */
-const providerCtx = (ctx, shipmentId = null) => ({
+const providerCtx = (ctx, shipmentId = null, { batchId = null } = {}) => ({
   tenantId: ctx.tenantId,
   baseUrl: ctx.baseUrl,
   credentials: ctx.credentials,
   shipmentId: shipmentId == null ? null : String(shipmentId),
   onAccountEvent: integrationState.accountEventHandler(PROVIDER),
-  onCall: createCallRecorder({ shipmentId }),
+  onCall: createCallRecorder({ shipmentId, batchId }),
 });
 
 const MARKS = {
@@ -334,6 +338,40 @@ const recordSuccessSafely = async () => {
 };
 
 /**
+ * Settles one provider result for a locked shipment (single booking, retry, reconcile's
+ * re-send and every item of a bulk chunk). Never throws for a provider outcome: the caller
+ * decides what a refusal means for its answer. Returns { shipment, outcome, error? } where
+ * outcome is "booked" | "failed" | "unknown".
+ */
+const settleResult = async (shipment, result, { actor = null, source = "dashboard", now = () => new Date() } = {}) => {
+  const opts = { actor, source, now };
+  if (result.outcome === "booked") {
+    await recordSuccessSafely();
+    try {
+      const s = await finalizeBooked(shipment, result, opts);
+      return { shipment: s, outcome: "booked" };
+    } catch {
+      // BUG-073: Steadfast has the parcel but our write failed. The transaction rolled back,
+      // so the shipment is still settleable and reconcile can adopt it by invoice.
+      const error = {
+        code: "FINALIZE_FAILED",
+        message: "Steadfast booked the parcel but saving it failed; it will be reconciled",
+      };
+      const s = await markUnknown(shipment, error, opts);
+      return { shipment: s, outcome: "unknown", error };
+    }
+  }
+
+  if (result.outcome === "rejected") {
+    const s = await markFailed(shipment, result.error, opts);
+    return { shipment: s, outcome: "failed", error: result.error };
+  }
+
+  const s = await markUnknown(shipment, result.error, opts);
+  return { shipment: s, outcome: "unknown", error: result.error };
+};
+
+/**
  * Makes the one create_order call for a locked shipment and settles it. Shared with retry
  * and reconcile. Returns { shipment, outcome: "booked" | "unknown" }; a refusal throws.
  */
@@ -355,24 +393,9 @@ const sendAndSettle = async (shipment, input, ctx, { actor = null, source = "das
     return { shipment: s, outcome: "unknown" };
   }
 
-  if (result.outcome === "booked") {
-    await recordSuccessSafely();
-    try {
-      const s = await finalizeBooked(shipment, result, opts);
-      return { shipment: s, outcome: "booked" };
-    } catch {
-      // BUG-073: Steadfast has the parcel but our write failed. The transaction rolled back,
-      // so the shipment is still settleable and reconcile can adopt it by invoice.
-      const s = await markUnknown(shipment, {
-        code: "FINALIZE_FAILED",
-        message: "Steadfast booked the parcel but saving it failed; it will be reconciled",
-      }, opts);
-      return { shipment: s, outcome: "unknown" };
-    }
-  }
-
-  if (result.outcome === "rejected") {
-    await markFailed(shipment, result.error, opts);
+  const settled = await settleResult(shipment, result, opts);
+  if (settled.outcome === "failed") {
+    // A single booking answers the refusal; the shipment is already marked failed
     if (result.error.code !== "COURIER_VALIDATION_FAILED") throw withShipment(unavailableAfterRefusal(), shipment._id);
     throw validationFailed(result.error.fields || {}, {
       shipmentId: String(shipment._id),
@@ -380,9 +403,7 @@ const sendAndSettle = async (shipment, input, ctx, { actor = null, source = "das
       message: result.error.message,
     });
   }
-
-  const s = await markUnknown(shipment, result.error, opts);
-  return { shipment: s, outcome: "unknown" };
+  return { shipment: settled.shipment, outcome: settled.outcome };
 };
 
 const codOverrideRefusal = (overrides, canOverrideCod) => {
@@ -420,6 +441,138 @@ const assertCanBook = async (ctx) => {
 const resendBlocked = async (ctx) =>
   bookingSwitchedOff(ctx) || (await createPauseStore().getProviderSuspension(PROVIDER)) !== null;
 
+// The lock step wrote its shipment but a later write in it failed: hand the lease back so a
+// reconcile is not kept out for nothing (nextAt stays, so the sweeper still finds it), then
+// let the error surface as it did before the step was shared.
+const releaseOnThrow = async (shipmentId, lease, work) => {
+  try {
+    await work();
+  } catch (err) {
+    await releaseLease(shipmentId, lease);
+    throw err;
+  }
+};
+
+/**
+ * Inserts the booking Shipment for a prepared, eligible, mapped order (p from prepareBooking).
+ * The unique active-order index is the lock; the lease keeps every reconcile out while the
+ * create_order (or a bulk chunk's request) is in flight, and nextAt gives the sweeper the same
+ * grace. Returns { shipment, lease }; the caller releases the lease once it has settled.
+ */
+const lockNew = async (p, {
+  overrides = {}, actor = null, source = "dashboard", batch = null, now = () => new Date(), leaseKind = "single",
+} = {}) => {
+  const { input, codOriginal } = p;
+  const startedAt = now();
+  const lease = new Date(startedAt.getTime() + leaseMs(leaseKind));
+  let shipment;
+  try {
+    shipment = (await Shipment.create({
+      order: p.order._id,
+      provider: PROVIDER,
+      invoice: input.invoice,
+      attempt: p.attempt,
+      status: "booking",
+      active: true,
+      ...snapshotFromPayload(p.mapped.payload, input),
+      codOverride: codOverrideFor(codOriginal, overrides, actor),
+      source,
+      batch,
+      createdBy: actor?.id ?? null,
+      // Held while create_order is in flight; no reconcile may ask about it meanwhile
+      reconcile: { leaseUntil: lease, nextAt: lease },
+    })).toObject();
+  } catch (err) {
+    if (err && err.code === 11000) throw await conflictingShipment(p.order._id, input.invoice);
+    throw err;
+  }
+
+  const events = [{ type: "booking", status: "booking", text: "Booking sent to Steadfast", dedupeKey: "booking:requested:0" }];
+  if (shipment.codOverride) {
+    events.push({
+      type: "cod_override",
+      status: "booking",
+      text: `COD changed from ${codOriginal} to ${shipment.codAmount}: ${shipment.codOverride.reason}`,
+      dedupeKey: "cod_override:0",
+    });
+  }
+  await releaseOnThrow(shipment._id, lease, () => ShipmentEvent.create(eventsFor(shipment, events, { actor, source, now })));
+  return { shipment, lease };
+};
+
+/**
+ * What a retry of a failed shipment sends: the order as it is now (so a fixed phone or
+ * address goes out) with the stored invoice. Throws when the order cannot be booked (another
+ * shipment holds it: 409; otherwise the reasons). Returns { p, input, mapped }; the caller
+ * checks mapped.ok.
+ */
+const prepareRetry = async (shipment, overrides = {}) => {
+  const p = await prepareBooking(shipment.order, overrides, { attempt: shipment.attempt, ignoreFailed: true });
+  if (!p.eligible) {
+    if (p.state.activeShipment) throw shipmentExists(p.state.activeShipment._id, p.state.activeShipment.status);
+    throw notEligible(p.reasons);
+  }
+  // The stored invoice wins even if the order's invoiceId was edited since: a new invoice
+  // would let Steadfast book the parcel twice.
+  let { input, mapped } = p;
+  if (input.invoice !== shipment.invoice) {
+    input = { ...input, invoice: shipment.invoice };
+    mapped = toCreateOrderPayload(input);
+  }
+  return { p, input, mapped };
+};
+
+/**
+ * Flips a failed shipment back to booking on the same document and invoice (ADR-003). The
+ * update is conditional on "failed", so of two retries only one flips. batch: a bulk retry
+ * stamps its batch; without it the stored batch is left alone. Returns { shipment, lease }.
+ */
+const lockRetry = async (shipment, { input, mapped, codOriginal }, {
+  overrides = {}, actor = null, source = "dashboard", batch = null, now = () => new Date(), leaseKind = "single",
+} = {}) => {
+  // A retried document is old and its nextAt is null, so the sweeper would take it for a
+  // booking that never got a job the moment it turns "booking". The lease keeps every
+  // reconcile out while create_order is in flight, and nextAt gives the sweeper the same grace.
+  const startedAt = now();
+  const lease = new Date(startedAt.getTime() + leaseMs(leaseKind));
+  let flipped;
+  try {
+    flipped = await Shipment.findOneAndUpdate(
+      { _id: shipment._id, status: "failed" },
+      {
+        $set: {
+          status: "booking",
+          active: true,
+          error: null,
+          // A retried booking gets a full reconcile budget again, not the exhausted one
+          "reconcile.tries": 0,
+          "reconcile.lastResult": null,
+          "reconcile.leaseUntil": lease,
+          "reconcile.nextAt": lease,
+          ...snapshotFromPayload(mapped.payload, input),
+          codOverride: codOverrideFor(codOriginal, overrides, actor),
+          ...(batch != null ? { batch } : {}),
+        },
+      },
+      { new: true },
+    ).lean();
+  } catch (err) {
+    if (err && err.code === 11000) throw await conflictingShipment(shipment.order, shipment.invoice);
+    throw err;
+  }
+  if (!flipped) {
+    // Another retry flipped it first
+    const latest = await Shipment.findById(shipment._id).lean();
+    throw shipmentExists(shipment._id, latest?.status ?? null);
+  }
+
+  await releaseOnThrow(flipped._id, lease, () => ShipmentEvent.create(eventsFor(flipped, [{
+    type: "note", status: "booking", text: "Booking retried", dedupeKey: `retry:${randomUUID()}`,
+  }], { actor, source, now })));
+  await notify(flipped);
+  return { shipment: flipped, lease };
+};
+
 /**
  * Books one order (data-flow section 1). Every pre-flight stop happens before the lock and
  * creates no Shipment; the unique active-shipment index is the lock, taken before Steadfast
@@ -442,43 +595,10 @@ const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod =
   }
   if (!p.mapped.ok) throw validationFailed(p.mapped.fields);
 
-  const { input, codOriginal } = p;
-  const startedAt = now();
-  const lease = new Date(startedAt.getTime() + leaseMs());
-  let shipment;
-  try {
-    shipment = (await Shipment.create({
-      order: p.order._id,
-      provider: PROVIDER,
-      invoice: input.invoice,
-      attempt: p.attempt,
-      status: "booking",
-      active: true,
-      ...snapshotFromPayload(p.mapped.payload, input),
-      codOverride: codOverrideFor(codOriginal, overrides, actor),
-      source: "dashboard",
-      createdBy: actor?.id ?? null,
-      // Held while create_order is in flight; no reconcile may ask about it meanwhile
-      reconcile: { leaseUntil: lease, nextAt: lease },
-    })).toObject();
-  } catch (err) {
-    if (err && err.code === 11000) throw await conflictingShipment(p.order._id, input.invoice);
-    throw err;
-  }
-
-  const events = [{ type: "booking", status: "booking", text: "Booking sent to Steadfast", dedupeKey: "booking:requested:0" }];
-  if (shipment.codOverride) {
-    events.push({
-      type: "cod_override",
-      status: "booking",
-      text: `COD changed from ${codOriginal} to ${shipment.codAmount}: ${shipment.codOverride.reason}`,
-      dedupeKey: "cod_override:0",
-    });
-  }
+  const { shipment, lease } = await lockNew(p, { overrides, actor, now });
   let settled;
   try {
-    await ShipmentEvent.create(eventsFor(shipment, events, { actor, source: "dashboard", now }));
-    settled = await sendAndSettle(shipment, input, ctx, { actor, source: "dashboard", now });
+    settled = await sendAndSettle(shipment, p.input, ctx, { actor, source: "dashboard", now });
   } finally {
     await releaseLease(shipment._id, lease);
   }
@@ -681,61 +801,12 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
   const { ctx } = await loadContext();
   await assertCanBook(ctx);
 
-  const p = await prepareBooking(shipment.order, overrides, { attempt: shipment.attempt, ignoreFailed: true });
-  if (!p.eligible) {
-    if (p.state.activeShipment) throw shipmentExists(p.state.activeShipment._id, p.state.activeShipment.status);
-    throw notEligible(p.reasons);
-  }
-  // The stored invoice wins even if the order's invoiceId was edited since: a new invoice
-  // would let Steadfast book the parcel twice.
-  let { input, mapped } = p;
-  if (input.invoice !== shipment.invoice) {
-    input = { ...input, invoice: shipment.invoice };
-    mapped = toCreateOrderPayload(input);
-  }
+  const { p, input, mapped } = await prepareRetry(shipment, overrides);
   if (!mapped.ok) throw validationFailed(mapped.fields, { shipmentId: String(shipment._id) });
 
-  // A retried document is old and its nextAt is null, so the sweeper would take it for a
-  // booking that never got a job the moment it turns "booking". The lease keeps every
-  // reconcile out while create_order is in flight, and nextAt gives the sweeper the same grace.
-  const startedAt = now();
-  const lease = new Date(startedAt.getTime() + leaseMs());
-  let flipped;
-  try {
-    flipped = await Shipment.findOneAndUpdate(
-      { _id: shipment._id, status: "failed" },
-      {
-        $set: {
-          status: "booking",
-          active: true,
-          error: null,
-          // A retried booking gets a full reconcile budget again, not the exhausted one
-          "reconcile.tries": 0,
-          "reconcile.lastResult": null,
-          "reconcile.leaseUntil": lease,
-          "reconcile.nextAt": lease,
-          ...snapshotFromPayload(mapped.payload, input),
-          codOverride: codOverrideFor(p.codOriginal, overrides, actor),
-        },
-      },
-      { new: true },
-    ).lean();
-  } catch (err) {
-    if (err && err.code === 11000) throw await conflictingShipment(shipment.order, shipment.invoice);
-    throw err;
-  }
-  if (!flipped) {
-    // Another retry flipped it first
-    const latest = await Shipment.findById(shipment._id).lean();
-    throw shipmentExists(shipment._id, latest?.status ?? null);
-  }
-
+  const { shipment: flipped, lease } = await lockRetry(shipment, { input, mapped, codOriginal: p.codOriginal }, { overrides, actor, now });
   let settled;
   try {
-    await ShipmentEvent.create(eventsFor(flipped, [{
-      type: "note", status: "booking", text: "Booking retried", dedupeKey: `retry:${randomUUID()}`,
-    }], { actor, source: "dashboard", now }));
-    await notify(flipped);
     settled = await sendAndSettle(flipped, input, ctx, { actor, source: "dashboard", now });
   } finally {
     await releaseLease(flipped._id, lease);
@@ -865,6 +936,7 @@ const listByOrder = (orderId) =>
 module.exports = {
   loadContext, findBookingState, prepareBooking, previewBooking, providerCtx,
   bookOne, sendAndSettle, finalizeBooked, markFailed, markUnknown,
+  leaseMs, lockNew, prepareRetry, lockRetry, settleResult, releaseLease, scheduleSafely, assertCanBook, SETTLEABLE,
   reconcileMaxTries, reconcile, retry, STALLED_MESSAGE,
   listReady, getShipment, listEvents, listByOrder,
 };
