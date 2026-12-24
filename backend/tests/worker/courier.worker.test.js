@@ -76,7 +76,10 @@ describe("Courier worker (queue: courier)", () => {
     settings.clearSettingsCache();
     await Promise.all([Shipment.init(), ShipmentEvent.init(), CourierIntegrationState.init()]);
   });
+  const cleanups = [];
+  const afterThis = (fn) => cleanups.push(fn);
   afterEach(() => {
+    cleanups.splice(0).forEach((fn) => fn());
     nock.cleanAll();
     delete process.env.COURIER_HTTP_WRITE_TIMEOUT_MS;
     delete process.env.COURIER_RECONCILE_MAX_TRIES;
@@ -211,11 +214,37 @@ describe("Courier worker (queue: courier)", () => {
     expect(next[0].opts.delay).toBe(120000);
   });
 
+  it("7b. not found while booking writes are off waits the 10-minute blocked delay, no try spent", async () => {
+    const shipment = await unknownBooking();
+    await settings.updateSection(A._id, "steadfast", { bookingEnabled: false }, { allowReadOnly: true });
+    settings.clearSettingsCache();
+    nock(ORIGIN).get(STATUS).reply(404, { message: "Not found" });
+    const create = nock(ORIGIN).post(CREATE).reply(...reply("create_order.success"));
+
+    const { state, job } = await runJob(await enqueueNow(shipment));
+    expect(state).toBe("completed");
+    expect(job.returnvalue).toEqual({ result: "undetermined" });
+    expect(create.isDone()).toBe(false);
+    const next = await delayedFor(shipment._id);
+    expect(next).toHaveLength(1);
+    expect(next[0].opts.delay).toBe(600000);
+    expect((await load(shipment._id)).reconcile.tries).toBe(0);
+  });
+
   describe("8. terminal results enqueue nothing", () => {
+    it("retried_booked (not found, re-send booked)", async () => {
+      const shipment = await unknownBooking();
+      nock(ORIGIN).get(STATUS).reply(404, { message: "Not found" });
+      nock(ORIGIN).post(CREATE).reply(...reply("create_order.success"));
+      const { job } = await runJob(await enqueueNow(shipment));
+      expect(job.returnvalue).toEqual({ result: "retried_booked" });
+      expect(await delayedFor(shipment._id)).toHaveLength(0);
+      expect(await load(shipment._id)).toMatchObject({ status: "booked", consignmentId: "1424107", reconcile: { nextAt: null } });
+    });
+
     it("failed after exhaustion", async () => {
       process.env.COURIER_RECONCILE_MAX_TRIES = "1";
       const shipment = await unknownBooking();
-      process.env.COURIER_RECONCILE_MAX_TRIES = "1";
       nock(ORIGIN).get(STATUS).times(3).reply(503, { status: 503, message: "Service Unavailable" });
       const { job } = await runJob(await enqueueNow(shipment));
       expect(job.returnvalue).toEqual({ result: "failed" });
@@ -248,12 +277,17 @@ describe("Courier worker (queue: courier)", () => {
 
   it("9. a paused store defers 10 minutes with no HTTP and the shipment unchanged", async () => {
     const shipment = await unknownBooking();
+    const unmatched = [];
+    const onNoMatch = (req) => unmatched.push(req.path);
+    nock.emitter.on("no match", onNoMatch);
+    afterThis(() => nock.emitter.removeListener("no match", onNoMatch));
     await inA(() => CourierIntegrationState.create({ provider: "steadfast", authStatus: "failed" }));
 
     const { state, job } = await runJob(await enqueueNow(shipment));
     expect(state).toBe("completed");
     expect(job.returnvalue).toEqual({ result: "deferred", code: "COURIER_AUTH_FAILED" });
-    expect(nock.pendingMocks()).toEqual([]);
+    // net connect is off, so any Steadfast call would have hit no interceptor
+    expect(unmatched).toEqual([]);
     const s = await load(shipment._id);
     expect(s).toMatchObject({ status: "unknown_booking", reconcile: { tries: 0 } });
     const next = await delayedFor(shipment._id);

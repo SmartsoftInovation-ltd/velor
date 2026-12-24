@@ -207,6 +207,8 @@ describe("shipment.service reconcile and retry", () => {
       const create = nock(ORIGIN).post(CREATE).reply(...reply("create_order.success"));
       const out = await reconcile(shipment._id);
       expect(out.result).toBe("undetermined");
+      // Marked so the worker waits the blocked delay, not the tries-based one
+      expect(out.blocked).toBe(true);
       expect(create.isDone()).toBe(false);
       const s = await load(shipment._id);
       expect(s).toMatchObject({ status: "unknown_booking", active: true, consignmentId: null, reconcile: { tries: 0 } });

@@ -57,8 +57,9 @@ const processReconcileJob = async (
   const { shipmentId } = job.data;
   let result;
   let shipment;
+  let blocked;
   try {
-    ({ result, shipment } = await reconcile(shipmentId, { now }));
+    ({ result, shipment, blocked } = await reconcile(shipmentId, { now }));
   } catch (err) {
     // A coded courier error before any lookup (store paused, not configured, disabled):
     // nothing was asked, so wait the blocked delay and ask again. Anything else is a bug
@@ -78,9 +79,10 @@ const processReconcileJob = async (
     return { result };
   }
 
-  // "undetermined" | "retried_unknown". A blocked re-send refunded its try, so tries is
-  // unchanged and the same delay repeats; the due-minute job id keeps the new job unique.
-  await schedule(shipment, { delayMs: reconcileDelayMs(shipment.reconcile.tries), now });
+  // "undetermined" | "retried_unknown". A blocked re-send (not found, booking writes off)
+  // refunded its try and could not act, so it waits the blocked delay like a paused store.
+  const delayMs = blocked ? BLOCKED_DELAY_MIN * 60000 : reconcileDelayMs(shipment.reconcile.tries);
+  await schedule(shipment, { delayMs, now });
   return { result };
 };
 

@@ -413,7 +413,8 @@ const lookupByInvoice = async (provider, ctx, shipment) => {
  * Resolves a booking whose result we never learned (ADR-003, FR-SH-4). Steadfast is asked
  * by invoice first; create_order is re-sent, with the stored invoice and payload, only
  * when Steadfast answers "not found". Returns { result, shipment } where result is
- * "adopted" | "retried_booked" | "retried_unknown" | "failed" | "undetermined" | "skipped".
+ * "adopted" | "retried_booked" | "retried_unknown" | "failed" | "undetermined" | "skipped",
+ * plus blocked: true when "not found" could not be re-sent because booking writes are off.
  */
 const reconcile = async (shipmentId, { now = () => new Date() } = {}) => {
   const current = await Shipment.findById(shipmentId).lean();
@@ -446,13 +447,15 @@ const reconcile = async (shipmentId, { now = () => new Date() } = {}) => {
     result = "adopted";
   } else if (found.found === false && (await resendBlocked(ctx))) {
     // Not found, but booking writes are off: send nothing and hand the try back, so a
-    // switched-off store never exhausts its reconciles. The next run asks again.
+    // switched-off store never exhausts its reconciles. The next run asks again. `blocked`
+    // tells the worker to wait the blocked delay: tries never advance here, so a tries-based
+    // delay would ask Steadfast every minute for as long as the switch stays off (Rulings).
     const s = await Shipment.findOneAndUpdate(
       { _id: claimed._id },
       { $inc: { "reconcile.tries": -1 }, $set: { "reconcile.lastResult": "undetermined" } },
       { new: true },
     ).lean();
-    return { result: "undetermined", shipment: s };
+    return { result: "undetermined", blocked: true, shipment: s };
   } else if (found.found === false) {
     // Two concurrent "not found" answers can both re-send; Steadfast's per-account invoice
     // uniqueness is the backstop (the second gets a duplicate, stays unknown, and is adopted next run).
