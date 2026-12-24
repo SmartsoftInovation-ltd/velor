@@ -163,7 +163,7 @@ describe("courierEvents", () => {
     expect(Object.keys(payload).sort()).toEqual(["orderId", "providerStatus", "shipmentId", "status", "trackingCode"]);
     expect(
       integrationStatusPayload("steadfast", { authStatus: "ok", pausedUntil: null, pauseReason: null, providerSuspended: false, apiKey: "k" }),
-    ).toEqual({ provider: "steadfast", authStatus: "ok", pausedUntil: null, pauseReason: null, providerSuspended: false });
+    ).toEqual({ provider: "steadfast", authStatus: "ok", pausedUntil: null, pauseReason: null, providerSuspended: false, alerts: [] });
   });
 
   it("a payload that is not an object publishes an empty one", async () => {

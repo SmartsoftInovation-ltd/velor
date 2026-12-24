@@ -12,6 +12,7 @@ const { INTERNAL_ERROR_CODES, publicErrorCode, notEligible, withData } = require
 const { bookableStatuses, eligibilityReasons, buildBookingInput } = require("./bookingInput");
 const { toCreateOrderPayload } = require("./providers/steadfast/steadfastMapper");
 const courierEvents = require("./courierEvents");
+const { setAlert, clearAlert } = require("./courierIntegrationState.service");
 const shipmentService = require("./shipment.service");
 
 const { COUNT_OF } = CourierBatch;
@@ -68,7 +69,25 @@ const recordItem = async (batchId, orderId, { from, to, shipment, invoice, code 
  * Closes the batch once no item is pending or sending. "checking" items do not hold it open:
  * reconcile settles them later (Rulings). Returns the finished batch, or null.
  */
-const finishIfDone = (batchId, { now = () => new Date() } = {}) =>
+const finishIfDone = async (batchId, { now = () => new Date() } = {}) => {
+  const batch = await closeIfDone(batchId, { now });
+  if (batch) await rateAlert(batch, now());
+  return batch;
+};
+
+// More than a fifth of a finished batch failing is worth the seller's attention (FR-OP-5)
+const FAILURE_RATE_LIMIT = 0.2;
+const rateAlert = async (batch, now) => {
+  try {
+    const failed = batch.counts?.failed ?? 0;
+    if (batch.total > 0 && failed / batch.total > FAILURE_RATE_LIMIT) await setAlert(batch.provider ?? "steadfast", "BULK_FAILURE_RATE", { now });
+    else await clearAlert(batch.provider ?? "steadfast", "BULK_FAILURE_RATE");
+  } catch {
+    console.warn("[Courier:bulk] alert failed");
+  }
+};
+
+const closeIfDone = (batchId, { now }) =>
   CourierBatch.findOneAndUpdate(
     { _id: batchId, status: { $in: LIVE }, "counts.pending": 0 },
     [{

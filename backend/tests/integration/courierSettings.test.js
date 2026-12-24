@@ -149,6 +149,7 @@ describe("courier settings (/courier/settings/:courier)", () => {
       pausedUntil: null,
       pauseReason: null,
       providerSuspended: null,
+      alerts: [],
     };
     const save = () => as().patch("/courier/settings/steadfast").send(KEYS).expect(200);
     const view = async (user = owner, slug = "couriershop") => (await as(user, slug).get("/courier/settings/steadfast").expect(200)).body.data;

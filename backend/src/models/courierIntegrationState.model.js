@@ -16,6 +16,11 @@ const courierIntegrationStateSchema = new mongoose.Schema(
       type: new mongoose.Schema({ code: String, message: String, at: Date }, { _id: false }),
       default: null,
     },
+    // Health alerts (FR-OP-5): one entry per code, raised and cleared by the health job
+    alerts: {
+      type: [new mongoose.Schema({ code: String, at: Date }, { _id: false })],
+      default: [],
+    },
   },
   { timestamps: true },
 );

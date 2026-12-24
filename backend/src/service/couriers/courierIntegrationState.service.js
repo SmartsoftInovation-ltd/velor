@@ -12,6 +12,8 @@ const courierEvents = require("./courierEvents");
 // A healthy store makes many calls in a row; one write per half minute is enough.
 const SUCCESS_DEBOUNCE_MS = 30000;
 
+const ALERT_CODES = ["NO_SUCCESS_2H", "BULK_FAILURE_RATE", "WEBHOOK_UNSIGNED", "WEBHOOK_SILENT"];
+
 const defaults = (provider) => ({
   provider,
   authStatus: "unknown",
@@ -127,15 +129,17 @@ async function recordSuccess(provider, { now = new Date() } = {}) {
       return;
     }
     const $set = { authStatus: "ok", lastSuccessAt: now, consecutiveFailures: 0, lastError: null };
+    // A good call ends the "no success for 2 hours" alert
+    const hadAlert = Boolean(state?.alerts?.some((a) => a.code === "NO_SUCCESS_2H"));
     // A manual pause is the seller's own decision; a good call must not lift it.
     const liftsPause = !state || state.pauseReason !== "manual";
     if (liftsPause) {
       $set.pausedUntil = null;
       $set.pauseReason = null;
     }
-    await write(provider, { $set });
+    await write(provider, hadAlert ? { $set, $pull: { alerts: { code: "NO_SUCCESS_2H" } } } : { $set });
     // Only a visible change is pushed: a healthy store's periodic ok -> ok write is not
-    changed = !state || state.authStatus !== "ok" || (liftsPause && (state.pausedUntil != null || state.pauseReason != null));
+    changed = hadAlert || !state || state.authStatus !== "ok" || (liftsPause && (state.pausedUntil != null || state.pauseReason != null));
   } catch {
     console.warn("[Courier:state] write failed");
     return;
@@ -176,6 +180,8 @@ const accountEventHandler = (provider) => (event) => recordAccountEvent(provider
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);
 
+const alertsOf = (state) => (state.alerts ?? []).map((a) => ({ code: a.code, at: iso(a.at) }));
+
 function toHealth(state, { providerSuspended = null, now = new Date() } = {}) {
   const pausedActive = state.pausedUntil && new Date(state.pausedUntil).getTime() > now.getTime();
   return {
@@ -186,6 +192,7 @@ function toHealth(state, { providerSuspended = null, now = new Date() } = {}) {
     pausedUntil: pausedActive ? iso(state.pausedUntil) : null,
     pauseReason: state.pauseReason,
     providerSuspended,
+    alerts: alertsOf(state),
   };
 }
 
@@ -208,7 +215,50 @@ async function publishHealth(provider) {
   }
 }
 
+/**
+ * Raises a health alert once: a second call with the code already set changes nothing.
+ * Returns true when it was added (and pushed to the dashboards).
+ */
+async function setAlert(provider, code, { now = new Date() } = {}) {
+  if (!ALERT_CODES.includes(code)) return false;
+  let changed = false;
+  try {
+    const res = await CourierIntegrationState.updateOne(
+      { provider, "alerts.code": { $ne: code } },
+      { $push: { alerts: { code, at: now } } },
+      { upsert: true },
+    );
+    changed = res.modifiedCount > 0 || res.upsertedCount > 0;
+  } catch (err) {
+    // The row exists and already carries the code: the upsert insert lost the unique index
+    if (!(err && err.code === 11000)) {
+      console.warn("[Courier:state] write failed");
+      return false;
+    }
+  }
+  if (changed) await publishHealth(provider);
+  return changed;
+}
+
+/** Clears a health alert. Returns true when it was set (and pushes the change). */
+async function clearAlert(provider, code) {
+  let changed = false;
+  try {
+    const res = await CourierIntegrationState.updateOne({ provider, "alerts.code": code }, { $pull: { alerts: { code } } });
+    changed = res.modifiedCount > 0;
+  } catch {
+    console.warn("[Courier:state] write failed");
+    return false;
+  }
+  if (changed) await publishHealth(provider);
+  return changed;
+}
+
 module.exports = {
+  ALERT_CODES,
+  setAlert,
+  clearAlert,
+  publishHealth,
   SUCCESS_DEBOUNCE_MS,
   getState,
   assertCanCall,

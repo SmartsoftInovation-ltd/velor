@@ -17,7 +17,7 @@ const EVENTS = Object.freeze({
 const COUNT_FIELDS = ["booked", "failed", "skipped", "pending", "checking"];
 const PAYLOAD_FIELDS = {
   "courier:shipment-updated": ["shipmentId", "orderId", "status", "providerStatus", "trackingCode"],
-  "courier:integration-status": ["provider", "authStatus", "pausedUntil", "pauseReason", "providerSuspended"],
+  "courier:integration-status": ["provider", "authStatus", "pausedUntil", "pauseReason", "providerSuspended", "alerts"],
   "courier:batch-progress": ["batchId", "status", "counts"],
 };
 
@@ -33,6 +33,17 @@ function countsOf(counts) {
   return out;
 }
 
+const MAX_ALERTS = 4;
+
+// Rebuilt item by item, like counts: only a code and a time string can pass
+function alertsOf(alerts) {
+  if (!Array.isArray(alerts)) return [];
+  return alerts.slice(0, MAX_ALERTS).map((a) => ({
+    code: String(a?.code ?? ""),
+    at: a?.at == null ? null : String(a.at),
+  }));
+}
+
 function pick(event, payload) {
   const source = payload && typeof payload === "object" ? payload : {};
   const out = {};
@@ -41,6 +52,7 @@ function pick(event, payload) {
   }
   // counts is rebuilt field by field: a nested extra key must not ride along
   if (event === EVENTS.BATCH_PROGRESS && "counts" in out) out.counts = countsOf(out.counts);
+  if (event === EVENTS.INTEGRATION_STATUS && "alerts" in out) out.alerts = alertsOf(out.alerts);
   return out;
 }
 
@@ -63,6 +75,7 @@ function integrationStatusPayload(provider, health) {
     pausedUntil: h.pausedUntil,
     pauseReason: h.pauseReason,
     providerSuspended: h.providerSuspended,
+    alerts: alertsOf(h.alerts),
   };
 }
 
