@@ -37,6 +37,7 @@ describe("Order.courier and CourierReturn additive fields", () => {
       shipmentId: null,
       consignmentId: null,
       updatedAt: null,
+      lastAutoStatus: null,
     });
   });
 

@@ -1,6 +1,5 @@
-// Applying what Steadfast says about a shipment (the first slice of Sprint 5's applyProviderStatus)
-// and the H12 on-demand refresh. A refresh never changes the order's own status (Q3): it
-// only mirrors the courier status onto the order's courier summary.
+// Applying what Steadfast says about a shipment and the H12 on-demand refresh. The order's own
+// status moves only through courierOrderStatus, and only when the store turned that on (Q3).
 const Order = require("../../models/order.model");
 const Shipment = require("../../models/shipment.model");
 const ShipmentEvent = require("../../models/shipmentEvent.model");
@@ -12,6 +11,7 @@ const { getProvider } = require("./providers");
 const { isRefreshable } = require("./shipmentDto");
 const integrationState = require("./courierIntegrationState.service");
 const shipmentService = require("./shipment.service");
+const { applyAutoStatus } = require("./courierOrderStatus");
 
 const PROVIDER = "steadfast";
 const REFRESH_WINDOW_MS = 60000;
@@ -115,9 +115,6 @@ const nextPollAt = (shipment, { webhookHealthy = false, now = new Date() } = {})
 const isStaleUpdate = (shipment, updatedAt) =>
   Boolean(updatedAt && shipment.sync?.providerUpdatedAt && ms(updatedAt) <= ms(shipment.sync.providerUpdatedAt));
 
-// Task 3 replaces this with the automatic order status step
-const autoStatusHook = async () => {};
-
 const outcome = (shipment, changed, result) => ({ shipment, changed, result });
 
 /**
@@ -205,7 +202,7 @@ const applyProviderStatus = async (
   }]);
   await Order.updateOne({ _id: updated.order }, { $set: { "courier.status": mapped.status, "courier.updatedAt": at } });
   await shipmentService.notify(updated);
-  await autoStatusHook(updated, { previous: current, at });
+  await applyAutoStatus(updated, { now });
   return outcome(updated, true, "applied");
 };
 

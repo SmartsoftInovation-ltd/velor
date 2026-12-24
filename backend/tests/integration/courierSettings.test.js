@@ -39,7 +39,7 @@ describe("courier settings (/courier/settings/:courier)", () => {
   afterEach(() => nock.cleanAll());
 
   const as = (user = owner, slug = "couriershop") => api(ctx.server, { token: tokenFor(user), tenant: slug });
-  const SELLER_FIELDS = ["enabled", "apiKey", "secretKey", "defaultNote", "defaultDeliveryType", "bookableFrom"];
+  const SELLER_FIELDS = ["enabled", "apiKey", "secretKey", "defaultNote", "defaultDeliveryType", "bookableFrom", "autoUpdateOrderStatus"];
   const KEYS = { enabled: true, apiKey: "seller-api-key-0001", secretKey: "seller-secret-0002" };
 
   it("starts not connected, with only the seller's fields in the form", async () => {
@@ -53,6 +53,7 @@ describe("courier settings (/courier/settings/:courier)", () => {
       defaultNote: "",
       defaultDeliveryType: "home",
       bookableFrom: "confirmed",
+      autoUpdateOrderStatus: false,
     });
   });
 
@@ -73,7 +74,6 @@ describe("courier settings (/courier/settings/:courier)", () => {
     // The safety switch, the rollout flag and the status sync stay platform-only
     await as().patch("/courier/settings/steadfast").send({ courierV2: true }).expect(403);
     await as().patch("/courier/settings/steadfast").send({ bookingEnabled: false }).expect(403);
-    await as().patch("/courier/settings/steadfast").send({ autoUpdateOrderStatus: true }).expect(403);
   });
 
   it("cannot be turned on without both keys", async () => {
@@ -316,12 +316,12 @@ describe("courier settings (/courier/settings/:courier)", () => {
     });
 
     it("keeps the platform-only fields refused with 403", async () => {
-      for (const body of [{ autoUpdateOrderStatus: true }, { courierV2: true }, { bookingEnabled: false }, { baseUrl: "https://x" }]) {
+      for (const body of [{ courierV2: true }, { bookingEnabled: false }, { baseUrl: "https://x" }]) {
         const res = await patch(body).expect(403);
         expect(res.body.message).toContain("Not allowed to change");
       }
       const stored = (await settings.getSettings(tenant._id)).steadfast;
-      expect(stored).toMatchObject({ courierV2: false, bookingEnabled: true, autoUpdateOrderStatus: false });
+      expect(stored).toMatchObject({ courierV2: false, bookingEnabled: true });
     });
 
     it("needs edit permission, which a non-owner with it has", async () => {

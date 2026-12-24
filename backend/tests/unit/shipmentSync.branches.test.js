@@ -1,6 +1,8 @@
 // Branch coverage for the pure edges of shipmentSync.service: slot taking, actor shaping, the
 // duplicate-key reading of a replayed insert, and applyProviderStatus guards. No Steadfast call.
 jest.mock("../../src/config/redis.config", () => require("../mocks/redisCache"));
+// The automatic order status reads tenant settings (a database); it has its own suite
+jest.mock("../../src/service/couriers/courierOrderStatus", () => ({ applyAutoStatus: jest.fn().mockResolvedValue({ result: "off" }) }));
 
 const Shipment = require("../../src/models/shipment.model");
 const ShipmentEvent = require("../../src/models/shipmentEvent.model");

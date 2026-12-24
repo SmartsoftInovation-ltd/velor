@@ -179,6 +179,8 @@ const orderSchema = new mongoose.Schema(
       shipmentId: { type: mongoose.Schema.Types.ObjectId, ref: "Shipment", default: null },
       consignmentId: { type: String, default: null },
       updatedAt: { type: Date, default: null },
+      // The last order status the courier sync set; a different status now means staff changed it
+      lastAutoStatus: { type: String, default: null },
     },
     orderType: {
       type: String,
