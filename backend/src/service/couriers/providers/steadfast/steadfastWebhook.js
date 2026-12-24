@@ -124,14 +124,14 @@ function parseWebhook(body) {
 
   const cancelRequest = notificationType === "cancel_request"
     ? {
-      externalId: idText(b.request_id ?? b.id),
+      externalId: idText(b.cancel_request_id ?? b.request_id ?? b.id),
       reasonId: num(b.reason_id),
       note: text(b.note),
       verifyStatus: text(b.verify_status),
     }
     : null;
   const returnRequest = notificationType === "return_request"
-    ? { externalId: idText(b.request_id ?? b.id), status: text(b.status)?.toLowerCase() ?? null, reason: text(b.reason) }
+    ? { externalId: idText(b.return_request_id ?? b.request_id ?? b.id), status: text(b.status)?.toLowerCase() ?? null, reason: text(b.reason) }
     : null;
   const paymentRequestId = notificationType === "payment_request"
     ? idText(b.payment_request_id ?? b.payment_id ?? b.id)

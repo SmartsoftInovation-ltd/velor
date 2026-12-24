@@ -2,7 +2,7 @@
   "source": "inferred",
   "body": {
     "notification_type": "return_request",
-    "request_id": 5,
+    "return_request_id": 5,
     "consignment_id": 12345,
     "invoice": "SL-1A2B3C4D",
     "status": "approved",

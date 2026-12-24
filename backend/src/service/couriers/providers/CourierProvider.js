@@ -72,6 +72,7 @@ class CourierProvider {
   async listReturns(ctx, page) { throw notSupported(this, "listReturns"); }
   async listPayouts(ctx, page) { throw notSupported(this, "listPayouts"); }
   async getPayout(ctx, id) { throw notSupported(this, "getPayout"); }
+  async listParcels(ctx, state, page) { throw notSupported(this, "listParcels"); }
   async getBalance(ctx) { throw notSupported(this, "getBalance"); }
 
   // Webhooks are deferred, so these are synchronous and unsupported by default.

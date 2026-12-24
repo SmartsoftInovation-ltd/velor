@@ -137,6 +137,13 @@ describe("parseWebhook", () => {
     expect(parseWebhook(loadWebhookFixture("pickup_request").body)).toMatchObject({ notificationType: "pickup_request", recognised: true, cancelRequest: null });
   });
 
+  it("5d2. the documented id names map to externalId, and the older names still work", () => {
+    expect(parseWebhook({ notification_type: "cancel_request", cancel_request_id: 41 }).cancelRequest.externalId).toBe("41");
+    expect(parseWebhook({ notification_type: "return_request", return_request_id: "R-9" }).returnRequest.externalId).toBe("R-9");
+    expect(parseWebhook({ notification_type: "cancel_request", request_id: 7 }).cancelRequest.externalId).toBe("7");
+    expect(parseWebhook({ notification_type: "return_request", id: 8 }).returnRequest.externalId).toBe("8");
+  });
+
   it("5e. an unknown type is not recognised but is kept", () => {
     const p = parseWebhook(loadWebhookFixture("unknown_type").body);
     expect(p).toMatchObject({ recognised: false, notificationType: "something_new", consignmentId: "12345" });
