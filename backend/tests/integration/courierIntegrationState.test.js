@@ -145,6 +145,31 @@ describe("courier integration state, pause logic and provider probe", () => {
       expect(warn).toHaveBeenCalledWith("[Courier:state] write failed");
     });
 
+    it("ignores an event type it does not know", async () => {
+      const updateSpy = spy(CourierIntegrationState, "updateOne");
+      await inA(() => state.recordAccountEvent(P, { type: "something_else" }));
+      await inA(() => state.recordAccountEvent(P, undefined));
+      expect(updateSpy).not.toHaveBeenCalled();
+    });
+
+    it("a duplicate-key loser on the first write retries as a plain update", async () => {
+      const real = CourierIntegrationState.updateOne.bind(CourierIntegrationState);
+      const updateSpy = spy(CourierIntegrationState, "updateOne");
+      updateSpy.mockImplementationOnce(() => Promise.reject(Object.assign(new Error("dup"), { code: 11000 })));
+      updateSpy.mockImplementation(real);
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      expect(updateSpy).toHaveBeenCalledTimes(2);
+      expect(updateSpy.mock.calls[1][2]).toBeUndefined();
+    });
+
+    it("a failing success write never throws either", async () => {
+      const warn = console.warn;
+      warn.mockClear();
+      spy(CourierIntegrationState, "findOne").mockImplementation(() => { throw new Error("db down"); });
+      await expect(inA(() => state.recordSuccess(P))).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith("[Courier:state] write failed");
+    });
+
     it("keeps a suspended event as the last error only", async () => {
       await inA(() => state.accountEventHandler(P)({ type: "suspended", message: "down" }));
       const s = await inA(() => state.getState(P));

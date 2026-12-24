@@ -180,7 +180,7 @@ const markUnknown = (shipment, error, opts) => markState("unknown", shipment, er
  * Steadfast has the parcel: in one transaction the Shipment becomes booked, its event is
  * written and the Order gets the tracking code. Conditional on a settleable status, so a
  * second finalize (a reconcile racing a booking) returns the document and writes nothing.
- * orderStatus and courier.rawResponse are never written (Rulings, Q3).
+ * orderStatus and the raw provider response are never written (Rulings, Q3).
  */
 const finalizeBooked = async (shipment, result, { actor = null, source = "dashboard", now = () => new Date() } = {}) => {
   const provider = getProvider(PROVIDER);

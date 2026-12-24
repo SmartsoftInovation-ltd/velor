@@ -345,7 +345,10 @@ describe("shipment.service reconcile and retry", () => {
 
   it("7. two concurrent reconciles adopt once: one booked event, one Order write, no create_order (F10)", async () => {
     const { shipment } = await unknownBooking();
-    adoptFixtures();
+    // Whether the second reconcile looks up before or after the first settles depends on
+    // timing under load, so the lookups are persisted: the assertions are on writes, not reads.
+    nock(ORIGIN).persist().get(STATUS).reply(...reply("status_by_invoice"));
+    nock(ORIGIN).persist().get(TRACKINGS).reply(...reply("trackings"));
     const create = nock(ORIGIN).post(CREATE).reply(...reply("create_order.success"));
     const updateOne = spy(Order, "updateOne");
 
@@ -357,7 +360,7 @@ describe("shipment.service reconcile and retry", () => {
     expect(await countBooked(shipment._id)).toBe(1);
     expect(updateOne).toHaveBeenCalledTimes(1);
     expect(create.isDone()).toBe(false);
-    expect(nock.pendingMocks()).toEqual([expect.stringContaining("create_order")]);
+    expect(nock.pendingMocks().filter((m) => m.includes("create_order"))).toHaveLength(1);
     expect(await load(shipment._id)).toMatchObject({ status: "in_transit", consignmentId: "1424107" });
   });
 

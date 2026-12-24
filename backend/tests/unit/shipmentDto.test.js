@@ -172,6 +172,33 @@ describe("toShipmentDto", () => {
   });
 });
 
+describe("sparse documents", () => {
+  it("fills every missing optional field with null or its default, and accepts a populated order", () => {
+    const dto = toShipmentDto({
+      _id: ID, order: { _id: ORDER }, provider: "steadfast", invoice: "I-1", status: "booking", codAmount: 0,
+      providerCancelRequest: { reason: "r" }, serviceAlert: { code: undefined }, error: { code: undefined },
+      returnRequest: { status: undefined }, returnProgress: {},
+    }, opts());
+    expect(dto).toMatchObject({
+      orderId: ORDER, bucket: null, providerStatus: null, consignmentId: null, trackingCode: null, trackingUrl: null,
+      recipient: { name: null, phone: null, address: null }, deliveryCharge: null, deliveryType: "home",
+      codCollected: null, lastSyncedAt: null, createdAt: null, createdBy: null,
+      serviceAlert: { code: null, message: null },
+      error: { code: null, message: null, fields: null },
+    });
+    expect(dto.flags).toEqual({
+      cancelRequested: false, returnStatus: null, returnProgress: null, stale: false,
+      providerCancelRequest: { reason: "r", note: null, verifyStatus: null, requestedAt: null },
+    });
+  });
+
+  it("an event with no occurredAt, actor name or user id degrades to nulls", () => {
+    expect(toEventDto({ _id: ID, type: "sync", source: "system", occurredAt: null, actor: {} })).toMatchObject({
+      occurredAt: null, providerStatus: null, actor: { id: null, name: null },
+    });
+  });
+});
+
 describe("toEventDto", () => {
   it("maps an event field by field", () => {
     const event = {
