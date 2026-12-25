@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const { connectTestDb, disconnectTestDb } = require("../helpers/db");
 const { setSettingsEnv } = require("../helpers/settings");
-const { runMigrations, runCutover, MIGRATIONS } = require("../../src/migrations/runner");
+const { runMigrations, runCutover, MIGRATIONS, OPT_IN_MIGRATIONS } = require("../../src/migrations/runner");
 const { auditTenancy } = require("../../src/migrations/audit");
 const { runForTenant } = require("../../src/tenancy/context");
 const Tenant = require("../../src/models/platform/tenant.model");
@@ -200,6 +200,44 @@ describe("Velor migration", () => {
   });
 
   // Read-only: tells an operator whether a live database is safe for strict mode
+  // Task 12: 024 purges secrets irreversibly, so only an explicit, confirmed --only run applies it
+  describe("opt-in migration 024", () => {
+    const NAME = "024-purge-merchant-secrets";
+    const records = () => mongoose.connection.collection("migrations");
+    const steadfast = () => raw(Merchant).findOne({ serviceProvider: "steadfast" });
+
+    it("is opt-in only and the default run neither applied nor recorded it", async () => {
+      expect(OPT_IN_MIGRATIONS.map((m) => m.name)).toEqual([NAME]);
+      expect(MIGRATIONS.map((m) => m.name)).not.toContain(NAME);
+      expect(await records().findOne({ name: NAME })).toBeNull();
+      expect((await steadfast()).merchantSecret).toBe("sf-secret-key");
+    });
+
+    it("refuses without --confirm-irreversible and purges nothing", async () => {
+      await expect(runMigrations({ tenantSlug: "velor", only: NAME })).rejects.toThrow(
+        "024-purge-merchant-secrets is irreversible: add --confirm-irreversible after a backup",
+      );
+      expect((await steadfast()).merchantSecret).toBe("sf-secret-key");
+      expect(await records().findOne({ name: NAME })).toBeNull();
+    });
+
+    it("runs only that migration when confirmed, and records it", async () => {
+      const report = await runMigrations({ tenantSlug: "velor", only: NAME, confirmIrreversible: true });
+      expect(report.map((r) => [r.name, r.status])).toEqual([[NAME, "applied"]]);
+      expect(await records().findOne({ name: NAME })).not.toBeNull();
+      expect(await steadfast()).not.toHaveProperty("merchantSecret");
+    });
+
+    it("rejects an unknown name", async () => {
+      await expect(runMigrations({ tenantSlug: "velor", only: "999-nope" })).rejects.toThrow(/unknown migration/i);
+    });
+
+    it("only: a regular migration needs no confirmation", async () => {
+      const report = await runMigrations({ tenantSlug: "velor", only: "023-courier-permission-grants" });
+      expect(report.map((r) => [r.name, r.status])).toEqual([["023-courier-permission-grants", "skipped"]]);
+    });
+  });
+
   describe("audit", () => {
     it("reports documents without a tenant and the global unique indexes still in place", async () => {
       await raw(Product).insertOne({ name: "Stray", slug: "stray" });

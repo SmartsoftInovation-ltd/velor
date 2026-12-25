@@ -32,19 +32,32 @@ const MIGRATIONS = [
   require("./025-repair-legacy-shipments"),
 ];
 
+// Never run by default. Applied only by `--only <name>`; irreversible ones also need confirmation.
+const OPT_IN_MIGRATIONS = [require("./024-purge-merchant-secrets")];
+
 const records = () => mongoose.connection.collection("migrations");
 
 /**
  * Moves the existing single-tenant data into the given tenant.
  * Each migration runs once per tenant (recorded in the `migrations` collection).
  */
-const runMigrations = ({ tenantSlug, force = false }) =>
+const runMigrations = ({ tenantSlug, force = false, only = null, confirmIrreversible = false }) =>
   runAsPlatform(async () => {
     const tenant = await Tenant.findOne({ slug: tenantSlug });
     if (!tenant) throw new Error(`Tenant "${tenantSlug}" not found — create it first (npm run tenant:create)`);
 
+    let list = MIGRATIONS;
+    if (only) {
+      const picked = [...MIGRATIONS, ...OPT_IN_MIGRATIONS].find((m) => m.name === only);
+      if (!picked) throw new Error(`Unknown migration "${only}"`);
+      if (picked.irreversible && !confirmIrreversible) {
+        throw new Error(`${picked.name} is irreversible: add --confirm-irreversible after a backup`);
+      }
+      list = [picked];
+    }
+
     const report = [];
-    for (const migration of MIGRATIONS) {
+    for (const migration of list) {
       const done = await records().findOne({ name: migration.name, tenantId: tenant._id });
       if (done && !force) {
         report.push({ name: migration.name, status: "skipped" });
@@ -100,4 +113,4 @@ const runCutover = () =>
     return { dropped, remainingConflicts: conflicts };
   });
 
-module.exports = { runMigrations, runCutover, MIGRATIONS };
+module.exports = { runMigrations, runCutover, MIGRATIONS, OPT_IN_MIGRATIONS };

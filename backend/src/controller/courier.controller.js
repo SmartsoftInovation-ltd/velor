@@ -8,7 +8,7 @@ const { getCourierConfig } = require("../integrations/config");
 
 // Tenant settings when the store configured the courier; otherwise the store's own
 // legacy Merchant document (Merchant applies tenantPlugin, so the lookup is scoped)
-const resolveMerchant = async (provider, merchantId) => {
+const resolveMerchant = exports.resolveMerchant = async (provider, merchantId) => {
   const configured = await getCourierConfig(provider);
   if (configured) return configured;
   return Merchant.findById(merchantId);

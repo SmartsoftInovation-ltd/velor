@@ -1,6 +1,8 @@
 // Usage:
 //   npm run migrate -- --tenant velor          move legacy data into a tenant
 //   npm run migrate -- --tenant velor --force  re-run every step
+//   npm run migrate -- --tenant velor --only 024-purge-merchant-secrets --confirm-irreversible
+//                                              opt-in, irreversible: take a backup first
 //   npm run migrate:cutover                    drop global unique indexes (after migrate)
 //   npm run migrate:audit                      read-only: is this database ready for strict mode?
 require("module-alias/register");
@@ -25,7 +27,12 @@ const value = (name) => args[args.indexOf(`--${name}`) + 1];
     } else {
       const result = flag("cutover")
         ? await runCutover()
-        : await runMigrations({ tenantSlug: value("tenant"), force: flag("force") });
+        : await runMigrations({
+          tenantSlug: value("tenant"),
+          force: flag("force"),
+          only: flag("only") ? value("only") : null,
+          confirmIrreversible: flag("confirm-irreversible"),
+        });
       console.log(JSON.stringify(result, null, 2));
     }
   } finally {
