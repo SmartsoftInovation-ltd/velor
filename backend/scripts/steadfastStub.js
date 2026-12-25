@@ -38,6 +38,8 @@ function createStub({ latencyMs = 0, rpmPerKey = 1000, now = () => new Date() } 
   function createOrder(payload) {
     const invoice = payload && payload.invoice;
     if (!invoice) return { error: { httpStatus: 422, body: { status: 422, errors: { invoice: ["The invoice field is required."] } } } };
+    // Every attempt that reaches booking counts, so a value above 1 shows a double send.
+    counters.createsByInvoice[String(invoice)] = (counters.createsByInvoice[String(invoice)] || 0) + 1;
     if (byInvoice.has(String(invoice))) return { duplicate: true };
     const cid = nextCid++;
     const order = {
@@ -52,7 +54,6 @@ function createStub({ latencyMs = 0, rpmPerKey = 1000, now = () => new Date() } 
     order.events.push({ consignment_id: cid, tracking_type: 1, text: "Consignment created by Sender(API).", created_at: order.createdAt });
     orders.set(cid, order);
     byInvoice.set(order.invoice, order);
-    counters.createsByInvoice[order.invoice] = (counters.createsByInvoice[order.invoice] || 0) + 1;
     return { order };
   }
 

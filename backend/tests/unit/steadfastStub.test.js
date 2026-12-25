@@ -37,7 +37,7 @@ describe("steadfast stub", () => {
     const b = await post("/create_order", orderBody());
     expect(b.status).toBe(loadFixture("create_order.duplicate").httpStatus);
     expect(b.body).toEqual(loadFixture("create_order.duplicate").body);
-    expect(stub.stats().createsByInvoice["SL-1A2B3C4D"]).toBe(1);
+    expect(stub.stats().createsByInvoice["SL-1A2B3C4D"]).toBe(2);
   });
 
   it("2. bulk answers success and duplicate items matched by invoice", async () => {
@@ -46,6 +46,7 @@ describe("steadfast stub", () => {
       data: [orderBody({ invoice: "SL-0001" }), orderBody({ invoice: "SL-0002" }), orderBody({ invoice: "SL-0003" })],
     });
     expect(res.status).toBe(200);
+    expect(stub.stats().createsByInvoice).toEqual({ "SL-0001": 2, "SL-0002": 1, "SL-0003": 1 });
     const byInvoice = Object.fromEntries(res.body.data.map((i) => [i.invoice, i]));
     expect(byInvoice["SL-0001"]).toEqual(loadFixture("bulk_extended.duplicate").body.data[0]);
     expect(byInvoice["SL-0002"].status).toBe("success");
