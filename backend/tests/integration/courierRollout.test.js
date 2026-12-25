@@ -13,7 +13,7 @@ const m022 = require("../../src/migrations/022-backfill-steadfast-shipments");
 const m023 = require("../../src/migrations/023-courier-permission-grants");
 const { runForTenant } = require("../../src/tenancy/context");
 const { reconcileCheck, setCourierV2, rehearse } = require("../../src/service/couriers/courierRollout.service");
-const { assertRehearsalTarget } = require("../../src/scripts/courierRollout");
+const { assertRehearsalTarget, parseArgs, validateFlagArgs } = require("../../src/scripts/courierRollout");
 const { createStub } = require("../../scripts/steadfastStub");
 const { courierQueue } = require("../../src/queues/courier.queue");
 const { auditQueue } = require("../../src/queues/audit.queue");
@@ -90,6 +90,30 @@ describe("courier rollout tooling", () => {
     // an unimported eligible order breaks the match
     await rawOrder();
     expect(await inA(() => reconcileCheck())).toMatchObject({ backfillMatches: false, ok: false });
+  });
+
+  it("1d. an orphaned legacy shipment is reported but keeps ok; a real backfill gap fails", async () => {
+    const withC = (cid) => ({ courier: { name: "Steadfast", trackingId: `T${cid}`, status: "in_review", shipmentId: null, rawResponse: { consignment: { consignment_id: cid } } } });
+    const gone = await rawOrder(withC(2001));
+    await rawOrder(withC(2002));
+    await m022.up({ tenant: A });
+    await Order.collection.deleteOne({ _id: gone._id });
+    const r = await inA(() => reconcileCheck());
+    expect(r).toMatchObject({ legacyOrders: 1, legacyShipments: 1, orphanLegacyShipments: 1, backfillMatches: true, ok: true });
+    await rawOrder(withC(2003));
+    expect(await inA(() => reconcileCheck())).toMatchObject({ backfillMatches: false, ok: false, orphanLegacyShipments: 1 });
+  });
+
+  it("5b. courier:flag arguments: exactly one tenant and one direction, never --all", () => {
+    expect(validateFlagArgs(parseArgs(["--tenant", "x", "--on"]))).toMatchObject({ tenant: "x", on: true });
+    expect(() => validateFlagArgs(parseArgs(["--tenant", "x", "--on", "--all"]))).toThrow(/never --all/);
+    expect(() => validateFlagArgs(parseArgs(["--all", "--on"]))).toThrow(/never --all/);
+    expect(() => validateFlagArgs(parseArgs(["--tenant", "x", "--on", "--off"]))).toThrow(/exactly one of/);
+    expect(() => validateFlagArgs(parseArgs(["--tenant", "x"]))).toThrow(/exactly one of/);
+    expect(() => validateFlagArgs(parseArgs(["--on"]))).toThrow(/Give --tenant/);
+    expect(() => parseArgs(["--tenant", "a", "--tenant", "b"])).toThrow(/exactly one --tenant/);
+    expect(() => parseArgs(["--tenant", "--on"])).toThrow(/exactly one --tenant/);
+    expect(() => parseArgs(["--bogus"])).toThrow(/Unknown argument/);
   });
 
   it("1b. two live parcels on one order fail the check; a cancelled first attempt then a booked second does not", async () => {

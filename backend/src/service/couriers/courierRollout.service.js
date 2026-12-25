@@ -41,6 +41,7 @@ const countGroups = async (match, groupKey) => {
 // (no invoice, no recipient, an invoice another order holds) is not expected either.
 const expectedLegacyShipments = async () => {
   let expected = 0;
+  let matched = 0;
   let batch = [];
   const flush = async () => {
     if (!batch.length) return;
@@ -50,7 +51,10 @@ const expectedLegacyShipments = async () => {
     for (const order of batch) {
       const sources = byOrder.get(String(order._id));
       if (sources) {
-        if (sources.includes("legacy")) expected += 1;
+        if (sources.includes("legacy")) {
+          expected += 1;
+          matched += 1;
+        }
       } else if (!migration022.importSkipReason(order)) {
         const invoiceTaken = await Shipment.exists({ provider: "steadfast", invoice: String(order.invoiceId).trim() });
         if (!invoiceTaken) expected += 1;
@@ -68,7 +72,7 @@ const expectedLegacyShipments = async () => {
     if (batch.length >= BATCH) await flush();
   }
   await flush();
-  return expected;
+  return { expected, matched };
 };
 
 /**
@@ -77,8 +81,12 @@ const expectedLegacyShipments = async () => {
  */
 const reconcileCheck = async () => {
   const legacyOrders = await Order.countDocuments(LEGACY_ORDER_FILTER);
-  const legacyShipments = await Shipment.countDocuments({ source: "legacy" });
-  const backfillMatches = legacyShipments === (await expectedLegacyShipments());
+  // legacyShipments counts only the legacy parcels whose order still exists and is still a legacy
+  // Steadfast order. The rest (order deleted, or no longer Steadfast) are reported apart and never
+  // fail the check: they cannot be fixed by a backfill.
+  const { expected, matched: legacyShipments } = await expectedLegacyShipments();
+  const backfillMatches = legacyShipments === expected;
+  const orphanLegacyShipments = (await Shipment.countDocuments({ source: "legacy" })) - legacyShipments;
   // A legacy parcel imported without Steadfast's raw answer has no consignment by design
   const bookedWithoutConsignment = await Shipment.countDocuments({
     status: { $in: WITH_CONSIGNMENT },
@@ -90,7 +98,7 @@ const reconcileCheck = async () => {
   const ordersWithTwoLiveParcels = await countGroups({ consignmentId: { $type: "string" }, status: { $nin: DEAD } }, "$order");
   const duplicateConsignments = await countGroups({ consignmentId: { $type: "string" } }, { provider: "$provider", consignmentId: "$consignmentId" });
   const ok = backfillMatches && bookedWithoutConsignment === 0 && ordersWithTwoActive === 0 && ordersWithTwoLiveParcels === 0 && duplicateConsignments === 0;
-  return { legacyOrders, legacyShipments, backfillMatches, bookedWithoutConsignment, ordersWithTwoActive, ordersWithTwoLiveParcels, duplicateConsignments, ok };
+  return { legacyOrders, legacyShipments, orphanLegacyShipments, backfillMatches, bookedWithoutConsignment, ordersWithTwoActive, ordersWithTwoLiveParcels, duplicateConsignments, ok };
 };
 
 /** The per-store rollout switch. Read-only for sellers, so it goes through the code path. */

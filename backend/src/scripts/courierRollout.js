@@ -43,6 +43,7 @@ const parseArgs = (argv) => {
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--tenant") {
+      if (out.tenant !== null || !argv[i + 1] || argv[i + 1].startsWith("--")) throw new Error("Give exactly one --tenant <slug>");
       out.tenant = argv[i + 1];
       i += 1;
     } else if (flag === "--all") out.all = true;
@@ -51,6 +52,14 @@ const parseArgs = (argv) => {
     else throw new Error(`Unknown argument ${flag}`);
   }
   return out;
+};
+
+// courier:flag changes one store at a time: never --all, always one slug and one direction
+const validateFlagArgs = (args) => {
+  if (args.all) throw new Error("Usage: courier:flag takes one --tenant <slug>, never --all");
+  if (!args.tenant) throw new Error("Give --tenant <slug>");
+  if (args.on === args.off) throw new Error("Give exactly one of --on or --off");
+  return args;
 };
 
 const loadModels = () => {
@@ -170,14 +179,13 @@ async function main(argv) {
     return runCheckOrFlag("check", args);
   }
   if (command === "flag") {
-    if (!args.tenant) throw new Error("Give --tenant <slug>");
-    if (args.on === args.off) throw new Error("Give exactly one of --on or --off");
+    validateFlagArgs(args);
     return runCheckOrFlag("flag", args);
   }
   throw new Error("Usage: courierRollout.js check|flag|rehearse");
 }
 
-module.exports = { assertRehearsalTarget, parseArgs, main };
+module.exports = { assertRehearsalTarget, parseArgs, validateFlagArgs, main };
 
 if (require.main === module) {
   main(process.argv.slice(2))

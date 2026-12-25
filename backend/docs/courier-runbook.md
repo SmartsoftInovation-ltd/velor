@@ -12,7 +12,7 @@ Tools used below:
 | `npm run courier:flag -- --tenant <slug> --on` or `--off` | Switches `courierV2` for one store and writes an audit entry. Prints `{ tenant, courierV2 }`. |
 | `npm run courier:rehearse` | The rollback rehearsal, on a local copy only (section 9). |
 
-`courier:check` fields: `legacyOrders`, `legacyShipments`, `backfillMatches`, `bookedWithoutConsignment`, `ordersWithTwoActive`, `ordersWithTwoLiveParcels`, `duplicateConsignments`, `ok`. Everything except the first two must be 0 or true. `ordersWithTwoLiveParcels` is the "duplicate parcels" number: a cancelled or failed first attempt followed by a booked second attempt is a legitimate rebook and does not count.
+`courier:check` fields: `legacyOrders`, `legacyShipments`, `orphanLegacyShipments`, `backfillMatches`, `bookedWithoutConsignment`, `ordersWithTwoActive`, `ordersWithTwoLiveParcels`, `duplicateConsignments`, `ok`. `legacyShipments` counts only legacy parcels whose order still exists and is still a Steadfast order. `orphanLegacyShipments` is informational and not part of `ok`: legacy parcels whose order was deleted or is no longer Steadfast. Of the rest, everything except `legacyOrders` must be 0 or true. `ordersWithTwoLiveParcels` is the "duplicate parcels" number: a cancelled or failed first attempt followed by a booked second attempt is a legitimate rebook and does not count.
 
 ## 1. Deploy order
 
