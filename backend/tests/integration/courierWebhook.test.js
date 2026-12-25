@@ -59,6 +59,11 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
   const events = (t = tenant) => runForTenant(t._id, () => CourierWebhookEvent.find().sort({ receivedAt: 1 }).lean());
   const state = (t = tenant) => runForTenant(t._id, () => CourierIntegrationState.findOne({ provider: "steadfast" }).lean());
   const delivery = loadWebhookFixture("delivery_status").raw;
+  // The failure budget counts per clock minute: start a burst early enough to finish inside one
+  const awayFromMinuteEdge = async () => {
+    const into = Date.now() % 60000;
+    if (into > 45000) await new Promise((resolve) => setTimeout(resolve, 60000 - into + 50));
+  };
 
   it("1. a signed delivery_status is stored with allowlisted headers, enqueued, and marks lastSignedWebhookAt", async () => {
     const res = await signed(delivery).expect(200);
@@ -104,7 +109,8 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
     await signed(delivery, { token: fresh, idempotencyKey: "n1" }).expect(200);
     await signed(delivery, { token: DEFAULT_TOKEN, idempotencyKey: "p1" }).expect(200);
 
-    await settings.updateSection(tenant._id, "steadfast", { webhookTokenRotatedAt: new Date(Date.now() - 49 * 3600000).toISOString() });
+    // An internal field (F10): only code writes it, through internalValues
+    await settings.updateSection(tenant._id, "steadfast", {}, { internalValues: { webhookTokenRotatedAt: new Date(Date.now() - 49 * 3600000).toISOString() } });
     await signed(delivery, { token: DEFAULT_TOKEN, idempotencyKey: "p2" }).expect(401);
     await signed(delivery, { token: fresh, idempotencyKey: "n2" }).expect(200);
   });
@@ -177,6 +183,7 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
     await signed(big).expect(413);
     expect(await events()).toHaveLength(0);
 
+    await awayFromMinuteEdge();
     const bad = webhookHeaders(delivery, { token: "nope" });
     let last;
     for (let i = 0; i < 121; i += 1) last = await post(delivery, bad);
@@ -276,6 +283,78 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
     await settings.updateSection(tenant._id, "steadfast", { enabled: false });
     await signed(delivery).expect(401);
     expect(add).not.toHaveBeenCalled();
+  });
+
+  describe("Sprint 6 T4: limits on Redis", () => {
+    const signedTo = (t, token, key) => {
+      const headers = webhookHeaders(delivery, { token, idempotencyKey: key });
+      sentSignatures.push(headers["x-signature"]);
+      return request(ctx.server).post(url(t)).set(headers).send(delivery);
+    };
+
+    it("T4-2. 130 wrong-Bearer requests: 120 answer 401, the rest 429 with nothing stored; signed deliveries still pass", async () => {
+      await awayFromMinuteEdge();
+      const bad = webhookHeaders(delivery, { token: "not-the-token" });
+      const statuses = [];
+      for (let i = 0; i < 130; i += 1) {
+        statuses.push((await post(delivery, { ...bad, "idempotency-key": `bad-${i}` })).status);
+        if (i % 26 === 0) await signedTo(tenant, DEFAULT_TOKEN, `good-${i}`).expect(200);
+      }
+      expect(statuses.slice(0, 120).every((s) => s === 401)).toBe(true);
+      expect(statuses.slice(120).every((s) => s === 429)).toBe(true);
+      const last = await post(delivery, { ...bad, "idempotency-key": "bad-last" }).expect(429);
+      expect(last.body).toEqual({ status: "error", message: "Too many requests" });
+      const rows = await events();
+      // one unauthorized row a minute (as before), and the five signed ones
+      expect(rows.filter((r) => r.result === "unauthorized")).toHaveLength(1);
+      expect(rows.filter((r) => r.authOk === true)).toHaveLength(5);
+      expect(add).toHaveBeenCalledTimes(5);
+    }, 90000);
+
+    it("T4-3. the ceiling counts signed deliveries too: the 21st and later get 429; another store's key is separate", async () => {
+      process.env.COURIER_WEBHOOK_CEILING_PER_MIN = "20";
+      const statuses = [];
+      for (let i = 0; i < 1201; i += 1) statuses.push((await signedTo(tenant, DEFAULT_TOKEN, `c-${i}`)).status);
+      expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);
+      expect(statuses.slice(20).every((s) => s === 429)).toBe(true);
+      expect((await events()).filter((r) => r.authOk === true)).toHaveLength(20);
+      await signedTo(other, "other-webhook-token", "b-1").expect(200);
+      expect(await events(other)).toHaveLength(1);
+    }, 90000);
+
+    it("T4-4. 70 deliveries from one IP across two stores skip the global limiter; other routes and the Pathao hook do not", async () => {
+      process.env.RATE_LIMIT_MAX = "50";
+      for (let i = 0; i < 35; i += 1) {
+        await signedTo(tenant, DEFAULT_TOKEN, `ga-${i}`).expect(200);
+        await signedTo(other, "other-webhook-token", `gb-${i}`).expect(200);
+      }
+      let status = 0;
+      for (let i = 0; i < 60 && status !== 429; i += 1) status = (await request(ctx.server).get("/api/v1/no-such-route")).status;
+      expect(status).toBe(429);
+      // F11: the Pathao webhook (and the payment callbacks) keep the global limit
+      await request(ctx.server).post(`/api/v1/hooks/pathao/${tenant.webhookKey}`).send({}).expect(429);
+      // the Steadfast hook still answers
+      await signedTo(tenant, DEFAULT_TOKEN, "ga-after").expect(200);
+    }, 90000);
+
+    it("T4-5. a Redis error in the failure budget fails open: a bad request still gets 401, no throw, fixed warning only", async () => {
+      const { cache } = require("../../src/config/redis.config");
+      jest.spyOn(cache, "incr").mockRejectedValue(new Error("redis down test-webhook-token"));
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      const res = await post(delivery, webhookHeaders(delivery, { token: "nope" })).expect(401);
+      expect(res.body).toEqual({ status: "error", message: "Unauthorized" });
+      const lines = warn.mock.calls.map((c) => c.join(" "));
+      for (const line of lines) expect(line).toBe("[Courier:webhook] failure budget unavailable");
+      expect(lines.join("\n")).not.toContain(DEFAULT_TOKEN);
+      expect(lines.join("\n")).not.toContain("nope");
+    });
+
+    it("T4-10. the rotation time is internal: S4 stores it, settings readers do not show it", async () => {
+      await api(ctx.server, { token: tokenFor(owner), tenant: "couriershop" }).post("/courier/settings/steadfast/webhook-token").expect(200);
+      expect((await settings.getInternalValues(tenant._id, "steadfast")).webhookTokenRotatedAt).toEqual(expect.any(String));
+      expect(Object.keys((await settings.getSettings(tenant._id)).steadfast)).not.toContain("webhookTokenRotatedAt");
+      expect(Object.keys((await settings.getMaskedSettings(tenant._id)).steadfast)).not.toContain("webhookTokenRotatedAt");
+    });
   });
 
   it("12. no log line holds a token or a signature", () => {

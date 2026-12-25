@@ -418,6 +418,26 @@ describe("courier settings (/courier/settings/:courier)", () => {
       expect(await storedHash(tenant)).toBe(keyFingerprint(K));
     });
 
+    it("T4-8. the webhook token rotation time is internal: a platform PATCH with it is 400 and changes nothing; S4 still sets it", async () => {
+      const { setPlatformEnv, createPlatformUser } = require("../helpers/platform");
+      const { signPlatformAccessToken } = require("../../src/utils/platformTokens");
+      setPlatformEnv();
+      const platformAuth = { Authorization: `Bearer ${signPlatformAccessToken(await createPlatformUser({ role: "superadmin" }))}` };
+      await settings.updateSection(tenant._id, "steadfast", { ...KEYS, courierV2: true, webhookToken: "test-webhook-token" });
+      await as().post("/courier/settings/steadfast/webhook-token").expect(200);
+      const stamped = (await settings.getInternalValues(tenant._id, "steadfast")).webhookTokenRotatedAt;
+      expect(Date.now() - Date.parse(stamped)).toBeLessThan(60000);
+
+      const res = await api(ctx.server).patch(`/api/v1/platform/tenants/${tenant._id}/settings/couriers/steadfast`)
+        .set(platformAuth).send({ webhookTokenRotatedAt: "2020-01-01T00:00:00.000Z" });
+      expect(res.status).toBe(400);
+      settings.clearSettingsCache();
+      expect((await settings.getInternalValues(tenant._id, "steadfast")).webhookTokenRotatedAt).toBe(stamped);
+      expect(await TenantSettings.findOne({ tenantId: tenant._id }).lean()).toMatchObject({ data: { steadfast: { webhookTokenRotatedAt: stamped } } });
+      // a seller PATCH is refused as before
+      await as().patch("/courier/settings/steadfast").send({ webhookTokenRotatedAt: "2020-01-01T00:00:00.000Z" }).expect(403);
+    });
+
     it("audits field names only", async () => {
       await as().patch("/courier/settings/steadfast").send({ ...KEYS, apiKey: K }).expect(200);
       await eventually(async () => {

@@ -75,24 +75,31 @@ app.get("/healthz", async (req, res) => {
 });
 
 // 5. Rate Limiter -> Prevent brute-force / abuse
+const BASE = process.env.BASE_URL || "/api/v1";
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: Number(process.env.RATE_LIMIT_MAX) || 1000,
+  // Read per request, so a changed limit applies without rebuilding the app
+  limit: () => Number(process.env.RATE_LIMIT_MAX) || 1000,
   standardHeaders: true,
   legacyHeaders: false,
   message: "Too many requests from this IP, please try again later.",
+  // Steadfast sends every store's webhooks from a few IPs, so a per-IP count would let one busy
+  // store's deliveries (or anyone's traffic from a shared IP) block the rest. That hook has its own
+  // per-store ceiling on Redis. Only it: the payment callbacks and the Pathao hook have no other
+  // limiter and keep this one (F11).
+  skip: (req) => req.path.startsWith(`${BASE}/hooks/steadfast/`),
 });
 app.use(limiter);
 
 // Steadfast's signed webhook: the HMAC covers the exact bytes, so this path alone gets the raw
 // body (capped at 64 KB). body-parser marks the request as parsed, so express.json skips it.
-app.use(`${process.env.BASE_URL || "/api/v1"}/hooks/steadfast`, express.raw({ type: () => true, limit: "64kb" }));
+app.use(`${BASE}/hooks/steadfast`, express.raw({ type: () => true, limit: "64kb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static("public"));
 
 // routes
-app.use(process.env.BASE_URL || "/api/v1", require("../src/routes/index"));
+app.use(BASE, require("../src/routes/index"));
 
 // initialize socket
 const io = initSocket(server);

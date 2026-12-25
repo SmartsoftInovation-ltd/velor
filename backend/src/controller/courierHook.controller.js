@@ -7,6 +7,7 @@ const { steadfastProvider } = require("../service/couriers/providers/steadfast/s
 const integrationState = require("../service/couriers/courierIntegrationState.service");
 const { enqueueWebhook } = require("../queues/courier.queue");
 const courierController = require("./courier.controller");
+const { hookFailureBudget } = require("../middleware/rateLimit.middleware");
 
 // W1 (ADR-017): the signed Steadfast webhook receiver. It faces the internet, so:
 //  - the raw bytes (express.raw on this path only) are what the HMAC covers;
@@ -89,12 +90,18 @@ const handleSteadfast = asynchandeler(async (req, res) => {
   const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
 
   const live = steadfast.enabled && steadfast.webhookToken;
+  // The rotation time is an internal field (F10): getSettings leaves it out
+  const { webhookTokenRotatedAt } = await settings.getInternalValues(tenantId, "steadfast");
   const verdict = steadfastProvider.verifyWebhook(req.headers, req.body, {
     token: live ? steadfast.webhookToken : null,
     previousToken: steadfast.webhookTokenPrevious || null,
-    rotatedAt: steadfast.webhookTokenRotatedAt || null,
+    rotatedAt: webhookTokenRotatedAt || null,
   });
   if (!verdict.ok) {
+    // Past the store's unauthenticated budget: refused cheaply, nothing stored
+    if (!(await hookFailureBudget(req.params.webhookKey))) {
+      return res.status(429).json({ status: "error", message: "Too many requests" });
+    }
     await recordUnauthorized(req, raw, verdict);
     return unauthorized(res);
   }

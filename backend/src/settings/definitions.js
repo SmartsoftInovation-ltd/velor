@@ -110,7 +110,9 @@ const SECTIONS = {
       // W1/S4: the token before the last rotation stays valid for 48 h; both are platform-only (the
       // seller rotates through POST /courier/settings/steadfast/webhook-token, never through PATCH)
       webhookTokenPrevious: { type: "secret" },
-      webhookTokenRotatedAt: { type: "string" },
+      // When S4 last rotated: written only by code (`internal`), so nobody can stretch the 48 h grace
+      // by editing it; the webhook reads it through settings.getInternalValues
+      webhookTokenRotatedAt: { type: "string", internal: true },
       // R7: one-way fingerprint of apiKey, so one key cannot connect two stores. `internal`: written only
       // by code (courierSettings.controller), never read back, patched, masked or described to a client.
       keyHash: { type: "string", internal: true },

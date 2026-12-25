@@ -10,6 +10,7 @@ const { getProvider } = require("./providers");
 const shipmentService = require("./shipment.service");
 const { isStaleUpdate } = require("./shipmentSync.service");
 const { enqueueSync, enqueueWebhook, enqueuePayoutsSync } = require("../../queues/courier.queue");
+const { mergeCancelRequest } = require("./courierReturn.service");
 
 const PROVIDER = "steadfast";
 const DUPLICATE_KEY = 11000;
@@ -105,10 +106,16 @@ const onTracking = async (event, p, shipment, now) => {
 const onConsignmentUpdate = async (event, p, shipment, now) => {
   const at = now();
   const codChanged = p.changed.some((name) => /cod/i.test(name));
-  const $set = codChanged
-    ? { serviceAlert: { code: "CONSIGNMENT_CHANGED", message: "COD changed at Steadfast. Check the order.", at } }
+  // Raised only on a shipment without an alert: an earlier alert (often more urgent) keeps its
+  // text, and the note below records the COD change either way
+  const raised = codChanged && !shipment.serviceAlert
+    ? await Shipment.findOneAndUpdate(
+      { _id: shipment._id, serviceAlert: null },
+      { $set: { serviceAlert: { code: "CONSIGNMENT_CHANGED", message: "COD changed at Steadfast. Check the order.", at } } },
+      { new: true },
+    ).lean()
     : null;
-  const updated = $set ? await Shipment.findOneAndUpdate({ _id: shipment._id }, { $set }, { new: true }).lean() : shipment;
+  const updated = raised ?? shipment;
   await addEvent(updated, {
     type: "note",
     text: p.changed.length ? `Changed at Steadfast: ${p.changed.join(", ")}` : "Changed at Steadfast",
@@ -120,27 +127,27 @@ const onConsignmentUpdate = async (event, p, shipment, now) => {
   return applied(updated);
 };
 
+const CANCEL_WRITE_TRIES = 3;
+
+// Merged with what is stored (the nightly listing may have settled it), never overwritten. An event
+// no newer than the stored request is stale: a replay or a late delivery must not undo newer state.
 const onCancelRequest = async (event, p, shipment, now) => {
   const at = now();
   const c = p.cancelRequest ?? {};
-  // The attention list keys on a string externalId, so a request that came without one still shows
-  const externalId = c.externalId ?? String(event._id);
-  const updated = await Shipment.findOneAndUpdate(
-    { _id: shipment._id },
-    {
-      $set: {
-        providerCancelRequest: {
-          externalId,
-          reasonId: c.reasonId === null || c.reasonId === undefined ? null : String(c.reasonId),
-          note: c.note ?? null,
-          verifyStatus: c.verifyStatus ?? null,
-          requestedAt: p.updatedAt ?? at,
-          syncedAt: at,
-        },
-      },
-    },
-    { new: true },
-  ).lean();
+  const row = { externalId: c.externalId, reasonId: c.reasonId, note: c.note, verifyStatus: c.verifyStatus, requestedAt: p.updatedAt ?? null };
+  let current = shipment;
+  let updated = null;
+  for (let i = 0; i < CANCEL_WRITE_TRIES && !updated; i += 1) {
+    const stored = current.providerCancelRequest ?? null;
+    if (p.updatedAt && stored?.requestedAt && ms(p.updatedAt) <= ms(stored.requestedAt)) return { result: "stale", shipment: current };
+    // The attention list keys on a string externalId, so a request that came without one still shows
+    const next = mergeCancelRequest(stored, row, at, { fallbackId: String(event._id) });
+    // Written only over the version merged from; a parallel writer in between means read and merge again
+    const filter = stored ? { _id: shipment._id, "providerCancelRequest.syncedAt": stored.syncedAt ?? null } : { _id: shipment._id, providerCancelRequest: null };
+    updated = await Shipment.findOneAndUpdate(filter, { $set: { providerCancelRequest: next } }, { new: true }).lean();
+    if (!updated) current = (await Shipment.findById(shipment._id).lean()) ?? current;
+  }
+  if (!updated) return { result: "stale", shipment: current };
   await addEvent(updated, {
     type: "provider_cancel_request",
     text: "Steadfast cancel request received",

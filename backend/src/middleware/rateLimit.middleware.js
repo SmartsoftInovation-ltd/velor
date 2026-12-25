@@ -2,6 +2,7 @@ const rateLimit = require("express-rate-limit");
 const { MemoryStore } = rateLimit;
 const { statusCodes } = require("../constant/constant");
 const { getTenantId } = require("../tenancy/context");
+const { RedisRateStore, withTimeout, isReady } = require("./redisRateStore");
 
 // Brute-force protection for the authentication endpoints.
 //
@@ -227,18 +228,53 @@ const domainVerifyLimiter = rateLimit({
   handler: tooMany("Too many verification attempts. DNS changes take a few minutes to propagate."),
 });
 
-// Steadfast's webhook, per store key: far above any real delivery rate, low enough that a
-// guessed key cannot be used to flood the event collection. Counts every request, signed or not.
+// Steadfast's webhook, per store key: a ceiling far above any real delivery rate, counting every
+// request, signed or not. On Redis so it holds across replicas. Unauthenticated requests have
+// their own, lower budget (hookFailureBudget), so a flood of bad requests to a known URL runs out
+// of that budget long before it can crowd out Steadfast's signed deliveries.
+// Not in `stores`: the test harness resets it with its Redis flush.
 const steadfastHookLimiter = rateLimit({
-  store: newStore(),
+  store: new RedisRateStore({ prefix: "p:rl:steadfast-hook:" }),
   windowMs: 60 * 1000,
-  limit: Number(process.env.COURIER_WEBHOOK_RATE_PER_MIN) || 120,
+  // Read per request, so an operator's change (and a test's override) applies without a reload
+  limit: () => Number(process.env.COURIER_WEBHOOK_CEILING_PER_MIN) || 1200,
   standardHeaders: true,
   legacyHeaders: false,
   statusCode: statusCodes.TOO_MANY_REQUESTS,
-  keyGenerator: (req) => `steadfast:${req.params.webhookKey}`,
+  keyGenerator: (req) => req.params.webhookKey,
+  // A Redis outage answers totalHits 0 (fail open), which this check would report as a bug
+  validate: { positiveHits: false },
   handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
 });
+
+const HOOK_FAIL_TTL_SECONDS = 120;
+let hookBudgetWarnAt = -Infinity;
+
+/**
+ * The unauthenticated budget of one store's Steadfast webhook: counts requests that failed the
+ * token or signature check, per webhook key and clock minute. Resolves true while the count is
+ * within COURIER_WEBHOOK_RATE_PER_MIN (120). Never throws: Redis trouble answers true (fail open),
+ * without waiting on a Redis that is not ready.
+ */
+const hookFailureBudget = async (webhookKey, { now = Date.now(), client } = {}) => {
+  try {
+    const redis = client || require("../config/redis.config").cache;
+    if (!isReady(redis)) throw new Error("not ready");
+    const key = `p:courier:hook-fail:${webhookKey}:${Math.floor(now / 60000)}`;
+    const count = await withTimeout((async () => {
+      const n = await redis.incr(key);
+      if (n === 1) await redis.expire(key, HOOK_FAIL_TTL_SECONDS);
+      return n;
+    })());
+    return count <= (Number(process.env.COURIER_WEBHOOK_RATE_PER_MIN) || 120);
+  } catch {
+    if (Date.now() - hookBudgetWarnAt >= 60000) {
+      hookBudgetWarnAt = Date.now();
+      console.warn("[Courier:webhook] failure budget unavailable");
+    }
+    return true;
+  }
+};
 
 const resetRateLimitCounters = () => stores.forEach((store) => store.resetAll());
 
@@ -375,6 +411,7 @@ module.exports = {
   dashboardLimiter,
   courierTestLimiter,
   steadfastHookLimiter,
+  hookFailureBudget,
   domainVerifyLimiter,
   platformLoginLimiter,
   platformOtpLimiter,

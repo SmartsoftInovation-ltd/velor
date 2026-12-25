@@ -75,5 +75,7 @@ module.exports = {
     "./src/jobs/courierNightly.job.js": { lines: 90, branches: 80 },
     "./src/jobs/courierHealth.job.js": { lines: 90, branches: 80 },
     "./src/migrations/022-backfill-steadfast-shipments.js": { lines: 95, branches: 85 },
+    // Courier (Sprint 6)
+    "./src/middleware/redisRateStore.js": { lines: 95, branches: 90 },
   },
 };

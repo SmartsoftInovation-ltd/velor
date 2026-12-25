@@ -173,6 +173,18 @@ const getMaskedSettings = async (tenantId, options = {}) => {
   );
 };
 
+// The stored values of a section's internal (code-written) fields, which getSettings leaves out.
+// Raw, as stored; a field never written is null. For server code only, never for a response.
+const getInternalValues = async (tenantId, sectionKey) => {
+  const definition = sectionOr404(sectionKey);
+  const stored = (await loadRaw(tenantId))?.data?.[sectionKey] || {};
+  return Object.fromEntries(
+    Object.entries(definition.fields)
+      .filter(([, field]) => field.internal)
+      .map(([name]) => [name, stored[name] ?? null]),
+  );
+};
+
 const getSettingsVersion = async (tenantId) => (await loadRaw(tenantId))?.version || 0;
 
 const getFeatures = async (tenantId) => {
@@ -320,6 +332,7 @@ module.exports = {
   SECTIONS,
   getSettings,
   getMaskedSettings,
+  getInternalValues,
   getFeatures,
   getSettingsVersion,
   updateSection,

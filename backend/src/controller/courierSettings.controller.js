@@ -141,8 +141,13 @@ exports.rotateWebhookToken = asynchandeler(async (req, res) => {
   await settings.updateSection(
     tenantId,
     courier,
-    { webhookToken: token, webhookTokenPrevious: previous, webhookTokenRotatedAt: rotatedAt.toISOString() },
-    { allowedFields: ["webhookToken", "webhookTokenPrevious", "webhookTokenRotatedAt"], updatedBy: req.user?._id || null },
+    { webhookToken: token, webhookTokenPrevious: previous },
+    {
+      allowedFields: ["webhookToken", "webhookTokenPrevious"],
+      // Internal: no PATCH (seller or platform) can move the start of the 48 h grace
+      internalValues: { webhookTokenRotatedAt: rotatedAt.toISOString() },
+      updatedBy: req.user?._id || null,
+    },
   );
 
   // Field names only: the audit log must never hold a token

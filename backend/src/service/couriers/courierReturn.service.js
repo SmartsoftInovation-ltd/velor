@@ -470,23 +470,41 @@ const syncReturnRequests = async ({ now = () => new Date(), maxPages = 10 } = {}
   return { seen, updated };
 };
 
-// A request of Steadfast's own for a shipment. Merges with what a webhook stored: the same request
-// keeps its verifyStatus, a request that came back after "closed" is open again.
-const upsertCancelRequest = async (shipment, row, at) => {
-  const current = shipment.providerCancelRequest;
-  // A webhook without a request id stores String(event._id); Steadfast's own ids are numeric. The
-  // shipment was matched by consignment, so such a request is this one: adopt the real id.
-  const same = Boolean(current) && (current.externalId === row.externalId || !/^\d+$/.test(String(current.externalId ?? "")));
-  const kept = same && current.verifyStatus && current.verifyStatus !== "closed";
-  const next = {
-    externalId: row.externalId,
-    reasonId: row.reasonId === null || row.reasonId === undefined ? (same ? current.reasonId ?? null : null) : String(row.reasonId),
-    reason: row.reason ?? (same ? current.reason ?? null : null),
-    note: row.note ?? (same ? current.note ?? null : null),
-    verifyStatus: kept ? current.verifyStatus : "pending",
+// Statuses that end a request for good: Steadfast's verdict, or our close of a request it stopped
+// listing. The same request never moves out of them (F13); only a new request id starts over.
+const FINAL_CANCEL_VERIFY = ["approved", "rejected", "closed"];
+const idOrNull = (value) => (value === null || value === undefined || value === "" ? null : String(value));
+
+/**
+ * The one merge rule for a Steadfast cancel request, used by the nightly listing and the webhook
+ * (F13). Pure. `row`: {externalId, reasonId, reason, note, verifyStatus, requestedAt}, any of them
+ * null. `fallbackId` names a first request that came without an id (a webhook stores its event id).
+ * - The same request (same id, a row without an id, or a stored webhook-made id, which is never
+ *   numeric like Steadfast's) keeps every stored field the row does not carry, and its
+ *   approved / rejected / closed status.
+ * - A different request id starts over: its own fields, its status or "pending".
+ */
+const mergeCancelRequest = (current, row, at, { fallbackId = null } = {}) => {
+  const rowId = idOrNull(row.externalId);
+  const currentId = idOrNull(current?.externalId);
+  const same = Boolean(current) && (rowId === null || rowId === currentId || !/^\d+$/.test(currentId ?? ""));
+  const keep = (name) => (same ? current[name] ?? null : null);
+  const settled = same && FINAL_CANCEL_VERIFY.includes(current.verifyStatus);
+  return {
+    externalId: rowId ?? currentId ?? idOrNull(fallbackId),
+    reasonId: idOrNull(row.reasonId) ?? keep("reasonId"),
+    reason: row.reason ?? keep("reason"),
+    note: row.note ?? keep("note"),
+    verifyStatus: settled ? current.verifyStatus : row.verifyStatus ?? keep("verifyStatus") ?? "pending",
     requestedAt: (same && current.requestedAt) || row.requestedAt || at,
     syncedAt: at,
   };
+};
+
+// A request of Steadfast's own for a shipment, from the nightly listing. Merges with what a webhook
+// stored (mergeCancelRequest).
+const upsertCancelRequest = async (shipment, row, at) => {
+  const next = mergeCancelRequest(shipment.providerCancelRequest, row, at);
   const updated = await Shipment.findOneAndUpdate({ _id: shipment._id }, { $set: { providerCancelRequest: next } }, { new: true }).lean();
   await addEvent(updated, {
     type: "provider_cancel_request",
@@ -593,5 +611,5 @@ const syncParcelStates = async ({ now = () => new Date(), maxPages = 5 } = {}) =
 
 module.exports = {
   PORTAL_URL, PORTAL_PHONE, TAB_MATCH, requestCancel, requestRecall, syncReturnRequests, syncParcelStates,
-  listReturns, receiveReturn, receivedQuantities,
+  listReturns, receiveReturn, receivedQuantities, mergeCancelRequest,
 };

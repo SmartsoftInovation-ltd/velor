@@ -191,7 +191,8 @@ describe("courier worker: returns-sync and parcel-states-sync", () => {
     expect((await inA(() => listAttention({ reason: "provider-cancel-request" }))).items).toHaveLength(0);
   });
 
-  it("10d. a request closed, reopened and closed again writes a second close event", async () => {
+  // Sprint 6 T4 (F13): a closed request stays closed for its own id; only a new request id reopens it
+  it("10d. a closed request listed again stays closed; a new request id reopens it, and its close writes a second close event", async () => {
     const s = await make({ consignmentId: "1424107" });
     const f = loadFixture("parcel_states.return_requests");
     const cycle = async (body) => {
@@ -200,13 +201,20 @@ describe("courier worker: returns-sync and parcel-states-sync", () => {
       await inA(() => syncParcelStates({ now: () => new Date() }));
       await new Promise((r) => setTimeout(r, 5));
     };
+    const closes = async () => (await rows(s._id, "provider_cancel_request")).filter((e) => /closed/.test(e.text));
     await cycle(f.body);
     await cycle(parcelBody([]));
     await cycle(f.body);
+    expect((await load(s._id)).providerCancelRequest).toMatchObject({ externalId: "77", verifyStatus: "closed" });
+    await cycle(parcelBody([]));
+    expect(await closes()).toHaveLength(1);
+
+    const fresh = { ...f.body, data: [{ ...f.body.data[0], request_id: 78 }] };
+    await cycle(fresh);
+    expect((await load(s._id)).providerCancelRequest).toMatchObject({ externalId: "78", verifyStatus: "pending" });
     await cycle(parcelBody([]));
     expect((await load(s._id)).providerCancelRequest.verifyStatus).toBe("closed");
-    const closes = (await rows(s._id, "provider_cancel_request")).filter((e) => /closed/.test(e.text));
-    expect(closes).toHaveLength(2);
+    expect(await closes()).toHaveLength(2);
   });
 
   it("11. adopted shipments get their tracking code, and an order that has one keeps it", async () => {

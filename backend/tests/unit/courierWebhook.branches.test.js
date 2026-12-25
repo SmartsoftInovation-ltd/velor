@@ -1,7 +1,7 @@
 // Branch coverage for courierWebhook.service: every handler's optional fields and fallbacks.
 // Models, the booking service and the queue are stubbed; the Steadfast parser is the real one.
 jest.mock("../../src/models/courierWebhookEvent.model", () => ({ findById: jest.fn(), updateOne: jest.fn(), find: jest.fn() }));
-jest.mock("../../src/models/shipment.model", () => ({ findOne: jest.fn(), findOneAndUpdate: jest.fn(), FINAL_STATUSES: ["delivered", "cancelled", "returned"] }));
+jest.mock("../../src/models/shipment.model", () => ({ findOne: jest.fn(), findById: jest.fn(), findOneAndUpdate: jest.fn(), FINAL_STATUSES: ["delivered", "cancelled", "returned"] }));
 jest.mock("../../src/models/shipmentEvent.model", () => ({ create: jest.fn() }));
 jest.mock("../../src/service/couriers/shipment.service", () => ({ notify: jest.fn().mockResolvedValue() }));
 jest.mock("../../src/service/couriers/shipmentSync.service", () => ({ isStaleUpdate: jest.fn().mockReturnValue(false) }));
@@ -151,6 +151,17 @@ describe("consignment_update", () => {
     expect(ShipmentEvent.create.mock.calls[0][0].text).toBe("Changed at Steadfast: cod_amount, name");
   });
 
+  it("keeps an alert the shipment already has, and one raised in parallel, and still notes the change", async () => {
+    Shipment.findOne.mockReturnValue(lean({ ...SHIP, serviceAlert: { code: "X", message: "Earlier" } }));
+    await expect(run(body({ changed: ["cod_amount"] }))).resolves.toMatchObject({ result: "applied" });
+    expect(Shipment.findOneAndUpdate).not.toHaveBeenCalled();
+    Shipment.findOne.mockReturnValue(lean(SHIP));
+    Shipment.findOneAndUpdate.mockImplementation(() => lean(null));
+    await expect(run(body({ changed: ["cod_amount"] }))).resolves.toMatchObject({ result: "applied" });
+    expect(Shipment.findOneAndUpdate.mock.calls[0][0]).toEqual({ _id: "s1", serviceAlert: null });
+    expect(ShipmentEvent.create).toHaveBeenCalledTimes(2);
+  });
+
   it("without COD or named fields it only notes the change", async () => {
     await expect(run(body())).resolves.toMatchObject({ result: "applied" });
     expect(Shipment.findOneAndUpdate).not.toHaveBeenCalled();
@@ -169,7 +180,33 @@ describe("cancel_request", () => {
   it("falls back to the event id and nulls when the request carries nothing", async () => {
     await run({ notification_type: "cancel_request", consignment_id: 100 });
     const set = Shipment.findOneAndUpdate.mock.calls[0][1].$set.providerCancelRequest;
-    expect(set).toMatchObject({ externalId: "e1", reasonId: null, note: null, verifyStatus: null, requestedAt: NOW });
+    // the shared merge (F13) opens a request with no status as "pending", as the nightly does
+    expect(set).toMatchObject({ externalId: "e1", reasonId: null, note: null, verifyStatus: "pending", requestedAt: NOW });
+    expect(Shipment.findOneAndUpdate.mock.calls[0][0]).toEqual({ _id: "s1", providerCancelRequest: null });
+  });
+
+  const stored = { externalId: "5", verifyStatus: "pending", requestedAt: new Date("2026-06-01T08:00:00Z"), syncedAt: new Date("2026-06-01T08:00:00Z") };
+  const cancelBody = { notification_type: "cancel_request", consignment_id: 100, cancel_request_id: 5, verify_status: "approved", updated_at: "2026-06-01 15:30:00" };
+
+  it("writes only over the version it merged from: a parallel write means read, merge and write again", async () => {
+    Shipment.findOne.mockReturnValue(lean({ ...SHIP, providerCancelRequest: stored }));
+    const moved = { ...stored, note: "parallel", syncedAt: new Date("2026-06-01T09:00:00Z") };
+    Shipment.findById.mockReturnValue(lean({ ...SHIP, providerCancelRequest: moved }));
+    Shipment.findOneAndUpdate.mockImplementationOnce(() => lean(null)).mockImplementationOnce(() => lean({ ...SHIP, updated: true }));
+    await expect(run(cancelBody)).resolves.toMatchObject({ result: "applied" });
+    expect(Shipment.findOneAndUpdate.mock.calls[0][0]).toEqual({ _id: "s1", "providerCancelRequest.syncedAt": stored.syncedAt });
+    expect(Shipment.findOneAndUpdate.mock.calls[1][0]).toEqual({ _id: "s1", "providerCancelRequest.syncedAt": moved.syncedAt });
+    expect(Shipment.findOneAndUpdate.mock.calls[1][1].$set.providerCancelRequest).toMatchObject({ note: "parallel", verifyStatus: "approved" });
+  });
+
+  it("gives up as stale after three lost writes (or a shipment gone meanwhile); a request without syncedAt matches on null", async () => {
+    Shipment.findOne.mockReturnValue(lean({ ...SHIP, providerCancelRequest: { externalId: "5", verifyStatus: "pending" } }));
+    Shipment.findById.mockReturnValue(lean(null));
+    Shipment.findOneAndUpdate.mockImplementation(() => lean(null));
+    await expect(run(cancelBody)).resolves.toMatchObject({ result: "stale" });
+    expect(Shipment.findOneAndUpdate).toHaveBeenCalledTimes(3);
+    expect(Shipment.findOneAndUpdate.mock.calls[0][0]).toEqual({ _id: "s1", "providerCancelRequest.syncedAt": null });
+    expect(ShipmentEvent.create).not.toHaveBeenCalled();
   });
 });
 

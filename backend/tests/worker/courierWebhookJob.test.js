@@ -396,6 +396,59 @@ describe("courier worker: webhook processing", () => {
     expect(await process_(e2)).toEqual({ result: "ignored", shipmentId: null });
   });
 
+  describe("Sprint 6 T4: ordering and merges", () => {
+    const attention = async () => JSON.stringify(await inA(() => listAttention({ reason: "provider-cancel-request" })));
+
+    it("T4-6. a cancel_request replayed after the nightly marked it approved is stale; a newer one merges and keeps approved", async () => {
+      const s = await make({
+        providerCancelRequest: { externalId: "77", reasonId: "3", reason: "From the listing", note: "Customer refused", verifyStatus: "approved", requestedAt: dhaka(T2), syncedAt: new Date() },
+      });
+      const before = await attention();
+      const replay = await hook("cancel_request", { verify_status: "pending", updated_at: T1 });
+      expect((await process_(replay)).result).toBe("stale");
+      const doc = await load(s._id);
+      expect(doc.providerCancelRequest).toMatchObject({ externalId: "77", verifyStatus: "approved", requestedAt: dhaka(T2) });
+      expect(await rows(s._id)).toHaveLength(0);
+      expect(await attention()).toBe(before);
+      expect((await loadEvent(replay._id)).result).toBe("stale");
+
+      // the same time again is stale too (<=)
+      expect((await process_(await hook("cancel_request", { updated_at: T2 }))).result).toBe("stale");
+
+      const newer = await hook("cancel_request", { cancel_request_id: 77, note: "Customer moved", verify_status: "pending", updated_at: T3 });
+      expect((await process_(newer)).result).toBe("applied");
+      const merged = (await load(s._id)).providerCancelRequest;
+      expect(merged).toMatchObject({ externalId: "77", verifyStatus: "approved", note: "Customer moved", reason: "From the listing", reasonId: "3" });
+      expect(typeof merged.externalId).toBe("string");
+      expect(await rows(s._id, "provider_cancel_request")).toHaveLength(1);
+      expect(await attention()).not.toContain(String(s._id));
+    });
+
+    it("T4-6b. a closed request stays closed for its own id and reopens only for a new id; rejected is never reset", async () => {
+      const s = await make({ providerCancelRequest: { externalId: "77", verifyStatus: "closed", requestedAt: dhaka(T1), syncedAt: new Date() } });
+      await process_(await hook("cancel_request", { verify_status: "pending", updated_at: T2 }));
+      expect((await load(s._id)).providerCancelRequest).toMatchObject({ externalId: "77", verifyStatus: "closed" });
+      await process_(await hook("cancel_request", { cancel_request_id: 78, verify_status: null, updated_at: T3 }));
+      expect((await load(s._id)).providerCancelRequest).toMatchObject({ externalId: "78", verifyStatus: "pending", requestedAt: dhaka(T3) });
+
+      const r = await make({ consignmentId: "999", invoice: "INV-999", providerCancelRequest: { externalId: "5", verifyStatus: "rejected", requestedAt: dhaka(T1) } });
+      await process_(await hook("cancel_request", { consignment_id: 999, invoice: "INV-999", cancel_request_id: 5, verify_status: "pending", updated_at: T2 }));
+      expect((await load(r._id)).providerCancelRequest.verifyStatus).toBe("rejected");
+    });
+
+    it("T4-7. a COD change on a shipment that already has a service alert keeps the alert and adds the note", async () => {
+      const at = new Date(Date.now() - 5 * MIN);
+      const s = await make({ serviceAlert: { code: "COURIER_ADDRESS", message: "Earlier alert text", at } });
+      const e = await hook("consignment_update", { changed: ["cod_amount"], updated_at: T1 });
+      expect((await process_(e)).result).toBe("applied");
+      const doc = await load(s._id);
+      expect(doc.serviceAlert).toEqual({ code: "COURIER_ADDRESS", message: "Earlier alert text", at });
+      const notes = await rows(s._id, "note");
+      expect(notes).toHaveLength(1);
+      expect(notes[0].text).toBe("Changed at Steadfast: cod_amount");
+    });
+  });
+
   it("14. an event that is not authorized is never processed", async () => {
     const s = await make();
     const e = await hook("delivery_status", { status: "delivered", delivery_charge: 9, updated_at: T1 }, { authOk: false });
