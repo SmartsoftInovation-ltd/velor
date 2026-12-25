@@ -9,6 +9,7 @@ const { runAsPlatform, runForTenant } = require("../tenancy/context");
 const settings = require("../settings/settings.service");
 const { getState, setAlert, clearAlert, publishHealth } = require("../service/couriers/courierIntegrationState.service");
 const { reenqueueUnprocessed } = require("../service/couriers/courierWebhook.service");
+const { mailAlert } = require("../service/couriers/courierAlertMail");
 const { acquireCronLock } = require("./cronLock");
 const { pollEligibleTenants } = require("./courierPollScheduler.job");
 
@@ -18,12 +19,18 @@ const LOCK_KEY = "p:courier:cron:health";
 const LOCK_SECONDS = 600;
 const PROVIDER = "steadfast";
 const HOUR = 3600000;
+// One or two failed signatures are a typo or a stray request; three in a day is a wrong token
+const UNSIGNED_THRESHOLD = 3;
 const OPEN_STATUSES = ["booked", "in_transit", "on_hold", "awaiting_approval"];
 
 async function checkTenant(tenantId, now) {
   const tally = { raised: 0, cleared: 0, reenqueued: 0 };
   const apply = async (code, on) => {
-    if (on ? await setAlert(PROVIDER, code, { now }) : await clearAlert(PROVIDER, code)) tally[on ? "raised" : "cleared"] += 1;
+    if (on ? await setAlert(PROVIDER, code, { now }) : await clearAlert(PROVIDER, code)) {
+      tally[on ? "raised" : "cleared"] += 1;
+      // Only a new raise tells the owner; mailAlert never throws
+      if (on) await mailAlert(code, { tenantId, now });
+    }
   };
   const state = await getState(PROVIDER);
   const since = new Date(now.getTime() - 24 * HOUR);
@@ -37,7 +44,7 @@ async function checkTenant(tenantId, now) {
     signatureOk: false,
     $or: [{ authOk: true }, { result: "unauthorized" }],
   });
-  await apply("WEBHOOK_UNSIGNED", unsigned > 0);
+  await apply("WEBHOOK_UNSIGNED", unsigned >= UNSIGNED_THRESHOLD);
 
   const { steadfast } = await settings.getSettings(tenantId);
   const unheard = !state.lastSignedWebhookAt || new Date(state.lastSignedWebhookAt).getTime() < now.getTime() - 24 * HOUR;

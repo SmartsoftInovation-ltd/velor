@@ -99,6 +99,7 @@ async function probeProviderSuspension({
           if (outcome === "cleared" || outcome === "still_suspended") {
             result = outcome;
             // The stores' dashboards learn the suspension is over (best effort)
+            // Required here, not at the top: keeps this file free of the health job's imports at load
             if (outcome === "cleared") await require("./courierHealth.job").fanOutHealth();
             break;
           }

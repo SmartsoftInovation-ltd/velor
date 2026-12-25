@@ -43,6 +43,7 @@ module.exports = {
     "./src/service/couriers/providers/CourierProvider.js": { lines: 95 },
     "./src/service/couriers/providers/index.js": { lines: 95 },
     "./src/service/couriers/courierLog.js": { lines: 95, branches: 90 },
+    "./src/service/couriers/courierAlertMail.js": { lines: 95, branches: 85 },
     "./src/service/couriers/courierPauseStore.js": { lines: 95, branches: 85 },
     // Courier (Sprint 2): booking, idempotency and health
     "./src/service/couriers/shipment.service.js": { lines: 95, branches: 85 },

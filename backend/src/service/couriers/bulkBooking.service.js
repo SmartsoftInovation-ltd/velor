@@ -13,6 +13,7 @@ const { bookableStatuses, eligibilityReasons, buildBookingInput } = require("./b
 const { toCreateOrderPayload } = require("./providers/steadfast/steadfastMapper");
 const courierEvents = require("./courierEvents");
 const { setAlert, clearAlert } = require("./courierIntegrationState.service");
+const { mailAlert } = require("./courierAlertMail");
 const shipmentService = require("./shipment.service");
 
 const { COUNT_OF } = CourierBatch;
@@ -83,7 +84,10 @@ const FAILURE_RATE_LIMIT = 0.2;
 const rateAlert = async (batch, now) => {
   try {
     const failed = batch.counts?.failed ?? 0;
-    if (batch.total > 0 && failed / batch.total > FAILURE_RATE_LIMIT) await setAlert(batch.provider ?? "steadfast", "BULK_FAILURE_RATE", { now });
+    if (batch.total > 0 && failed / batch.total > FAILURE_RATE_LIMIT) {
+      // Only a new raise mails the owner (setAlert is true once per raise)
+      if (await setAlert(batch.provider ?? "steadfast", "BULK_FAILURE_RATE", { now })) await mailAlert("BULK_FAILURE_RATE", { now });
+    }
     else await clearAlert(batch.provider ?? "steadfast", "BULK_FAILURE_RATE");
   } catch {
     console.warn("[Courier:bulk] alert failed");

@@ -307,6 +307,7 @@ describe("courier nightly and health jobs", () => {
     it("5. WEBHOOK_UNSIGNED and WEBHOOK_SILENT are raised, then cleared by a signed webhook", async () => {
       await hook(A, {});
       await hook(A, { authOk: false, result: "unauthorized" });
+      await hook(A, {});
       await settings.updateSection(A._id, "steadfast", { webhookToken: "tok-aaaaaaaaaaaaaaaa" });
       settings.clearSettingsCache();
       await setState(A, { lastSignedWebhookAt: ago(25 * H) });
@@ -323,6 +324,17 @@ describe("courier nightly and health jobs", () => {
       await testRedis().del(health.LOCK_KEY);
       await run();
       expect((await alertsOf(A)).sort()).toEqual(["NO_SUCCESS_2H"]);
+    });
+
+    it("S6-T10 7. two signature failures in 24 h raise nothing; the third raises WEBHOOK_UNSIGNED", async () => {
+      await hook(A, {});
+      await hook(A, { authOk: false, result: "unauthorized" });
+      await run();
+      expect(await alertsOf(A)).not.toContain("WEBHOOK_UNSIGNED");
+      await hook(A, {});
+      await testRedis().del(health.LOCK_KEY);
+      await run();
+      expect(await alertsOf(A)).toContain("WEBHOOK_UNSIGNED");
     });
 
     it("6. re-enqueues one unprocessed event that is 3 minutes old", async () => {
