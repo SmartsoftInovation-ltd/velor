@@ -83,5 +83,8 @@ module.exports = {
     "./src/migrations/024-purge-merchant-secrets.js": { lines: 100, branches: 100 },
     "./src/migrations/025-repair-legacy-shipments.js": { lines: 95, branches: 85 },
     "./src/routes/api/legacyGone.api.js": { lines: 100 },
+    // Sprint 6 final fixes
+    "./src/migrations/cliArgs.js": { lines: 100, branches: 100 },
+    "./src/service/couriers/liveShipment.js": { lines: 100, branches: 100 },
   },
 };

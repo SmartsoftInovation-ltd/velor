@@ -96,7 +96,7 @@ describe("courier alert mail (FR-OP-5)", () => {
     expect(mailer.alertJobId(A._id, "NO_SUCCESS_2H", NOW)).toBe(opts.jobId);
   });
 
-  it("2. an alert already raised sends nothing; a clear and re-raise the same day reuses the job id so the queue keeps one job", async () => {
+  it("2. an alert already raised sends nothing; a clear and re-raise the same day sends nothing either", async () => {
     await run();
     await unlock();
     await run();
@@ -105,20 +105,80 @@ describe("courier alert mail (FR-OP-5)", () => {
     await inT(() => CourierIntegrationState.updateOne({ provider: "steadfast" }, { $set: { alerts: [] } }));
     await unlock();
     await run();
-    expect(add).toHaveBeenCalledTimes(2);
-    expect(add.mock.calls[1][2].jobId).toBe(add.mock.calls[0][2].jobId);
+    expect(await alertsOf()).toEqual(["NO_SUCCESS_2H"]);
+    // The day marker in Redis stops the second add before it reaches the queue
+    expect(add).toHaveBeenCalledTimes(1);
 
-    // The real queue dedupes on that id: two adds, one job
+    // The jobId stays as a second guard: the real queue keeps one job for two adds
     add.mockRestore();
-    const jobId = `courier-alert-${A._id}-TEST_DEDUPE-${SLOT}`;
+    const jobId = mailer.alertJobId(A._id, "NO_SUCCESS_2H", NOW);
     try {
       await emailQueue.add("send-courier-alert", { to: "x@example.com", subject: "s", html: "h" }, { jobId });
       await emailQueue.add("send-courier-alert", { to: "x@example.com", subject: "s", html: "h" }, { jobId });
-      const waiting = (await emailQueue.getJobs(["waiting", "delayed", "active", "completed"])).filter((j) => j.id === jobId);
-      expect(waiting).toHaveLength(1);
+      const jobs = (await emailQueue.getJobs(["waiting", "delayed", "active", "completed"])).filter((j) => j.id === jobId);
+      expect(jobs).toHaveLength(1);
     } finally {
       await emailQueue.remove(jobId);
     }
+  });
+
+  it("2b. a clear and re-raise after the mail job left the queue (removeOnComplete) still mails once that Dhaka day", async () => {
+    add.mockRestore();
+    add = jest.spyOn(emailQueue, "add"); // calls through to the real queue
+    const jobId = mailer.alertJobId(A._id, "NO_SUCCESS_2H", NOW);
+    try {
+      await run();
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(add.mock.calls[0][2]).toEqual({ jobId });
+      expect(await emailQueue.getJob(jobId)).toBeTruthy();
+
+      // The completed job is evicted, as the email queue does after 500 newer jobs
+      await emailQueue.remove(jobId);
+      expect(await emailQueue.getJob(jobId)).toBeFalsy();
+
+      await inT(() => CourierIntegrationState.updateOne({ provider: "steadfast" }, { $set: { alerts: [] } }));
+      await unlock();
+      await run();
+      expect(await alertsOf()).toEqual(["NO_SUCCESS_2H"]);
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(await emailQueue.getJob(jobId)).toBeFalsy();
+      expect(await mailer.mailAlert("NO_SUCCESS_2H", { tenantId: A._id, now: NOW })).toBe("already-sent");
+
+      // The next Dhaka day mails again
+      const tomorrow = new Date(NOW.getTime() + 24 * H);
+      add.mockResolvedValue({ id: "job" });
+      expect(await mailer.mailAlert("NO_SUCCESS_2H", { tenantId: A._id, now: tomorrow })).toBe("queued");
+      expect(add).toHaveBeenCalledTimes(2);
+    } finally {
+      await emailQueue.remove(jobId);
+    }
+  });
+
+  it("2c. the day marker expires after the Dhaka day ends, with a margin, and never outlives two days", async () => {
+    expect(await mailer.mailAlert("NO_SUCCESS_2H", { tenantId: A._id, now: NOW })).toBe("queued");
+    const key = mailer.alertMarkerKey(A._id, "NO_SUCCESS_2H", NOW);
+    expect(key).toBe(`p:courier:alert-mail:${A._id}:NO_SUCCESS_2H:${SLOT}`);
+    const ttl = await testRedis().ttl(key);
+    // NOW is 18:00 in Dhaka: 6 hours left in the day
+    expect(ttl).toBeGreaterThan(6 * 3600);
+    expect(ttl).toBeLessThanOrEqual(mailer.alertMarkerTtlSec(NOW));
+    expect(mailer.alertMarkerTtlSec(NOW)).toBeLessThanOrEqual(2 * 86400);
+    // Just after Dhaka midnight a whole day is left
+    expect(mailer.alertMarkerTtlSec(new Date("2026-06-01T18:00:01.000Z"))).toBeGreaterThan(24 * 3600 - 2);
+  });
+
+  it("2d. a Redis error fails open (the jobId still guards); a failed add releases the marker so a retry can mail", async () => {
+    const broken = { set: jest.fn().mockRejectedValue(new Error("redis://secret@host")), del: jest.fn() };
+    expect(await mailer.mailAlert("NO_SUCCESS_2H", { tenantId: A._id, now: NOW, redis: broken })).toBe("queued");
+    expect(add).toHaveBeenCalledTimes(1);
+
+    add.mockRejectedValueOnce(new Error("down"));
+    expect(await mailer.mailAlert("WEBHOOK_SILENT", { tenantId: A._id, now: NOW })).toBe("failed");
+    expect(await testRedis().exists(mailer.alertMarkerKey(A._id, "WEBHOOK_SILENT", NOW))).toBe(0);
+    expect(await mailer.mailAlert("WEBHOOK_SILENT", { tenantId: A._id, now: NOW })).toBe("queued");
+    expect(add).toHaveBeenCalledTimes(3);
+    const text = console.warn.mock.calls.flat().join(" ");
+    expect(text).not.toContain("secret");
   });
 
   it("3. an owner without an email gives no-owner-email and the alert is still set; COURIER_ALERT_EMAIL=off gives off", async () => {

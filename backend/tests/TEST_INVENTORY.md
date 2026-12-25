@@ -286,7 +286,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | POST | `/api/v1/hooks/sslcommerz/:webhookKey/fail` | webhook | — | resolveWebhookTenant | paymentController.failPayment (payment.controller.js) | — |
 | POST | `/api/v1/hooks/sslcommerz/:webhookKey/ipn` | webhook | — | resolveWebhookTenant | paymentController.ipnPayment (payment.controller.js) | — |
 | POST | `/api/v1/hooks/sslcommerz/:webhookKey/success` | webhook | — | resolveWebhookTenant | paymentController.successPayment (payment.controller.js) | — |
-| POST | `/api/v1/hooks/steadfast/:webhookKey` | webhook | — | resolveWebhookTenant, steadfastHookLimiter | courierHookController.handleSteadfast (courierHook.controller.js) | models: CourierWebhookEvent |
+| POST | `/api/v1/hooks/steadfast/:webhookKey` | webhook | — | steadfastHookUnknownKeyLimiter, resolveWebhookTenant, steadfastHookLimiter | courierHookController.handleSteadfast (courierHook.controller.js) | models: CourierWebhookEvent |
 
 ## api/invoice.api.js
 

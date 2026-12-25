@@ -85,6 +85,17 @@ describe("Velor migration", () => {
     await expect(runMigrations({ tenantSlug: "nope" })).rejects.toThrow(/tenant "nope" not found/i);
   });
 
+  // findOne({ slug: undefined }) matches the first tenant (final review I2)
+  it("refuses a missing or empty tenantSlug and an empty only, and runs nothing", async () => {
+    const findOne = jest.spyOn(Tenant, "findOne");
+    await expect(runMigrations({})).rejects.toThrow(/tenantSlug/);
+    await expect(runMigrations({ tenantSlug: undefined })).rejects.toThrow(/tenantSlug/);
+    await expect(runMigrations({ tenantSlug: "" })).rejects.toThrow(/tenantSlug/);
+    await expect(runMigrations({ tenantSlug: "velor", only: "" })).rejects.toThrow(/only/);
+    expect(findOne).not.toHaveBeenCalled();
+    findOne.mockRestore();
+  });
+
   describe("first run", () => {
     let report;
     beforeAll(async () => {

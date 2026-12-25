@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Tenant = require("../models/platform/tenant.model");
 const { runAsPlatform } = require("../tenancy/context");
+const { assertMigrateOptions } = require("./cliArgs");
 const { tenantModels } = require("./models");
 const { createTenantIndexes } = require("./003-create-tenant-indexes");
 
@@ -41,8 +42,10 @@ const records = () => mongoose.connection.collection("migrations");
  * Moves the existing single-tenant data into the given tenant.
  * Each migration runs once per tenant (recorded in the `migrations` collection).
  */
-const runMigrations = ({ tenantSlug, force = false, only = null, confirmIrreversible = false }) =>
+const runMigrations = ({ tenantSlug, force = false, only = null, confirmIrreversible = false } = {}) =>
   runAsPlatform(async () => {
+    // Before any query: findOne({ slug: undefined }) would match the first store
+    assertMigrateOptions({ tenantSlug, only });
     const tenant = await Tenant.findOne({ slug: tenantSlug });
     if (!tenant) throw new Error(`Tenant "${tenantSlug}" not found — create it first (npm run tenant:create)`);
 

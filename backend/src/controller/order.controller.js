@@ -26,6 +26,7 @@ const { emitToTenant } = require("../socket/socket");
 const { getTenantId } = require("../tenancy/context");
 const { statusCodes } = require("../constant/constant");
 const { logAudit } = require("@/service/audit.service");
+const { liveShipmentsByOrder } = require("../service/couriers/liveShipment");
 
 // applyDeliveryCharge
 const applyDeliveryCharge = async (deliveryChargeID) => {
@@ -679,12 +680,16 @@ exports.deleteOrder = asynchandeler(async (req, res) => {
 
 // get all pending courier
 exports.getAllPendingOrders = asynchandeler(async (req, res) => {
-  const orders = await Order.find({ orderStatus: "CourierPending" })
+  const pending = await Order.find({ orderStatus: "CourierPending" })
     .populate("user")
     .populate("deliveryCharge")
     .populate("coupon")
     .sort({ createdAt: -1 })
     .lean();
+  // A Steadfast v2 booking leaves the order CourierPending; it is not bookable again here
+  // (the Pathao booking page reads this list, final review I4)
+  const live = await liveShipmentsByOrder(pending.map((o) => o._id));
+  const orders = live.size ? pending.filter((o) => !live.has(String(o._id))) : pending;
   apiResponse.sendSuccess(
     res,
     statusCodes.OK,
