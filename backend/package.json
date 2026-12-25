@@ -38,6 +38,7 @@
     "seed:platform-admin": "node src/seeder/seedPlatformAdmin.js",
     "tenant:create": "node src/scripts/createTenant.js",
     "migrate": "node src/migrations/cli.js",
+    "stub:steadfast": "node scripts/steadfastStub.js",
     "migrate:cutover": "node src/migrations/cli.js --cutover",
     "migrate:audit": "node src/migrations/cli.js --audit",
     "test:unit": "jest tests/unit tests/middleware",
