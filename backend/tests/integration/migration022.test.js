@@ -10,6 +10,9 @@ const Shipment = require("../../src/models/shipment.model");
 const ShipmentEvent = require("../../src/models/shipmentEvent.model");
 const { runForTenant } = require("../../src/tenancy/context");
 const { runPollScheduler } = require("../../src/jobs/courierPollScheduler.job");
+const { codSummary } = require("../../src/service/couriers/courierPayout.service");
+const { overview, listAttention } = require("../../src/service/couriers/shipmentQuery.service");
+const { listReturns, receiveReturn } = require("../../src/service/couriers/courierReturn.service");
 
 const SHIP = { fullName: "Rahim Uddin", phone: "01712345678", address: "House 12, Dhanmondi, Dhaka" };
 
@@ -195,5 +198,109 @@ describe("migration 022-backfill-steadfast-shipments", () => {
     create.mockRestore();
     const out = await inA(() => migration.backfill());
     expect(out.created).toBe(1);
+  });
+  describe("final I2/I3/I5: dates, COD, overview, attention and returns of migrated parcels", () => {
+    const NOW = new Date("2026-06-01T00:00:00Z");
+    const shipOf = (order) => inA(() => Shipment.findOne({ order: order._id }).lean());
+
+    it("I2. createdAt is the order's own date, and a parcel already final gets finalAt from Steadfast's or the order's time, never now", async () => {
+      const delivered = await rawOrder(A, {
+        createdAt: new Date("2025-02-01T06:00:00Z"),
+        updatedAt: new Date("2025-02-09T06:00:00Z"),
+        courier: {
+          name: "Steadfast", trackingId: "T-D", status: "delivered", shipmentId: null, updatedAt: new Date("2025-02-04T06:00:00Z"),
+          rawResponse: { consignment: { created_at: "2025-02-01T07:00:00.000Z" }, updated_at: "2025-02-03 12:00:00" },
+        },
+      });
+      const viaOrder = await rawOrder(A, {
+        createdAt: new Date("2025-03-01T06:00:00Z"),
+        updatedAt: new Date("2025-03-09T06:00:00Z"),
+        courier: { name: "Steadfast", trackingId: "T-C", status: "cancelled", shipmentId: null, updatedAt: new Date("2025-03-05T06:00:00Z") },
+      });
+      const bare = await rawOrder(A, {
+        createdAt: new Date("2025-04-01T06:00:00Z"),
+        updatedAt: new Date("2025-04-02T06:00:00Z"),
+        courier: { name: "Steadfast", trackingId: "T-P", status: "partial_delivered", shipmentId: null },
+      });
+      const moving = await rawOrder(A, { createdAt: new Date("2026-05-20T06:00:00Z"), courier: { name: "Steadfast", trackingId: "T-M", status: "pending", shipmentId: null } });
+      await run(A, { now: NOW });
+
+      const d = await shipOf(delivered);
+      expect(d.createdAt).toEqual(new Date("2025-02-01T06:00:00Z"));
+      // Steadfast's own time (Dhaka, +06:00) wins over the order's
+      expect(d.sync.finalAt).toEqual(new Date("2025-02-03T06:00:00Z"));
+      expect(d.importedFinal).toBe(true);
+      const c = await shipOf(viaOrder);
+      expect(c.createdAt).toEqual(new Date("2025-03-01T06:00:00Z"));
+      expect(c.sync.finalAt).toEqual(new Date("2025-03-05T06:00:00Z"));
+      expect(c.importedFinal).toBe(true);
+      const p = await shipOf(bare);
+      expect(p.sync.finalAt).toEqual(new Date("2025-04-02T06:00:00Z"));
+      expect(p.importedFinal).toBe(true);
+      // No dates usable before the migration: the booking date, and createdAt follows it
+      const odd = await rawOrder(A, {
+        createdAt: undefined,
+        updatedAt: new Date("2027-01-01T00:00:00Z"),
+        courier: { name: "Steadfast", trackingId: "T-O", status: "delivered", shipmentId: null, rawResponse: { consignment: { created_at: "2025-05-01T00:00:00.000Z", updated_at: "2025-05-03T00:00:00.000Z" } } },
+      });
+      await run(A, { now: NOW });
+      const o = await shipOf(odd);
+      expect(o.createdAt).toEqual(new Date("2025-05-01T00:00:00Z"));
+      expect(o.sync.finalAt).toEqual(new Date("2025-05-03T00:00:00Z"));
+      const future = await rawOrder(A, { updatedAt: new Date("2027-01-01T00:00:00Z"), courier: { name: "Steadfast", trackingId: "T-FU", status: "delivered", shipmentId: null, rawResponse: { consignment: { created_at: "2025-06-01T00:00:00.000Z" } } } });
+      await run(A, { now: NOW });
+      expect((await shipOf(future)).sync.finalAt).toEqual(new Date("2025-06-01T00:00:00Z"));
+      const m = await shipOf(moving);
+      expect(m.createdAt).toEqual(new Date("2026-05-20T06:00:00Z"));
+      expect(m.sync.finalAt ?? null).toBeNull();
+      expect(m.importedFinal).toBe(false);
+    });
+
+    it("I2. Overview and COD: no spike on the migration day, a real delivery time, and history not shown as outstanding", async () => {
+      await rawOrder(A, {
+        createdAt: new Date("2026-05-10T06:00:00Z"),
+        updatedAt: new Date("2026-05-12T06:00:00Z"),
+        courier: { name: "Steadfast", trackingId: "T-1", status: "delivered", shipmentId: null, rawResponse: { consignment: { created_at: "2026-05-10T06:00:00.000Z", cod_amount: 900 } } },
+      });
+      await run(A, { now: NOW });
+      const out = await inA(() => overview({ from: new Date("2026-05-01T00:00:00Z"), to: new Date("2026-06-01T23:59:59Z"), now: NOW }));
+      expect(out.counts.delivered).toBe(1);
+      expect(out.avgHoursToDeliver).toBe(48);
+      expect(out.daily.find((x) => x.date === "2026-05-12").delivered).toBe(1);
+      expect(out.daily.find((x) => x.date === "2026-06-01").delivered).toBe(0);
+      expect(out.cod).toMatchObject({ delivered: 900, paidOut: 0, outstanding: 0 });
+      const all = await inA(() => codSummary({}));
+      expect(all.outstanding).toBe(0);
+    });
+
+    it("I2. attention: a legacy parcel still moving after 45 days is stale; a legacy final one is not", async () => {
+      const stuck = await rawOrder(A, { createdAt: new Date("2026-03-01T06:00:00Z"), courier: { name: "Steadfast", trackingId: "T-S", status: "pending", shipmentId: null } });
+      await rawOrder(A, { createdAt: new Date("2026-03-01T06:00:00Z"), courier: { name: "Steadfast", trackingId: "T-F", status: "delivered", shipmentId: null } });
+      const recent = await rawOrder(A, { createdAt: new Date("2026-05-25T06:00:00Z"), courier: { name: "Steadfast", trackingId: "T-R", status: "pending", shipmentId: null } });
+      await run(A, { now: NOW });
+      const { items } = await inA(() => listAttention({ now: NOW }));
+      expect(items.map((i) => [String(i.shipment.order), i.reason])).toEqual([[String(stuck._id), "stale"]]);
+      expect(items.some((i) => String(i.shipment.order) === String(recent._id))).toBe(false);
+    });
+
+    it("I3. a parcel already cancelled or part-delivered at migration is not receivable and stays out of the to-receive and coming-back lists", async () => {
+      const cancelled = await rawOrder(A, { orderStatus: "Courier", courier: { name: "Steadfast", trackingId: "T-X", status: "cancelled", shipmentId: null } });
+      const partial = await rawOrder(A, { orderStatus: "Courier", courier: { name: "Steadfast", trackingId: "T-Y", status: "partial_delivered", shipmentId: null } });
+      await run(A, { now: NOW });
+      const sc = await shipOf(cancelled);
+      // Steadfast later reports the return received: still not ours to restock
+      await inA(() => Shipment.updateOne({ _id: sc._id }, { $set: { returnProgress: { providerStatus: "cancelled_return_received", at: NOW } } }));
+      for (const tab of ["to-receive", "coming-back"]) {
+        const { items, counts } = await inA(() => listReturns({ tab }));
+        expect(items).toEqual([]);
+        expect(counts[tab]).toBe(0);
+      }
+      const err = await inA(() => receiveReturn(sc._id, { lines: [{ productId: String(new mongoose.Types.ObjectId()), quantity: 1 }] })).catch((e) => e);
+      expect(err.statusCode).toBe(422);
+      expect(err.data.reasons[0]).toMatchObject({ code: "NOT_RECEIVABLE" });
+      expect(err.data.reasons[0].message).toMatch(/before the switch/);
+      const sp = await shipOf(partial);
+      await expect(inA(() => receiveReturn(sp._id, { lines: [{ productId: String(new mongoose.Types.ObjectId()), quantity: 1 }] }))).rejects.toMatchObject({ statusCode: 422 });
+    });
   });
 });

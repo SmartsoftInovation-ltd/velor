@@ -30,6 +30,11 @@ const NOT_CANCELLABLE = { code: "NOT_CANCELLABLE", message: "Only a booked parce
 const ALREADY_REQUESTED = { code: "CANCEL_ALREADY_REQUESTED", message: "A cancel request is already recorded." };
 const NOT_RECALLABLE = { code: "NOT_RECALLABLE", message: "Only an undelivered parcel with no open request can be recalled." };
 const NOT_RECEIVABLE = { code: "NOT_RECEIVABLE", message: "This parcel is not on its way back yet." };
+const HANDLED_BEFORE_SWITCH = {
+  code: "NOT_RECEIVABLE",
+  message: "This parcel was already finished before the switch to the new courier screens; its return was handled there.",
+};
+const NOTHING_RECEIVED = { code: "NOTHING_RECEIVED", message: "Enter at least one item that came back." };
 const RECEIVE_MESSAGE = "This parcel can't be received.";
 const CANCEL_MESSAGE = "This parcel can't be cancel-requested.";
 const RECALL_MESSAGE = "This parcel can't be recalled.";
@@ -157,6 +162,7 @@ const TAB_MATCH = {
   recalls: { returnRequest: { $ne: null } },
   "coming-back": {
     returnReceivedAt: null,
+    importedFinal: { $ne: true },
     $or: [
       { status: { $in: ["cancelled", "partially_delivered"] }, "returnProgress.providerStatus": { $not: RECEIVED } },
       { "returnRequest.status": { $in: ["approved", "processing"] } },
@@ -164,6 +170,7 @@ const TAB_MATCH = {
   },
   "to-receive": {
     returnReceivedAt: null,
+    importedFinal: { $ne: true },
     $or: [{ "returnProgress.providerStatus": RECEIVED }, { "returnRequest.status": "completed" }],
   },
   received: { returnReceivedAt: { $ne: null } },
@@ -260,6 +267,7 @@ const receiveReturn = async (id, { lines, note = "", actor, now = () => new Date
   const current = await Shipment.findById(id).lean();
   if (!current) throw notFound();
   if (current.returnReceivedAt) throw alreadyReceived();
+  if (current.importedFinal) throw notEligible([HANDLED_BEFORE_SWITCH], RECEIVE_MESSAGE);
   if (!isReceivable(current)) throw notEligible([NOT_RECEIVABLE], RECEIVE_MESSAGE);
   const order = await Order.findById(current.order).lean();
   if (!order) throw notEligible([{ code: "NOT_RECEIVABLE", message: "The order of this parcel no longer exists." }], RECEIVE_MESSAGE);
@@ -267,6 +275,9 @@ const receiveReturn = async (id, { lines, note = "", actor, now = () => new Date
   const checked = checkLines(lines, await shippedLines(order));
   const toStock = checked.filter((l) => l.quantity > 0);
   const stockBack = order.orderStatus !== "Cancelled";
+  // An all-zero receive would stamp the parcel for good and put nothing back (M1). A cancelled
+  // order already gave all its stock back, so there a zero receive only records the parcel.
+  if (stockBack && toStock.length === 0) throw notEligible([NOTHING_RECEIVED], RECEIVE_MESSAGE);
   const units = toStock.reduce((sum, l) => sum + l.quantity, 0);
   const at = now();
   const reason = current.returnRequest?.status === "completed" ? "return_request" : current.status === "partially_delivered" ? "partial_delivery" : "cancelled_return";
@@ -364,6 +375,7 @@ const syncReturnRequests = async ({ now = () => new Date(), maxPages = 10 } = {}
   let updated = 0;
   for (let page = 1; page <= maxPages; page += 1) {
     const { items, hasMore } = await provider.listReturns(pctx, { page });
+    if (page === 1) await shipmentService.recordProviderSuccess();
     for (const row of items) {
       seen += 1;
       const shipment = await findForReturn(row);
@@ -424,6 +436,7 @@ const syncCancelRequests = async (ctx, provider, { now, maxPages }) => {
   let complete = false;
   for (let page = 1; page <= maxPages; page += 1) {
     const { items, lastPage } = await provider.listCancelRequests(pctx, { page });
+    if (page === 1) await shipmentService.recordProviderSuccess();
     for (const row of items) {
       ids.add(row.externalId);
       if (row.consignmentId) consignments.add(row.consignmentId);

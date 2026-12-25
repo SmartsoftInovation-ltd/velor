@@ -109,6 +109,10 @@ const shipmentSchema = new mongoose.Schema(
 
     batch: { type: ObjectId, ref: "CourierBatch", default: null },
     source: { type: String, enum: ["dashboard", "bulk", "legacy"], required: true, default: "dashboard" },
+    // A migrated (022) parcel that had already finished before the switch: its COD predates payout
+    // sync, so it is never "outstanding", and any return was handled on the old screen, so it is
+    // never received again (final review I2/I3).
+    importedFinal: { type: Boolean, default: false },
     error: {
       type: new mongoose.Schema(
         { code: String, message: String, fields: Mixed, httpStatus: { type: Number, default: null }, at: Date },

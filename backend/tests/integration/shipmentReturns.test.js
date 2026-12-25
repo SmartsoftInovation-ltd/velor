@@ -321,4 +321,38 @@ describe("H17 returns list, H16 receive and the no-double-restock guard", () => 
     await receive(recall, { lines: lines(0, 1) });
     expect((await returnsOf(recall))[0].reason).toBe("return_request");
   });
+  it("final M1: every quantity 0 is refused (422 NOTHING_RECEIVED) and the parcel stays receivable; a good receive answers units", async () => {
+    const id = await make("cancelled");
+    const zero = await receive(id, { lines: lines(0, 0) });
+    expect(zero.status).toBe(422);
+    expect(zero.body.code).toBe("SHIPMENT_NOT_ELIGIBLE");
+    expect(zero.body.data.reasons).toEqual([{ code: "NOTHING_RECEIVED", message: "Enter at least one item that came back." }]);
+    expect((await load(id)).returnReceivedAt ?? null).toBeNull();
+    expect(await events(id, "return_received")).toHaveLength(0);
+    const ok = await receive(id, { lines: lines(2, 1) });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.units).toBe(3);
+  });
+
+  it("final M1: an order cancelled before the receive may still be stamped with zero units (nothing to put back)", async () => {
+    const id = await make("cancelled");
+    await asA().put(`/order/order-update/${order._id}`).send({ orderStatus: "Cancelled" }).expect(200);
+    const res = await receive(id, { lines: lines(0, 0) });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ units: 0, received: [] });
+  });
+
+  it("final I3: the legacy create-courier-return refuses a courierV2 store (404) and adds no stock; a flag-off store still reaches it", async () => {
+    const res = await asA().post("/courier-return/create-courier-return").send({ orderId: String(order._id) });
+    expect(res.status).toBe(404);
+    expectErrorEnvelope(res.body, 404);
+    expect(await variantNow()).toMatchObject({ stockVariant: 7 });
+    expect(await capNow()).toMatchObject({ stock: 20 });
+    expect((await asA().get("/courier-return/get-all-courier-returns")).status).toBe(200);
+
+    await settings.updateSection(A._id, "steadfast", { courierV2: false });
+    settings.clearSettingsCache();
+    const legacy = await asA().post("/courier-return/create-courier-return").send({ orderId: String(order._id) });
+    expect(legacy.status).not.toBe(404);
+  });
 });

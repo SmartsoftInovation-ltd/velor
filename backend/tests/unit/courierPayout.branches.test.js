@@ -3,7 +3,7 @@
 jest.mock("../../src/models/shipment.model", () => ({ findOne: jest.fn(), find: jest.fn(), updateOne: jest.fn(), updateMany: jest.fn(), aggregate: jest.fn() }));
 jest.mock("../../src/models/courierPayout.model", () => ({ findOne: jest.fn(), find: jest.fn(), findOneAndUpdate: jest.fn(), updateOne: jest.fn() }));
 jest.mock("../../src/tenancy/context", () => ({ getTenantId: () => "t1" }));
-jest.mock("../../src/service/couriers/shipment.service", () => ({ loadContext: jest.fn(), providerCtx: jest.fn(() => ({})) }));
+jest.mock("../../src/service/couriers/shipment.service", () => ({ loadContext: jest.fn(), providerCtx: jest.fn(() => ({})), recordProviderSuccess: jest.fn().mockResolvedValue() }));
 jest.mock("../../src/service/couriers/courierIntegrationState.service", () => ({ assertCanCall: jest.fn().mockResolvedValue() }));
 jest.mock("../../src/config/redis.config", () => require("../mocks/redisCache"));
 
@@ -157,9 +157,12 @@ describe("COD report", () => {
     const page = await payout.codRows();
     expect(page.items[0]).toMatchObject({ consignmentId: null, collected: 80, deliveryCharge: 0, payment: "p" });
     expect(page.items[1]).toMatchObject({ collected: null, deliveryCharge: null, payment: null, paidAt: null });
-    await payout.codRows({ from: "2026-01-01", to: "2026-02-01", cursor: String(oid()), limit: 1 });
-    expect(Shipment.find.mock.calls[1][0]._id.$lt).toBeDefined();
-    expect(Shipment.find.mock.calls[1][0].createdAt).toBeDefined();
+    const cursor = String(oid());
+    await payout.codRows({ from: "2026-01-01", to: "2026-02-01", cursor, limit: 1 });
+    expect(Shipment.find.mock.calls[0][0]).toEqual({ provider: "steadfast", status: { $nin: ["booking", "unknown_booking", "failed"] } });
+    const filter = Shipment.find.mock.calls[1][0];
+    expect(String(filter._id.$lt)).toBe(cursor);
+    expect(filter.createdAt).toEqual({ $gte: new Date("2026-01-01"), $lte: new Date("2026-02-01") });
   });
 
   it("collects every page up to the cap and says when it cut", async () => {

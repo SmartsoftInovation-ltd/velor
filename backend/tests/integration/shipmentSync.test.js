@@ -15,6 +15,7 @@ const CourierApiLog = require("../../src/models/courierApiLog.model");
 const CourierIntegrationState = require("../../src/models/courierIntegrationState.model");
 const courierEvents = require("../../src/service/couriers/courierEvents");
 const sync = require("../../src/service/couriers/shipmentSync.service");
+const health = require("../../src/jobs/courierHealth.job");
 
 const ORIGIN = new URL(TEST_BASE_URL).origin;
 const CREATE = "/api/v1/create_order";
@@ -439,5 +440,67 @@ describe("applyProviderStatus guards and syncShipment", () => {
     expect((await load(id)).sync.nextPollAt).toBeNull();
     const missing = new mongoose.Types.ObjectId();
     expect((await syncA(missing)).result).toBe("skipped");
+  });
+
+  it("final I1: a successful poll records a provider success, so a store with no bookings raises no NO_SUCCESS_2H", async () => {
+    const { id } = await make({ status: "in_transit", providerStatus: "pending" });
+    // The last booking was 3 hours ago; nothing has been booked since
+    await inA(() => CourierIntegrationState.updateOne(
+      { provider: "steadfast" },
+      { $set: { authStatus: "ok", lastSuccessAt: new Date(Date.now() - 3 * HOUR) } },
+      { upsert: true },
+    ));
+    answer("pending");
+    expect((await syncA(id)).result).toBe("unchanged");
+    const state = await inA(() => CourierIntegrationState.findOne({ provider: "steadfast" }).lean());
+    near(state.lastSuccessAt, 0);
+
+    const out = await health.runCourierHealth({ now: new Date(), redis: testRedis() });
+    expect(out.raised).toBe(0);
+    const after = await inA(() => CourierIntegrationState.findOne({ provider: "steadfast" }).lean());
+    expect((after.alerts ?? []).map((a) => a.code)).toEqual([]);
+  });
+
+  it("final I1: a failed poll records no success", async () => {
+    const { id } = await make({ status: "in_transit", providerStatus: "pending" });
+    const old = new Date(Date.now() - 3 * HOUR);
+    await inA(() => CourierIntegrationState.updateOne({ provider: "steadfast" }, { $set: { authStatus: "ok", lastSuccessAt: old } }, { upsert: true }));
+    nock(ORIGIN).get(STATUS).times(3).reply(503, { message: "down" });
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await syncA(id)).result).toBe("failed");
+    const state = await inA(() => CourierIntegrationState.findOne({ provider: "steadfast" }).lean());
+    expect(state.lastSuccessAt).toEqual(old);
+  });
+
+  it("final I2: a legacy parcel already final on its first poll gets finalAt from its own dates, never now, and is marked imported final", async () => {
+    const bookedAt = new Date("2025-03-01T08:00:00Z");
+    const { id } = await make({ status: "delivered", providerStatus: "delivered", source: "legacy", bookedAt });
+    answer("delivered");
+    expect((await syncA(id)).result).toBe("unchanged");
+    const doc = await load(id);
+    expect(doc.sync.finalAt).toEqual(bookedAt);
+    expect(doc.importedFinal).toBe(true);
+    // finished long ago: no more polls
+    expect(doc.sync.nextPollAt).toBeNull();
+
+    // No booking date: its creation (the order's date since 022); a date not yet reached: now
+    const created = new Date("2025-04-01T08:00:00Z");
+    const { id: noBooking } = await make({ status: "cancelled", providerStatus: "cancelled", active: false, source: "legacy", bookedAt: null, consignmentId: "1424181", invoice: "SL-NB1" });
+    await inA(() => Shipment.collection.updateOne({ _id: noBooking }, { $set: { createdAt: created } }));
+    nock(ORIGIN).get("/api/v1/status_with_return_status_by_cid/1424181").once().reply(200, statusFixture("cancelled").body);
+    await syncA(noBooking);
+    expect((await load(noBooking)).sync.finalAt).toEqual(created);
+    const { id: ahead } = await make({ status: "delivered", providerStatus: "delivered", source: "legacy", bookedAt: new Date(Date.now() + DAY), consignmentId: "1424182", invoice: "SL-AH1" });
+    nock(ORIGIN).get("/api/v1/status_by_cid/1424182").once().reply(200, statusFixture("delivered").body);
+    await syncA(ahead);
+    near((await load(ahead)).sync.finalAt, 0);
+
+    // A dashboard parcel keeps the F8 rule (stamped now, not imported)
+    const { id: own } = await make({ status: "delivered", providerStatus: "delivered", consignmentId: "1424199" });
+    nock(ORIGIN).get("/api/v1/status_by_cid/1424199").once().reply(200, statusFixture("delivered").body);
+    await syncA(own);
+    const mine = await load(own);
+    near(mine.sync.finalAt, 0);
+    expect(mine.importedFinal).toBe(false);
   });
 });

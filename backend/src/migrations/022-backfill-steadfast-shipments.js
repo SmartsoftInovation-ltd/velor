@@ -17,6 +17,24 @@ const validDate = (value) => {
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
+// Steadfast sends "2025-02-03 12:00:00" in Dhaka time; an ISO string is read as given
+const providerDate = (value) => {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(value.trim())) {
+    return validDate(`${value.trim().replace(" ", "T")}+06:00`);
+  }
+  return validDate(value);
+};
+
+// When a parcel that was already final at migration finished: Steadfast's own last update (the
+// legacy webhook kept it in rawResponse), else the order's courier or own update time, else its
+// booking. Never now, and never in the future (final review I2).
+const finishedAt = (order, raw, bookedAt, now) => {
+  const rawResponse = order.courier.rawResponse ?? {};
+  const at = [providerDate(rawResponse.updated_at), providerDate(raw.updated_at), validDate(order.courier.updatedAt), validDate(order.updatedAt), bookedAt]
+    .find((d) => d && d.getTime() <= now.getTime());
+  return at ?? bookedAt;
+};
+
 // What the old screen collected: the order's COD, unless Steadfast's own answer says otherwise
 const codOf = (order, raw) => {
   const due = computeCodAmount({
@@ -71,9 +89,14 @@ const backfill = async ({ now = new Date() } = {}) => {
     const mapped = mapStatus(text(order.courier.status) || text(raw.status) || "in_review");
     const consignmentId = raw.consignment_id != null ? String(raw.consignment_id) : null;
 
+    const bookedAt = validDate(raw.created_at) ?? validDate(order.updatedAt) ?? now;
+    const final = Shipment.FINAL_STATUSES.includes(mapped.status);
     let shipment;
     try {
-      shipment = await Shipment.create({
+      // createdAt is the order's own date, so ranges, the overview and the 45-day stale rule see
+      // the parcel when it really was booked, not on the migration day (final review I2)
+      const createdAt = validDate(order.createdAt) ?? bookedAt;
+      [shipment] = await Shipment.create([{
         order: order._id,
         provider: "steadfast",
         invoice,
@@ -88,10 +111,15 @@ const backfill = async ({ now = new Date() } = {}) => {
         codAmount: codOf(order, raw),
         deliveryType: "home",
         source: "legacy",
-        bookedAt: validDate(raw.created_at) ?? order.updatedAt ?? now,
-        sync: { nextPollAt: now },
+        bookedAt,
+        // Final before the switch: its COD predates payout sync and its return went through the
+        // old screen, so it is never outstanding and never received again (final review I2/I3)
+        importedFinal: final,
+        sync: { nextPollAt: now, finalAt: final ? finishedAt(order, raw, bookedAt, now) : null },
         createdBy: null,
-      });
+        createdAt,
+        updatedAt: now,
+      }], { timestamps: false });
     } catch (error) {
       if (error.code !== 11000) throw error;
       // The invoice is another order's; any other unique key (consignment, active order) means a Shipment is already there

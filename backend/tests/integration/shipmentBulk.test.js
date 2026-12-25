@@ -17,6 +17,7 @@ const Shipment = require("../../src/models/shipment.model");
 const CourierBatch = require("../../src/models/courierBatch.model");
 const CourierIntegrationState = require("../../src/models/courierIntegrationState.model");
 const ShipmentEvent = require("../../src/models/shipmentEvent.model");
+const CourierReturn = require("../../src/models/courierReturn.model");
 const shipmentService = require("../../src/service/couriers/shipment.service");
 const bulk = require("../../src/service/couriers/bulkBooking.service");
 const courierEvents = require("../../src/service/couriers/courierEvents");
@@ -174,6 +175,20 @@ describe("bulk booking API (H4, H5, H6)", () => {
     expect(batch.items.map((i) => String(i.order))).toEqual([String(ok._id)]);
     expect(batch.orderIds.map(String)).toEqual([String(ok._id)]);
     expect(batch.total).toBe(1);
+  });
+
+  it("final I4: an order with a received courier return is skipped with RETURN_RECEIVED", async () => {
+    const returned = await newOrder(0);
+    await inA(() => CourierReturn.create({ orderId: returned._id, product: new mongoose.Types.ObjectId(), receivedQuantity: 2, courierName: "steadfast" }));
+    const ok = await newOrder(1);
+    const res = await startBulk([returned, ok]);
+    expect(res.status).toBe(202);
+    expect(res.body.data).toMatchObject({ total: 2, accepted: 1 });
+    expect(res.body.data.skipped).toEqual([
+      { orderId: String(returned._id), reason: "RETURN_RECEIVED", message: "A return of this order was already received into stock. Create a new order to send it again." },
+    ]);
+    const batch = await loadBatch(res.body.data.batchId);
+    expect(batch.items.map((i) => String(i.order))).toEqual([String(ok._id)]);
   });
 
   it("2b. the same order twice in one request (id case differs) is one item", async () => {

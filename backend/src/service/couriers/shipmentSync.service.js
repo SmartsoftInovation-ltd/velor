@@ -248,6 +248,7 @@ const refreshShipment = async (id, { actor = null, now = () => new Date() } = {}
   const pctx = shipmentService.providerCtx(ctx, shipment._id);
   const status = await provider.getStatus(pctx, { consignmentId: shipment.consignmentId });
   const tracking = await provider.getTracking(pctx, { invoice: shipment.invoice });
+  await shipmentService.recordProviderSuccess();
 
   const applied = await applyProviderStatus(shipment, { providerStatus: status.providerStatus, source: "poll", actor, now });
   const eventsAdded = await insertEvents(trackingDocs(shipment, tracking));
@@ -261,6 +262,14 @@ const refreshShipment = async (id, { actor = null, now = () => new Date() } = {}
     },
   );
   return { shipment: applied.shipment, changed: applied.changed, eventsAdded };
+};
+
+// The best date we hold for when a migrated parcel finished: its booking date (Steadfast's
+// created_at or the order's own date, set by 022), else its creation, never later than now. A
+// webhook's providerUpdatedAt is not used: it arrived after the switch, so it is not that date.
+const legacyFinalAt = (shipment, now) => {
+  const known = shipment.bookedAt ?? shipment.createdAt;
+  return known && new Date(known).getTime() < now.getTime() ? new Date(known) : now;
 };
 
 const webhookHealthyNow = async (now) => {
@@ -335,13 +344,20 @@ const syncShipment = async (id, { source = "poll", now = () => new Date(), webho
     );
     return { result: "failed", shipment: claimed };
   }
+  await shipmentService.recordProviderSuccess();
 
   const applied = await applyProviderStatus(claimed, { providerStatus: answer.providerStatus, source, now });
   let latest = applied.shipment;
-  // A parcel that was final before finalAt existed gets it now, so it stops after a week
+  // A parcel that was final before finalAt existed gets it now, so it stops after a week. A
+  // migrated (legacy) one finished before the switch: it takes its own date, never now, so the
+  // overview does not count years of history as delivered today, and it is marked importedFinal
+  // (its COD predates payout sync and its return was handled on the old screen; final review I2/I3).
   if (Shipment.FINAL_STATUSES.includes(latest.status) && !latest.sync?.finalAt) {
-    await Shipment.updateOne({ _id: id, "sync.finalAt": null }, { $set: { "sync.finalAt": at } });
-    latest = { ...latest, sync: { ...latest.sync, finalAt: at } };
+    const legacy = latest.source === "legacy";
+    const finalAt = legacy ? legacyFinalAt(latest, at) : at;
+    const $set = { "sync.finalAt": finalAt, ...(legacy ? { importedFinal: true } : {}) };
+    await Shipment.updateOne({ _id: id, "sync.finalAt": null }, { $set });
+    latest = { ...latest, ...(legacy ? { importedFinal: true } : {}), sync: { ...latest.sync, finalAt } };
   }
   const healthy = webhookHealthy ?? (await webhookHealthyNow(at));
   const next = nextPollAt({ ...latest, sync: { ...latest.sync, lastPolledAt: at } }, { webhookHealthy: healthy, now: at });
@@ -376,6 +392,7 @@ const refreshTracking = async (id, { now = () => new Date() } = {}) => {
     if (err instanceof customError && ACCOUNT_CODES.includes(err.code)) return { result: "deferred", eventsAdded: 0 };
     throw err;
   }
+  await shipmentService.recordProviderSuccess();
   const eventsAdded = await insertEvents(trackingDocs(shipment, rows));
   await Shipment.updateOne({ _id: shipment._id }, { $set: { "sync.trackingFetchedAt": now() } });
   if (eventsAdded > 0) await shipmentService.notify(await Shipment.findById(shipment._id).lean());

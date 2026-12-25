@@ -7,7 +7,7 @@ jest.mock("../../src/models/shipmentEvent.model", () => ({ create: jest.fn() }))
 jest.mock("../../src/service/returnedStock.service", () => ({ receivedQuantities: jest.fn(), keyOf: (p, v) => `${String(p?._id ?? p)}:${v ? String(v?._id ?? v) : null}` }));
 jest.mock("../../src/service/onlinePayment.service", () => ({ restoreStock: jest.fn(), refreshCatalogue: jest.fn() }));
 jest.mock("../../src/service/couriers/courierIntegrationState.service", () => ({ assertCanCall: jest.fn().mockResolvedValue() }));
-jest.mock("../../src/service/couriers/shipment.service", () => ({ loadContext: jest.fn(), providerCtx: jest.fn(() => ({})), notify: jest.fn().mockResolvedValue() }));
+jest.mock("../../src/service/couriers/shipment.service", () => ({ loadContext: jest.fn(), providerCtx: jest.fn(() => ({})), notify: jest.fn().mockResolvedValue(), recordProviderSuccess: jest.fn().mockResolvedValue() }));
 
 const mongoose = require("mongoose");
 const Order = require("../../src/models/order.model");
@@ -183,16 +183,22 @@ describe("receiveReturn", () => {
     expect(CourierReturn.insertMany.mock.calls.at(-1)[0][0]).toMatchObject({ reason: "partial_delivery", receivedBy: null });
   });
 
-  it("adds nothing for a cancelled order, or for zero units, and still stamps the parcel", async () => {
+  it("adds nothing for a cancelled order (zero units included) and still stamps it; a live order refuses zero units", async () => {
     const ship = booked({ status: "cancelled" });
     arm(ship, order({ orderStatus: "Cancelled" }));
     const out = await svc.receiveReturn(ship._id, { lines: [{ productId: String(P1), quantity: 1 }], now });
     expect(out.received).toEqual([]);
     expect(CourierReturn.insertMany).not.toHaveBeenCalled();
     expect(stock.refreshCatalogue).not.toHaveBeenCalled();
-    arm(ship, order());
     const zero = await svc.receiveReturn(ship._id, { lines: [{ productId: String(P1), quantity: 0 }], now });
-    expect(zero.units).toBe(0);
+    expect(zero).toMatchObject({ units: 0, received: [] });
+    // M1: on a live order, every quantity 0 is refused and nothing is stamped
+    arm(ship, order());
+    Shipment.updateOne.mockClear();
+    const err = await svc.receiveReturn(ship._id, { lines: [{ productId: String(P1), quantity: 0 }], now }).catch((e) => e);
+    expect(err).toMatchObject({ statusCode: 422, code: "SHIPMENT_NOT_ELIGIBLE" });
+    expect(err.data.reasons).toEqual([{ code: "NOTHING_RECEIVED", message: "Enter at least one item that came back." }]);
+    expect(Shipment.updateOne).not.toHaveBeenCalled();
     expect(CourierReturn.insertMany).not.toHaveBeenCalled();
   });
 
@@ -216,6 +222,8 @@ describe("syncReturnRequests", () => {
       .mockReturnValueOnce(q(null)); // row 3 invoice
     await expect(svc.syncReturnRequests({ now })).resolves.toEqual({ seen: 4, updated: 0 });
     expect(provider.listReturns).toHaveBeenCalledTimes(2);
+    // Final I1: Steadfast answered, so the store's health records one success (not one per page)
+    expect(shipmentService.recordProviderSuccess).toHaveBeenCalledTimes(1);
   });
 
   it("writes the whole request for a portal recall (status needed), merges an existing one, and notes only a status change", async () => {
@@ -287,6 +295,7 @@ describe("syncParcelStates", () => {
     Shipment.updateOne.mockResolvedValueOnce({ modifiedCount: 1 }).mockResolvedValueOnce({ modifiedCount: 0 });
     const out = await svc.syncParcelStates({ now });
     expect(out).toMatchObject({ cancelRequests: 0, closed: 1 });
+    expect(shipmentService.recordProviderSuccess).toHaveBeenCalledTimes(1);
     expect(shipmentService.notify).toHaveBeenCalledWith(expect.objectContaining({ providerCancelRequest: expect.objectContaining({ verifyStatus: "closed" }) }));
   });
 

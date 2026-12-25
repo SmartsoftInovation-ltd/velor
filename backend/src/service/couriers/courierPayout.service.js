@@ -91,6 +91,7 @@ const syncPayouts = async ({ now = () => new Date(), maxPages = DEFAULT_MAX_PAGE
 
   for (let page = 1; page <= maxPages; page += 1) {
     const { items, hasMore } = await provider.listPayouts(pctx, { page });
+    if (page === 1) await shipmentService.recordProviderSuccess();
     let known = false;
     for (const row of items) {
       totals.fetched += 1;
@@ -147,6 +148,7 @@ const balance = async ({ now = () => new Date() } = {}) => {
     throw new customError("Steadfast balance unavailable", 502, "COURIER_UNAVAILABLE");
   }
   if (!Number.isFinite(result?.balance)) throw new customError("Steadfast balance unavailable", 502, "COURIER_UNAVAILABLE");
+  await shipmentService.recordProviderSuccess();
   const value = { balance: round2(result.balance), cachedAt: now().toISOString() };
   try {
     await redis().set(balanceKey(), JSON.stringify(value), "EX", balanceTtl());
@@ -166,13 +168,21 @@ const baseMatch = ({ from, to } = {}) => {
 // What Steadfast confirmed collecting on a delivered parcel
 const collectedOf = (s) => (CONFIRMED.includes(s.status) ? s.codCollected ?? s.codAmount : null);
 
-/** Sums over the shipments created in [from, to]; every figure rounded to 2 decimals. */
+/**
+ * Sums over the shipments created in [from, to]; every figure rounded to 2 decimals. Outstanding
+ * leaves out a migrated parcel that was delivered before the switch (importedFinal) and never
+ * matched to a payout: payout sync only reads recent payouts, so its money cannot be reconciled.
+ */
 const codSummary = async ({ from, to } = {}) => {
   const groups = await Shipment.aggregate([
     { $match: baseMatch({ from, to }) },
     {
       $group: {
-        _id: { status: "$status", paid: { $ne: [{ $ifNull: ["$payout.paidAt", null] }, null] } },
+        _id: {
+          status: "$status",
+          paid: { $ne: [{ $ifNull: ["$payout.paidAt", null] }, null] },
+          imported: { $eq: [{ $ifNull: ["$importedFinal", false] }, true] },
+        },
         count: { $sum: 1 },
         cod: { $sum: "$codAmount" },
         collected: { $sum: { $ifNull: ["$codCollected", "$codAmount"] } },
@@ -180,10 +190,10 @@ const codSummary = async ({ from, to } = {}) => {
       },
     },
   ]);
-  const sum = { booked: 0, awaitingApproval: 0, delivered: 0, paidOut: 0, deliveryCharges: 0 };
+  const sum = { booked: 0, awaitingApproval: 0, delivered: 0, paidOut: 0, deliveryCharges: 0, unreconciled: 0 };
   const counts = { booked: 0, delivered: 0, paidOut: 0 };
   for (const g of groups) {
-    const { status, paid } = g._id;
+    const { status, paid, imported } = g._id;
     sum.booked += g.cod;
     counts.booked += g.count;
     sum.deliveryCharges += g.charges;
@@ -194,6 +204,9 @@ const codSummary = async ({ from, to } = {}) => {
       if (paid) {
         sum.paidOut += g.collected;
         counts.paidOut += g.count;
+      } else if (imported) {
+        // Delivered before the switch, so before payout sync could match it: never "outstanding"
+        sum.unreconciled += g.collected;
       }
     }
   }
@@ -202,7 +215,7 @@ const codSummary = async ({ from, to } = {}) => {
     awaitingApproval: round2(sum.awaitingApproval),
     delivered: round2(sum.delivered),
     paidOut: round2(sum.paidOut),
-    outstanding: round2(round2(sum.delivered) - round2(sum.paidOut)),
+    outstanding: round2(round2(sum.delivered) - round2(sum.paidOut) - round2(sum.unreconciled)),
     deliveryCharges: round2(sum.deliveryCharges),
     counts,
   };

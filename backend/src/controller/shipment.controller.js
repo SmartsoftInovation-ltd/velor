@@ -379,5 +379,5 @@ exports.receive = asynchandeler(async (req, res) => {
     entityLabel: shipment.invoice,
     after: { shipmentId: String(shipment._id), units },
   });
-  return apiResponse.sendSuccess(res, statusCodes.OK, "Returned items added to stock", { shipment: dto(req, shipment), received });
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Returned items added to stock", { shipment: dto(req, shipment), received, units });
 });

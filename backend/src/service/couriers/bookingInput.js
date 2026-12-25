@@ -49,12 +49,19 @@ const COD_MESSAGES = {
 };
 
 // Every reason that stops a booking, in a fixed order; empty means eligible.
-const eligibilityReasons = (order, { bookable, activeShipment = null, failedShipment = null }) => {
+// returnReceived: a courier return of this order was received into stock (final review I4).
+const eligibilityReasons = (order, { bookable, activeShipment = null, failedShipment = null, returnReceived = false }) => {
   const reasons = [];
   if (activeShipment) {
     reasons.push({ code: "ALREADY_SHIPPED", message: "This order already has an active shipment." });
   } else if (failedShipment) {
     reasons.push({ code: "RETRY_EXISTING", message: "This order has a failed booking. Retry it instead." });
+  }
+  if (returnReceived) {
+    reasons.push({
+      code: "RETURN_RECEIVED",
+      message: "A return of this order was already received into stock. Create a new order to send it again.",
+    });
   }
   if (!bookable.includes(order.orderStatus)) {
     reasons.push({

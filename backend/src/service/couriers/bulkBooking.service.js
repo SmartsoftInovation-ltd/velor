@@ -430,7 +430,7 @@ const enqueueOrFail = async (batch, round, { now }) => {
  */
 const precheck = async (orderIds, ctx) => {
   const objectIds = orderIds.map((id) => new mongoose.Types.ObjectId(id));
-  const [orders, active, failed] = await Promise.all([
+  const [orders, active, failed, returned] = await Promise.all([
     Order.find({ _id: { $in: objectIds } }).lean(),
     Shipment.find({ order: { $in: objectIds }, active: true }, { order: 1, status: 1 }).lean(),
     // The latest failed shipment per order: a retry item books it again on its own invoice
@@ -439,6 +439,7 @@ const precheck = async (orderIds, ctx) => {
       { $sort: { createdAt: -1 } },
       { $group: { _id: "$order", shipment: { $first: "$_id" } } },
     ]),
+    shipmentService.ordersWithReturns(objectIds),
   ]);
   const orderById = new Map(orders.map((o) => [String(o._id), o]));
   const activeByOrder = new Map(active.map((s) => [String(s.order), s]));
@@ -453,7 +454,12 @@ const precheck = async (orderIds, ctx) => {
       skipped.push({ orderId, reason: "NOT_FOUND", message: "Order not found." });
       continue;
     }
-    const reasons = eligibilityReasons(order, { bookable, activeShipment: activeByOrder.get(orderId) ?? null, failedShipment: null });
+    const reasons = eligibilityReasons(order, {
+      bookable,
+      activeShipment: activeByOrder.get(orderId) ?? null,
+      failedShipment: null,
+      returnReceived: returned.has(String(order._id)),
+    });
     if (reasons.length > 0) {
       skipped.push({ orderId, reason: reasons[0].code, message: reasons[0].message });
       continue;

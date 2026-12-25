@@ -11,6 +11,7 @@ const Shipment = require("../../src/models/shipment.model");
 const ShipmentEvent = require("../../src/models/shipmentEvent.model");
 const CourierApiLog = require("../../src/models/courierApiLog.model");
 const CourierIntegrationState = require("../../src/models/courierIntegrationState.model");
+const CourierReturn = require("../../src/models/courierReturn.model");
 const service = require("../../src/service/couriers/shipment.service");
 const integrationState = require("../../src/service/couriers/courierIntegrationState.service");
 
@@ -185,6 +186,36 @@ describe("shipment.service bookOne and finalizeBooked", () => {
     expect(err).toMatchObject({ code: "SHIPMENT_NOT_ELIGIBLE", statusCode: 422 });
     expect(err.data.reasons[0].code).toBe("ORDER_STATUS");
     expect(await shipments()).toEqual([]);
+  });
+
+  it("final I4: an order with a received courier return is refused (422 RETURN_RECEIVED) with no call; preview, Ready and retry say the same", async () => {
+    const order = await newOrder();
+    nock(ORIGIN).post(CREATE).reply(...reply("create_order.400_errors"));
+    const failed = await book(order._id).catch((e) => e);
+    expect(failed.data.shipmentId).toEqual(expect.any(String));
+    // Staff received a return of this order: its stock is back on the shelf
+    await inA(() => CourierReturn.create({ orderId: order._id, product: owner._id, receivedQuantity: 1, courierName: "steadfast" }));
+    const sf = nock(ORIGIN).post(CREATE).reply(...reply("create_order.success"));
+
+    const retried = await inA(() => service.retry(failed.data.shipmentId, { actor })).catch((e) => e);
+    expect(retried).toMatchObject({ code: "SHIPMENT_NOT_ELIGIBLE", statusCode: 422 });
+    expect(retried.data.reasons[0]).toEqual({ code: "RETURN_RECEIVED", message: "A return of this order was already received into stock. Create a new order to send it again." });
+
+    const fresh = await newOrder({ invoiceId: "SL-RR000001" });
+    await inA(() => CourierReturn.create({ orderId: fresh._id, product: owner._id, receivedQuantity: 1, courierName: "steadfast" }));
+    const err = await book(fresh._id).catch((e) => e);
+    expect(err).toMatchObject({ code: "SHIPMENT_NOT_ELIGIBLE", statusCode: 422 });
+    expect(err.data.reasons.map((r) => r.code)).toEqual(["RETURN_RECEIVED"]);
+    expect(sf.isDone()).toBe(false);
+    expect((await shipments()).map((s) => s.status)).toEqual(["failed"]);
+
+    const preview = await inA(() => service.previewBooking(fresh._id));
+    expect(preview).toMatchObject({ eligible: false });
+    expect(preview.reasons.map((r) => r.code)).toEqual(["RETURN_RECEIVED"]);
+    const { items } = await inA(() => service.listReady({}));
+    const row = items.find((i) => String(i.order._id) === String(fresh._id));
+    expect(row).toMatchObject({ eligible: false });
+    expect(row.reasons.map((r) => r.code)).toEqual(["RETURN_RECEIVED"]);
   });
 
   it("6. a second booking of a booked order is a 409 with no second call", async () => {

@@ -373,4 +373,40 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
     settings.clearSettingsCache();
     for (const p of paths) expect((await asA().get(p)).status).toBe(404);
   });
+  it("final I1: a successful balance read and a payouts sync each record a provider success", async () => {
+    const stateNow = () => inA(() => CourierIntegrationState.findOne({ provider: "steadfast" }).lean());
+    const old = new Date(Date.now() - 3 * 3600000);
+    await inA(() => CourierIntegrationState.updateOne({ provider: "steadfast" }, { $set: { authStatus: "ok", lastSuccessAt: old } }, { upsert: true }));
+    nock(ORIGIN).get(BALANCE).once().reply(...reply("balance"));
+    expect((await asA().get("/courier-finance/steadfast/balance")).status).toBe(200);
+    expect((await stateNow()).lastSuccessAt.getTime()).toBeGreaterThan(old.getTime());
+
+    await inA(() => CourierIntegrationState.updateOne({ provider: "steadfast" }, { $set: { lastSuccessAt: old } }));
+    listMock();
+    detailMock();
+    await syncJob();
+    expect((await stateNow()).lastSuccessAt.getTime()).toBeGreaterThan(old.getTime());
+
+    // A failed read leaves it alone
+    await inA(() => CourierIntegrationState.updateOne({ provider: "steadfast" }, { $set: { lastSuccessAt: old } }));
+    nock(ORIGIN).get(PAYMENTS).query(true).times(3).reply(503, { message: "down" });
+    await expect(syncJob()).rejects.toMatchObject({ code: "COURIER_UNAVAILABLE" });
+    expect((await stateNow()).lastSuccessAt).toEqual(old);
+  });
+
+  it("final I2: a legacy parcel delivered before the switch (importedFinal) and never matched to a payout is not outstanding", async () => {
+    await make("delivered", { codAmount: 1000 });
+    await make("delivered", { codAmount: 5000, source: "legacy", importedFinal: true });
+    await make("delivered", { codAmount: 700, source: "legacy", importedFinal: true, payout: { paymentId: "SFC-9", paidAt: new Date() } });
+    // A legacy parcel still in transit at the switch is reconciled like any other
+    await make("delivered", { codAmount: 300, source: "legacy", importedFinal: false });
+    const res = await asA().get("/courier-finance/cod-report");
+    expect(res.status).toBe(200);
+    expect(res.body.data.summary).toMatchObject({
+      delivered: 7000, // 1000 + 5000 + 700 + 300
+      paidOut: 700,
+      outstanding: 1300, // 1000 + 300: the unmatched 5000 predates payout sync
+      counts: { booked: 4, delivered: 4, paidOut: 1 },
+    });
+  });
 });

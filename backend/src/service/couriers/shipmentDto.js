@@ -25,9 +25,12 @@ const isRefreshable = (s) => Boolean(s.active && s.consignmentId && !PRE_BOOKING
 const isRecallable = (s) => RECALLABLE.includes(s.status) && !s.returnRequest && !s.returnProgress;
 
 // The one stock-in rule (H16): a parcel that came back (cancelled or part-delivered, or a completed
-// recall) and has not been received yet.
+// recall) and has not been received yet. A parcel already finished when it was migrated is never
+// receivable: the old return screen handled it, so stock must not come back twice (final I3).
 const isReceivable = (s) =>
-  !s.returnReceivedAt && (["cancelled", "partially_delivered"].includes(s.status) || s.returnRequest?.status === "completed");
+  !s.returnReceivedAt &&
+  !s.importedFinal &&
+  (["cancelled", "partially_delivered"].includes(s.status) || s.returnRequest?.status === "completed");
 
 // Server-side action rules; the dashboard only shows what these allow.
 const actionsOf = (s, provider, can) => {

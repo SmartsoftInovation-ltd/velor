@@ -1309,6 +1309,7 @@ paths:
     post:
       operationId: "post__courier_return_create_courier_return"
       tags: ["courierReturn"]
+      summary: "Legacy courier return (stock back without a CourierReturn row). 404 for a courierV2 store, which receives returns through POST /shipments/{id}/receive"
       security: [{ staffBearer: [] }]
       x-permission: "courier-return:add"
       parameters:
@@ -7034,7 +7035,7 @@ paths:
     post:
       operationId: "post__shipments_id_receive"
       tags: ["shipments"]
-      summary: "Staff confirm the returned items: the units go back to stock once, in one transaction (409 ALREADY_RECEIVED on a repeat; 422 reasons carry productId and variantId)"
+      summary: "Staff confirm the returned items: the units go back to stock once, in one transaction; answers { shipment, received, units } (409 ALREADY_RECEIVED on a repeat; 422 reasons carry productId and variantId; 422 NOTHING_RECEIVED when every quantity is 0 on a live order; 422 NOT_RECEIVABLE for a parcel already finished before the switch)"
       security: [{ staffBearer: [] }]
       x-permission: "courier-return:edit"
       parameters:

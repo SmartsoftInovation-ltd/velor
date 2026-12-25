@@ -7,6 +7,7 @@ const { getTenantId } = require("../../tenancy/context");
 const Order = require("../../models/order.model");
 const Shipment = require("../../models/shipment.model");
 const ShipmentEvent = require("../../models/shipmentEvent.model");
+const CourierReturn = require("../../models/courierReturn.model");
 const { customError } = require("../../lib/CustomError");
 const { inTransaction } = require("../../utils/transaction.util");
 const { getCourierContext } = require("../../integrations/config");
@@ -89,13 +90,20 @@ const loadContext = async () => {
 };
 
 // The active shipment holds the per-order lock; the latest failed one is retried in place.
+// returnReceived: a courier return of this order already put its units back on the shelf, so
+// sending it again would ship goods the stock still counts (final review I4).
 const findBookingState = async (orderId) => {
-  const [activeShipment, failedShipment] = await Promise.all([
+  const [activeShipment, failedShipment, returnRow] = await Promise.all([
     Shipment.findOne({ order: orderId, active: true }).lean(),
     Shipment.findOne({ order: orderId, status: "failed" }).sort({ createdAt: -1 }).lean(),
+    CourierReturn.exists({ orderId }),
   ]);
-  return { activeShipment, failedShipment };
+  return { activeShipment, failedShipment, returnReceived: Boolean(returnRow) };
 };
+
+// Orders (of the given ids) with a received courier return; one query for a list or a batch
+const ordersWithReturns = async (orderIds) =>
+  new Set((await CourierReturn.distinct("orderId", { orderId: { $in: orderIds } })).map(String));
 
 // Each Steadfast-side cancel frees the order for a rebook with a new invoice (FR-SH-10).
 const nextAttempt = async (orderId) => 1 + (await Shipment.countDocuments({ order: orderId, status: "cancelled" }));
@@ -117,6 +125,7 @@ const prepareBooking = async (orderId, overrides = {}, { attempt, ignoreFailed =
     bookable: bookableStatuses(ctx.options.bookableFrom),
     activeShipment: state.activeShipment,
     failedShipment: ignoreFailed ? null : state.failedShipment,
+    returnReceived: state.returnReceived,
   });
   const eligible = reasons.length === 0;
   const resolvedAttempt = attempt ?? (await nextAttempt(order._id));
@@ -327,9 +336,11 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
 const unavailableAfterRefusal = () =>
   new customError("Steadfast refused the booking. Try again later.", 502, "COURIER_UNAVAILABLE");
 
-// Health bookkeeping after Steadfast answered must never change the booking outcome: the
-// parcel exists, so finalize must still run. Fixed text only, no error object (it may echo data).
-const recordSuccessSafely = async () => {
+// Health bookkeeping after Steadfast answered must never change the caller's outcome: a booked
+// parcel must still be finalized, a poll still applied. Every successful Steadfast answer (booking,
+// status, tracking, payouts, balance, nightly lists) records one, so NO_SUCCESS_2H only fires when
+// Steadfast really stops answering (final review I1). Fixed text only, no error object.
+const recordProviderSuccess = async () => {
   try {
     await integrationState.recordSuccess(PROVIDER);
   } catch {
@@ -346,7 +357,7 @@ const recordSuccessSafely = async () => {
 const settleResult = async (shipment, result, { actor = null, source = "dashboard", now = () => new Date() } = {}) => {
   const opts = { actor, source, now };
   if (result.outcome === "booked") {
-    await recordSuccessSafely();
+    await recordProviderSuccess();
     try {
       const s = await finalizeBooked(shipment, result, opts);
       return { shipment: s, outcome: "booked" };
@@ -886,6 +897,7 @@ const listReady = async ({ cursor, limit = 25, q, from, to, status, payment, sor
   ]);
   const page = rows.slice(0, limit);
   const nextCursor = rows.length > limit ? String(page[page.length - 1]._id) : null;
+  const returned = await ordersWithReturns(page.map((o) => o._id));
   const items = page.map(({ failed, ...order }) => {
     const failedShipment = failed[0] ?? null;
     const cod = computeCodAmount({
@@ -894,7 +906,7 @@ const listReady = async ({ cursor, limit = 25, q, from, to, status, payment, sor
       finalAmount: order.finalAmount,
       paidAmount: 0,
     });
-    const reasons = eligibilityReasons(order, { bookable, activeShipment: null, failedShipment });
+    const reasons = eligibilityReasons(order, { bookable, activeShipment: null, failedShipment, returnReceived: returned.has(String(order._id)) });
     let fields = {};
     if (reasons.length === 0) {
       const { input } = buildBookingInput(order, ctx.options, {}, { attempt: 1 });
@@ -934,7 +946,7 @@ const listByOrder = (orderId) =>
   Shipment.find({ order: orderId }).sort({ createdAt: -1, _id: -1 }).populate("createdBy", "name").lean();
 
 module.exports = {
-  notify, loadContext, findBookingState, prepareBooking, previewBooking, providerCtx,
+  notify, loadContext, findBookingState, ordersWithReturns, prepareBooking, previewBooking, providerCtx, recordProviderSuccess,
   bookOne, sendAndSettle, finalizeBooked, markFailed, markUnknown,
   leaseMs, lockNew, prepareRetry, lockRetry, settleResult, releaseLease, scheduleSafely, assertCanBook, SETTLEABLE,
   reconcileMaxTries, reconcile, retry, STALLED_MESSAGE,
