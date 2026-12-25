@@ -14,6 +14,9 @@ const REPORT_ACTIONS: Action[] = ["view", "print"];
 const PRINTABLE_ACTIONS: Action[] = ["view", "add", "edit", "delete", "print"];
 // Dashboard boxes are read-only widgets — the only meaningful action is view.
 const VIEW_ONLY_ACTIONS: Action[] = ["view"];
+// Courier modules have nothing to delete since the legacy merchant and return screens went.
+const COURIER_ACTIONS: Action[] = ["view", "add", "edit"];
+const COURIER_SETTINGS_ACTIONS: Action[] = ["view", "edit"];
 
 // Modules where a Print button was added on their list page — these get a Print toggle
 // alongside the standard CRUD actions.
@@ -137,6 +140,8 @@ const VIEW_ONLY_STOCK_MODULES = new Set([
 ]);
 
 export const actionsForModule = (name: string): Action[] => {
+  if (name === "Courier Merchant") return COURIER_SETTINGS_ACTIONS;
+  if (name === "Courier Delivery" || name === "Courier Return") return COURIER_ACTIONS;
   if (DASHBOARD_MODULE_SET.has(name) || VIEW_ONLY_STOCK_MODULES.has(name)) return VIEW_ONLY_ACTIONS;
   if (REPORT_MODULES.has(name)) return REPORT_ACTIONS;
   if (PRINTABLE_MODULES.has(name)) return PRINTABLE_ACTIONS;
@@ -153,7 +158,7 @@ export const moduleLabel = (name: string): string => MODULE_LABELS[name] ?? name
 export const ACTION_HINTS: Record<string, Partial<Record<Action, string>>> = {
   "Courier Delivery": { view: "See shipments, overview and payouts", add: "Book parcels", edit: "Retry, cancel request, refresh, change COD" },
   "Courier Return": { view: "See returns", add: "Recall a parcel", edit: "Confirm returned items (adds stock)" },
-  "Courier Merchant": { view: "See courier settings, logs and the merchant list", edit: "Save keys, test, webhook token; edit merchants" },
+  "Courier Merchant": { view: "See courier settings and logs", edit: "Save keys, test, make a webhook token" },
 };
 
 // ---------- Module groups ----------

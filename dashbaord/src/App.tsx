@@ -24,7 +24,7 @@ const PlatformProfilePage = lazy(() => import("./pages/PlatformConsole/ProfilePa
 import PlatformGate from "./platform/PlatformGate";
 import FeatureGate from "./components/routes/FeatureGate";
 import { courierV2Routes } from "./routes/courierV2Routes";
-import { legacyCourierRoutes } from "./routes/legacyCourierRoutes";
+import { courierRedirectRoutes } from "./routes/courierRedirectRoutes";
 const UserProfiles = lazy(() => import("./pages/UserProfiles"));
 const Blank = lazy(() => import("./pages/Blank"));
 
@@ -773,7 +773,7 @@ export default function App() {
 
                 {/* Courier */}
                 {courierV2Routes}
-                {legacyCourierRoutes}
+                {courierRedirectRoutes}
 
                 {/* Stock */}
                 <Route path="/view-all-stock" element={<ProtectedRoute module="view-all-stock" action="view"><ViewAllStock /></ProtectedRoute>} />
