@@ -4,9 +4,11 @@ import ComponentCard from "../../components/common/ComponentCard";
 import PageBreadcrumb from "../../components/common/PageBreadCrumb";
 import PageMeta from "../../components/common/PageMeta";
 // import Button from "../../components/ui/button/Button";
+import { useFeature } from "../../components/routes/FeatureGate";
 import CourierTable from "../../components/tables/CourierTable/CourierTable";
 
 const CreateCourierDelivery = () => {
+  const courierV2 = useFeature("courierV2");
   return (
     <>
       <PageMeta
@@ -29,7 +31,19 @@ const CreateCourierDelivery = () => {
       />
       <div className="space-y-6">
         <ComponentCard>
-          <CourierTable />
+          {courierV2 && (
+            <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
+              Steadfast parcels are booked from{" "}
+              <Link
+                to="/courier/ready"
+                className="font-medium text-accent-600 underline underline-offset-2 hover:text-accent-700 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 dark:text-accent-400"
+              >
+                Courier → Ready to ship
+              </Link>
+              .
+            </p>
+          )}
+          <CourierTable steadfastHidden={courierV2} />
         </ComponentCard>
       </div>
     </>

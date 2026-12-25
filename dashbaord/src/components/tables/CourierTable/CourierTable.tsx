@@ -50,13 +50,19 @@ interface Order {
     | "Delivered"
     | "Cancelled";
 }
-export default function CourierTable() {
+interface CourierTableProps {
+  // courierV2 stores book Steadfast from Courier -> Ready to ship, so this old
+  // screen offers Pathao only.
+  steadfastHidden?: boolean;
+}
+
+export default function CourierTable({ steadfastHidden = false }: CourierTableProps = {}) {
   const [orders, setOrders] = useState([]);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
-  const [selectedCourier, setSelectedCourier] = useState("");
+  const [selectedCourier, setSelectedCourier] = useState(steadfastHidden ? "pathao" : "");
   const [merchantId, setMerchantId] = useState("");
   const isMobile = useIsMobile();
   const tableData: Order[] = orders ?? [];
@@ -180,20 +186,27 @@ export default function CourierTable() {
 
           {/* Courier Dropdown */}
           <div className="w-full">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="courier-select" className="block text-sm font-medium text-gray-700 mb-1">
               Courier
             </label>
             <select
+              id="courier-select"
               value={selectedCourier}
               onChange={(e) => setSelectedCourier(e.target.value)}
               className="border-2 rounded-md px-3 py-2.5 text-base md:text-sm focus:outline-none w-full"
             >
-              <option value="">Select Courier</option>
-              <option value="steadfast">SteadFast</option>
-              <option value="pathao">Pathao</option>
-              <option value="redx">RedX</option>
-              <option value="paperfly">PaperFly</option>
-              <option value="ecourier">eCourier</option>
+              {steadfastHidden ? (
+                <option value="pathao">Pathao</option>
+              ) : (
+                <>
+                  <option value="">Select Courier</option>
+                  <option value="steadfast">SteadFast</option>
+                  <option value="pathao">Pathao</option>
+                  <option value="redx">RedX</option>
+                  <option value="paperfly">PaperFly</option>
+                  <option value="ecourier">eCourier</option>
+                </>
+              )}
             </select>
           </div>
           <div>

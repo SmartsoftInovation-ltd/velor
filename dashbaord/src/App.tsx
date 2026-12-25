@@ -24,6 +24,7 @@ const PlatformProfilePage = lazy(() => import("./pages/PlatformConsole/ProfilePa
 import PlatformGate from "./platform/PlatformGate";
 import FeatureGate from "./components/routes/FeatureGate";
 import { courierV2Routes } from "./routes/courierV2Routes";
+import { legacyCourierRoutes } from "./routes/legacyCourierRoutes";
 const UserProfiles = lazy(() => import("./pages/UserProfiles"));
 const Blank = lazy(() => import("./pages/Blank"));
 
@@ -51,19 +52,6 @@ const CreateSubCategory = lazy(
 );
 const SubCategoryList = lazy(() => import("./pages/Category/SubCategoryList"));
 const SubCategoryView = lazy(() => import("./pages/Category/SubCategoryView"));
-
-// Components - Courier
-const CourierMerchantList = lazy(
-  () => import("./components/courier/CourierMerchantList"),
-);
-const CourierUpdate = lazy(() => import("./components/courier/CourierUpdate"));
-const CourierReturnList = lazy(
-  () => import("./components/courier/CourierReturnList.tsx"),
-);
-const Courier = lazy(() => import("./pages/Courier/Courier"));
-const CreateCourierDelivery = lazy(
-  () => import("./pages/Courier/CreateCourierDelivery"),
-);
 
 // Components - Discount/Coupon
 const CouponList = lazy(() => import("./components/discount/CouponList"));
@@ -785,30 +773,7 @@ export default function App() {
 
                 {/* Courier */}
                 {courierV2Routes}
-                <Route
-                  path="/courier"
-                  element={
-                    <ProtectedRoute module="courier-merchant" action="view">
-                      <Courier />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/update-merchant/:id"
-                  element={<CourierUpdate />}
-                />
-                <Route
-                  path="/courier-merchant-list"
-                  element={<CourierMerchantList />}
-                />
-                <Route
-                  path="/create-courier-delivery"
-                  element={<FeatureGate feature="couriers" label="Courier delivery"><CreateCourierDelivery /></FeatureGate>}
-                />
-                <Route
-                  path="/courier-return-list"
-                  element={<CourierReturnList />}
-                />
+                {legacyCourierRoutes}
 
                 {/* Stock */}
                 <Route path="/view-all-stock" element={<ProtectedRoute module="view-all-stock" action="view"><ViewAllStock /></ProtectedRoute>} />
