@@ -439,6 +439,14 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
     expect(kept.parcels[0].invoice).toBe("SL-KEEP");
   });
 
+  it("T6 follow-up: a first-time detail read that answers 404 skips that payout and the sync still finishes", async () => {
+    listMock();
+    nock(ORIGIN).get(DETAIL).times(3).reply(404, { message: "not found" });
+    await expect(syncJob()).resolves.toMatchObject({ result: "done", fetched: 1, created: 1, detailed: 0, matched: 0 });
+    const stored = await inA(() => CourierPayout.findOne({ paymentId: "SFC-88213" }).lean());
+    expect(stored.detailStatus).toBeNull(); // not marked read: the next sync tries again
+  });
+
   it("6b. toCsv guards every leading formula character", () => {
     const row = (invoice) => ({ invoice, consignmentId: "1", status: "delivered", cod: 1, collected: 1, deliveryCharge: 0, payment: null, paidAt: null });
     for (const bad of ["=1+1", "+1", "-1", "@SUM", "\tx", "\rx"]) {

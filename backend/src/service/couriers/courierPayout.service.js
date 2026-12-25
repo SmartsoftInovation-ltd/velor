@@ -22,8 +22,9 @@ const UNPAID_LIMIT = 50;
 // Not yet a parcel Steadfast has: no COD to reconcile
 const UNBOOKED = ["booking", "unknown_booking", "failed"];
 const CONFIRMED = ["delivered", "partially_delivered"];
-// Errors that say the whole integration cannot call Steadfast right now
-const STOP_CODES = ["COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED"];
+// Errors that say the whole integration cannot call Steadfast right now. Same account stops as
+// ACCOUNT_CODES in shipmentSync.service.js and RELEASE_CODES in courierReturn.service.js; keep all in step
+const STOP_CODES = ["COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED", "COURIER_SUSPENDED", "COURIER_NOT_CONFIGURED"];
 const CSV_HEADER = ["Invoice", "Consignment", "Status", "COD", "Collected", "Delivery charge", "Payment", "Paid at"];
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -115,6 +116,8 @@ const syncPayouts = async ({ now = () => new Date(), maxPages = DEFAULT_MAX_PAGE
         continue;
       }
       const detail = await provider.getPayout(pctx, payout.paymentId);
+      // A failed read (a 404 comes back as null) skips this payout; it is not marked read, so the next sync retries
+      if (!detail) continue;
       totals.detailed += 1;
       payout = await CourierPayout.findOneAndUpdate(
         { _id: payout._id },
