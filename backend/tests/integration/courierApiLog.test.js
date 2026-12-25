@@ -43,7 +43,7 @@ describe("courierApiLog.service", () => {
     expect(docs).toHaveLength(1);
     expect(String(docs[0].tenantId)).toBe(String(A));
     expect(String(docs[0].shipment)).toBe(String(shipmentId));
-    expect(docs[0].request.body.recipient_phone).toBe("01*******78");
+    expect(docs[0].request.body.recipient_phone).toBe("<redacted>");
     const json = JSON.stringify(docs[0]);
     expect(json).not.toMatch(/api-key|secret-key/i);
     expect(json).not.toContain(TEST_KEYS.apiKey);

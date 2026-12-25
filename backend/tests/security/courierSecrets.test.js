@@ -29,6 +29,8 @@ const CourierWebhookEvent = require("../../src/models/courierWebhookEvent.model"
 const { maskBody } = require("../../src/service/couriers/courierLogs.service");
 const { queuePrefix } = require("../../src/queues/prefix");
 const { courierQueue, enqueueSync } = require("../../src/queues/courier.queue");
+const { auditQueue } = require("../../src/queues/audit.queue");
+const { processAuditJob } = require("../../src/workers/audit.worker");
 const { startCourierWorker, processCourierJob } = require("../../src/workers/courier.worker");
 const { runCourierHealth } = require("../../src/jobs/courierHealth.job");
 const { runCourierNightly } = require("../../src/jobs/courierNightly.job");
@@ -86,7 +88,7 @@ describe("courier secrets: logs, stored documents, queued jobs, answers", () => 
   const dumpJobs = async () => {
     const redis = testRedis();
     const rows = [];
-    for (const queue of ["courier", "email"]) {
+    for (const queue of ["courier", "email", "audit-log"]) {
       let cursor = "0";
       do {
         const [next, keys] = await redis.scan(cursor, "MATCH", `${queuePrefix()}:${queue}:*`, "COUNT", 500);
@@ -224,8 +226,12 @@ describe("courier secrets: logs, stored documents, queued jobs, answers", () => 
       await worker.close();
     }
     nock.cleanAll();
-    output = captured();
     jobs = await dumpJobs();
+    // No audit worker runs in this suite: run the real processor over the queued entries so
+    // `auditlogs` holds what the worker would have written, and case 2 scans real documents
+    const queued = await auditQueue.getJobs(["waiting", "delayed", "active", "completed", "failed"]);
+    for (const job of queued) await tenantJob(processAuditJob)(job);
+    output = captured();
   });
 
   afterAll(async () => {
@@ -255,10 +261,11 @@ describe("courier secrets: logs, stored documents, queued jobs, answers", () => 
     for (const name of names) {
       const docs = await mongoose.connection.db.collection(name).find({}).toArray();
       if (!docs.length) empty.push(name);
-      expect({ collection: name, found: scanForCanaries(JSON.stringify(docs), { personal: false }) }).toEqual({ collection: name, found: [] });
+      // The phone and address may be stored only on a shipment's recipient and in order documents
+      expect({ collection: name, found: scanForCanaries(JSON.stringify(docs), { personal: name !== "shipments" }) }).toEqual({ collection: name, found: [] });
     }
     // The scan is only worth something over documents the run really wrote
-    for (const name of ["courierapilogs", "courierwebhookevents", "shipmentevents", "shipments", "courierbatches", "courierpayouts", "courierintegrationstates"]) {
+    for (const name of ["auditlogs", "courierapilogs", "courierwebhookevents", "shipmentevents", "shipments", "courierbatches", "courierpayouts", "courierintegrationstates"]) {
       expect(empty).not.toContain(name);
     }
   });
@@ -266,6 +273,7 @@ describe("courier secrets: logs, stored documents, queued jobs, answers", () => 
   it("3. queued jobs: no secret anywhere; no phone or address in courier or alert jobs", () => {
     const courier = jobs.filter((j) => j.queue === "courier");
     expect(courier.length).toBeGreaterThan(0);
+    expect(jobs.some((j) => j.queue === "audit-log")).toBe(true);
     expect(courier.map((j) => j.name)).toEqual(expect.arrayContaining(["bulk-chunk", "sync"]));
     for (const job of jobs) {
       const text = `${job.data}\n${job.opts}`;
@@ -384,5 +392,35 @@ describe("courier secrets: logs, stored documents, queued jobs, answers", () => 
     expect((await find(CourierApiLog, "createdAt")).expireAfterSeconds).toBe(2592000);
     expect((await find(CourierWebhookEvent, "receivedAt")).expireAfterSeconds).toBe(2592000);
     expect(2592000).toBe(30 * 24 * 3600);
+  });
+
+  it("8. a bulk body over 8 KB is stored and shown with no recipient name, phone or address (I3)", async () => {
+    nock.disableNetConnect();
+    nock.enableNetConnect(/127\.0\.0\.1|localhost/);
+    const worker = startCourierWorker();
+    try {
+      const bulkShipping = { fullName: "Canary Bulk Name", phone: CANARY.phone, address: CANARY.address };
+      const orders = await inA(() => Order.create(Array.from({ length: 40 }, (_, i) => ({
+        items: [{ name: "T-Shirt", quantity: 2, size: "L" }], totalAmount: 1000, finalAmount: 1060, paymentMethod: "cod",
+        orderStatus: "Confirmed", invoiceId: `SL-BIG-${i + 1}`, shippingInfo: bulkShipping,
+      })), { ordered: true }));
+      nock(ORIGIN).post("/api/v1/create_order/bulk-order/extended").reply(200, (uri, body) => bulkReply()(uri, body)[1]);
+      const started = await as().post("/shipments/bulk").send({ orderIds: orders.map((o) => String(o._id)) }).expect(202);
+      await eventually(async () => {
+        const batch = await inA(() => CourierBatch.findById(started.body.data.batchId).lean());
+        if (["queued", "running"].includes(batch.status)) throw new Error("batch not done");
+      }, { timeout: 20000, interval: 50 });
+    } finally {
+      await worker.close();
+      nock.cleanAll();
+    }
+    const rows = await inA(() => CourierApiLog.find({ operation: /bulk/i }).lean());
+    const big = rows.filter((r) => r.request?.truncated === true);
+    expect(big.length).toBeGreaterThan(0);
+    const personal = ["Canary Bulk Name", CANARY.phone, CANARY.address];
+    for (const r of rows) for (const v of personal) expect(JSON.stringify(r)).not.toContain(v);
+    const shown = await as().get("/courier/settings/steadfast/logs?limit=100").expect(200);
+    for (const v of personal) expect(JSON.stringify(shown.body)).not.toContain(v);
+    expect(JSON.stringify(shown.body)).toContain("truncated");
   });
 });

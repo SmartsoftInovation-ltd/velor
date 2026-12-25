@@ -7,10 +7,23 @@ const { redact } = require("./courierLog");
 
 const MAX_BODY_CHARS = 8192;
 
+// Customer data in a booking body (and its bulk `data[]` items). Hidden when the row is written,
+// before the length check, so a body cut to a preview never keeps a name or an address.
+const PERSONAL_KEY = /^(recipient_(phone|name|address|email)|alternative_phone|alternate_phone|phone|address|name|email|cus_(name|phone|address))$/i;
+function hidePersonal(value, depth = 0) {
+  if (value === null || typeof value !== "object" || depth > 8) return value;
+  if (Array.isArray(value)) return value.map((v) => hidePersonal(v, depth + 1));
+  const out = {};
+  for (const [key, val] of Object.entries(value)) {
+    out[key] = PERSONAL_KEY.test(key) && val !== null && typeof val !== "object" ? "<redacted>" : hidePersonal(val, depth + 1);
+  }
+  return out;
+}
+
 // Redacted value, or a truncated preview when its JSON is too long for one log row.
 function clip(value) {
   if (value === undefined) return null;
-  const safe = redact(value);
+  const safe = hidePersonal(redact(value));
   const json = JSON.stringify(safe);
   if (json === undefined || json.length <= MAX_BODY_CHARS) return safe;
   return { truncated: true, preview: json.slice(0, MAX_BODY_CHARS) };
