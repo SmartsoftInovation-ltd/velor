@@ -3,6 +3,7 @@ const { tenantFactory } = require("../factories");
 const Merchant = require("../../src/models/marchant.model");
 const migration = require("../../src/migrations/024-purge-merchant-secrets");
 const { resolveMerchant } = require("../../src/controller/courier.controller");
+const settings = require("../../src/settings/settings.service");
 const { runForTenant, runAsPlatform } = require("../../src/tenancy/context");
 
 const NOW = new Date("2026-06-01T00:00:00Z");
@@ -73,6 +74,20 @@ describe("migration 024-purge-merchant-secrets", () => {
     const found = await runAsPlatform(() => resolveMerchant("pathao", pathaoA._id));
     expect(String(found._id)).toBe(String(pathaoA._id));
     expect(found.merchantSecret).toBe("test-pathao-secret");
+  });
+
+  it("5b. in a tenant with Pathao settings, resolveMerchant still returns the settings config after the purge", async () => {
+    await settings.updateSection(A._id, "pathao", {
+      enabled: true, baseUrl: "https://pathao.tenant.example", clientId: "test-pathao-client", clientSecret: "test-pathao-secret",
+      username: "u@shop.test", password: "test-pathao-pass", storeId: "77",
+    });
+    settings.clearSettingsCache();
+    const before = await inT(A, () => resolveMerchant("pathao", pathaoA._id));
+    await migration.up({ tenant: A, now: NOW });
+    settings.clearSettingsCache();
+    const after = await inT(A, () => resolveMerchant("pathao", pathaoA._id));
+    expect(after).toMatchObject({ serviceProvider: "pathao", merchantID: "test-pathao-client", merchantSecret: "test-pathao-secret", baseURL: "https://pathao.tenant.example" });
+    expect(after).toEqual(before);
   });
 
   it("refuses to run outside a tenant", async () => {
