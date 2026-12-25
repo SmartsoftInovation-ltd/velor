@@ -20,6 +20,15 @@ end
 return {hits, ttl}
 `;
 
+// DECR only a key that still exists: a decrement that lands after the window expired must not
+// create a key (at -1, without a TTL)
+const DECREMENT = `
+if redis.call('EXISTS', KEYS[1]) == 1 then
+  return redis.call('DECR', KEYS[1])
+end
+return 0
+`;
+
 // Resolves with the command's answer, or rejects after `ms` (the timer never keeps the process up)
 const withTimeout = (promise, ms = REDIS_TIMEOUT_MS) => {
   let timer;
@@ -74,7 +83,7 @@ class RedisRateStore {
 
   async decrement(key) {
     try {
-      if (isReady(this.client)) await withTimeout(this.client.decr(`${this.prefix}${key}`));
+      if (isReady(this.client)) await withTimeout(this.client.eval(DECREMENT, 1, `${this.prefix}${key}`));
     } catch {
       // best effort: a missed decrement only makes the limit a little stricter
     }

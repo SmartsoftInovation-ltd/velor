@@ -311,6 +311,39 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
       expect(add).toHaveBeenCalledTimes(5);
     }, 90000);
 
+    it("T4-2b. (fix I1) 1,250 wrong-Bearer requests in a minute do not use up the ceiling: a signed delivery still gets 200", async () => {
+      const bad = webhookHeaders(delivery, { token: "not-the-token" });
+      const statuses = new Set();
+      for (let i = 0; i < 1250; i += 1) statuses.add((await post(delivery, { ...bad, "idempotency-key": `flood-${i}` })).status);
+      expect([...statuses].sort()).toEqual([401, 429]);
+      await signedTo(tenant, DEFAULT_TOKEN, "after-flood").expect(200);
+      expect((await events()).filter((r) => r.authOk === true)).toHaveLength(1);
+    }, 120000);
+
+    it("T4-4b. (fix M2) a flag-off store's legacy hook keeps a per-IP limit at the global numbers", async () => {
+      await settings.updateSection(tenant._id, "steadfast", { courierV2: false });
+      process.env.RATE_LIMIT_MAX = "5";
+      const body = JSON.stringify({ consignment_id: "none", status: "delivered" });
+      const legacy = (token) => request(ctx.server).post(url()).set("content-type", "application/json").set("authorization", `Bearer ${token}`).send(body);
+      for (let i = 0; i < 3; i += 1) await legacy("wrong").expect(401);
+      await legacy(DEFAULT_TOKEN).expect(200);
+      await legacy(DEFAULT_TOKEN).expect(200);
+      const limited = await legacy(DEFAULT_TOKEN).expect(429);
+      expect(JSON.stringify(limited.body)).not.toContain(DEFAULT_TOKEN);
+      // a courierV2 store on the same IP is not held back by it
+      await signedTo(other, "other-webhook-token", "v2-ok").expect(200);
+    });
+
+    it("T4-4c. a failing legacy limiter is a server error through the error handler, not a pass", async () => {
+      await settings.updateSection(tenant._id, "steadfast", { courierV2: false });
+      const rateLimits = require("../../src/middleware/rateLimit.middleware");
+      jest.spyOn(rateLimits, "legacySteadfastHookLimiter").mockImplementation(async (req, res, next) => next(new Error("store down")));
+      const res = await request(ctx.server).post(url()).set("content-type", "application/json")
+        .set("authorization", `Bearer ${DEFAULT_TOKEN}`).send(JSON.stringify({ consignment_id: "none" }));
+      expect(res.status).toBeGreaterThanOrEqual(500);
+      expect(JSON.stringify(res.body)).not.toContain(DEFAULT_TOKEN);
+    });
+
     it("T4-3. the ceiling counts signed deliveries too: the 21st and later get 429; another store's key is separate", async () => {
       process.env.COURIER_WEBHOOK_CEILING_PER_MIN = "20";
       const statuses = [];
@@ -339,12 +372,15 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
 
     it("T4-5. a Redis error in the failure budget fails open: a bad request still gets 401, no throw, fixed warning only", async () => {
       const { cache } = require("../../src/config/redis.config");
-      jest.spyOn(cache, "incr").mockRejectedValue(new Error("redis down test-webhook-token"));
+      // Both the ceiling store and the failure budget run one Lua script each (fix M1)
+      const evalSpy = jest.spyOn(cache, "eval").mockRejectedValue(new Error("redis down test-webhook-token"));
       const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
       const res = await post(delivery, webhookHeaders(delivery, { token: "nope" })).expect(401);
       expect(res.body).toEqual({ status: "error", message: "Unauthorized" });
+      expect(evalSpy.mock.calls.some((c) => /EXPIRE/.test(c[0]) && String(c[2]).startsWith("p:courier:hook-fail:"))).toBe(true);
       const lines = warn.mock.calls.map((c) => c.join(" "));
-      for (const line of lines) expect(line).toBe("[Courier:webhook] failure budget unavailable");
+      expect(lines).toContain("[Courier:webhook] failure budget unavailable");
+      for (const line of lines) expect(["[Courier:webhook] failure budget unavailable", "[RateLimit:redis] unavailable"]).toContain(line);
       expect(lines.join("\n")).not.toContain(DEFAULT_TOKEN);
       expect(lines.join("\n")).not.toContain("nope");
     });

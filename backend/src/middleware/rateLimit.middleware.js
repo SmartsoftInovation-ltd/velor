@@ -228,11 +228,12 @@ const domainVerifyLimiter = rateLimit({
   handler: tooMany("Too many verification attempts. DNS changes take a few minutes to propagate."),
 });
 
-// Steadfast's webhook, per store key: a ceiling far above any real delivery rate, counting every
-// request, signed or not. On Redis so it holds across replicas. Unauthenticated requests have
-// their own, lower budget (hookFailureBudget), so a flood of bad requests to a known URL runs out
-// of that budget long before it can crowd out Steadfast's signed deliveries.
-// Not in `stores`: the test harness resets it with its Redis flush.
+// Steadfast's webhook, per store key: a ceiling far above any real delivery rate, on Redis so it
+// holds across replicas. Only accepted requests stay counted: a request answered 4xx/5xx (a failed
+// token or signature check, the failure budget's 429, the ceiling's own 429) is taken back off
+// (skipFailedRequests), so a flood of bad requests to a known URL cannot use up the ceiling and
+// crowd out Steadfast's signed deliveries. Unauthenticated requests have their own, lower budget
+// (hookFailureBudget). Not in `stores`: the test harness resets it with its Redis flush.
 const steadfastHookLimiter = rateLimit({
   store: new RedisRateStore({ prefix: "p:rl:steadfast-hook:" }),
   windowMs: 60 * 1000,
@@ -242,6 +243,7 @@ const steadfastHookLimiter = rateLimit({
   legacyHeaders: false,
   statusCode: statusCodes.TOO_MANY_REQUESTS,
   keyGenerator: (req) => req.params.webhookKey,
+  skipFailedRequests: true,
   // A Redis outage answers totalHits 0 (fail open), which this check would report as a bug
   validate: { positiveHits: false },
   handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
@@ -249,6 +251,14 @@ const steadfastHookLimiter = rateLimit({
 
 const HOOK_FAIL_TTL_SECONDS = 120;
 let hookBudgetWarnAt = -Infinity;
+// INCR and the expiry in one step (fix M1): a key never stays without a TTL
+const HOOK_FAIL_INCREMENT = `
+local n = redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) < 0 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return n
+`;
 
 /**
  * The unauthenticated budget of one store's Steadfast webhook: counts requests that failed the
@@ -261,11 +271,7 @@ const hookFailureBudget = async (webhookKey, { now = Date.now(), client } = {}) 
     const redis = client || require("../config/redis.config").cache;
     if (!isReady(redis)) throw new Error("not ready");
     const key = `p:courier:hook-fail:${webhookKey}:${Math.floor(now / 60000)}`;
-    const count = await withTimeout((async () => {
-      const n = await redis.incr(key);
-      if (n === 1) await redis.expire(key, HOOK_FAIL_TTL_SECONDS);
-      return n;
-    })());
+    const count = Number(await withTimeout(redis.eval(HOOK_FAIL_INCREMENT, 1, key, HOOK_FAIL_TTL_SECONDS)));
     return count <= (Number(process.env.COURIER_WEBHOOK_RATE_PER_MIN) || 120);
   } catch {
     if (Date.now() - hookBudgetWarnAt >= 60000) {
@@ -275,6 +281,20 @@ const hookFailureBudget = async (webhookKey, { now = Date.now(), client } = {}) 
     return true;
   }
 };
+
+// The legacy (courierV2 off) Steadfast hook: the global per-IP limiter skips /hooks/steadfast/
+// for every store (it runs before the store is known), so the Bearer-only legacy handler gets the
+// same per-IP limit back here, at the global numbers (fix M2)
+const legacySteadfastHookLimiter = rateLimit({
+  store: newStore(),
+  windowMs: 15 * 60 * 1000,
+  limit: () => Number(process.env.RATE_LIMIT_MAX) || 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: statusCodes.TOO_MANY_REQUESTS,
+  keyGenerator: (req) => `legacy-steadfast-hook:${clientIp(req)}`,
+  handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
+});
 
 const resetRateLimitCounters = () => stores.forEach((store) => store.resetAll());
 
@@ -412,6 +432,7 @@ module.exports = {
   courierTestLimiter,
   steadfastHookLimiter,
   hookFailureBudget,
+  legacySteadfastHookLimiter,
   domainVerifyLimiter,
   platformLoginLimiter,
   platformOtpLimiter,

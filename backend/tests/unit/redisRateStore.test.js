@@ -47,6 +47,12 @@ describe("RedisRateStore", () => {
     expect(ttl).toBeLessThanOrEqual(60000);
   });
 
+  it("1c2. (fix I1) decrement never creates a key: an expired or missing key stays missing", async () => {
+    const s = store();
+    await s.decrement("gone");
+    expect(await client.exists("p:rl:test:gone")).toBe(0);
+  });
+
   it("1c. resetKey starts the count again; decrement takes one off; keys are separate", async () => {
     const s = store();
     await s.increment("a");
@@ -61,7 +67,7 @@ describe("RedisRateStore", () => {
 
   it("1d. a failing Redis lets the request through with one fixed warning and never throws", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
-    const broken = { status: "ready", eval: jest.fn().mockRejectedValue(new Error("redis://user:pw@host down")), decr: jest.fn().mockRejectedValue(new Error("x")), del: jest.fn().mockRejectedValue(new Error("x")) };
+    const broken = { status: "ready", eval: jest.fn().mockRejectedValue(new Error("redis://user:pw@host down")), del: jest.fn().mockRejectedValue(new Error("x")) };
     const s = store(60000, broken);
     await expect(s.increment("abc")).resolves.toEqual({ totalHits: 0, resetTime: undefined });
     await expect(s.decrement("abc")).resolves.toBeUndefined();
@@ -82,14 +88,14 @@ describe("RedisRateStore", () => {
   });
 
   it("1e2. init keeps the 60 s default without a window; decrement and reset skip a Redis that is not ready", async () => {
-    const offline = { status: "connecting", eval: jest.fn(), decr: jest.fn(), del: jest.fn() };
+    const offline = { status: "connecting", eval: jest.fn(), del: jest.fn() };
     const s = new RedisRateStore({ prefix: "p:rl:test:", client: offline });
     s.init();
     s.init({});
     expect(s.windowMs).toBe(60000);
     await s.decrement("a");
     await s.resetKey("a");
-    expect(offline.decr).not.toHaveBeenCalled();
+    expect(offline.eval).not.toHaveBeenCalled();
     expect(offline.del).not.toHaveBeenCalled();
   });
 
@@ -148,14 +154,25 @@ describe("hookFailureBudget", () => {
     expect(await hookFailureBudget("key-a", { now, client })).toBe(true); // default 120
   });
 
+  it("(fix M1) counts and expires in one step: a budget key that lost its TTL gets one back", async () => {
+    const now = 60000 * 2000;
+    const key = `p:courier:hook-fail:key-c:${Math.floor(now / 60000)}`;
+    await client.set(key, "4");
+    expect(await hookFailureBudget("key-c", { now, client })).toBe(true);
+    expect(await client.get(key)).toBe("5");
+    const ttl = await client.ttl(key);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(120);
+  });
+
   it("fails open on a Redis error, a Redis that is not ready, or one that never answers", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
-    await expect(hookFailureBudget("k", { client: { status: "ready", incr: jest.fn().mockRejectedValue(new Error("down")) } })).resolves.toBe(true);
-    const offline = { status: "end", incr: jest.fn() };
+    await expect(hookFailureBudget("k", { client: { status: "ready", eval: jest.fn().mockRejectedValue(new Error("down")) } })).resolves.toBe(true);
+    const offline = { status: "end", eval: jest.fn() };
     await expect(hookFailureBudget("k", { client: offline })).resolves.toBe(true);
-    expect(offline.incr).not.toHaveBeenCalled();
+    expect(offline.eval).not.toHaveBeenCalled();
     const t0 = Date.now();
-    await expect(hookFailureBudget("k", { client: { status: "ready", incr: jest.fn(() => new Promise(() => {})) } })).resolves.toBe(true);
+    await expect(hookFailureBudget("k", { client: { status: "ready", eval: jest.fn(() => new Promise(() => {})) } })).resolves.toBe(true);
     expect(Date.now() - t0).toBeLessThan(1000);
     for (const call of warn.mock.calls) expect(call).toEqual(["[Courier:webhook] failure budget unavailable"]);
   });
