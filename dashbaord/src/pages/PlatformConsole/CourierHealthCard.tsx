@@ -12,7 +12,7 @@ const ALERT_TEXT: Record<HealthAlert["code"], string> = {
   NO_SUCCESS_2H: "No answer from Steadfast for 2 hours, so tracking may be out of date.",
   BULK_FAILURE_RATE: "Many orders in the last bulk booking failed.",
   WEBHOOK_UNSIGNED: "Steadfast's last webhooks failed the signature check, so generate a new token and paste it into Steadfast.",
-  WEBHOOK_SILENT: "No signed webhooks for 24 hours. Polling keeps statuses current.",
+  WEBHOOK_SILENT: "No signed webhooks for 24 hours, so polling is keeping statuses current.",
 };
 
 const AUTH_LABEL: Record<CourierHealth["authStatus"], string> = {
