@@ -52,7 +52,7 @@ const repairShipments = async (now, result) => {
     // createdAt first: legacyFinalAt falls back to it (F9)
     const fixed = { ...s };
     const orderCreatedAt = order?.createdAt ? new Date(order.createdAt) : null;
-    if (orderCreatedAt && !Number.isNaN(orderCreatedAt.getTime()) && ms(orderCreatedAt) !== ms(s.createdAt)) {
+    if (orderCreatedAt && ms(orderCreatedAt) <= ms(now) && ms(orderCreatedAt) !== ms(s.createdAt)) {
       set.createdAt = orderCreatedAt;
       fixed.createdAt = orderCreatedAt;
       result.createdAtFixed += 1;
@@ -72,17 +72,20 @@ const repairShipments = async (now, result) => {
 };
 
 // R7 backfill for stores that never re-saved their key since keyHash existed. Every store with a
-// key gets its fingerprint; a key another store already holds is only REPORTED ("duplicate") for
+// key gets its fingerprint; a key another store also holds (stamped now or earlier) is only REPORTED ("duplicate") for
 // the operator, never refused (uniqueKey stays off here). The key and the hash never leave this
 // function: the result carries a fixed word only.
 const backfillKeyHash = async (tenantId) => {
   settings.invalidateSettingsCache(tenantId);
   const apiKey = (await settings.getSettings(tenantId)).steadfast?.apiKey;
   if (typeof apiKey !== "string" || apiKey === "") return "none";
-  if ((await settings.getInternalValues(tenantId, "steadfast")).keyHash) return "present";
+  const stored = (await settings.getInternalValues(tenantId, "steadfast")).keyHash;
+  if (stored) return (await settings.keyUsedElsewhere("steadfast", stored, tenantId)) ? "duplicate" : "present";
   const keyHash = keyFingerprint(apiKey);
   const duplicate = await settings.keyUsedElsewhere("steadfast", keyHash, tenantId);
-  await settings.updateSection(tenantId, "steadfast", {}, { internalValues: { keyHash } });
+  // A direct internal write, not updateSection: its validation would refuse an enabled store whose
+  // secret can no longer be read, and abort this tenant's migration on every run (review I2)
+  await settings.setInternalIfUnset(tenantId, "steadfast", "keyHash", keyHash);
   return duplicate ? "duplicate" : "stamped";
 };
 

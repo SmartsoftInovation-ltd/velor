@@ -217,6 +217,40 @@ describe("migration 025-repair-legacy-shipments", () => {
       expect(text).not.toContain(keyFingerprint(KEY));
     });
 
+    it("4d. I2: an enabled store whose secretKey cannot be read still gets its hash, and the shipment repair still runs", async () => {
+      await connectWithoutHash(A);
+      // The secret was encrypted under a settings key that is gone: it reads as null
+      await TenantSettings.updateOne({ tenantId: A._id }, { $set: { "data.steadfast.secretKey": { ciphertext: "AAAA", iv: "BBBB", authTag: "CCCC", keyVersion: 99 } } });
+      settings.clearSettingsCache();
+      const s = await oldImport(A, await rawOrder(A));
+      const versionBefore = await settings.getSettingsVersion(A._id);
+      const published = [];
+      settings.setSettingsPublisher(async (m) => published.push(m));
+      try {
+        const result = await run();
+        expect(result).toMatchObject({ markedImported: 1, keyHash: "stamped" });
+      } finally {
+        settings.setSettingsPublisher(async () => {});
+      }
+      expect(await storedHash(A)).toBe(keyFingerprint(KEY));
+      expect((await shipOf(A, s._id)).importedFinal).toBe(true);
+      // Same bookkeeping as updateSection: version bump, cache invalidated, publish of the new version
+      const versionAfter = await settings.getSettingsVersion(A._id);
+      expect(versionAfter).toBe(versionBefore + 1);
+      expect(published).toEqual([JSON.stringify({ tenantId: String(A._id), version: versionAfter })]);
+      const text = published.join("\n") + logged.join("\n");
+      expect(text).not.toContain(KEY);
+      expect(text).not.toContain(keyFingerprint(KEY));
+    });
+
+    it("4e. two stores already holding one hash are reported as duplicate, not present", async () => {
+      await connectWithoutHash(A);
+      await connectWithoutHash(B);
+      await run(A);
+      await run(B);
+      expect((await run(B)).keyHash).toBe("duplicate");
+    });
+
     it("4c. a store with no key reports none and gets no hash", async () => {
       expect((await run(A)).keyHash).toBe("none");
       expect(await storedHash(A)).toBeUndefined();
@@ -273,6 +307,20 @@ describe("migration 025-repair-legacy-shipments", () => {
     expect(g.createdAt).toEqual(IMPORTED);
     expect(g.sync.finalAt).toEqual(new Date("2026-03-01T07:00:00Z"));
     expect((await shipOf(A, sPolled._id)).importedFinal ?? false).toBe(false);
+  });
+
+  it("2d. F9 order: with no booking date, finalAt falls back to the order's createdAt, fixed before legacyFinalAt runs; a future order date is not copied", async () => {
+    const order = await rawOrder(A, { courier: { name: "Steadfast", trackingId: "T-NB", status: "cancelled", updatedAt: FIRST_POLL } });
+    const s = await oldImport(A, order, { bookedAt: null });
+    const future = await rawOrder(A, { createdAt: new Date("2027-01-01T00:00:00Z") });
+    const sFuture = await oldImport(A, future);
+    await run();
+    const after = await shipOf(A, s._id);
+    expect(after.createdAt).toEqual(new Date("2026-03-01T06:00:00Z"));
+    expect(after.sync.finalAt).toEqual(new Date("2026-03-01T06:00:00Z"));
+    const f = await shipOf(A, sFuture._id);
+    expect(f.importedFinal).toBe(true);
+    expect(f.createdAt).toEqual(IMPORTED);
   });
 
   it("caps the listed originals at 5,000 and runs with its default clock", async () => {

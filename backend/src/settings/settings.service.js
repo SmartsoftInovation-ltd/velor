@@ -324,6 +324,24 @@ const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updat
   return { section: maskSection(definition, next), version: saved.version, changes };
 };
 
+// Stamps one internal field only where it is not set yet, with updateSection's bookkeeping
+// (version bump, cache invalidation, publish) but without re-validating the section: a store
+// whose secret can no longer be read must still get it (migration 025). Returns true when written.
+const setInternalIfUnset = async (tenantId, sectionKey, name, value) => {
+  const definition = sectionOr404(sectionKey);
+  if (!definition.fields[name]?.internal) throw new Error(`${sectionKey}.${name} is not an internal field`);
+  const path = `data.${sectionKey}.${name}`;
+  const saved = await TenantSettings.findOneAndUpdate(
+    { tenantId, [path]: { $exists: false } },
+    { $set: { [path]: value }, $inc: { version: 1 } },
+    { new: true, lean: true },
+  );
+  if (!saved) return false;
+  invalidateSettingsCache(tenantId);
+  await publisher(JSON.stringify({ tenantId: String(tenantId), version: saved.version }));
+  return true;
+};
+
 const featureNotConfigured = (code, label) =>
   new customError(`${label} is not configured for this store`, statusCodes.UNPROCESSABLE, code);
 
@@ -351,6 +369,7 @@ module.exports = {
   getFeatures,
   getSettingsVersion,
   updateSection,
+  setInternalIfUnset,
   getWebhookUrls,
   keyUsedElsewhere,
   featureNotConfigured,

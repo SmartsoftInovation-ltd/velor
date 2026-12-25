@@ -123,7 +123,7 @@ describe("migration 022-backfill-steadfast-shipments", () => {
     // The linked order (other) is also a legacy candidate: it has a shipment, so it counts as exists
 
     const result = await run();
-    expect(result.skipped).toEqual({ exists: 1, noInvoice: 1, duplicateInvoice: 1, noRecipient: 1 });
+    expect(result.skipped).toEqual({ exists: 1, noInvoice: 1, duplicateInvoice: 1, noRecipient: 1, rebooked: 0 });
     expect(result.created).toBe(0);
     expect(await inA(() => Order.findById(taken._id).lean()).then((o) => o.courier.shipmentId ?? null)).toBeNull();
     expect(await inA(() => Order.findById(noPhone._id).lean()).then((o) => o.courier.shipmentId ?? null)).toBeNull();
@@ -236,6 +236,22 @@ describe("migration 022-backfill-steadfast-shipments", () => {
     const last = await run();
     expect(last).toMatchObject({ created: 0, repaired: 0, skipped: { exists: 2 } });
     expect((await inA(() => Order.findById(v2._id).lean())).courier.shipmentId ?? null).toBeNull();
+  });
+
+  it("8c. T7 I1: an order re-booked on the old screen (new tracking, link dropped) is never re-linked to its old legacy Shipment", async () => {
+    const order = await rawOrder(A, { courier: { name: "Steadfast", trackingId: "T-OLD", status: "cancelled", shipmentId: null, rawResponse: { consignment: { consignment_id: 111 } } } });
+    await run();
+    const old = await inA(() => Shipment.findOne({ order: order._id }).lean());
+    expect(old.trackingCode).toBe("T-OLD");
+    // The legacy SteadFastCourier.createOrder replaces order.courier whole: new tracking, no shipmentId
+    await Order.collection.updateOne({ _id: order._id }, { $set: { courier: { name: "Steadfast", trackingId: "T-NEW", status: "in_review", consignmentId: "222", rawResponse: { consignment: { consignment_id: 222 } } } } });
+
+    const again = await run();
+    expect(again).toMatchObject({ orders: 1, created: 0, repaired: 0, skipped: { exists: 0, rebooked: 1 } });
+    const after = await inA(() => Order.findById(order._id).lean());
+    expect(after.courier.shipmentId ?? null).toBeNull();
+    expect(after.courier.consignmentId).toBe("222");
+    expect(await inA(() => Shipment.countDocuments({}))).toBe(1);
   });
 
   it("7. runs with its default clock, and rethrows a failure that is not a duplicate key", async () => {

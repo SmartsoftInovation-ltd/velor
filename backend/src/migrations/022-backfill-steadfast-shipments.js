@@ -77,13 +77,17 @@ const linkAndNote = async (order, shipment, now) => {
 
 // T7: a run that stopped between Shipment.create and the link or the note left a legacy Shipment
 // behind. Only source "legacy" is ours to finish; any other Shipment on the order is a real
-// booking and stays an `exists` skip. An order linked elsewhere is never re-pointed.
+// booking and stays an `exists` skip. An order linked elsewhere is never re-pointed. An unlinked
+// order whose tracking code is not the Shipment's was re-booked on the old screen (it replaces
+// order.courier whole, dropping shipmentId): that Shipment is the old parcel, never linked.
+// Returns "repaired", "rebooked" or "exists".
 const repairHalfDone = async (order, shipment, now) => {
-  if (shipment.source !== "legacy") return false;
+  if (shipment.source !== "legacy") return "exists";
   const linkedTo = order.courier?.shipmentId;
-  if (linkedTo && String(linkedTo) !== String(shipment._id)) return false;
-  if (linkedTo && (await ShipmentEvent.exists({ shipment: shipment._id, dedupeKey: "legacy-import" }))) return false;
-  return linkAndNote(order, shipment, now);
+  if (linkedTo && String(linkedTo) !== String(shipment._id)) return "exists";
+  if (!linkedTo && shipment.trackingCode !== order.courier.trackingId) return "rebooked";
+  if (linkedTo && (await ShipmentEvent.exists({ shipment: shipment._id, dedupeKey: "legacy-import" }))) return "exists";
+  return (await linkAndNote(order, shipment, now)) ? "repaired" : "exists";
 };
 
 // One source "legacy" Shipment per Steadfast order the old courier screen booked. Safe to re-run:
@@ -95,7 +99,7 @@ const backfill = async ({ now = new Date() } = {}) => {
     orders: 0,
     created: 0,
     repaired: 0,
-    skipped: { exists: 0, noInvoice: 0, duplicateInvoice: 0, noRecipient: 0 },
+    skipped: { exists: 0, noInvoice: 0, duplicateInvoice: 0, noRecipient: 0, rebooked: 0 },
     down: DOWN,
   };
 
@@ -110,10 +114,11 @@ const backfill = async ({ now = new Date() } = {}) => {
 
   for await (const order of cursor) {
     result.orders += 1;
-    const existing = await Shipment.findOne({ order: order._id }).select("_id source consignmentId").lean();
+    const existing = await Shipment.findOne({ order: order._id }).select("_id source consignmentId trackingCode").lean();
     if (existing) {
-      if (await repairHalfDone(order, existing, now)) result.repaired += 1;
-      else result.skipped.exists += 1;
+      const outcome = await repairHalfDone(order, existing, now);
+      if (outcome === "repaired") result.repaired += 1;
+      else result.skipped[outcome] += 1;
       continue;
     }
     const invoice = text(order.invoiceId);
