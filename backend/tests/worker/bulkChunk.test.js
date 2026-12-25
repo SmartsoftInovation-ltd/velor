@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
 const { useWorkerEnv } = require("../helpers/workerEnv");
 const { waitForJob, eventually } = require("../helpers/wait");
 const { invoiceOf, makeOrders, makeBatch, bulkItem, bulkReply } = require("../helpers/bulk");
+const { gate, hang } = require("../helpers/gate");
 const { tenantFactory } = require("../factories");
 const { runForTenant } = require("../../src/tenancy/context");
 const settings = require("../../src/settings/settings.service");
@@ -182,7 +183,7 @@ describe("bulk-chunk job (processBulkChunk)", () => {
     process.env.COURIER_HTTP_BULK_TIMEOUT_MS = "100";
     const { orders, batch } = await ordersAndBatch(2);
     let calls = 0;
-    const sf = nock(ORIGIN).post(BULK).times(2).delay(500).reply(bulkReply());
+    const sf = nock(ORIGIN).post(BULK).times(2).reply(hang);
     sf.on("request", () => { calls += 1; });
 
     const out = await run(batch);
@@ -330,7 +331,8 @@ describe("bulk-chunk job (processBulkChunk)", () => {
   it("9. the lease: a reconcile during an in-flight chunk is skipped with no status call", async () => {
     const [order] = await inT(() => makeOrders(1));
     const batch = await inT(() => makeBatch([order._id]));
-    nock(ORIGIN).post(BULK).delay(300).reply(bulkReply());
+    const inFlight = gate();
+    nock(ORIGIN).post(BULK).reply(inFlight.reply(bulkReply()));
     const status = nock(ORIGIN).get(statusPath(invoiceOf(0))).reply(...reply("status_by_invoice"));
 
     const pending = run(batch);
@@ -342,6 +344,7 @@ describe("bulk-chunk job (processBulkChunk)", () => {
     const r = await inT(() => shipmentService.reconcile(s._id));
     expect(r).toMatchObject({ result: "skipped", leased: true });
     expect(status.isDone()).toBe(false);
+    inFlight.open();
     expect((await pending).booked).toBe(1);
     await expectLeasesReleased();
   });
@@ -384,7 +387,7 @@ describe("bulk-chunk job (processBulkChunk)", () => {
       process.env.COURIER_HTTP_BULK_TIMEOUT_MS = "100";
       process.env.COURIER_RECONCILE_MAX_TRIES = "1";
       const { orders, batch } = await ordersAndBatch(1);
-      nock(ORIGIN).post(BULK).delay(500).reply(bulkReply());
+      nock(ORIGIN).post(BULK).reply(hang);
       await run(batch);
       expect((await loadBatch(batch._id)).status).toBe("completed");
       nock.cleanAll();

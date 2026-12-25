@@ -191,14 +191,18 @@ describe("courier worker: sync and tracking jobs", () => {
     const s = await make();
     const boom = new Error("mongo down mongodb://u:secret@host");
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const before = Date.now();
     const result = await runForTenant(A._id, () => processSyncJob({ data: { shipmentId: String(s._id) } }, {
       sync: async () => { throw boom; },
     }));
+    const after = Date.now();
     expect(result).toEqual({ result: "failed" });
     expect(warn).toHaveBeenCalledWith(`[Courier:sync] job failed shipment=${s._id}`);
     expect(JSON.stringify(warn.mock.calls)).not.toContain("secret");
     const doc = await load(s._id);
-    expect(Math.abs(doc.sync.nextPollAt.getTime() - (Date.now() + 15 * MIN))).toBeLessThan(15000);
+    // Bracketed by the clock before and after the job, however slowly a loaded machine ran it
+    expect(doc.sync.nextPollAt.getTime()).toBeGreaterThanOrEqual(before + 15 * MIN);
+    expect(doc.sync.nextPollAt.getTime()).toBeLessThanOrEqual(after + 15 * MIN);
     expect(doc.sync.failures).toBe(1);
   });
 

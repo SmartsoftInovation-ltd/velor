@@ -1,6 +1,17 @@
 const mongoose = require("mongoose");
 const { connectTestDb, disconnectTestDb } = require("../helpers/db");
 
+// The migration walks every tenant model, hundreds of sequential createIndex calls on the shared
+// in-memory replica set; under load that alone passed the 30 s test timeout. Only the courier
+// collections are this migration's business (and the only ones asserted below), so the walk is
+// narrowed to the models that own them. jest.mock is hoisted above the requires.
+jest.mock("../../src/migrations/models", () => {
+  const actual = jest.requireActual("../../src/migrations/models");
+  const COURIER = ["shipments", "shipmentevents", "courierbatches", "courierapilogs", "courierwebhookevents",
+    "courierpayouts", "courierintegrationstates", "orders", "courierreturns"];
+  return { ...actual, tenantModels: () => actual.tenantModels().filter((M) => COURIER.includes(M.collection.collectionName)) };
+});
+
 // autoIndex off before the models load, as in production: the migration builds the indexes
 mongoose.set("autoIndex", false);
 const migration = require("../../src/migrations/021-courier-indexes");
@@ -36,6 +47,11 @@ describe("migration 021-courier-indexes", () => {
   beforeAll(async () => {
     await connectTestDb();
   });
+  // The cases after the build read its result; a test that timed out must not leave them undefined
+  const built = async () => {
+    if (!first) first = await migration.up();
+    return first;
+  };
   afterAll(async () => {
     await disconnectTestDb();
     mongoose.set("autoIndex", true);
@@ -48,7 +64,7 @@ describe("migration 021-courier-indexes", () => {
   });
 
   it("builds every declared index without conflicts", async () => {
-    first = await migration.up();
+    await built();
     expect(courierConflicts(first)).toEqual([]);
 
     const shipments = await indexNames("shipments");
@@ -62,7 +78,8 @@ describe("migration 021-courier-indexes", () => {
     expect(returns.some((i) => i.unique && i.partialFilterExpression)).toBe(true);
   });
 
-  it("lists only courier collections in result.courier", () => {
+  it("lists only courier collections in result.courier", async () => {
+    await built();
     expect(first.courier.length).toBeGreaterThan(0);
     for (const name of first.courier) {
       expect(migration.COURIER_COLLECTIONS).toContain(name.split(".")[0]);
@@ -70,6 +87,7 @@ describe("migration 021-courier-indexes", () => {
   });
 
   it("is idempotent: a second run reports no conflicts and adds no indexes", async () => {
+    await built();
     const before = {};
     for (const c of migration.COURIER_COLLECTIONS) before[c] = (await indexNames(c)).length;
 

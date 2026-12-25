@@ -646,6 +646,8 @@ describe("bulk booking API (H4, H5, H6)", () => {
       const res = await startBulk(orders);
       runWorker();
       await waitDone(res.body.data.batchId);
+      // The final publish follows the batch's last write, so the batch being done does not mean it was sent yet
+      await eventually(() => expect(payloads().map((p) => p.status)).toContain("completed"));
       const sent = payloads();
       expect(sent.length).toBeGreaterThanOrEqual(1);
       expect(sent.length).toBeLessThanOrEqual(3);

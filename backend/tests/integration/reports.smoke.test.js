@@ -5,6 +5,7 @@ const { createUserIn, tokenFor } = require("../helpers/auth");
 const { tenantFactory, forTenant } = require("../factories");
 const { routeInventory, concretePath } = require("../helpers/routeInventory");
 const { KNOWN } = require("../contract/knownFailures");
+const { dhakaDay } = require("../helpers/day");
 
 /**
  * Every report, dashboard widget and invoice sheet (104 routes) run against a
@@ -19,13 +20,18 @@ const REPORT_PATHS = /\/api\/v1\/(report|dashboard|invoice)\//;
 const routes = routeInventory().filter((r) => REPORT_PATHS.test(r.fullPath));
 const label = (r) => `${r.method} ${r.fullPath}`;
 
-const today = new Date().toISOString().slice(0, 10);
-const BODIES = {
-  "this year": { startDate: `${today.slice(0, 4)}-01-01`, endDate: today },
+// The dashboard sends Dhaka days, and the end of a day as its last millisecond in +06:00.
+// Built from the Dhaka day, never the UTC one, so the suite does not depend on the hour.
+const rangeBodies = (day) => ({
+  "this year": { startDate: `${day.slice(0, 4)}-01-01`, endDate: day },
   "no filters": {},
   "garbage dates": { startDate: "not-a-date", endDate: "31/31/2026" },
   "malformed ids": { supplierId: "x", customerId: "y", productId: "z", accountId: "w", salesmanId: "v" },
-};
+  "end of today": { startDate: `${day.slice(0, 4)}-01-01`, endDate: `${day}T23:59:59.999+06:00` },
+});
+const today = dhakaDay();
+const BODIES = rangeBodies(today);
+const endOfToday = BODIES["end of today"].endDate;
 
 describe("reports, dashboard and invoice sheets", () => {
   const ctx = useIntegrationApp({ clearAfterEach: false });
@@ -99,6 +105,14 @@ describe("reports, dashboard and invoice sheets", () => {
     return route.method === "GET" ? req.query(body) : req.send(body);
   };
 
+  it("range bodies follow the Dhaka day, not the UTC day", () => {
+    // 19:30 UTC on the 24th is 01:30 on the 25th in Dhaka
+    const bodies = rangeBodies(dhakaDay(new Date("2026-12-24T19:30:00Z")));
+    for (const body of Object.values(bodies)) {
+      if (body.endDate && body.startDate !== "not-a-date") expect(body.endDate.startsWith("2026-12-25")).toBe(true);
+    }
+  });
+
   it("covers every report, dashboard and invoice route", () => {
     expect(routes.length).toBeGreaterThanOrEqual(100);
   });
@@ -124,7 +138,7 @@ describe("reports, dashboard and invoice sheets", () => {
         .post("/report/sales-invoice")
         .query({ page, limit })
         // The end of today, as the dashboard sends it (a bare date is its midnight)
-        .send({ startDate: BODIES["this year"].startDate, endDate: `${today}T23:59:59.999Z` })
+        .send({ startDate: BODIES["this year"].startDate, endDate: endOfToday })
         .expect(200);
     const all = (await report(1, 50)).body.data;
     expect(all.rows.map((r) => r.invoiceNumber)).toEqual(["INV-INV-04", "INV-INV-03", "INV-INV-02", "INV-INV-01"]);
@@ -146,7 +160,7 @@ describe("reports, dashboard and invoice sheets", () => {
     const res = await api(ctx.server, { token, tenant: "reportshop" })
       .post("/report/sales-invoice")
       .query({ all: 1, page: 3, limit: 1 })
-      .send({ startDate: BODIES["this year"].startDate, endDate: `${today}T23:59:59.999Z` })
+      .send({ startDate: BODIES["this year"].startDate, endDate: endOfToday })
       .expect(200);
     expect(res.body.data.rows.map((r) => r.invoiceNumber)).toEqual(["INV-INV-04", "INV-INV-03", "INV-INV-02", "INV-INV-01"]);
     expect(res.body.data.pagination).toMatchObject({ total: 4, page: 1, hasNextPage: false });
@@ -177,7 +191,7 @@ describe("reports, dashboard and invoice sheets", () => {
 
   // BUG-P2-002: lines paged before the joins; totals per item, prices once per line
   it("sales product report: one row per line, totals over all lines, product filter through the variant's parent", async () => {
-    const range = { startDate: BODIES["this year"].startDate, endDate: `${today}T23:59:59.999Z` };
+    const range = { startDate: BODIES["this year"].startDate, endDate: endOfToday };
     const report = (body, query = {}) =>
       api(ctx.server, { token, tenant: "reportshop" }).post("/report/sales-product").query(query).send({ ...range, ...body }).expect(200);
     const all = (await report({})).body.data;
@@ -289,7 +303,7 @@ describe("reports, dashboard and invoice sheets", () => {
     expect(categories.map((e) => e.transactionCategory.name)).toContain("LOCAL Rent");
     expect(new Set(categories.map((e) => e.transactionCategory._id)).size).toBe(categories.length);
 
-    const range = { startDate: BODIES["this year"].startDate, endDate: `${today}T23:59:59.999Z` };
+    const range = { startDate: BODIES["this year"].startDate, endDate: endOfToday };
     const all = (await c.post("/invoice/transaction-report").send(range).expect(200)).body.data;
     expect(all.pagination).toMatchObject({ page: 1, hasNextPage: false });
     expect(all.transactions).toHaveLength(all.pagination.total);

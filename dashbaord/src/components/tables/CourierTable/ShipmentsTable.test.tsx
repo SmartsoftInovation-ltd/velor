@@ -194,7 +194,8 @@ describe("ShipmentsTable", () => {
     fireEvent.click(within(tablist).getByRole("tab", { name: /^All/ }));
     await waitFor(() => expect(search()).not.toContain("tab="));
     expect(within(tablist).getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
-    expect(api.shipments.mock.calls.filter(([q]) => q.status === undefined).length).toBeGreaterThan(0);
+    // the unfiltered list is the one fetched first, and no status was ever sent for it
+    expect(api.shipments.mock.calls[0][0].status).toBeUndefined();
   });
 
   it("2b. the Attention link shows its count only with courier-delivery:edit", async () => {
@@ -287,6 +288,8 @@ describe("ShipmentsTable", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy tracking code 15BAEB8A" }));
     expect(writeText).toHaveBeenCalledWith("15BAEB8A");
     expect(await screen.findByText("Copied")).toBeInTheDocument();
+    // the live region empties after 2 s, so a second Copy is announced again
+    await waitFor(() => expect(screen.queryByText("Copied")).toBeNull(), { timeout: 3500 });
   });
 
   it("6b. the row shows invoice, tracking, consignment, customer, rounded COD, status and stacked date", async () => {

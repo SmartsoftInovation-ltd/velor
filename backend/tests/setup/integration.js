@@ -21,8 +21,12 @@ const { flushRedis, closeRedis } = require("../helpers/redis");
  *   strict: run with TENANCY_MODE=strict (production setting) — default true
  *   quiet:  silence console.log / console.error noise from controllers
  *   clearAfterEach: false keeps documents created in beforeAll (read-only matrices)
+ *   awaitIndexes: model names whose indexes beforeAll waits for. Default: every model, which is
+ *                 ~11 s on a quiet machine and passes the 30 s hook timeout under load. A suite
+ *                 that only needs a few collections' unique indexes names them; the other
+ *                 models still build theirs in the background (autoIndex).
  */
-const useIntegrationApp = ({ strict = true, quiet = true, clearAfterEach = true } = {}) => {
+const useIntegrationApp = ({ strict = true, quiet = true, clearAfterEach = true, awaitIndexes = null } = {}) => {
   const ctx = {};
   const envBackup = { ...process.env };
 
@@ -51,7 +55,8 @@ const useIntegrationApp = ({ strict = true, quiet = true, clearAfterEach = true 
       jest.spyOn(console, "warn").mockImplementation(() => {});
     }
     // Indexes (unique constraints) must exist before concurrency tests run
-    await Promise.all(mongoose.modelNames().map((name) => mongoose.model(name).init().catch(() => {})));
+    const names = awaitIndexes || mongoose.modelNames();
+    await Promise.all(names.map((name) => mongoose.model(name).init().catch(() => {})));
   });
 
   beforeEach(async () => {

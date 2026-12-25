@@ -19,6 +19,7 @@ const {
 } = require("../../src/queues/courier.queue");
 const { startCourierWorker, processCourierJob, processReconcileJob, bootCourierWorker } = require("../../src/workers/courier.worker");
 const { customError } = require("../../src/lib/CustomError");
+const { hang } = require("../helpers/gate");
 
 const ORIGIN = new URL(TEST_BASE_URL).origin;
 const CREATE = "/api/v1/create_order";
@@ -96,7 +97,7 @@ describe("Courier worker (queue: courier)", () => {
   const unknownBooking = async () => {
     process.env.COURIER_HTTP_WRITE_TIMEOUT_MS = "100";
     const order = await inA(() => Order.create(fixtureOrder()));
-    nock(ORIGIN).post(CREATE).delay(500).reply(...reply("create_order.success"));
+    nock(ORIGIN).post(CREATE).reply(hang);
     const result = await inA(() => shipmentService.bookOne(order._id));
     expect(result.shipment.status).toBe("unknown_booking");
     nock.cleanAll();
@@ -210,7 +211,7 @@ describe("Courier worker (queue: courier)", () => {
     const shipment = await unknownBooking();
     process.env.COURIER_HTTP_WRITE_TIMEOUT_MS = "100";
     nock(ORIGIN).get(STATUS).reply(404, { message: "Not found" });
-    nock(ORIGIN).post(CREATE).delay(500).reply(...reply("create_order.success"));
+    nock(ORIGIN).post(CREATE).reply(hang);
 
     const { state, job } = await runJob(await enqueueNow(shipment));
     expect(state).toBe("completed");

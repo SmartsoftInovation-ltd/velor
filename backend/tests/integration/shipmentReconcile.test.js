@@ -14,6 +14,7 @@ const integrationState = require("../../src/service/couriers/courierIntegrationS
 const CourierApiLog = require("../../src/models/courierApiLog.model");
 const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
 const { getProvider } = require("../../src/service/couriers/providers");
+const { gate, hang } = require("../helpers/gate");
 
 const ORIGIN = new URL(TEST_BASE_URL).origin;
 const CREATE = "/api/v1/create_order";
@@ -52,7 +53,9 @@ const captureCreate = (bodies, fixture = "create_order.success") =>
     .reply(...reply(fixture));
 
 describe("shipment.service reconcile and retry", () => {
-  useIntegrationApp();
+  // Only these collections' unique indexes matter here; waiting for all ~70 models' indexes
+  // took longer than the 30 s hook timeout when the machine was busy
+  useIntegrationApp({ awaitIndexes: ["Tenant", "User", "Order", "Shipment", "ShipmentEvent", "CourierIntegrationState", "CourierApiLog"] });
   let A;
   let B;
   let actor;
@@ -92,8 +95,7 @@ describe("shipment.service reconcile and retry", () => {
         firstBodies.push(body);
         return true;
       })
-      .delay(500)
-      .reply(...reply("create_order.success"));
+      .reply(hang);
     const result = await book(order._id);
     expect(result.outcome).toBe("unknown");
     expect(result.shipment.status).toBe("unknown_booking");
@@ -529,10 +531,11 @@ describe("shipment.service reconcile and retry", () => {
     await Shipment.collection.updateOne({ _id: shipment._id }, { $set: { createdAt: old, "reconcile.nextAt": null } });
 
     const sent = [];
+    const inFlightGate = gate();
     nock(ORIGIN).post(CREATE, (body) => {
       sent.push(body);
       return true;
-    }).delay(400).reply(...reply("create_order.success"));
+    }).reply(inFlightGate.reply(() => reply("create_order.success")));
     const pending = retry(shipment._id);
     const { eventually } = require("../helpers/wait");
     const inFlight = await eventually(async () => {
@@ -551,6 +554,7 @@ describe("shipment.service reconcile and retry", () => {
     const forced = await reconcile(shipment._id, { force: true });
     expect(forced).toMatchObject({ result: "skipped", leased: true });
 
+    inFlightGate.open();
     const done = await pending;
     expect(done.outcome).toBe("booked");
     expect(sent).toHaveLength(1);
