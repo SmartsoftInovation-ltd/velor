@@ -6,7 +6,7 @@ import moment from "moment";
 import { FaCheck, FaRegCopy } from "react-icons/fa";
 import { TbSticker2, TbTimeline } from "react-icons/tb";
 import { Field } from "../order/OrderViewParts";
-import { taka } from "../tables/OrderTable/orderMeta";
+import { takaRounded } from "./money";
 import { usePermission } from "../../hooks/usePermission";
 import { courierApi } from "./api";
 import { useCopyCode } from "./hooks/useCopyCode";
@@ -17,7 +17,7 @@ import { useShipmentParam } from "./useShipmentParam";
 import { QUIET_BUTTON } from "./courierUi";
 import { BOOKABLE_STATUSES, PILL, providerStatusLabel, shipmentStatusMeta } from "./shipmentMeta";
 
-const PRIMARY = "inline-flex h-9 items-center gap-2 rounded bg-accent-500 px-3 text-sm font-semibold text-white transition-all hover:bg-accent-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500";
+const PRIMARY = "inline-flex h-9 items-center gap-2 rounded bg-accent-500 px-3 text-sm font-semibold text-white transition-[color,background-color,transform] hover:bg-accent-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500";
 
 type Props = {
   orderId: string;
@@ -145,8 +145,8 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
               }
             />
           ) : null}
-          <Field label="Cash on delivery" value={taka(Math.round(latest.codAmount))} />
-          {latest.deliveryCharge !== null ? <Field label="Delivery charge" value={taka(latest.deliveryCharge)} /> : null}
+          <Field label="Cash on delivery" value={takaRounded(latest.codAmount)} />
+          {latest.deliveryCharge !== null ? <Field label="Delivery charge" value={takaRounded(latest.deliveryCharge)} /> : null}
           {synced ? (
             <Field
               label="Last update"

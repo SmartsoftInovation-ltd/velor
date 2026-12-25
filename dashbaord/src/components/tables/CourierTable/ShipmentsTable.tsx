@@ -252,6 +252,9 @@ export default function ShipmentsTable() {
   const panelId = `${baseId}-panel`;
   const tabId = (key: string) => `${baseId}-tab-${key}`;
   const attentionCount = counts?.attention;
+  // A failed counts request leaves the tabs without numbers; say so for screen readers (once data was shown, a refetch error keeps the old numbers)
+  const countsDown = countsResult.isError && !counts;
+  const countsNoteId = `${baseId}-counts-note`;
 
   const list = isPending ? (
     <SkeletonRows />
@@ -359,12 +362,14 @@ export default function ShipmentsTable() {
 
   return (
     <div className="space-y-4">
+      {countsDown ? <span id={countsNoteId} className="sr-only">Counts unavailable</span> : null}
       {/* Status: tabs on desktop, a select on phones */}
       {isMobile ? (
         <div className="flex items-center gap-2">
           <label htmlFor={`${baseId}-status`} className="text-xs font-semibold text-gray-600 dark:text-gray-300">Status</label>
           <select
             id={`${baseId}-status`}
+            aria-describedby={countsDown ? countsNoteId : undefined}
             value={tab.key}
             onChange={(e) => selectTab(TABS.find((t) => t.key === e.target.value) ?? TABS[0])}
             className="h-11 min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 text-base font-semibold text-gray-700 outline-none focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
@@ -384,7 +389,7 @@ export default function ShipmentsTable() {
         </div>
       ) : (
         <div className="flex items-end gap-3 border-b border-gray-200 dark:border-white/[0.06]">
-          <div role="tablist" aria-label="Shipment status" className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          <div role="tablist" aria-label="Shipment status" aria-describedby={countsDown ? countsNoteId : undefined} className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
             {TABS.map((t, i) => {
               const selected = t === tab;
               const n = tabCount(t, counts);

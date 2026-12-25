@@ -15,7 +15,8 @@ vi.mock("../../courier/api", async (importActual) => {
     courierApi: { ready: vi.fn(), preview: vi.fn(), book: vi.fn(), retry: vi.fn(), settings: vi.fn(() => new Promise(() => {})) },
   };
 });
-vi.mock("../../../hooks/usePermission", () => ({ usePermission: () => true }));
+const perm = vi.hoisted(() => ({ add: true }));
+vi.mock("../../../hooks/usePermission", () => ({ usePermission: () => perm.add }));
 vi.mock("../../../hooks/useIsMobile", () => ({ default: () => false }));
 vi.mock("../OrderTable/OrderStickerModal", () => ({ default: () => null }));
 vi.mock("../OrderTable/OrderDateFilter", () => ({ default: () => null }));
@@ -53,6 +54,7 @@ const retryPreview: BookingPreview = {
 };
 
 beforeEach(() => {
+  perm.add = true;
   api.ready.mockReset();
   api.preview.mockReset();
 });
@@ -80,5 +82,27 @@ describe("Ready to Ship: Retry opens the real modal in retry mode", () => {
     expect(api.preview).toHaveBeenCalledTimes(1);
     expect(api.preview).toHaveBeenCalledWith("o2", undefined, "ship-9");
     expect(within(dialog).queryByText("This order can't be booked yet")).not.toBeInTheDocument();
+  });
+
+  it("the reason chip of a retry row lists every field message, one per line, after the main message", async () => {
+    // Without the add permission the row shows the chip instead of the Retry button
+    api.ready.mockResolvedValue({
+      items: [{ ...failedRow, fields: { "recipient.phone": "Phone must be 11 digits", "recipient.address": ["Address is too short", "Add a landmark"] } }],
+      nextCursor: null,
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    perm.add = false;
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/courier/ready"]}>
+          <ReadyToShipTable />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const table = await screen.findByRole("table");
+    const chip = (await within(table).findByText("The last booking failed")).closest("[title]") as HTMLElement;
+    expect(chip.getAttribute("title")).toBe(
+      "The last booking failed\nPhone must be 11 digits\nAddress is too short\nAdd a landmark",
+    );
   });
 });

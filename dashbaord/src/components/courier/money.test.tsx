@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { takaRounded } from "./money";
 
 describe("takaRounded", () => {
@@ -12,5 +14,21 @@ describe("takaRounded", () => {
     expect(takaRounded(null)).toBe("—");
     expect(takaRounded(undefined)).toBe("—");
     expect(takaRounded(NaN)).toBe("—");
+  });
+});
+
+// One helper for courier money: takaRounded. orderMeta.taka stays for the order screens only.
+describe("courier files use only takaRounded", () => {
+  const walk = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) return walk(full);
+      return /\.tsx?$/.test(name) && !/\.test\./.test(name) ? [full] : [];
+    });
+
+  it("no courier component imports taka from orderMeta", () => {
+    const root = join(__dirname);
+    const offenders = walk(root).filter((f) => /import\s*\{[^}]*\btaka\b[^}]*\}\s*from\s*"[^"]*orderMeta"/.test(readFileSync(f, "utf8")));
+    expect(offenders).toEqual([]);
   });
 });

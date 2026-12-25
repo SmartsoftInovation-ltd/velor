@@ -7,9 +7,10 @@ import { useAuth } from "../../context/AuthContext";
 import IntegrationForm from "../../pages/Settings/StoreSettings/IntegrationForm";
 import { StatusPill } from "../../pages/Settings/StoreSettings/IntegrationGrid";
 import type { SectionValues, TestResult } from "../../pages/Settings/StoreSettings/types";
-import { taka } from "../tables/OrderTable/orderMeta";
+import { takaRounded } from "./money";
 import { courierApi, courierErrorOf } from "./api";
 import BookingDefaultsCard, { BOOKING_DEFAULT_FIELDS } from "./BookingDefaultsCard";
+import Tooltip from "../ui/tooltip/Tooltip";
 import { ck } from "./queryKeys";
 import WebhookPanel from "./WebhookPanel";
 import { PILL, TONE_CLASSES, type Tone } from "./shipmentMeta";
@@ -32,22 +33,30 @@ const activeLockout = (health: CourierHealth): string | null =>
     ? health.pausedUntil
     : null;
 
-const healthLabel = (view: CourierSettingsView): { label: string; tone: Tone } => {
+const healthLabel = (view: CourierSettingsView): { label: string; tone: Tone; tip?: string } => {
   const { health, values, connected } = view;
   const lockedUntil = activeLockout(health);
   if (!connected) return { label: "Not connected", tone: "neutral" };
   if (values.enabled === false) return { label: "Disabled", tone: "neutral" };
   if (health.providerSuspended) return { label: "Steadfast suspended", tone: "danger" };
+  // A lock-out leaves authStatus "failed" behind, but the keys may be fine: the pause is Steadfast's, so it comes first
+  if (lockedUntil) return { label: "Paused", tone: "warning", tip: `Steadfast paused this key after failed attempts. It reopens at ${hhmm(lockedUntil)}.` };
   if (health.authStatus === "failed") return { label: "Auth failed", tone: "danger" };
   if (health.authStatus === "restricted") return { label: "Restricted (KYC)", tone: "warning" };
-  if (lockedUntil) return { label: `Locked out until ${hhmm(lockedUntil)}`, tone: "warning" };
   if (health.authStatus === "ok") return { label: "Connected", tone: "success" };
   return { label: "Not tested yet", tone: "neutral" };
 };
 
 const HealthBadge = ({ view }: { view: CourierSettingsView }) => {
-  const { label, tone } = healthLabel(view);
+  const { label, tone, tip } = healthLabel(view);
   const { lastSuccessAt, providerSuspended } = view.health;
+  const pill = (
+    <span className={`${PILL} ${TONE_CLASSES[tone].pill}`} tabIndex={tip ? 0 : undefined}>
+      <span aria-hidden className={`size-1.5 rounded-full ${TONE_CLASSES[tone].dot}`} />
+      {label}
+      {tip ? <span className="sr-only">. {tip}</span> : null}
+    </span>
+  );
   return (
     <section
       aria-labelledby="steadfast-health-title"
@@ -61,10 +70,7 @@ const HealthBadge = ({ view }: { view: CourierSettingsView }) => {
       <div data-testid="courier-health" aria-live="polite" className="space-y-3 text-sm">
         <div className="flex items-center justify-between gap-3">
           <span className="text-gray-500 dark:text-gray-400">Status</span>
-          <span className={`${PILL} ${TONE_CLASSES[tone].pill}`}>
-            <span aria-hidden className={`size-1.5 rounded-full ${TONE_CLASSES[tone].dot}`} />
-            {label}
-          </span>
+          {tip ? <Tooltip text={tip}>{pill}</Tooltip> : pill}
         </div>
         {providerSuspended && <p className="text-error-700 dark:text-error-400">{providerSuspended}</p>}
         {lastSuccessAt && (
@@ -82,7 +88,7 @@ const HealthBadge = ({ view }: { view: CourierSettingsView }) => {
 const testCopy = (result: CourierTestResult): TestResult => {
   if (result.ok) {
     const balance = result.detail?.current_balance;
-    return { ok: true, message: balance === null || balance === undefined ? "Connected" : `Connected · Balance ${taka(Math.round(balance))}` };
+    return { ok: true, message: balance === null || balance === undefined ? "Connected" : `Connected · Balance ${takaRounded(balance)}` };
   }
   switch (result.reason) {
     case "AUTH_FAILED":

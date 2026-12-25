@@ -54,7 +54,9 @@ const setup = (props: Partial<React.ComponentProps<typeof ShipmentPanel>> = {}, 
   const user = userEvent.setup();
   const utils = render(
     <QueryClientProvider client={qc}>
-      <ShipmentPanel orderId={ORDER} invoiceId="INV-1001" orderStatus="Confirmed" onPrintSticker={onPrintSticker} {...props} />
+      <MemoryRouter>
+        <ShipmentPanel orderId={ORDER} invoiceId="INV-1001" orderStatus="Confirmed" onPrintSticker={onPrintSticker} {...props} />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   return { ...utils, qc, user, onPrintSticker };
@@ -67,6 +69,21 @@ beforeEach(() => {
 });
 
 describe("ShipmentPanel", () => {
+  it("T9: the panel's buttons name the properties they transition, never transition-all", async () => {
+    api.byOrder.mockResolvedValue({ items: [shipment({ status: "failed", bucket: null, consignmentId: null, trackingCode: null,
+      trackingUrl: null, actions: { canRefresh: false, canRetry: true, canCancelRequest: false, canRecall: false, canReceive: false } })] });
+    setup();
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(retry.className).not.toMatch(/transition-all/);
+    expect(retry.className).toMatch(/transition-\[/);
+  });
+
+  it("T9: renders inside a router like the real order page, so View timeline is offered", async () => {
+    api.byOrder.mockResolvedValue({ items: [shipment()] });
+    setup();
+    expect(await screen.findByRole("button", { name: "View timeline" })).toBeInTheDocument();
+  });
+
   it("offers Book on a bookable order with no shipment, and opens the modal with the order id", async () => {
     api.byOrder.mockResolvedValue({ items: [] });
     const { user } = setup();

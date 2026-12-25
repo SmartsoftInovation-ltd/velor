@@ -177,8 +177,23 @@ describe("SteadfastSettings", () => {
     })));
     setupV2();
     const region = await screen.findByTestId("courier-health");
-    expect(within(region).getByText("Locked out until 13:41")).toBeInTheDocument();
+    expect(within(region).getByText("Paused")).toBeInTheDocument();
     expect(within(region).getByText(/last successful call/i)).toBeInTheDocument();
+  });
+
+  it("during a lock-out the badge says Paused with the reason as a tooltip, not Auth failed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    get.mockResolvedValue(res(settingsView({
+      health: { authStatus: "failed", pauseReason: "lockout", pausedUntil: LOCK_END.toISOString() },
+    })));
+    setupV2();
+    const region = await screen.findByTestId("courier-health");
+    const badge = within(region).getByText("Paused");
+    expect(within(region).queryByText("Auth failed")).toBeNull();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.hover(badge);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Steadfast paused this key after failed attempts. It reopens at 13:41.");
   });
 
   // Case 3: Test is blocked while the lock-out lasts

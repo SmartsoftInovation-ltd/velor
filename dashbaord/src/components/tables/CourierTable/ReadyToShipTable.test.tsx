@@ -104,6 +104,32 @@ afterEach(() => {
 });
 
 describe("ReadyToShipTable", () => {
+  it("skeleton: a filter change keeps the old rows, marks the list aria-busy with an inline spinner, and shows the skeleton only on first load", async () => {
+    let release!: (v: unknown) => void;
+    api.ready
+      .mockResolvedValueOnce(page([row({ orderId: "o1", invoiceId: "INV-1" })]))
+      .mockReturnValueOnce(new Promise((r) => { release = r; }) as never);
+    setup();
+    // first load: the skeleton, no list yet
+    expect(screen.getByRole("status", { name: "Loading orders" })).toBeInTheDocument();
+    await screen.findByText("INV-1");
+    expect(screen.queryByRole("status", { name: "Loading orders" })).toBeNull();
+    expect(screen.getByRole("table", { name: "Ready to ship" })).not.toHaveAttribute("aria-busy");
+
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "Packaging" } });
+    await waitFor(() => expect(api.ready).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("INV-1")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Loading orders" })).toBeNull();
+    expect(screen.getByRole("table", { name: "Ready to ship" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status", { name: "Updating orders" })).toBeInTheDocument();
+
+    await act(async () => { release(page([row({ orderId: "o9", invoiceId: "INV-9" })])); });
+    await screen.findByText("INV-9");
+    expect(screen.queryByText("INV-1")).toBeNull();
+    expect(screen.getByRole("table", { name: "Ready to ship" })).not.toHaveAttribute("aria-busy");
+    expect(screen.queryByRole("status", { name: "Updating orders" })).toBeNull();
+  });
+
   it("1. loads oldest first, 50 a page, and Load more appends the next page", async () => {
     api.ready
       .mockResolvedValueOnce(page([row({ orderId: "o1", invoiceId: "INV-1" }), row({ orderId: "o2", invoiceId: "INV-2" })], "c2"))

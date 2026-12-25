@@ -399,6 +399,26 @@ describe("useCourierSocket", () => {
     expect(client.getQueryState(ck.batch("b1"))?.isInvalidated).toBe(true);
   });
 
+  it("M2: a batch-progress event with a lower done-count than the cache is not applied, but the batch is still marked stale", () => {
+    const cached = { ...batchView(), status: "running" as const, counts: { booked: 50, failed: 2, skipped: 0, pending: 45, checking: 3 } };
+    client.setQueryData(ck.batch("b1"), cached);
+    renderHook(() => useCourierSocket(true), { wrapper });
+    // done: 50 + 2 + 0 + 3 = 55 cached; the late event carries 10 + 0 + 0 + 0
+    handler("courier:batch-progress")({ batchId: "b1", status: "running",
+      counts: { booked: 10, failed: 0, skipped: 0, pending: 90, checking: 0 } });
+    const next = client.getQueryData(ck.batch("b1")) as BatchView;
+    expect(next.counts.booked).toBe(50);
+    expect(next.counts.checking).toBe(3);
+    expect(client.getQueryState(ck.batch("b1"))?.isInvalidated).toBe(true);
+
+    // An equal done-count is applied (status can change with the same count)
+    handler("courier:batch-progress")({ batchId: "b1", status: "completed",
+      counts: { booked: 50, failed: 2, skipped: 3, pending: 0, checking: 0 } });
+    const after = client.getQueryData(ck.batch("b1")) as BatchView;
+    expect(after.status).toBe("completed");
+    expect(after.counts.skipped).toBe(3);
+  });
+
   it("batch progress adds no entry when the batch is not cached", () => {
     renderHook(() => useCourierSocket(true), { wrapper });
     handler("courier:batch-progress")(progress);

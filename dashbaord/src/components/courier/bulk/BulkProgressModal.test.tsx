@@ -344,6 +344,30 @@ describe("BulkProgressModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("M3: the progress bar is named \"Processed so far\", since it counts failures and skips too", async () => {
+    api.batch.mockResolvedValue(batch());
+    setup();
+    expect(await screen.findByRole("progressbar", { name: "Processed so far" })).toHaveAttribute("aria-valuenow", "83");
+  });
+
+  it("focus trap: with focus on the body (after a click outside) Tab moves to the first focusable element in the dialog", async () => {
+    api.batch.mockResolvedValue(finished());
+    const { user } = setup();
+    await screen.findByText("114 booked, 3 failed.");
+    const dialog = screen.getByRole("dialog");
+    const first = dialog.querySelector<HTMLElement>("a[href], button:not([disabled])")!;
+    // a page control behind the dialog comes first in the document: a plain Tab from body would land there
+    const behind = document.createElement("button");
+    behind.textContent = "behind";
+    document.body.prepend(behind);
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    await user.tab();
+    behind.remove();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(first);
+  });
+
   it("says the batch was not found on a 404, can be closed, and does not poll", async () => {
     api.batch.mockRejectedValue(axiosError(404, "NOT_FOUND"));
     const { user, onClose } = setup();

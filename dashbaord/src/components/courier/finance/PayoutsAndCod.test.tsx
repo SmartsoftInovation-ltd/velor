@@ -100,6 +100,18 @@ describe("PayoutsAndCod", () => {
     expect(awaiting.parentElement).not.toBe(delivered.parentElement);
   });
 
+  it("T16 double border: Awaiting confirmation is one bordered card, not a box inside a box, and the payouts table keeps its role with a single border", async () => {
+    setup();
+    const awaiting = await screen.findByRole("group", { name: "Awaiting confirmation" });
+    const border = (el: Element | null) => /(^|\s)border(\s|$)/.test(el?.className ?? "");
+    expect(border(awaiting)).toBe(true);
+    expect(border(awaiting.parentElement)).toBe(false);
+    const table = await screen.findByRole("table", { name: "Payouts" });
+    expect(border(table)).toBe(false);
+    expect(border(table.parentElement)).toBe(true);
+    expect(within(table).getAllByRole("columnheader").length).toBeGreaterThan(0);
+  });
+
   it("round 2 N2: says what Outstanding leaves out only when there is an unreconciled amount", async () => {
     setup();
     const outstanding = await screen.findByRole("group", { name: "Outstanding" });

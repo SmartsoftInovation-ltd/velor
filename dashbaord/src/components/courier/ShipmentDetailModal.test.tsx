@@ -208,6 +208,36 @@ describe("ShipmentDetailModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("T9: Escape closes the panel only when it is the top-most dialog; with a child modal open, Escape leaves it alone", async () => {
+    api.shipment.mockResolvedValue(shipment({ actions: { ...NO_ACTIONS, canCancelRequest: true } }));
+    const { user, onClose } = setup();
+    await user.click(await screen.findByRole("button", { name: "Shipment actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Cancel shipment" }));
+    await screen.findByRole("dialog", { name: "cancel-modal" });
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("T9: the booking error and a refused action use the kit Alert (a title and the message), the refusal still announced as an alert", async () => {
+    api.shipment.mockResolvedValue(shipment({ status: "failed", bucket: null, consignmentId: null, trackingCode: null,
+      trackingUrl: null, error: { code: "COURIER_VALIDATION_FAILED", message: "Phone number is invalid." } }));
+    const first = setup();
+    const dialog = await screen.findByRole("dialog", { name: "Shipment SL-1001" });
+    const failure = (await within(dialog).findByText("Phone number is invalid.")).closest("div.rounded-xl") as HTMLElement;
+    expect(within(failure).getByRole("heading", { level: 4, name: "Booking failed" })).toBeInTheDocument();
+    first.qc.clear();
+  });
+
+  it("T9: a refused Refresh shows the kit Alert inside role=alert", async () => {
+    api.shipment.mockResolvedValue(shipment());
+    api.refresh.mockRejectedValueOnce(axiosError(502, "COURIER_UNAVAILABLE"));
+    const { user } = setup();
+    await user.click(await screen.findByRole("button", { name: "Refresh" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByRole("heading", { level: 4, name: "Could not finish that" })).toBeInTheDocument();
+    expect(alert).toHaveTextContent("Steadfast didn't answer.");
+  });
+
   it("shows Shipment not found on a 404", async () => {
     api.shipment.mockRejectedValue(axiosError(404, null, null, "Shipment not found"));
     const { user, onClose } = setup();

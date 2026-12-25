@@ -191,7 +191,9 @@ describe("Ready to Ship bulk selection", () => {
     const dialog = screen.getByRole("dialog", { name: "Book 2 orders with Steadfast" });
     expect(dialog).toHaveTextContent("1 new booking · 1 retry of a failed booking");
     expect(dialog).toHaveTextContent("৳1,561");
-    expect(dialog).toHaveTextContent("Steadfast books them in groups of 100. You can close the progress window; booking continues.");
+    // M4: no number; the grouping is the server's business
+    expect(dialog).toHaveTextContent("We'll book them in groups. You can close this window; booking continues.");
+    expect(dialog).not.toHaveTextContent("100");
 
     const start = within(dialog).getByRole("button", { name: "Start" });
     fireEvent.click(start);
@@ -204,7 +206,7 @@ describe("Ready to Ship bulk selection", () => {
     await act(async () => { resolve({ batchId: "b1", total: 2, accepted: 2, skipped: [], round: 1 }); });
   });
 
-  it("5. a 202 opens the progress modal, clears the selection, refreshes the list and reports skips", async () => {
+  it("5. a 202 opens the progress modal, unselects the queued order, refreshes the list and reports skips", async () => {
     api.ready.mockResolvedValue(page([eligible, retry, invalid]));
     api.bulk.mockResolvedValue({ batchId: "b1", total: 2, accepted: 1, skipped: [{ orderId: "o2", reason: "ALREADY_SHIPPED" }], round: 1 });
     const { invalidate } = setup();
@@ -217,7 +219,10 @@ describe("Ready to Ship bulk selection", () => {
     expect(await screen.findByRole("dialog", { name: "Bulk progress" })).toHaveTextContent("batch b1");
     expect(progressProps).toHaveBeenLastCalledWith(expect.objectContaining({ batchId: "b1", onReopen: expect.any(Function) }));
     expect(screen.queryByRole("dialog", { name: /Book 2 orders/ })).not.toBeInTheDocument();
-    expect(bar()).not.toBeInTheDocument();
+    // o1 was queued and leaves the selection; o2 was skipped and stays selected (T13)
+    expect(box("INV-1")).not.toBeChecked();
+    expect(box("INV-2")).toBeChecked();
+    expect(bar()).toHaveTextContent("1 selected");
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ck.readyAll() });
     expect(toastFn).toHaveBeenCalledWith("1 was skipped (already booked or not ready)", expect.anything());
 
@@ -281,7 +286,7 @@ describe("Ready to Ship bulk selection", () => {
     alert = within(dialog).getByRole("alert");
     expect(alert).not.toHaveTextContent("retry automatically");
     // H4 may have queued chunk 0 before a later chunk's enqueue failed
-    expect(alert).toHaveTextContent("the booking may have started");
+    expect(alert).toHaveTextContent("Some orders may have been sent. Check Shipments before booking again.");
     expect(alert).not.toHaveTextContent("Nothing was booked");
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
@@ -290,14 +295,45 @@ describe("Ready to Ship bulk selection", () => {
 
     // An uncoded gateway answer may have reached H4 after it queued: never claim nothing was booked
     fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
-    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("the booking may have started"));
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("Check Shipments before booking again."));
     expect(within(dialog).getByRole("alert")).not.toHaveTextContent("Nothing was booked");
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
     await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("No answer from the server."));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("the booking may have started");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Check Shipments before booking again.");
     expect(within(dialog).getByRole("alert")).not.toHaveTextContent("Nothing was booked");
     expect(api.bulk).toHaveBeenCalledTimes(5);
+  });
+
+  it("M5: a 502 from H4 leads with the may-have-started note; the server's message sits below it", async () => {
+    api.ready.mockResolvedValue(page([eligible]));
+    api.bulk.mockRejectedValue(apiError(502, { code: "COURIER_UNAVAILABLE", message: "Could not queue the booking. Try again." }));
+    setup();
+    await screen.findByText("INV-1");
+    fireEvent.click(box("INV-1"));
+    fireEvent.click(within(bar()!).getByRole("button", { name: "Book 1 with Steadfast" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+    const lines = [...alert.querySelectorAll("p")].map((p) => p.textContent);
+    expect(lines[0]).toBe("Some orders may have been sent. Check Shipments before booking again.");
+    expect(lines[1]).toBe("Could not queue the booking. Try again.");
+    expect(alert).not.toHaveTextContent("Nothing was booked");
+  });
+
+  it("T13: after a 202 the queued orders leave the selection and the skipped ones stay selected", async () => {
+    api.ready.mockResolvedValue(page([eligible, retry]));
+    api.bulk.mockResolvedValue({ batchId: "b9", total: 2, accepted: 1, round: 0,
+      skipped: [{ orderId: "o2", reason: "ALREADY_SHIPPED" }] });
+    setup();
+    await screen.findByText("INV-1");
+    fireEvent.click(box("INV-1"));
+    fireEvent.click(box("INV-2"));
+    fireEvent.click(within(bar()!).getByRole("button", { name: "Book 2 with Steadfast" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(progressProps).toHaveBeenCalled());
+    expect(box("INV-1")).not.toBeChecked();
+    expect(box("INV-2")).toBeChecked();
+    expect(bar()).toHaveTextContent("1 selected");
   });
 
   it("6c. a skipped entry without a message falls back to the local reason text", async () => {
@@ -334,7 +370,7 @@ describe("Ready to Ship bulk selection", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
     await act(async () => { reject(apiError(504, {})); });
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("the booking may have started");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Check Shipments before booking again.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

@@ -132,6 +132,19 @@ afterEach(() => {
 });
 
 describe("ShipmentsTable", () => {
+  it("T10: when the counts request fails the tabs show no number and the tab list says Counts unavailable (visually hidden)", async () => {
+    api.counts.mockRejectedValue(new Error("boom"));
+    api.shipments.mockResolvedValue(page([ship()]));
+    setup();
+    await screen.findByText("SL-1001");
+    const tablist = screen.getByRole("tablist", { name: "Shipment status" });
+    const note = await screen.findByText("Counts unavailable");
+    expect(note).toHaveClass("sr-only");
+    expect(tablist).toHaveAccessibleDescription("Counts unavailable");
+    for (const tab of within(tablist).getAllByRole("tab")) expect(tab.textContent).not.toMatch(/\d/);
+    expect(within(tablist).getByRole("tab", { name: "Booked" })).toBeInTheDocument();
+  });
+
   it("1. loads 25 a page and Load more appends with the cursor", async () => {
     api.shipments
       .mockResolvedValueOnce(page([ship({ id: "s1", invoice: "SL-1" }), ship({ id: "s2", invoice: "SL-2" })], "c2"))

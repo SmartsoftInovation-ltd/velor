@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { Link, useSearchParams } from "react-router";
 import moment from "moment";
@@ -81,7 +81,7 @@ const SKIP_TEXT: Record<string, string> = {
 };
 
 const NOTHING_BOOKED = "Nothing was booked. Your selection is kept.";
-const MAY_HAVE_STARTED = "Check Shipments before trying again: the booking may have started.";
+const MAY_HAVE_STARTED = "Some orders may have been sent. Check Shipments before booking again.";
 
 // Only a coded 4xx or 503 is H4 refusing before anything is queued (not eligible, rate limit,
 // disabled, suspended). Any other 5xx may follow a queued chunk: a 502 COURIER_UNAVAILABLE can come
@@ -105,15 +105,17 @@ const bulkProblemOf = (error: unknown, rows: ReadyOrder[]): BulkProblem => {
   // H4's enqueue failure is a 502 COURIER_UNAVAILABLE whose own message is the honest one (nothing retries by itself)
   const message = e.code === "COURIER_UNAVAILABLE" ? e.message || "Could not queue the booking. Try again." : courierErrorText(e.code, e.message);
   const refusedBeforeQueue = e.status !== null && ((e.status >= 400 && e.status < 500) || e.status === 503);
-  return { message, note: refusedBeforeQueue ? NOTHING_BOOKED : MAY_HAVE_STARTED };
+  // After a possible queue the headline is the warning; the server's own words sit below it
+  return refusedBeforeQueue ? { message, note: NOTHING_BOOKED } : { message: MAY_HAVE_STARTED, note: message };
 };
 
 // The most specific thing wrong with a row: a field message beats the general reason
 // A retry row seen without the Retry button gets neutral copy, not "Retry it"
 const RETRY_TEXT = "The last booking failed";
 const reasonOf = (row: ReadyOrder) => {
-  if (row.retryShipmentId) return { text: RETRY_TEXT, all: RETRY_TEXT };
   const fieldMessages = Object.values(row.fields ?? {}).flat().filter(Boolean);
+  // The tooltip of a retry row keeps the field messages: they say what to fix before the retry works
+  if (row.retryShipmentId) return { text: RETRY_TEXT, all: [RETRY_TEXT, ...fieldMessages].join("\n") };
   const reasonMessages = row.reasons.map((r) => r.message).filter(Boolean);
   return {
     text: fieldMessages[0] ?? reasonMessages[0] ?? "Not ready to book",
@@ -299,13 +301,15 @@ export default function ReadyToShipTable() {
   }), [urlQ, dates, status, payment]);
 
   const {
-    data, isPending, isError, error, refetch, isFetching, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError,
+    data, isPending, isError, error, refetch, isFetching, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, isPlaceholderData,
   } = useInfiniteQuery({
     queryKey: ck.ready(query),
     queryFn: ({ pageParam }) => courierApi.ready({ ...query, cursor: pageParam, limit: PAGE_SIZE, sort: "oldest" }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     staleTime: 15_000,
+    // A filter change keeps the rows on screen until the new ones arrive; the skeleton is for the first load only
+    placeholderData: keepPreviousData,
   });
   const rows = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data]);
 
@@ -387,7 +391,10 @@ export default function ReadyToShipTable() {
     try {
       const result = await courierApi.bulk(batch.map((r) => r.orderId));
       setConfirming(false);
-      setSelected(new Set());
+      // Only the orders that were queued leave the selection; the ones H4 skipped stay selected
+      const skippedIds = new Set(result.skipped.map((s) => s.orderId));
+      const sentIds = new Set(batch.map((r) => r.orderId));
+      setSelected((prev) => new Set([...prev].filter((id) => !sentIds.has(id) || skippedIds.has(id))));
       setBatchId(result.batchId);
       queryClient.invalidateQueries({ queryKey: ck.readyAll() });
       const k = result.skipped.length;
@@ -507,14 +514,21 @@ export default function ReadyToShipTable() {
         </div>
       </div>
 
-      <p aria-live="polite" className="text-xs text-gray-500 dark:text-gray-400">
-        {isPending ? "Loading orders…" : !data ? "" : (
-          <>
-            <span className="font-semibold text-gray-800 dark:text-white/90">{rows.length}</span>
-            {" "}order{rows.length === 1 ? "" : "s"}{hasNextPage ? " loaded" : ""} · oldest first
-          </>
-        )}
-      </p>
+      <div className="flex min-h-4 items-center gap-2">
+        <p aria-live="polite" className="text-xs text-gray-500 dark:text-gray-400">
+          {isPending ? "Loading orders…" : !data ? "" : (
+            <>
+              <span className="font-semibold text-gray-800 dark:text-white/90">{rows.length}</span>
+              {" "}order{rows.length === 1 ? "" : "s"}{hasNextPage ? " loaded" : ""} · oldest first
+            </>
+          )}
+        </p>
+        {isPlaceholderData ? (
+          <span role="status" aria-label="Updating orders" className="inline-flex">
+            <FaSync className="size-3 animate-spin text-accent-500 motion-reduce:animate-none" aria-hidden="true" />
+          </span>
+        ) : null}
+      </div>
 
       {/* A failed refresh or Load more keeps the rows already loaded */}
       {isError && data ? (
@@ -538,7 +552,7 @@ export default function ReadyToShipTable() {
           </button>
         </div>
       ) : isMobile ? (
-        <div className={selectedRows.length > 0 ? "space-y-3 pb-24" : "space-y-3"}>
+        <div aria-busy={isPlaceholderData || undefined} className={`${selectedRows.length > 0 ? "space-y-3 pb-24" : "space-y-3"} ${isPlaceholderData ? "opacity-60" : ""}`}>
         {canBook && rows.length > 0 ? (
           <SelectAll selected={selectedRows.length} selectable={selectableRows.length} onToggle={toggleAll} label="Select all loaded" />
         ) : null}
@@ -575,7 +589,7 @@ export default function ReadyToShipTable() {
       ) : (
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
           <div className="max-w-full overflow-x-auto">
-            <table aria-label="Ready to ship" className="w-full min-w-[1040px] table-fixed">
+            <table aria-label="Ready to ship" aria-busy={isPlaceholderData || undefined} className={`w-full min-w-[1040px] table-fixed transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
               <caption className="sr-only">Orders ready to ship, oldest first</caption>
               <colgroup>
                 {COLUMNS.map((column) => (

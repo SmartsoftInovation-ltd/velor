@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { Modal } from "../../ui/modal";
-import { taka } from "../../tables/OrderTable/orderMeta";
+import { takaRounded } from "../money";
 import { useFocusTrap } from "../useFocusTrap";
 import type { ReadyOrder } from "../types";
 
@@ -66,12 +66,12 @@ export default function BulkConfirmModal({ rows, onCancel, onStart, starting, pr
           </div>
           <div className="flex items-baseline justify-between gap-3 px-3 py-2.5">
             <dt className="text-gray-500 dark:text-gray-400">COD total</dt>
-            <dd className="font-semibold tabular-nums text-gray-900 dark:text-white/90">{taka(Math.round(cod))}</dd>
+            <dd className="font-semibold tabular-nums text-gray-900 dark:text-white/90">{takaRounded(cod)}</dd>
           </div>
         </dl>
 
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          Steadfast books them in groups of 100. You can close the progress window; booking continues.
+          We'll book them in groups. You can close this window; booking continues.
         </p>
 
         {problem ? (

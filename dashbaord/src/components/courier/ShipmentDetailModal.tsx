@@ -7,7 +7,7 @@ import { FiExternalLink, FiFileText, FiRefreshCw } from "react-icons/fi";
 import { TbArrowBackUp, TbPackageImport, TbSticker2, TbTruckReturn } from "react-icons/tb";
 import { Modal } from "../ui/modal";
 import { OptionsMenu, OptionsMenuItem } from "../common/OptionsMenu";
-import { taka } from "../tables/OrderTable/orderMeta";
+import { takaRounded } from "./money";
 import { usePermission } from "../../hooks/usePermission";
 import { courierApi, courierErrorOf } from "./api";
 import { useCopyCode } from "./hooks/useCopyCode";
@@ -17,6 +17,7 @@ import TrackingTimeline from "./TrackingTimeline";
 import DateTimeStamp from "./DateTimeStamp";
 import { MENU_ICON, MENU_LINK, QUIET_BUTTON } from "./courierUi";
 import { useFocusTrap } from "./useFocusTrap";
+import Alert from "../ui/alert/Alert";
 import {
   PILL, REFRESH_GAP_MS, RETURN_STAGE_LABELS, STEADFAST_PORTAL_URL, checkText, problemText, retryAtOf, providerStatusLabel,
   returnProgressLabel, returnStageOf, shipmentStatusMeta,
@@ -82,21 +83,25 @@ const flagPills = (s: Shipment): string[] => {
 /** One shipment in a side panel: status, ids, details, timeline, and Refresh / Retry / Check again */
 export default function ShipmentDetailModal({ shipmentId, onClose }: Props) {
   const titleId = useId();
-  // Escape inside the Options menu closes the menu only, not the whole panel
-  const escapeInMenu = useRef(false);
+  // Escape closes this panel only when nothing sits on top of it: inside the Options menu it
+  // closes the menu, and with a child modal open (cancel, recall, receive, book) it closes that
+  const holdEscape = useRef(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      escapeInMenu.current = event.target instanceof Element && Boolean(event.target.closest('[role="menu"]'));
-      setTimeout(() => { escapeInMenu.current = false; }, 0);
+      const inMenu = event.target instanceof Element && Boolean(event.target.closest('[role="menu"]'));
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      const mine = document.querySelector(`[role="dialog"][aria-labelledby="${titleId}"]`);
+      holdEscape.current = inMenu || (mine !== null && dialogs[dialogs.length - 1] !== mine);
+      setTimeout(() => { holdEscape.current = false; }, 0);
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [titleId]);
 
   const close = useCallback(() => {
-    if (escapeInMenu.current) return;
+    if (holdEscape.current) return;
     onClose();
   }, [onClose]);
 
@@ -298,18 +303,13 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
 
         <p role="status" aria-label="Result" className="min-h-5 text-sm text-accent-700 dark:text-accent-400">{result}</p>
         {problem ? (
-          <p role="alert" className="rounded-lg bg-error-50 px-3 py-2 text-sm text-error-700 dark:bg-error-500/15 dark:text-error-400">
-            {problem}
-          </p>
+          <div role="alert">
+            <Alert variant="error" title="Could not finish that" message={problem} />
+          </div>
         ) : null}
 
         {s.error?.message ? (
-          <p className={`rounded-lg px-3 py-2 text-sm ${s.status === "failed"
-            ? "bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-400"
-            : "bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400"}`}
-          >
-            {s.error.message}
-          </p>
+          <Alert variant={s.status === "failed" ? "error" : "warning"} title={s.status === "failed" ? "Booking failed" : "Booking needs a check"} message={s.error.message} />
         ) : null}
         {!settled ? <p className="text-sm text-gray-600 dark:text-gray-300">Checking with Steadfast. This finishes by itself.</p> : null}
         {s.serviceAlert?.message ? (
@@ -386,9 +386,9 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
             )}
           </Info>
           <Info label="Delivery type">{DELIVERY_LABELS[s.deliveryType] ?? s.deliveryType}</Info>
-          <Info label="Cash on delivery">{taka(Math.round(s.codAmount))}</Info>
-          <Info label="Collected">{s.codCollected === null ? "—" : taka(Math.round(s.codCollected))}</Info>
-          <Info label="Delivery charge">{s.deliveryCharge === null ? "— (reported on delivery)" : taka(Math.round(s.deliveryCharge))}</Info>
+          <Info label="Cash on delivery">{takaRounded(s.codAmount)}</Info>
+          <Info label="Collected">{s.codCollected === null ? "—" : takaRounded(s.codCollected)}</Info>
+          <Info label="Delivery charge">{s.deliveryCharge === null ? "— (reported on delivery)" : takaRounded(s.deliveryCharge)}</Info>
           {returnStage ? <Info label="Return">{RETURN_STAGE_LABELS[returnStage]}</Info> : null}
           <Info label="Booked by">{s.createdBy?.name ?? "—"}</Info>
           <Info label="Created"><DateTimeStamp iso={s.createdAt} /></Info>

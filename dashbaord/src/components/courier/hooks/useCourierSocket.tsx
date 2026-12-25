@@ -3,12 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { initSocket } from "../../../socket/socket";
 import { useAuth } from "../../../context/AuthContext";
 import { ck } from "../queryKeys";
-import type { BatchProgressEvent, BatchView, CourierHealth, CourierSettingsView, IntegrationStatusEvent, ShipmentUpdatedEvent } from "../types";
+import type { BatchCounts, BatchProgressEvent, BatchView, CourierHealth, CourierSettingsView, IntegrationStatusEvent, ShipmentUpdatedEvent } from "../types";
 
 const SHIPMENT_UPDATED = "courier:shipment-updated";
 const BATCH_PROGRESS = "courier:batch-progress";
 const INTEGRATION_STATUS = "courier:integration-status";
 const LIST_DEBOUNCE_MS = 1000;
+
+// Everything no longer waiting for its chunk: the same measure the progress bar uses
+const doneOf = (c: BatchCounts) => c.booked + c.failed + c.skipped + c.checking;
 
 // Keeps the courier caches fresh from the server's push events. Handlers are
 // removed by the same reference they were added with.
@@ -48,9 +51,12 @@ export function useCourierSocket(enabled: boolean): void {
       queryClient.setQueryData<CourierSettingsView>(ck.settings(), (old) => old && { ...old, health: { ...old.health, ...patch } });
     };
 
-    // Patch status and counts at once; the failed/skipped lists come from the refetch
+    // Patch status and counts at once; the failed/skipped lists come from the refetch.
+    // Events can arrive out of order: one that reports less work done than the cache already shows
+    // is stale and is skipped. The invalidate still follows, so the refetch settles the truth.
     const onBatch = (e: BatchProgressEvent) => {
-      queryClient.setQueryData<BatchView>(ck.batch(e.batchId), (old) => old && { ...old, status: e.status, counts: e.counts });
+      queryClient.setQueryData<BatchView>(ck.batch(e.batchId), (old) =>
+        old && doneOf(e.counts) >= doneOf(old.counts) ? { ...old, status: e.status, counts: e.counts } : old);
       queryClient.invalidateQueries({ queryKey: ck.batch(e.batchId) });
     };
 

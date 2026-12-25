@@ -230,7 +230,7 @@ function Progress({ batchId, titleId }: { batchId: string; titleId: string }) {
           </div>
           <div
             role="progressbar"
-            aria-label="Booked so far"
+            aria-label="Processed so far"
             aria-valuemin={0}
             aria-valuemax={b.total}
             aria-valuenow={done}

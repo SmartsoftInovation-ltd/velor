@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FiAlertCircle, FiCheck, FiCopy, FiPrinter } from "react-icons/fi";
 import { Modal } from "../../ui/modal";
 import { usePermission } from "../../../hooks/usePermission";
-import { taka } from "../../tables/OrderTable/orderMeta";
+import { takaRounded } from "../money";
 import { courierApi, courierErrorOf } from "../api";
 import { useCopyCode } from "../hooks/useCopyCode";
 import { ck } from "../queryKeys";
@@ -508,13 +508,13 @@ function BookingFields({ preview, invoiceId, form, initial, canEditCod, disabled
               aria-describedby={`${id}-cod-hint${codError ? ` ${id}-cod-error` : ""}`}
               className={`${inputClass} tabular-nums`}
             />
-            <p id={`${id}-cod-hint`} className={hintClass}>{`computed ${taka(computed)}`}</p>
+            <p id={`${id}-cod-hint`} className={hintClass}>{`computed ${takaRounded(computed)}`}</p>
             {codError && <p id={`${id}-cod-error`} className={errorClass}>{codError}</p>}
           </>
         ) : (
           <>
             <p className={labelClass}>Cash to collect (COD)</p>
-            <p className="text-base font-medium text-gray-900 tabular-nums dark:text-white/90">{form.codAmount.trim() === "" ? "—" : taka(Number(form.codAmount))}</p>
+            <p className="text-base font-medium text-gray-900 tabular-nums dark:text-white/90">{form.codAmount.trim() === "" ? "—" : takaRounded(Number(form.codAmount))}</p>
           </>
         )}
       </div>
