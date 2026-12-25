@@ -48,9 +48,12 @@ const dueShipments = async (now, limit) => {
     .limit(Math.ceil(limit * CANCELLED_SHARE))
     .select("_id")
     .lean();
+  // limit(0) means no limit in Mongo, so a batch the cancelled ones filled skips the lookup
+  const room = Math.max(0, limit - cancelled.length);
+  if (room === 0) return cancelled;
   const active = await Shipment.find({ active: true, "sync.nextPollAt": { $lte: now } })
     .sort({ "sync.nextPollAt": 1 })
-    .limit(limit - cancelled.length)
+    .limit(room)
     .select("_id")
     .lean();
   return [...cancelled, ...active];

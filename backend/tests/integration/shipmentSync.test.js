@@ -615,6 +615,18 @@ describe("applyProviderStatus guards and syncShipment", () => {
     near((await load(own)).sync.finalAt, 0);
   });
 
+  it("S6-T3 fix: a never-polled legacy parcel answered with an open status reads neither the order nor the import event", async () => {
+    const { id } = await make({ source: "legacy" });
+    const orderRead = jest.spyOn(Order, "findById");
+    const importRead = jest.spyOn(ShipmentEvent, "findOne");
+    spies.push(orderRead, importRead);
+    answer("pending");
+    expect((await syncA(id)).result).toBe("applied");
+    expect(importRead).not.toHaveBeenCalled();
+    expect(orderRead).not.toHaveBeenCalled();
+    expect((await load(id)).sync.finalAt ?? null).toBeNull();
+  });
+
   it("S6-T3 3. N6: a legacy parcel polled before keeps the normal rule (finalAt now)", async () => {
     const { id } = await make(
       { source: "legacy", sync: { lastPolledAt: new Date(Date.now() - 2 * HOUR) } },

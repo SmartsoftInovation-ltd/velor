@@ -79,6 +79,16 @@ describe("syncShipment", () => {
     await expect(poll(s)).resolves.toMatchObject({ result: "failed" });
   });
 
+  it("S6-T3 fix: a parcel deleted between the claim and a failed read is failed with nothing scheduled", async () => {
+    const s = ship();
+    // The claim finds the parcel; the failure count read back finds nothing
+    jest.spyOn(Shipment, "findOneAndUpdate").mockReturnValueOnce(lean(s)).mockReturnValueOnce(lean(null));
+    provider.getStatus.mockRejectedValueOnce(new Error("network"));
+    await expect(poll(s)).resolves.toMatchObject({ result: "failed" });
+    const scheduled = Shipment.updateOne.mock.calls.filter((c) => c[1]?.$set?.["sync.nextPollAt"]);
+    expect(scheduled).toHaveLength(0);
+  });
+
   it("skips quietly when the slot is lost to a run that has since vanished, or never polled", async () => {
     const s = ship();
     jest.spyOn(Shipment, "findOneAndUpdate").mockReturnValue(lean(null));

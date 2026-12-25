@@ -159,6 +159,15 @@ describe("courier poll scheduler", () => {
     expect(order.slice(50)).toEqual(active.slice(0, 150).map((r) => String(r._id)));
   });
 
+  it("S6-T3 fix: a batch the cancelled share fills (limit 1) queues no active parcel, never an unbounded lookup", async () => {
+    const c1 = await make(A, { status: "cancelled", active: false, nextPollAt: ago(9 * MIN) });
+    await make(A, { nextPollAt: ago(5 * MIN) });
+    await make(A, { nextPollAt: ago(4 * MIN) });
+    const out = await run({ limit: 1 });
+    expect(out.queued).toBe(1);
+    expect(queuedIds()).toEqual([c1]);
+  });
+
   it("10. a paused store and a restricted store are skipped, and so is one with failed keys", async () => {
     await make(A);
     await make(B);

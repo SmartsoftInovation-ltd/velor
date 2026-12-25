@@ -256,9 +256,12 @@ const legacyFinishOf = async (shipment, now) => {
 
 // N6: a migrated parcel on its first poll that turns final finished before the switch, so it
 // takes its own date, not now. It is not importedFinal: it was still open at import, so it stays
-// receivable and counts in COD (the I3 ruling covers only parcels final at import).
-const firstPollFinalAt = (shipment, polledBefore, now) =>
-  shipment.source === "legacy" && !polledBefore && !shipment.sync?.finalAt ? legacyFinishOf(shipment, now) : null;
+// receivable and counts in COD (the I3 ruling covers only parcels final at import). The reads
+// happen only when the answer is final; any other answer has no use for the date.
+const firstPollFinalAt = (shipment, polledBefore, providerStatus, now) =>
+  shipment.source === "legacy" && !polledBefore && !shipment.sync?.finalAt && getProvider(PROVIDER).mapStatus(providerStatus).final
+    ? legacyFinishOf(shipment, now)
+    : null;
 
 // The 60 s claim on sync.lastPolledAt that a poll and a refresh share, so between them Steadfast
 // is read at most once a minute per parcel. Returns the claimed document, or null.
@@ -310,7 +313,7 @@ const refreshShipment = async (id, { actor = null, now = () => new Date() } = {}
   }
   await shipmentService.recordProviderSuccess();
 
-  const finalAt = await firstPollFinalAt(shipment, polledBefore, claimedAt);
+  const finalAt = await firstPollFinalAt(shipment, polledBefore, status.providerStatus, claimedAt);
   const applied = await applyProviderStatus(shipment, { providerStatus: status.providerStatus, source: "poll", actor, finalAt, now });
   const eventsAdded = await insertEvents(trackingDocs(shipment, tracking));
 
@@ -388,12 +391,13 @@ const syncShipment = async (id, { source = "poll", now = () => new Date(), webho
     console.warn(`[Courier:sync] read failed shipment=${id}`);
     // The count goes up first; the retry waits by the new count
     const failed = await Shipment.findOneAndUpdate({ _id: id }, { $inc: { "sync.failures": 1 } }, { new: true }).lean();
-    await Shipment.updateOne({ _id: id }, { $set: { "sync.nextPollAt": new Date(ms(at) + failureRetryMs(failed.sync.failures)) } });
+    // Deleted since the claim: nothing left to schedule
+    if (failed) await Shipment.updateOne({ _id: id }, { $set: { "sync.nextPollAt": new Date(ms(at) + failureRetryMs(failed.sync.failures)) } });
     return { result: "failed", shipment: claimed };
   }
   await shipmentService.recordProviderSuccess();
 
-  const legacyAt = await firstPollFinalAt(claimed, shipment.sync?.lastPolledAt, at);
+  const legacyAt = await firstPollFinalAt(claimed, shipment.sync?.lastPolledAt, answer.providerStatus, at);
   const applied = await applyProviderStatus(claimed, { providerStatus: answer.providerStatus, source, finalAt: legacyAt, now });
   let latest = applied.shipment;
   // A parcel that was final before finalAt existed gets it now, so it stops after a week. A
