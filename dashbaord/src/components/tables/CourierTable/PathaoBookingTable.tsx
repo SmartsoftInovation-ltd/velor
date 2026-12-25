@@ -123,14 +123,14 @@ export default function PathaoBookingTable() {
       aria-label={`Send ${order.invoiceId} to Pathao`}
       title="Send to Pathao"
     >
-      <MdOutlineLocalShipping aria-hidden="true" className="text-[#0A6B43]" />
+      <MdOutlineLocalShipping aria-hidden="true" className="text-brand-700" />
     </Button>
   );
   const deleteButton = (order: Order, className: string) => (
     <Button
       onClick={() => setDeleteId(order._id)}
       size="sm"
-      className={`${className} bg-red-500 text-white hover:bg-red-600 ${focusRing}`}
+      className={`${className} !bg-error-500 !text-white hover:!bg-error-600 ${focusRing}`}
       aria-label={`Delete order ${order.invoiceId}`}
       title="Delete order"
     >
@@ -202,7 +202,7 @@ export default function PathaoBookingTable() {
               <MobileCardRow label="Delivery">+{takaRounded(order.deliveryCharge?.deliveryCharge || 0)}</MobileCardRow>
               <MobileCardRow label="Final">{takaRounded(order.finalAmount || 0)}</MobileCardRow>
               <div className="mt-3 flex items-center justify-end gap-2 border-t border-gray-100 pt-3 dark:border-white/5">
-                {sendButton(order, "max-md:size-11 p-0 bg-[#D5F0E3] hover:bg-[#B8E4CF]")}
+                {sendButton(order, "max-md:size-11 p-0")}
                 {deleteButton(order, "max-md:size-11 p-0")}
               </div>
             </div>
@@ -281,7 +281,7 @@ export default function PathaoBookingTable() {
                     </TableCell>
                     <TableCell className="px-5 py-3 text-theme-sm">
                       <div className="flex items-center gap-2">
-                        {sendButton(order, "bg-[#D5F0E3] hover:bg-[#B8E4CF]")}
+                        {sendButton(order, "")}
                         {deleteButton(order, "")}
                       </div>
                     </TableCell>
@@ -293,12 +293,12 @@ export default function PathaoBookingTable() {
         </div>
       )}
 
-      <Modal isOpen={deleteId !== null} onClose={() => setDeleteId(null)}>
+      <Modal isOpen={deleteId !== null} onClose={() => setDeleteId(null)} ariaLabelledBy="pathao-delete-title">
         <div className="rounded-lg bg-white p-6 shadow-lg">
-          <h2 className="text-lg font-bold">Delete this order?</h2>
+          <h2 id="pathao-delete-title" className="text-lg font-bold">Delete this order?</h2>
           <p className="mt-2 text-gray-600">This removes the order for good.</p>
           <div className="mt-4 flex justify-end gap-x-2">
-            <Button onClick={handleDelete} disabled={isDeleting} className={focusRing}>
+            <Button onClick={handleDelete} disabled={isDeleting} className={`!bg-error-500 !text-white hover:!bg-error-600 ${focusRing}`}>
               {isDeleting ? "Deleting…" : "Delete"}
             </Button>
             <Button onClick={() => setDeleteId(null)} className={focusRing}>

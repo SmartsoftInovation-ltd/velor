@@ -58,4 +58,14 @@ describe("PathaoBookingTable", () => {
     expect(api.post).not.toHaveBeenCalled();
     expect(toasts.error).toHaveBeenCalledWith("Merchant ID is missing!");
   });
+
+  it("names the delete dialog and deletes only on the destructive button", async () => {
+    api.delete.mockResolvedValue({});
+    render(<MemoryRouter><PathaoBookingTable /></MemoryRouter>);
+    await userEvent.click((await screen.findAllByRole("button", { name: /delete order INV-1001/i }))[0]);
+    const dialog = await screen.findByRole("dialog", { name: "Delete this order?" });
+    expect(dialog).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/order/delete-Order/o1"));
+  });
 });
