@@ -255,9 +255,15 @@ describe("SellerDetailPage (Platform Console)", () => {
 
     const logs = await screen.findByRole("region", { name: "Courier logs" });
     expect(courier.logs).toHaveBeenCalledWith("t1", expect.objectContaining({ type: "api" }));
+    const apiTab = within(logs).getByRole("tab", { name: "API calls" });
+    const panel = within(logs).getByRole("tabpanel");
+    expect(apiTab).toHaveAttribute("aria-controls", panel.id);
+    expect(panel).toHaveAttribute("aria-labelledby", apiTab.id);
     await userEvent.click(within(logs).getByRole("tab", { name: "Webhooks" }));
     expect(courier.logs).toHaveBeenLastCalledWith("t1", expect.objectContaining({ type: "webhook" }));
-    await userEvent.click(await within(logs).findByRole("button", { name: /^View delivery_status/ }));
+    const view = await within(logs).findByRole("button", { name: /^View delivery_status/ });
+    expect(view.className).toContain("focus-visible:ring-2");
+    await userEvent.click(view);
     expect(await screen.findByTestId("log-json")).toHaveTextContent('"status": "delivered"');
   });
 

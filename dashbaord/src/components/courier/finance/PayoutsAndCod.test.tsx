@@ -151,7 +151,7 @@ describe("PayoutsAndCod", () => {
       await user.click(await screen.findByRole("button", { name: "Export CSV" }));
       await waitFor(() => expect(click).toHaveBeenCalled());
       expect(download).toBe("steadfast-cod-all-all.csv");
-      expect(await screen.findByRole("status", { name: "Export result" })).toHaveTextContent("Truncated: the file stops at the row limit. Narrow the date range and export again.");
+      expect(await screen.findByRole("status", { name: "Export result" })).toHaveTextContent("Truncated: the file stops at the row limit, so narrow the date range and export again.");
     });
 
     it("T6 case 7: announces the note the file ends with when the server left an amount out", async () => {
@@ -201,10 +201,10 @@ describe("PayoutsAndCod", () => {
       nextCursor: null, lastSyncedAt: "2026-12-25T12:00:00.000Z",
     });
     setup();
-    const ready = (await screen.findByText("PAY-3003")).closest("li")!;
+    const ready = (await screen.findByText("PAY-3003")).closest('[role="row"]')! as HTMLElement;
     expect(within(ready).getByText("Ready")).toBeInTheDocument();
     expect(within(ready).getAllByText("—").length).toBeGreaterThan(0);
-    const paid = screen.getByText("PAY-1001").closest("li")!;
+    const paid = screen.getByText("PAY-1001").closest('[role="row"]')! as HTMLElement;
     expect(within(paid).getByText("Paid")).toBeInTheDocument();
     expect(within(paid).getByText("৳5,000")).toBeInTheDocument();
     expect(paid.querySelector("time")).toHaveTextContent(/21 Dec 2026\d{2}:\d{2}:\d{2} [AP]M/);
@@ -226,7 +226,7 @@ describe("PayoutsAndCod", () => {
   it("renders the COD report with a dash for an unreported charge, and loads more of it", async () => {
     api.codReport.mockResolvedValueOnce(report([codRow()], "k1")).mockResolvedValue(report([codRow({ id: "c2", invoice: "SL-3C4D", deliveryCharge: 60 })]));
     const { user } = setup();
-    const row = (await screen.findByText("SL-1A2B", { selector: "td, p" })).closest("li, tr")!;
+    const row = (await screen.findByText("SL-1A2B", { selector: "td, p" })).closest('[role="row"], tr')!;
     expect(within(row as HTMLElement).getByText("—")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Load more COD rows" }));
     expect(await screen.findByText("SL-3C4D")).toBeInTheDocument();
@@ -254,9 +254,9 @@ describe("PayoutsAndCod", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const { user } = setup();
     await user.click(await screen.findByRole("button", { name: "Export CSV" }));
-    expect(await screen.findByText(/Narrow the date range/)).toBeInTheDocument();
+    expect(await screen.findByText(/narrow the date range/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Pick dates" }));
-    await waitFor(() => expect(screen.queryByText(/Narrow the date range/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/narrow the date range/)).toBeNull());
     click.mockRestore();
   });
 
@@ -313,5 +313,19 @@ describe("courier finance routes", () => {
     renderRoute(path);
     expect(await screen.findByText("Steadfast shipping is not configured")).toBeInTheDocument();
     expect(api.payouts).not.toHaveBeenCalled();
+  });
+});
+
+describe("PayoutsAndCod table semantics", () => {
+  it("exposes the payouts and COD lists as named tables", async () => {
+    setup();
+    const payouts = await screen.findByRole("table", { name: "Payouts" });
+    expect(within(payouts).getAllByRole("columnheader").map((h) => h.textContent))
+      .toEqual(["Payment", "Method", "Amount", "Charges", "Status", "Paid at", "Action"]);
+    expect(within(within(payouts).getAllByRole("row")[1]).getAllByRole("cell")).toHaveLength(7);
+    const cod = await screen.findByRole("table", { name: "COD report" });
+    expect(within(cod).getAllByRole("columnheader").map((h) => h.textContent))
+      .toEqual(["Invoice", "Status", "COD", "Collected", "Delivery charge", "Payment"]);
+    expect(within(within(cod).getAllByRole("row")[1]).getAllByRole("cell")).toHaveLength(6);
   });
 });

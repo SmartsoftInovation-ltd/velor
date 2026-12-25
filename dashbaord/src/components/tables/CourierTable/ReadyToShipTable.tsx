@@ -575,7 +575,7 @@ export default function ReadyToShipTable() {
       ) : (
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
           <div className="max-w-full overflow-x-auto">
-            <table className="w-full min-w-[1040px] table-fixed">
+            <table aria-label="Ready to ship" className="w-full min-w-[1040px] table-fixed">
               <caption className="sr-only">Orders ready to ship, oldest first</caption>
               <colgroup>
                 {COLUMNS.map((column) => (

@@ -81,6 +81,9 @@ const RailList = ({
 
 // True when the primary pointer can hover (mouse, trackpad). jsdom and old
 // browsers without matchMedia count as hover-capable.
+// "Needs Attention" reads as "Needs attention" in the link's spoken name
+const sentenceCase = (text: string) => text.charAt(0) + text.slice(1).toLowerCase();
+
 const canHover = () =>
   typeof window.matchMedia !== "function" || window.matchMedia("(hover: hover)").matches;
 
@@ -351,6 +354,7 @@ const AppSidebar: React.FC = () => {
                         subItem.path && (
                           <Link
                             to={subItem.path}
+                            aria-label={subItem.badgeCount ? `${sentenceCase(subItem.name)}, ${subItem.badgeCount} ${subItem.badgeCount === 1 ? "item" : "items"}` : undefined}
                             className={`menu-dropdown-item ${
                               isActive(subItem.path)
                                 ? "menu-dropdown-item-active"
@@ -361,8 +365,7 @@ const AppSidebar: React.FC = () => {
                               <span className="truncate">{subItem.name}</span>
                               {subItem.badgeCount ? (
                                 <span
-                                  role="status"
-                                  aria-label={`${subItem.badgeCount} need attention`}
+                                  aria-hidden="true"
                                   className="min-w-5 shrink-0 rounded-full bg-error-500 px-1.5 text-center text-[11px] font-semibold leading-5 text-white tabular-nums"
                                 >
                                   {subItem.badgeCount > 99 ? "99+" : subItem.badgeCount}

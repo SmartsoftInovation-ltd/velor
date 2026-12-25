@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import moment from "moment";
@@ -8,7 +8,7 @@ import { ck } from "./queryKeys";
 import type { CourierHealth, HealthAlert } from "./types";
 
 // One sentence, no title: the banner says what is wrong and, when the seller can fix it, where
-type Notice = { tone: "warning" | "danger"; text: string; fix?: boolean };
+type Notice = { tone: "warning" | "danger"; text: ReactNode; fix?: boolean };
 
 const TONE = {
   warning: "border-warning-500 bg-warning-50 text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/15 dark:text-warning-300",
@@ -20,21 +20,27 @@ const lockedUntil = (h: CourierHealth): string | null =>
 
 // The webhook alerts (WEBHOOK_UNSIGNED, WEBHOOK_SILENT) belong to the Settings page, not here
 const ALERT_TEXT: Partial<Record<HealthAlert["code"], string>> = {
-  NO_SUCCESS_2H: "No answer from Steadfast for 2 hours. Tracking may be out of date.",
-  BULK_FAILURE_RATE: "Many orders in the last bulk booking failed. Check Needs Attention.",
+  NO_SUCCESS_2H: "No answer from Steadfast for 2 hours, so tracking may be out of date.",
+  BULK_FAILURE_RATE: "Many orders in the last bulk booking failed, so check Needs Attention.",
 };
+
+// Steadfast's own words are not ours to bound; the banner shows the first 160 characters and the whole text on hover
+const QUOTE_MAX = 160;
+const quoted = (text: string) => (
+  text.length > QUOTE_MAX ? <span title={text}>{`${text.slice(0, QUOTE_MAX)}\u2026`}</span> : text
+);
 
 // First match wins: the most blocking state is the one the seller sees; alerts only when nothing blocks
 const noticeOf = (h: CourierHealth): Notice | null => {
   if (h.providerSuspended)
-    return { tone: "warning", text: `Steadfast has paused bookings: "${h.providerSuspended}". We'll retry automatically.` };
+    return { tone: "warning", text: <>Steadfast has paused bookings: "{quoted(h.providerSuspended)}". We'll retry automatically.</> };
   if (h.authStatus === "failed")
-    return { tone: "danger", text: "Steadfast rejected your API keys. Bookings and tracking are paused.", fix: true };
+    return { tone: "danger", text: "Steadfast rejected your API keys, so bookings and tracking are paused.", fix: true };
   const until = lockedUntil(h);
   if (until)
-    return { tone: "warning", text: `Steadfast blocked these keys after too many failed attempts. Booking resumes at ${moment(until).format("hh:mm A")}.` };
+    return { tone: "warning", text: `Steadfast blocked these keys after too many failed attempts, and booking resumes at ${moment(until).format("hh:mm A")}.` };
   if (h.authStatus === "restricted")
-    return { tone: "warning", text: "Steadfast has restricted this account. Finish KYC in the Steadfast portal, then test again.", fix: true };
+    return { tone: "warning", text: "Steadfast has restricted this account; finish KYC in the Steadfast portal, then test again.", fix: true };
   const alert = (h.alerts ?? []).find((a) => ALERT_TEXT[a.code]);
   return alert ? { tone: "warning", text: ALERT_TEXT[alert.code]! } : null;
 };

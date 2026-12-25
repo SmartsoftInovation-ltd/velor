@@ -178,7 +178,7 @@ const CourierCell = ({ order }: { order: Order }) => {
     );
   }
   if (!courier?.name && !courier?.trackingId) {
-    return <span className="text-gray-400 dark:text-gray-500" aria-label="No courier">&mdash;</span>;
+    return <span className="text-gray-400 dark:text-gray-500"><span aria-hidden="true">&mdash;</span><span className="sr-only">No courier</span></span>;
   }
   return (
     <div className="min-w-0 space-y-0.5">

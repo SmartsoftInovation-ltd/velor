@@ -95,6 +95,7 @@ export default function IntegrationLogs() {
   const [focusIndex, setFocusIndex] = useState(selectedIndex);
   useEffect(() => setFocusIndex(selectedIndex), [selectedIndex]);
   const panelId = `${baseId}-panel`;
+  const tabId = (key: string) => `${baseId}-tab-${key}`;
   const select = (index: number) => update({ type: TABS[index].key === "api" ? "" : TABS[index].key });
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = TABS.length - 1;
@@ -136,30 +137,32 @@ export default function IntegrationLogs() {
   const head = "border-b border-gray-100 px-4 py-2.5 text-xs font-semibold text-gray-500 dark:border-white/[0.05] dark:text-gray-400";
   const table = (
     <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="min-w-[52rem]">
+      <div role="table" aria-label="Integration logs" className="min-w-[52rem]">
         {tab.key === "api" ? (
-          <div className={`${API_GRID} ${head}`}>
-            <span>Time</span><span>Operation</span><span>Status</span><span>Duration</span><span>Shipment</span><span className="text-right">Action</span>
+          <div role="row" className={`${API_GRID} ${head}`}>
+            <span role="columnheader">Time</span><span role="columnheader">Operation</span><span role="columnheader">Status</span>
+            <span role="columnheader">Duration</span><span role="columnheader">Shipment</span><span role="columnheader" className="text-right">Action</span>
           </div>
         ) : (
-          <div className={`${HOOK_GRID} ${head}`}>
-            <span>Received</span><span>Event</span><span>Auth</span><span>Result</span><span>Shipment</span><span className="text-right">Action</span>
+          <div role="row" className={`${HOOK_GRID} ${head}`}>
+            <span role="columnheader">Received</span><span role="columnheader">Event</span><span role="columnheader">Auth</span>
+            <span role="columnheader">Result</span><span role="columnheader">Shipment</span><span role="columnheader" className="text-right">Action</span>
           </div>
         )}
-        <ul className="divide-y divide-gray-100 dark:divide-white/[0.06]">
+        <div role="rowgroup" className="divide-y divide-gray-100 dark:divide-white/[0.06]">
           {rows.map((log) => (
-            <li key={log.id} className={`${isWebhookLog(log) ? HOOK_GRID : API_GRID} px-4 py-3`}>
-              <DateTimeStamp iso={isWebhookLog(log) ? log.receivedAt : log.createdAt} className="text-xs font-semibold text-gray-600 dark:text-gray-300" />
-              <p className={MONO}>{isWebhookLog(log) ? log.parsed.notificationType ?? "—" : log.operation}</p>
-              {isWebhookLog(log) ? <div>{hookAuth(log)}</div> : <div>{apiStatus(log)}</div>}
+            <div key={log.id} role="row" className={`${isWebhookLog(log) ? HOOK_GRID : API_GRID} px-4 py-3`}>
+              <div role="cell"><DateTimeStamp iso={isWebhookLog(log) ? log.receivedAt : log.createdAt} className="text-xs font-semibold text-gray-600 dark:text-gray-300" /></div>
+              <p role="cell" className={MONO}>{isWebhookLog(log) ? log.parsed.notificationType ?? "—" : log.operation}</p>
+              <div role="cell">{isWebhookLog(log) ? hookAuth(log) : apiStatus(log)}</div>
               {isWebhookLog(log)
-                ? <p className="truncate text-sm text-gray-700 dark:text-gray-300">{log.result ?? "—"}</p>
-                : <p className="text-sm tabular-nums text-gray-700 dark:text-gray-300">{log.durationMs === null ? "—" : `${log.durationMs} ms`}</p>}
-              <p className="truncate font-mono text-sm text-gray-700 dark:text-gray-300">{shipmentOf(log) ?? "—"}</p>
-              <div className="flex items-center justify-end">{viewButton(log)}</div>
-            </li>
+                ? <p role="cell" className="truncate text-sm text-gray-700 dark:text-gray-300">{log.result ?? "—"}</p>
+                : <p role="cell" className="text-sm tabular-nums text-gray-700 dark:text-gray-300">{log.durationMs === null ? "—" : `${log.durationMs} ms`}</p>}
+              <p role="cell" className="truncate font-mono text-sm text-gray-700 dark:text-gray-300">{shipmentOf(log) ?? "—"}</p>
+              <div role="cell" className="flex items-center justify-end">{viewButton(log)}</div>
+            </div>
           ))}
-        </ul>
+        </div>
       </div>
     </div>
   );
@@ -186,6 +189,7 @@ export default function IntegrationLogs() {
               <button
                 key={t.key}
                 ref={(el) => { tabRefs.current[i] = el; }}
+                id={tabId(t.key)}
                 type="button"
                 role="tab"
                 aria-selected={selected}
@@ -250,7 +254,7 @@ export default function IntegrationLogs() {
         </div>
       ) : null}
 
-      <div role="tabpanel" id={panelId}>{list}</div>
+      <div role="tabpanel" id={panelId} aria-labelledby={tabId(tab.key)}>{list}</div>
 
       {hasNextPage && !isError ? (
         <div className="flex justify-center">

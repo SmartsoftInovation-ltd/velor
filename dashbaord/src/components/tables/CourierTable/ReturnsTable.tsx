@@ -165,22 +165,23 @@ export default function ReturnsTable() {
     <MobileCardList items={rows} getKey={(i) => i.id} renderCard={card} />
   ) : (
     <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-      <div className="min-w-[56rem]">
-        <div className={`${GRID} border-b border-gray-100 px-4 py-2.5 text-xs font-semibold text-gray-500 dark:border-white/[0.05] dark:text-gray-400`}>
-          <span>Invoice</span><span>Customer</span><span>Type</span><span>Status</span><span>Updated</span><span className="text-right">Action</span>
+      <div role="table" aria-label="Returns" className="min-w-[56rem]">
+        <div role="row" className={`${GRID} border-b border-gray-100 px-4 py-2.5 text-xs font-semibold text-gray-500 dark:border-white/[0.05] dark:text-gray-400`}>
+          <span role="columnheader">Invoice</span><span role="columnheader">Customer</span><span role="columnheader">Type</span>
+          <span role="columnheader">Status</span><span role="columnheader">Updated</span><span role="columnheader" className="text-right">Action</span>
         </div>
-        <ul className="divide-y divide-gray-100 dark:divide-white/[0.06]">
+        <div role="rowgroup" className="divide-y divide-gray-100 dark:divide-white/[0.06]">
           {rows.map((item) => (
-            <li key={item.id} className={`${GRID} px-4 py-3`}>
-              <p className="truncate font-mono text-sm font-semibold text-gray-800 dark:text-white/90">{item.invoice}</p>
-              <p className="truncate text-sm text-gray-700 dark:text-gray-300">{item.recipient.name || "—"}</p>
-              <p className="text-sm text-gray-700 dark:text-gray-300">{TYPE_LABELS[item.type]}</p>
-              <div><StagePill stage={item.stage} /></div>
-              <DateTimeStamp iso={item.lastSyncedAt ?? item.createdAt} className="text-xs font-semibold text-gray-600 dark:text-gray-300" />
-              <div className="flex items-center justify-end gap-1.5">{actions(item)}</div>
-            </li>
+            <div key={item.id} role="row" className={`${GRID} px-4 py-3`}>
+              <p role="cell" className="truncate font-mono text-sm font-semibold text-gray-800 dark:text-white/90">{item.invoice}</p>
+              <p role="cell" className="truncate text-sm text-gray-700 dark:text-gray-300">{item.recipient.name || "—"}</p>
+              <p role="cell" className="text-sm text-gray-700 dark:text-gray-300">{TYPE_LABELS[item.type]}</p>
+              <div role="cell"><StagePill stage={item.stage} /></div>
+              <div role="cell"><DateTimeStamp iso={item.lastSyncedAt ?? item.createdAt} className="text-xs font-semibold text-gray-600 dark:text-gray-300" /></div>
+              <div role="cell" className="flex items-center justify-end gap-1.5">{actions(item)}</div>
+            </div>
           ))}
-        </ul>
+        </div>
       </div>
     </div>
   );

@@ -153,7 +153,7 @@ describe("NeedsAttentionTable", () => {
       "Customer or hub asked to cancel (1)",
       "Not updated for 45+ days (1)",
     ]);
-    const section = screen.getByRole("region", { name: "Stalled (1)" });
+    const section = screen.getByRole("rowgroup", { name: "Stalled (1)" });
     expect(within(section).getByText("SL-stalled")).toBeInTheDocument();
     expect(api.attention.mock.lastCall![0]).toMatchObject({ limit: 50 });
   });
@@ -404,5 +404,26 @@ describe("Needs Attention route", () => {
   it("9c. with edit it renders the Needs Attention page", async () => {
     renderRoute("/courier/attention");
     expect(await screen.findByRole("heading", { name: "Needs Attention" })).toBeInTheDocument();
+  });
+});
+
+describe("NeedsAttentionTable table semantics", () => {
+  it("one named table: column headers, a rowgroup per reason, and only cells inside rows", async () => {
+    api.attention.mockResolvedValue(page([failed(), stalled()]));
+    api.counts.mockResolvedValue(countsOf({ failed: 1, stalled: 1 }));
+    setup();
+    const table = await screen.findByRole("table", { name: "Needs attention" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Invoice", "Customer", "Reason", "Action"]);
+    const group = within(table).getByRole("rowgroup", { name: "Booking failed (1)" });
+    expect(within(table).getByRole("rowgroup", { name: "Stalled (1)" })).toBeInTheDocument();
+    const rows = within(group).getAllByRole("row");
+    // the group's heading row, then the data row
+    expect(within(rows[0]).getByRole("heading", { level: 2, name: "Booking failed (1)" })).toBeInTheDocument();
+    expect(within(rows[1]).getAllByRole("cell")).toHaveLength(4);
+    for (const r of within(table).getAllByRole("row")) {
+      for (const child of Array.from(r.children)) {
+        expect(["cell", "columnheader"]).toContain(child.getAttribute("role"));
+      }
+    }
   });
 });

@@ -197,7 +197,8 @@ describe("OrderTable", () => {
     it("shows a dash when the order has no courier at all", async () => {
       show();
       await screen.findByText("INV-77");
-      expect(screen.getByLabelText("No courier")).toBeInTheDocument();
+      expect(screen.getByText("No courier")).toHaveClass("sr-only");
+      expect(document.querySelector("span[aria-label]")).toBeNull();
     });
 
     it("adds no Courier column without courierV2", async () => {

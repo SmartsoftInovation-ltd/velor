@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import AppSidebar from "./AppSidebar";
 import { SidebarProvider, useSidebar } from "../context/SidebarContext";
@@ -122,11 +122,13 @@ describe("AppSidebar inside the Platform Console", () => {
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
   });
 
-  it("shows the Needs Attention count with its accessible name, and none on other links", () => {
+  it("names the Needs Attention link with its count, and keeps the badge out of the live regions", () => {
     setup();
-    const badge = screen.getByRole("status", { name: "4 need attention" });
-    expect(badge).toHaveTextContent("4");
-    expect(badge.closest("a")).toHaveAttribute("href", "/courier/attention");
-    expect(screen.getAllByRole("status")).toHaveLength(1);
+    const link = screen.getByRole("link", { name: "Needs attention, 4 items" });
+    expect(link).toHaveAttribute("href", "/courier/attention");
+    const badge = within(link).getByText("4");
+    expect(badge).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryAllByRole("status")).toHaveLength(0);
+    expect(screen.getByRole("link", { name: "Shipments" })).toBeInTheDocument();
   });
 });

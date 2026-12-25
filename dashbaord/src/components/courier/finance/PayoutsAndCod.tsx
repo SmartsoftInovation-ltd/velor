@@ -100,7 +100,7 @@ export default function PayoutsAndCod() {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 0);
       const notes = [];
-      if (truncated) notes.push("Truncated: the file stops at the row limit. Narrow the date range and export again.");
+      if (truncated) notes.push("Truncated: the file stops at the row limit, so narrow the date range and export again.");
       if (unreconciled && unreconciled > 0) {
         notes.push(`The file ends with a note: it excludes ${takaRounded(unreconciled)} from parcels delivered before payout tracking started.`);
       }
@@ -145,24 +145,25 @@ export default function PayoutsAndCod() {
     )} />
   ) : (
     <div className={`overflow-x-auto ${PANEL}`}>
-      <div className="min-w-[52rem]">
-        <div className={`${PAYOUT_GRID} border-b border-gray-100 px-4 py-2.5 ${HEAD} dark:border-white/[0.05]`}>
-          <span>Payment</span><span>Method</span><span className="text-right">Amount</span><span className="text-right">Charges</span>
-          <span>Status</span><span>Paid at</span><span className="text-right">Action</span>
+      <div role="table" aria-label="Payouts" className="min-w-[52rem]">
+        <div role="row" className={`${PAYOUT_GRID} border-b border-gray-100 px-4 py-2.5 ${HEAD} dark:border-white/[0.05]`}>
+          <span role="columnheader">Payment</span><span role="columnheader">Method</span><span role="columnheader" className="text-right">Amount</span>
+          <span role="columnheader" className="text-right">Charges</span><span role="columnheader">Status</span><span role="columnheader">Paid at</span>
+          <span role="columnheader" className="text-right">Action</span>
         </div>
-        <ul className="divide-y divide-gray-100 dark:divide-white/[0.06]">
+        <div role="rowgroup" className="divide-y divide-gray-100 dark:divide-white/[0.06]">
           {payoutRows.map((p) => (
-            <li key={p.paymentId} className={`${PAYOUT_GRID} px-4 py-3`}>
-              <p className={MONO}>{shortText(p.paymentId, 40)}</p>
-              <p className="truncate text-sm text-gray-700 dark:text-gray-300">{p.method ? shortText(p.method, 30) : "—"}</p>
-              <p className={`${NUM} text-right`}>{money(p.amount)}</p>
-              <p className={`${NUM} text-right`}>{money(p.charges)}</p>
-              <div><PayoutStatus status={p.status} /></div>
-              <DateTimeStamp iso={p.paidAt} className="text-xs font-semibold text-gray-600 dark:text-gray-300" />
-              <div className="flex justify-end">{open(p)}</div>
-            </li>
+            <div key={p.paymentId} role="row" className={`${PAYOUT_GRID} px-4 py-3`}>
+              <p role="cell" className={MONO}>{shortText(p.paymentId, 40)}</p>
+              <p role="cell" className="truncate text-sm text-gray-700 dark:text-gray-300">{p.method ? shortText(p.method, 30) : "—"}</p>
+              <p role="cell" className={`${NUM} text-right`}>{money(p.amount)}</p>
+              <p role="cell" className={`${NUM} text-right`}>{money(p.charges)}</p>
+              <div role="cell"><PayoutStatus status={p.status} /></div>
+              <div role="cell"><DateTimeStamp iso={p.paidAt} className="text-xs font-semibold text-gray-600 dark:text-gray-300" /></div>
+              <div role="cell" className="flex justify-end">{open(p)}</div>
+            </div>
           ))}
-        </ul>
+        </div>
       </div>
     </div>
   );
@@ -189,23 +190,24 @@ export default function PayoutsAndCod() {
     <MobileCardList items={codRows} getKey={(r) => r.id} renderCard={codCard} />
   ) : (
     <div className={`overflow-x-auto ${PANEL}`}>
-      <div className="min-w-[48rem]">
-        <div className={`${COD_GRID} border-b border-gray-100 px-4 py-2.5 ${HEAD} dark:border-white/[0.05]`}>
-          <span>Invoice</span><span>Status</span><span className="text-right">COD</span><span className="text-right">Collected</span>
-          <span className="text-right">Delivery charge</span><span>Payment</span>
+      <div role="table" aria-label="COD report" className="min-w-[48rem]">
+        <div role="row" className={`${COD_GRID} border-b border-gray-100 px-4 py-2.5 ${HEAD} dark:border-white/[0.05]`}>
+          <span role="columnheader">Invoice</span><span role="columnheader">Status</span><span role="columnheader" className="text-right">COD</span>
+          <span role="columnheader" className="text-right">Collected</span><span role="columnheader" className="text-right">Delivery charge</span>
+          <span role="columnheader">Payment</span>
         </div>
-        <ul className="divide-y divide-gray-100 dark:divide-white/[0.06]">
+        <div role="rowgroup" className="divide-y divide-gray-100 dark:divide-white/[0.06]">
           {codRows.map((r) => (
-            <li key={r.id} className={`${COD_GRID} px-4 py-3`}>
-              <p className={MONO}>{shortText(r.invoice, 40)}</p>
-              <div><StatusPill status={r.status} /></div>
-              <p className={`${NUM} text-right`}>{money(r.cod)}</p>
-              <p className={`${NUM} text-right`}>{collected(r)}</p>
-              <p className={`${NUM} text-right`}>{r.deliveryCharge === null ? <Dash /> : money(r.deliveryCharge)}</p>
-              <p className="truncate font-mono text-xs text-gray-700 dark:text-gray-300">{r.payment ? shortText(r.payment, 30) : "—"}</p>
-            </li>
+            <div key={r.id} role="row" className={`${COD_GRID} px-4 py-3`}>
+              <p role="cell" className={MONO}>{shortText(r.invoice, 40)}</p>
+              <div role="cell"><StatusPill status={r.status} /></div>
+              <p role="cell" className={`${NUM} text-right`}>{money(r.cod)}</p>
+              <p role="cell" className={`${NUM} text-right`}>{collected(r)}</p>
+              <p role="cell" className={`${NUM} text-right`}>{r.deliveryCharge === null ? <Dash /> : money(r.deliveryCharge)}</p>
+              <p role="cell" className="truncate font-mono text-xs text-gray-700 dark:text-gray-300">{r.payment ? shortText(r.payment, 30) : "—"}</p>
+            </div>
           ))}
-        </ul>
+        </div>
       </div>
     </div>
   );

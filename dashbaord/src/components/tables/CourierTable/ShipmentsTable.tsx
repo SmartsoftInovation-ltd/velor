@@ -297,7 +297,7 @@ export default function ShipmentsTable() {
   ) : (
     <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
       <div className="max-w-full overflow-x-auto">
-        <table className="w-full min-w-[1000px] table-fixed">
+        <table aria-label="Shipments" className="w-full min-w-[1000px] table-fixed">
           <caption className="sr-only">Shipments, newest first. Press Enter on a row to open it.</caption>
           <colgroup>
             {COLUMNS.map((column) => (

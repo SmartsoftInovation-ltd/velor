@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { FaSync } from "react-icons/fa";
@@ -207,6 +207,24 @@ const Group = ({ reason, count, children }: { reason: AttentionReason; count: nu
   );
 };
 
+// The desktop list is one table: a header row, then a rowgroup per reason whose first row holds the group's heading
+const ATTENTION_GRID = "grid grid-cols-[minmax(0,10rem)_minmax(0,12rem)_minmax(0,1fr)_auto] items-center gap-4";
+
+const GroupRows = ({ reason, count, children }: { reason: AttentionReason; count: number | undefined; children: ReactNode }) => {
+  const id = useId();
+  const meta = metaOf(reason);
+  return (
+    <div role="rowgroup" aria-labelledby={id} className="divide-y divide-gray-100 border-b border-gray-100 last:border-b-0 dark:divide-white/[0.06] dark:border-white/[0.06]">
+      <div role="row" className="bg-gray-50 px-4 py-2 dark:bg-white/[0.02]">
+        <div role="cell" aria-colspan={4}>
+          <h2 id={id} className="text-sm font-semibold text-gray-800 dark:text-white/90">{count === undefined ? meta.label : `${meta.label} (${count})`}</h2>
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+};
+
 export default function NeedsAttentionTable() {
   const isMobile = useIsMobile();
   const canBook = usePermission("courier-delivery", "add");
@@ -320,11 +338,11 @@ export default function NeedsAttentionTable() {
       );
     }
     return (
-      <div className="grid grid-cols-[minmax(0,10rem)_minmax(0,12rem)_minmax(0,1fr)_auto] items-center gap-4">
-        <p className="truncate font-mono text-sm font-semibold text-gray-800 dark:text-white/90">{item.invoice}</p>
-        <p className="truncate text-sm text-gray-700 dark:text-gray-300">{item.recipient.name || "—"}</p>
-        <div className="min-w-0"><Why item={item} /></div>
-        <div className="flex items-center justify-end gap-1.5"><RowActions item={item} busy={busy} {...rowProps} /></div>
+      <div role="row" className={`${ATTENTION_GRID} px-4 py-3`}>
+        <p role="cell" className="truncate font-mono text-sm font-semibold text-gray-800 dark:text-white/90">{item.invoice}</p>
+        <p role="cell" className="truncate text-sm text-gray-700 dark:text-gray-300">{item.recipient.name || "—"}</p>
+        <div role="cell" className="min-w-0"><Why item={item} /></div>
+        <div role="cell" className="flex items-center justify-end gap-1.5"><RowActions item={item} busy={busy} {...rowProps} /></div>
       </div>
     );
   };
@@ -346,19 +364,29 @@ export default function NeedsAttentionTable() {
       hint={reason ? "Nothing needs attention under this reason." : "Nothing needs attention."}
     />
   ) : (
-    <div className="space-y-6">
-      {groups.map((g) => (
-        <Group key={g.reason} reason={g.reason} count={totals?.attentionByReason?.[g.reason]}>
-          {isMobile ? (
+    isMobile ? (
+      <div className="space-y-6">
+        {groups.map((g) => (
+          <Group key={g.reason} reason={g.reason} count={totals?.attentionByReason?.[g.reason]}>
             <MobileCardList items={g.items} getKey={(i) => i.id} renderCard={row} />
-          ) : (
-            <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white dark:divide-white/[0.06] dark:border-gray-800 dark:bg-white/[0.03]">
-              {g.items.map((item) => <li key={item.id} className="px-4 py-3">{row(item)}</li>)}
-            </ul>
-          )}
-        </Group>
-      ))}
-    </div>
+          </Group>
+        ))}
+      </div>
+    ) : (
+      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+        <div role="table" aria-label="Needs attention" className="min-w-[48rem]">
+          <div role="row" className={`${ATTENTION_GRID} border-b border-gray-100 px-4 py-2.5 text-xs font-semibold text-gray-500 dark:border-white/[0.05] dark:text-gray-400`}>
+            <span role="columnheader">Invoice</span><span role="columnheader">Customer</span><span role="columnheader">Reason</span>
+            <span role="columnheader" className="text-right">Action</span>
+          </div>
+          {groups.map((g) => (
+            <GroupRows key={g.reason} reason={g.reason} count={totals?.attentionByReason?.[g.reason]}>
+              {g.items.map((item) => <Fragment key={item.id}>{row(item)}</Fragment>)}
+            </GroupRows>
+          ))}
+        </div>
+      </div>
+    )
   );
 
   return (

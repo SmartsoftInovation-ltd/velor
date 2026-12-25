@@ -398,3 +398,15 @@ describe("courier v2 routes", () => {
     expect(await screen.findByText("Steadfast shipping is not configured")).toBeInTheDocument();
   });
 });
+
+describe("ReadyToShipTable table semantics", () => {
+  it("exposes a named table with column headers and cells on the first row", async () => {
+    api.ready.mockResolvedValue(page([row()]));
+    setup();
+    const table = await screen.findByRole("table", { name: "Ready to ship" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent?.trim()))
+      .toEqual(["Invoice", "Customer", "Phone", "Address", "COD", "Items", "Action"]);
+    const first = within(table).getAllByRole("row")[1];
+    expect(within(first).getAllByRole("cell")).toHaveLength(7);
+  });
+});

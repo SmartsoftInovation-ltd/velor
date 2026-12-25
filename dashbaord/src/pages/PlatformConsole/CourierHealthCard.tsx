@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { FiActivity, FiAlertTriangle, FiEye, FiList, FiRefreshCw } from "react-icons/fi";
 import DateTimeStamp from "../../components/courier/DateTimeStamp";
@@ -9,9 +9,9 @@ import { tenantCourierApi } from "../../platform/endpoints";
 import { cardClass, Chip, Modal, secondaryButtonClass } from "./ui";
 
 const ALERT_TEXT: Record<HealthAlert["code"], string> = {
-  NO_SUCCESS_2H: "No answer from Steadfast for 2 hours. Tracking may be out of date.",
+  NO_SUCCESS_2H: "No answer from Steadfast for 2 hours, so tracking may be out of date.",
   BULK_FAILURE_RATE: "Many orders in the last bulk booking failed.",
-  WEBHOOK_UNSIGNED: "Steadfast's last webhooks failed the signature check. Generate a new token and paste it into Steadfast.",
+  WEBHOOK_UNSIGNED: "Steadfast's last webhooks failed the signature check, so generate a new token and paste it into Steadfast.",
   WEBHOOK_SILENT: "No signed webhooks for 24 hours. Polling keeps statuses current.",
 };
 
@@ -103,6 +103,9 @@ const HealthPanel = ({ tenantId }: { tenantId: string }) => {
 
 const LogsPanel = ({ tenantId }: { tenantId: string }) => {
   const [type, setType] = useState<"api" | "webhook">("api");
+  const baseId = useId();
+  const panelId = `${baseId}-panel`;
+  const tabId = (key: string) => `${baseId}-tab-${key}`;
   const [viewing, setViewing] = useState<ApiLog | WebhookLog | null>(null);
   const { data, isPending, isError, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ["platform", "courier-logs", tenantId, type],
@@ -127,9 +130,11 @@ const LogsPanel = ({ tenantId }: { tenantId: string }) => {
           {(["api", "webhook"] as const).map((key) => (
             <button
               key={key}
+              id={tabId(key)}
               type="button"
               role="tab"
               aria-selected={type === key}
+              aria-controls={panelId}
               onClick={() => setType(key)}
               className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${type === key ? "bg-white text-gray-900 shadow-theme-xs dark:bg-gray-900 dark:text-white" : "text-gray-500 hover:text-gray-800 dark:text-gray-400"}`}
             >
@@ -139,6 +144,7 @@ const LogsPanel = ({ tenantId }: { tenantId: string }) => {
         </div>
       </div>
 
+      <div role="tabpanel" id={panelId} aria-labelledby={tabId(type)}>
       {isPending ? (
         <div role="status" aria-busy="true" aria-label="Loading logs" className="h-24 animate-pulse rounded-xl bg-gray-100 dark:bg-white/5" />
       ) : isError ? (
@@ -172,7 +178,7 @@ const LogsPanel = ({ tenantId }: { tenantId: string }) => {
                       type="button"
                       aria-label={logAriaLabel(log)}
                       onClick={() => setViewing(log)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                      className="inline-flex h-9 items-center gap-1.5 rounded border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500/40 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
                     >
                       <FiEye aria-hidden className="size-3.5" />
                       View
@@ -184,6 +190,7 @@ const LogsPanel = ({ tenantId }: { tenantId: string }) => {
           </table>
         </div>
       )}
+      </div>
 
       {hasNextPage ? (
         <div className="mt-4 flex justify-center">

@@ -72,7 +72,7 @@ beforeEach(() => {
 describe("IntegrationLogs", () => {
   it("lists API calls with the time to the second", async () => {
     setup();
-    const row = (await screen.findByText("create_order")).closest("li")!;
+    const row = (await screen.findByText("create_order")).closest('[role="row"]')! as HTMLElement;
     expect(within(row).getByText("SL-1001")).toBeInTheDocument();
     expect(within(row).getByText("412 ms")).toBeInTheDocument();
     expect(within(row).getByText(/^\d\d:\d\d:\d\d (AM|PM)$/)).toBeInTheDocument();
@@ -195,5 +195,26 @@ describe("/courier/logs route", () => {
     renderRoute();
     expect(await screen.findByText("Steadfast shipping is not configured")).toBeInTheDocument();
     expect(api.logs).not.toHaveBeenCalled();
+  });
+});
+
+describe("IntegrationLogs table semantics", () => {
+  it("exposes a named table for each tab, and links the tab to its panel", async () => {
+    const { user } = setup();
+    const table = await screen.findByRole("table", { name: "Integration logs" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent))
+      .toEqual(["Time", "Operation", "Status", "Duration", "Shipment", "Action"]);
+    expect(within(within(table).getAllByRole("row")[1]).getAllByRole("cell")).toHaveLength(6);
+    const tab = screen.getByRole("tab", { selected: true });
+    const panel = screen.getByRole("tabpanel");
+    expect(tab).toHaveAttribute("aria-controls", panel.id);
+    expect(panel).toHaveAttribute("aria-labelledby", tab.id);
+
+    api.logs.mockResolvedValue(page([hook()]));
+    await user.click(screen.getByRole("tab", { name: "Webhooks" }));
+    const hooks = await screen.findByRole("table", { name: "Integration logs" });
+    await within(hooks).findByText("delivery_status");
+    expect(within(hooks).getAllByRole("columnheader").map((h) => h.textContent))
+      .toEqual(["Received", "Event", "Auth", "Result", "Shipment", "Action"]);
   });
 });

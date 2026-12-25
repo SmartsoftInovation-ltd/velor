@@ -88,7 +88,7 @@ describe("ReturnsTable", () => {
     expect(selected).toHaveTextContent("To receive");
     expect(selected).toHaveTextContent("3");
     expect(screen.getByRole("tab", { name: /Coming back/ })).toHaveTextContent("2");
-    const row = screen.getByText("SL-1001").closest("li")!;
+    const row = screen.getByText("SL-1001").closest('[role="row"]')! as HTMLElement;
     expect(within(row).getByText("Cancelled parcel")).toBeInTheDocument();
     expect(within(row).getByText("To receive")).toBeInTheDocument();
     expect(within(row).getByText("20 Dec 2026")).toBeInTheDocument();
@@ -204,5 +204,19 @@ describe("/courier/returns route", () => {
     renderRoute();
     expect(await screen.findByText("Steadfast shipping is not configured")).toBeInTheDocument();
     expect(api.returns).not.toHaveBeenCalled();
+  });
+});
+
+describe("ReturnsTable table semantics", () => {
+  it("exposes a named table with column headers and cells on the first row", async () => {
+    setup();
+    const table = await screen.findByRole("table", { name: "Returns" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent))
+      .toEqual(["Invoice", "Customer", "Type", "Status", "Updated", "Action"]);
+    const first = within(table).getAllByRole("row")[1];
+    expect(within(first).getAllByRole("cell")).toHaveLength(6);
+    for (const r of within(table).getAllByRole("row")) {
+      for (const child of Array.from(r.children)) expect(["cell", "columnheader"]).toContain(child.getAttribute("role"));
+    }
   });
 });

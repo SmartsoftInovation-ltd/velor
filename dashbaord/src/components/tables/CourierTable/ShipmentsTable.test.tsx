@@ -448,3 +448,15 @@ describe("Shipments route", () => {
     expect(await screen.findByText("403 Unauthorized")).toBeInTheDocument();
   });
 });
+
+describe("ShipmentsTable table semantics", () => {
+  it("exposes a named table with column headers and cells on the first row", async () => {
+    api.shipments.mockResolvedValue(page([ship()]));
+    setup();
+    const table = await screen.findByRole("table", { name: "Shipments" });
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent))
+      .toEqual(["Invoice", "Tracking", "Customer", "COD", "Status", "Updated", "Actions"]);
+    const first = within(table).getAllByRole("row")[1];
+    expect(within(first).getAllByRole("cell")).toHaveLength(7);
+  });
+});

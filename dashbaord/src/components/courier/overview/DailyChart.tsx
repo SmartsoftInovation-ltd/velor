@@ -5,8 +5,14 @@ import moment from "moment";
 import { useTheme } from "../../../context/ThemeContext";
 import type { Overview } from "../types";
 
-// Neutral for the volume, the one accent for the good outcome, a warm tone for the loss
-const COLORS = ["#667085", "#0F9D63", "#DC6803"];
+// Neutral for the volume, the one accent for the good outcome, a warm tone for the loss.
+// Each colour is at least 3:1 against the panel it is drawn on (checked in DailyChart.test.tsx)
+export const SERIES_COLORS = {
+  light: ["#475467", "#0c8553", "#b54708"],
+  dark: ["#98a2b3", "#2fae78", "#f79009"],
+} as const;
+// The panel background behind the chart: white, or white at 3% over gray-900
+export const CHART_BG = { light: "#ffffff", dark: "#171e2e" } as const;
 const DAY_PX = 28;
 
 const longDay = (iso: string) => moment(iso, "YYYY-MM-DD").format("DD MMM YYYY");
@@ -32,7 +38,7 @@ export default function DailyChart({ daily }: { daily: Overview["daily"] }) {
     () => ({
       chart: { type: "bar", fontFamily: "Outfit, sans-serif", height: 288, toolbar: { show: false }, zoom: { enabled: false }, background: "transparent", animations: { enabled: false } },
       theme: { mode: dark ? "dark" : "light" },
-      colors: COLORS,
+      colors: [...SERIES_COLORS[dark ? "dark" : "light"]],
       plotOptions: { bar: { columnWidth: "70%", borderRadius: 2 } },
       dataLabels: { enabled: false },
       stroke: { show: true, width: 2, colors: ["transparent"] },
