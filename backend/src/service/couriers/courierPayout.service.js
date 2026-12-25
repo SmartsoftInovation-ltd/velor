@@ -22,6 +22,8 @@ const UNPAID_LIMIT = 50;
 // Not yet a parcel Steadfast has: no COD to reconcile
 const UNBOOKED = ["booking", "unknown_booking", "failed"];
 const CONFIRMED = ["delivered", "partially_delivered"];
+// Errors that say the whole integration cannot call Steadfast right now
+const STOP_CODES = ["COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED"];
 const CSV_HEADER = ["Invoice", "Consignment", "Status", "COD", "Collected", "Delivery charge", "Payment", "Paid at"];
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -130,11 +132,23 @@ const syncPayouts = async ({ now = () => new Date(), maxPages = DEFAULT_MAX_PAGE
       break;
     }
   }
-  // A watched payout the list no longer shows: one direct read each, not a walk to maxPages
+  // A watched payout the list no longer shows: one direct read each, not a walk to maxPages.
+  // It is read again on the next sync (no stamp): syncs are nightly or per payment_request, so that
+  // is about one call a day per vanished payout until it leaves the 30-day window.
   if (pastWindow) {
     for (const paymentId of waiting) {
-      const detail = await provider.getPayout(pctx, paymentId);
+      let detail;
+      try {
+        detail = await provider.getPayout(pctx, paymentId);
+      } catch (err) {
+        // Auth, restriction or a pause hits every read: stop and let the job defer
+        if (STOP_CODES.includes(err?.code)) throw err;
+        console.warn("[Courier:payouts] direct payout read failed");
+        continue;
+      }
       totals.detailed += 1;
+      // An unrecognised body reads as no parcels: never let it wipe what is stored
+      if (!detail?.parcels?.length) continue;
       const stored = await CourierPayout.findOneAndUpdate({ provider: PROVIDER, paymentId }, { $set: { parcels: detail.parcels, syncedAt: now() } }, { new: true }).lean();
       if (stored) totals.matched += await matchParcels(stored, detail.parcels);
     }

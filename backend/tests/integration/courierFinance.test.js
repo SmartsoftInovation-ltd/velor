@@ -407,6 +407,38 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
     expect(goneCalls).toBe(1);
   });
 
+  // Shared by the two direct-read cases: ten old rows push the walk past the 30-day window
+  const oldPage = () => {
+    const old = new Date(Date.now() - 40 * 24 * 3600000 + 6 * 3600000).toISOString().slice(0, 19).replace("T", " ");
+    const body = loadFixture("payments.list").body;
+    body.payments = Array.from({ length: 10 }, (_, i) => ({ ...body.payments[0], payment_id: `OLD-${i}`, created_at: old }));
+    nock(ORIGIN).get(PAYMENTS).query(true).once().reply(200, body);
+    nock(ORIGIN).get(/\/api\/v1\/payments\/OLD-\d/).times(10).reply(200, { ...loadFixture("payment.detail").body, parcels: [] });
+  };
+  const watched = (paymentId, daysAgo, parcels = []) => inA(() => CourierPayout.create({
+    provider: "steadfast", paymentId, statusLabel: "Ready", paidAt: null, providerCreatedAt: new Date(Date.now() - daysAgo * 24 * 3600000), parcels,
+  }));
+
+  it("T6 fix 1: one failing direct read does not stop the sync; the next watched payout is still read", async () => {
+    await watched("GONE-A", 3);
+    await watched("GONE-B", 5);
+    oldPage();
+    nock(ORIGIN).get("/api/v1/payments/GONE-A").times(3).reply(404, { message: "not found" });
+    const b = nock(ORIGIN).get("/api/v1/payments/GONE-B").once().reply(200, { ...loadFixture("payment.detail").body, parcels: [] });
+    await expect(syncJob()).resolves.toMatchObject({ result: "done" });
+    expect(b.isDone()).toBe(true);
+  });
+
+  it("T6 fix 2: a direct read that comes back with no parcels keeps the stored ones", async () => {
+    await watched("GONE-C", 5, [{ invoice: "SL-KEEP", consignmentId: "1", codAmount: 10, charge: 1 }]);
+    oldPage();
+    nock(ORIGIN).get("/api/v1/payments/GONE-C").once().reply(200, { ...loadFixture("payment.detail").body, parcels: [] });
+    await syncJob();
+    const kept = await inA(() => CourierPayout.findOne({ paymentId: "GONE-C" }).lean());
+    expect(kept.parcels).toHaveLength(1);
+    expect(kept.parcels[0].invoice).toBe("SL-KEEP");
+  });
+
   it("6b. toCsv guards every leading formula character", () => {
     const row = (invoice) => ({ invoice, consignmentId: "1", status: "delivered", cod: 1, collected: 1, deliveryCharge: 0, payment: null, paidAt: null });
     for (const bad of ["=1+1", "+1", "-1", "@SUM", "\tx", "\rx"]) {
