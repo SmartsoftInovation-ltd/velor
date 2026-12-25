@@ -15,7 +15,7 @@ import { usePermission } from "../../../hooks/usePermission";
 import useIsMobile from "../../../hooks/useIsMobile";
 import { useFeature } from "../../routes/FeatureGate";
 import BookOrderModal from "../../courier/booking/BookOrderModal";
-import { BOOKABLE_STATUSES, shipmentStatusMeta } from "../../courier/shipmentMeta";
+import { BOOKABLE_STATUSES, courierStatusOf, shipmentStatusMeta } from "../../courier/shipmentMeta";
 import { initSocket } from "../../../socket/socket";
 import { showApiError, getApiErrorMessage } from "../../../utils/apiError";
 import MobileCardList from "../../common/MobileCardList";
@@ -168,7 +168,8 @@ const StatusPill = ({ order, onStatus }: { order: Order; onStatus?: (order: Orde
 const CourierCell = ({ order }: { order: Order }) => {
   const courier = order.courier;
   if (courier?.shipmentId) {
-    const meta = shipmentStatusMeta(courier.status);
+    // A migrated order may still hold Steadfast's own word until its first poll (final I5)
+    const meta = shipmentStatusMeta(courierStatusOf(courier.status));
     return (
       <span className={meta.pill}>
         <span className={`size-1.5 rounded-full ${meta.dot}`} aria-hidden="true" />
@@ -195,7 +196,7 @@ const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit, onBoo
   // Booking only from a bookable status, before a tracking code exists, and while the order
   // holds no live shipment (one adopted without a tracking code yet still blocks a booking;
   // a failed one is retried from the modal, a cancelled one frees the order)
-  const shipmentStatus = order.courier?.shipmentId ? order.courier.status ?? null : null;
+  const shipmentStatus = order.courier?.shipmentId ? courierStatusOf(order.courier.status) : null;
   const hasLiveShipment = Boolean(order.courier?.shipmentId) && !FREE_SHIPMENT_STATUSES.includes(shipmentStatus ?? "");
   const canBookRow = Boolean(onBook) && (BOOKABLE_STATUSES as readonly string[]).includes(order.orderStatus)
     && !order.courier?.trackingId && !hasLiveShipment;

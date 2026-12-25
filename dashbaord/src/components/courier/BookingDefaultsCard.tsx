@@ -40,7 +40,9 @@ interface Props {
   showAutoStatus?: boolean;
 }
 
-export const AUTO_STATUS_MAPPING = "Booked → With Courier · In transit → Shipped · Delivered / partly delivered → Delivered. Never cancels an order or changes one your staff changed.";
+// Booking itself never moves the order: the first change comes when Steadfast reports the parcel
+// moving (courierOrderStatus TARGET; awaiting confirmation, exceptions and cancels move nothing)
+export const AUTO_STATUS_MAPPING = "In transit or on hold → Shipped · Delivered / partly delivered → Delivered. Only moves an order forward, never to Cancelled, and never changes one your staff changed.";
 
 /**
  * Q3: copy Steadfast's progress onto the order. Off until the seller turns it on, and saved the

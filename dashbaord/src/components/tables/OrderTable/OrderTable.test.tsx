@@ -161,6 +161,29 @@ describe("OrderTable", () => {
       expect(screen.getByText("In transit")).toBeInTheDocument();
     });
 
+    // Final I5: an order migrated from the old screen still carries Steadfast's own status word
+    it.each([
+      ["pending", "In transit"],
+      ["in_review", "Booked"],
+      ["hold", "On hold"],
+      ["partial_delivered", "Partially delivered"],
+      ["delivered_approval_pending", "Awaiting confirmation"],
+      ["cancelled_return_received", "Cancelled"],
+    ])("reads Steadfast's own status %s as %s, not Needs attention", async (raw, label) => {
+      flags.rows = [{ ...order, courier: { ...inTransit, status: raw } }];
+      show();
+      await screen.findByText("INV-77");
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(screen.queryByText("Needs attention")).toBeNull();
+    });
+
+    it("still shows Needs attention for a real exception or an unknown word", async () => {
+      flags.rows = [{ ...order, courier: { ...inTransit, status: "unknown" } }];
+      show();
+      await screen.findByText("INV-77");
+      expect(screen.getByText("Needs attention")).toBeInTheDocument();
+    });
+
     it("shows the old courier text for an order with no shipment", async () => {
       flags.rows = [{ ...order, courier: { name: "pathao", trackingId: "PT-9", shipmentId: null } }];
       show();

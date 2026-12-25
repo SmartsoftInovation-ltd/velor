@@ -148,6 +148,36 @@ export const shipmentStatusMeta = (status?: string | null): Meta => {
   return build(SHIPMENT_STATUS_LABELS[s], SHIPMENT_STATUS_TONES[s]);
 };
 
+// Steadfast's own status words, as an order migrated from the old courier screen (or the legacy
+// webhook) still stores them in order.courier.status; mirrors the backend status table
+const STEADFAST_TO_STATUS: Record<SteadfastStatus | SteadfastReturnStatus, ShipmentStatus> = {
+  in_review: "booked",
+  pending: "in_transit",
+  hold: "on_hold",
+  delivered_approval_pending: "awaiting_approval",
+  partial_delivered_approval_pending: "awaiting_approval",
+  cancelled_approval_pending: "awaiting_approval",
+  unknown_approval_pending: "exception",
+  delivered: "delivered",
+  partial_delivered: "partially_delivered",
+  cancelled: "cancelled",
+  exceptional: "exception",
+  unknown: "exception",
+  partial_delivered_return_proccessing: "partially_delivered",
+  partial_delivered_return_rider_assigned: "partially_delivered",
+  partial_delivered_return_received: "partially_delivered",
+  cancelled_return_proccessing: "cancelled",
+  cancelled_return_rider_assigned: "cancelled",
+  cancelled_return_received: "cancelled",
+};
+
+/** Our status for an order's courier.status: ours as is, Steadfast's own word mapped, anything else an exception */
+export const courierStatusOf = (status?: string | null): ShipmentStatus => {
+  const word = typeof status === "string" ? status.trim().toLowerCase() : null;
+  if (has(SHIPMENT_STATUS_LABELS, word)) return word as ShipmentStatus;
+  return has(STEADFAST_TO_STATUS, word) ? STEADFAST_TO_STATUS[word as SteadfastStatus] : "exception";
+};
+
 export const bucketMeta = (bucket?: string | null): Meta => {
   const b: ShipmentBucket = has(SHIPMENT_BUCKET_LABELS, bucket) ? (bucket as ShipmentBucket) : "exception";
   return build(SHIPMENT_BUCKET_LABELS[b], SHIPMENT_BUCKET_TONES[b]);

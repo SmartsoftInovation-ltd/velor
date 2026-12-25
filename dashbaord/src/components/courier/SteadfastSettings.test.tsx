@@ -394,8 +394,10 @@ describe("SteadfastSettings", () => {
     setupV2();
     const toggle = await screen.findByRole("switch", { name: "Update order status from Steadfast" });
     expect(toggle).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText(/Booked → With Courier · In transit → Shipped · Delivered \/ partly delivered → Delivered/)).toBeInTheDocument();
-    expect(screen.getByText(/Never cancels an order or changes one your staff changed/)).toBeInTheDocument();
+    expect(screen.getByText(/In transit or on hold → Shipped · Delivered \/ partly delivered → Delivered/)).toBeInTheDocument();
+    expect(screen.getByText(/Only moves an order forward, never to Cancelled, and never changes one your staff changed/)).toBeInTheDocument();
+    // Booking itself never moves the order (final M3)
+    expect(screen.queryByText(/Booked → With Courier/)).toBeNull();
     await userEvent.click(toggle);
     expect(patch).toHaveBeenCalledWith("/courier/settings/steadfast", { autoUpdateOrderStatus: true });
     expect(await screen.findByRole("switch", { name: "Update order status from Steadfast" })).toHaveAttribute("aria-checked", "true");

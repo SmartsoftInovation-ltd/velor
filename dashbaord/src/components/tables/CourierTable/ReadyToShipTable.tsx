@@ -77,6 +77,7 @@ const SKIP_TEXT: Record<string, string> = {
   UNPAID_ONLINE_ORDER: "An online-payment order must be paid before it ships.",
   INVALID_AMOUNT: "The order's amount is not a valid COD amount.",
   INVALID_FIELDS: "Fix the shipping details on the order first.",
+  RETURN_RECEIVED: "A return of this order was already received into stock. Create a new order to send it again.",
 };
 
 const NOTHING_BOOKED = "Nothing was booked. Your selection is kept.";

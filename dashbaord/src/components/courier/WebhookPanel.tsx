@@ -62,7 +62,14 @@ function RotateDialog({ onClose, onRotated }: { onClose: () => void; onRotated: 
   const until = when(rotation?.previousValidUntil);
 
   return (
-    <ReturnsModal title={rotation ? "Your new webhook token" : "Generate a new webhook token?"} onClose={close} view={rotation ? "token" : "confirm"}>
+    // While the token shows, only Done closes: a stray Esc or backdrop click would lose the only
+    // copy, and a second rotation would then end the token Steadfast still uses (final M2)
+    <ReturnsModal
+      title={rotation ? "Your new webhook token" : "Generate a new webhook token?"}
+      onClose={close}
+      view={rotation ? "token" : "confirm"}
+      dismissible={!rotation}
+    >
       {rotation ? (
         <>
           <div>

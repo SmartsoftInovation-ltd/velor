@@ -85,6 +85,29 @@ describe("WebhookPanel", () => {
     expect(JSON.stringify(client.getQueryData(ck.settings()))).not.toContain(TOKEN);
   });
 
+  it("final M2: while the token is shown only Done closes it; Esc and the backdrop do nothing", async () => {
+    setup();
+    await user.click(screen.getByRole("button", { name: "Generate token" }));
+    // The confirm step still closes on Esc
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Generate token" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Generate token" }));
+    const shown = await screen.findByLabelText("New webhook token");
+    await user.keyboard("{Escape}");
+    expect(screen.getByLabelText("New webhook token")).toBe(shown);
+    const backdrop = document.querySelector(".modal > div.fixed.inset-0");
+    expect(backdrop).not.toBeNull();
+    await user.click(backdrop as Element);
+    expect(screen.getByLabelText("New webhook token")).toHaveValue(TOKEN);
+    expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Close" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("refreshes the masked settings after a rotation", async () => {
     setup();
     const spy = vi.spyOn(client, "invalidateQueries");

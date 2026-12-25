@@ -31,14 +31,18 @@ type Props = {
   sheet?: boolean;
   /** Room for code or tables */
   wide?: boolean;
-};
+  /** false: Esc, the backdrop and the close button do nothing; only the dialog's own button closes it */
+  dismissible?: boolean;
+}
+
+const stay = () => {};;
 
 /**
  * The frame of the three return dialogs: a titled Modal that takes focus on open, keeps Tab inside,
  * and gives focus back to the button that opened it. Opened from inside the shipment panel, it
  * stacks on top of it, and Escape closes only this one.
  */
-export default function ReturnsModal({ title, onClose, children, restoreFocus, view, sheet = false, wide = false }: Props) {
+export default function ReturnsModal({ title, onClose, children, restoreFocus, view, sheet = false, wide = false, dismissible = true }: Props) {
   const titleId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
@@ -55,7 +59,7 @@ export default function ReturnsModal({ title, onClose, children, restoreFocus, v
   }, []);
 
   return (
-    <Modal isOpen onClose={onClose} ariaLabelledBy={titleId} mobileVariant={sheet ? "sheet" : "centered"} className={wide ? "max-w-2xl" : "max-w-lg"}>
+    <Modal isOpen onClose={dismissible ? onClose : stay} showCloseButton={dismissible} ariaLabelledBy={titleId} mobileVariant={sheet ? "sheet" : "centered"} className={wide ? "max-w-2xl" : "max-w-lg"}>
       <Body titleId={titleId} title={title} rootRef={rootRef} titleRef={titleRef} view={view}>{children}</Body>
     </Modal>
   );

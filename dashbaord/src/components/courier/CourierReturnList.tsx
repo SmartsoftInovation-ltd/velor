@@ -7,11 +7,16 @@ import { Link, useNavigate } from "react-router";
 import { usePermission } from "../../hooks/usePermission";
 import Button from "../ui/button/Button";
 import CourierReturnTable from "../tables/CourierTable/CourierReturnTable";
+import { useFeature } from "../routes/FeatureGate";
 
 const CourierReturnList = () => {
   const navigate = useNavigate();
   const [reloadKey, setReloadKey] = useState(0);
-  const canAdd = usePermission("courier-return", "add");
+  // A Steadfast v2 store receives returns from Returns (one stock-in per parcel); the old create
+  // screen is refused by the server there, so it is not offered (final I3)
+  const mayAdd = usePermission("courier-return", "add");
+  const courierV2 = useFeature("courierV2");
+  const canAdd = mayAdd && !courierV2;
   return (
     <>
       <PageMeta
