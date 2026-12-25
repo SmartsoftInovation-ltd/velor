@@ -57,7 +57,8 @@
     "perf:inventory": "node perf/lib/guard.js && node perf/inventory/index.js",
     "perf:measure": "node perf/lib/guard.js && node perf/measure/index.js",
     "perf:experiment": "node perf/lib/guard.js && node perf/experiments/index.js",
-    "perf:report": "node scripts/phase2-report.mjs"
+    "perf:report": "node scripts/phase2-report.mjs",
+    "perf:courier": "node perf/lib/guard.js && node perf/courier/loadTest.js"
   },
   "_moduleAliases": {
     "@": "src"

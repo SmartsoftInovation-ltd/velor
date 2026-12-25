@@ -13,3 +13,6 @@ reports/
 
 # Phase 2 perf env (local Docker only)
 .env.perf
+
+# Courier load test output (Sprint 6 Task 19)
+perf/courier/out/
