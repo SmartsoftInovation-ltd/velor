@@ -267,6 +267,17 @@ describe("SteadfastProvider lookups", () => {
     const err = await rejection(provider.getBalance(ctx));
     expect(err.statusCode).toBe(502);
   });
+
+  it("13b. a null, empty or non-numeric current_balance answers null, never 0 (F17)", async () => {
+    for (const current_balance of [null, "", "n/a", {}, undefined]) {
+      nock(HOST).get(`${P}/get_balance`).reply(200, { status: 200, current_balance });
+      expect(await provider.getBalance(ctx)).toEqual({ balance: null });
+    }
+    nock(HOST).get(`${P}/get_balance`).reply(200, { status: 200, current_balance: "0" });
+    expect(await provider.getBalance(ctx)).toEqual({ balance: 0 });
+    nock(HOST).get(`${P}/get_balance`).reply(200, { status: 200, current_balance: "12.5" });
+    expect(await provider.getBalance(ctx)).toEqual({ balance: 12.5 });
+  });
 });
 
 describe("SteadfastProvider static surface", () => {

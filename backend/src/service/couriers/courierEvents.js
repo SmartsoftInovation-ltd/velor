@@ -1,5 +1,5 @@
 // Courier events for the dashboards. Any process (API or worker:courier)
-// publishes on the Redis channel `courier-events`; the API process subscribes
+// publishes on the Redis channel `<queue prefix>:courier-events`; the API process subscribes
 // and hands each message to emitToTenant (a no-op in a worker, which has no
 // socket server). Payloads are built from an allowlist, field by field, so a
 // key, phone or address can never ride along. A message without a string
@@ -7,8 +7,12 @@
 
 const IORedis = require("ioredis");
 const { getTenantId } = require("../../tenancy/context");
+const { queuePrefix } = require("../../queues/prefix");
 
-const CHANNEL = "courier-events";
+// Built at call time, like queuePrefix: Redis pub/sub ignores the database index, so a test run
+// and a live server on one Redis would otherwise hear each other's events. Restart the API and
+// the worker together after changing NODE_ENV, or they stop hearing each other.
+const channel = () => `${queuePrefix()}:courier-events`;
 const EVENTS = Object.freeze({
   SHIPMENT_UPDATED: "courier:shipment-updated",
   INTEGRATION_STATUS: "courier:integration-status",
@@ -96,7 +100,7 @@ async function publish(tenantId, event, payload, { redis } = {}) {
   try {
     // Resolved on first use: requiring redis.config opens a connection.
     const client = redis || require("../../config/redis.config").cache;
-    await client.publish(CHANNEL, JSON.stringify({ tenantId: String(tenantId), event, payload: pick(event, payload) }));
+    await client.publish(channel(), JSON.stringify({ tenantId: String(tenantId), event, payload: pick(event, payload) }));
     return true;
   } catch {
     console.warn(WARN_FAILED);
@@ -135,12 +139,13 @@ function startCourierEventsBridge({
   emit = require("../../socket/socket").emitToTenant,
 } = {}) {
   if (subscriberPromise) return subscriberPromise;
+  const topic = channel();
   const subscriber = new IORedis(redisUrl);
   subscriber.on("error", () => console.warn(WARN_SUBSCRIBER));
-  subscriber.on("message", (channel, message) => {
-    if (channel === CHANNEL) handleMessage(message, emit);
+  subscriber.on("message", (received, message) => {
+    if (received === topic) handleMessage(message, emit);
   });
-  subscriberPromise = subscriber.subscribe(CHANNEL).then(
+  subscriberPromise = subscriber.subscribe(topic).then(
     () => subscriber,
     (err) => {
       subscriberPromise = null;
@@ -164,7 +169,7 @@ async function stopCourierEventsBridge() {
 }
 
 module.exports = {
-  CHANNEL,
+  channel,
   EVENTS,
   shipmentUpdatedPayload,
   integrationStatusPayload,

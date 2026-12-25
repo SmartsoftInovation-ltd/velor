@@ -282,7 +282,10 @@ class SteadfastProvider extends CourierProvider {
   async getBalance(ctx) {
     const env = await this.client(ctx).getBalance();
     if (!env.ok) throw unavailable("Steadfast balance unavailable");
-    return { balance: Number(env.data.current_balance) };
+    // null, "" and text are "no figure", not 0: Number(null) would show a made-up empty wallet
+    const raw = env.data.current_balance;
+    const balance = typeof raw === "number" || (typeof raw === "string" && raw.trim() !== "") ? Number(raw) : NaN;
+    return { balance: Number.isFinite(balance) ? balance : null };
   }
 
   verifyWebhook(headers, rawBody, secrets) {

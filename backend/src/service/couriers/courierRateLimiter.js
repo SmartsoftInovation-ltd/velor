@@ -68,6 +68,12 @@ function createRateLimiter({
         warnOutage();
         return undefined;
       }
+      // A reply that is not a number (a script bug, a proxy answering "nan") must not wedge the
+      // loop in sleep(NaN): fail open like an outage, with one fixed line
+      if (!Number.isFinite(wait)) {
+        console.warn("[Courier:rate] bad limiter reply");
+        return undefined;
+      }
       if (wait <= 0) return undefined;
       if (waited + wait > MAX_WAIT_MS) {
         throw new customError("Courier rate limit reached locally", 503, "RATE_LIMITED_LOCAL");

@@ -319,6 +319,12 @@ describe("shipment.service bookOne and finalizeBooked", () => {
       nock(ORIGIN).post(CREATE).delay(500).reply(...reply("create_order.success"));
       const s = await expectUnknown(await book(order._id), "COURIER_UNAVAILABLE");
       expect(await eventKeys(s._id)).toEqual(["booking:requested:0", expect.stringMatching(/^booking:unknown:/)]);
+      const evs = await inA(() => ShipmentEvent.find({ shipment: s._id }).sort({ _id: 1 }).lean());
+      expect(evs[1]).toMatchObject({
+        type: "booking",
+        status: "unknown_booking",
+        text: "Steadfast did not answer while booking; checking whether the parcel exists",
+      });
     });
 
     it("a 500", async () => {

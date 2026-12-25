@@ -149,7 +149,8 @@ describe("courier cron: shared lock and reconcile sweeper", () => {
       { "reconcile.nextAt": NOW },
       { $set: { "reconcile.nextAt": ago(5 * MIN) } },
     );
-    await expect(sweepReconcile({ now: NOW, redis: redis() })).resolves.toEqual({ result: "done", queued: 3 });
+    // the three jobs are still waiting for the worker: the sweep adds nothing
+    await expect(sweepReconcile({ now: NOW, redis: redis() })).resolves.toEqual({ result: "done", queued: 0 });
     expect(total(await courierQueue.getJobCounts())).toBe(total(before));
     const jobs = await courierQueue.getJobs(["delayed", "waiting"]);
     expect(jobs).toHaveLength(3);
@@ -226,10 +227,65 @@ describe("courier cron: shared lock and reconcile sweeper", () => {
     expect(live).toHaveLength(1);
     expect(live[0].id).toBe(reconcileJobId(id, NOW));
 
-    // once that job is gone (a lost Redis job), the next sweep queues again
+    // once that job is gone (a lost Redis job), a later sweep queues again; the skipped row was
+    // moved back by RETRY_AFTER_MS, so it is due again 7 minutes after the sweep that skipped it (5 + the 2 minute overdue margin)
     await courierQueue.drain(true);
     await redis().del(LOCK_KEY);
-    await expect(sweepReconcile({ now: later, redis: redis() })).resolves.toEqual({ result: "done", queued: 1 });
+    await expect(sweepReconcile({ now: later, redis: redis() })).resolves.toEqual({ result: "done", queued: 0 });
+    await redis().del(LOCK_KEY);
+    await expect(sweepReconcile({ now: new Date(later.getTime() + 8 * MIN), redis: redis() })).resolves.toEqual({ result: "done", queued: 1 });
+  });
+
+  it("12. worker down: three sweeps 5 min apart leave one job per shipment", async () => {
+    await make(A, { status: "unknown_booking", nextAt: ago(5 * MIN) });
+    await make(A, { status: "booking", nextAt: null, createdAt: ago(10 * MIN) });
+    await make(B, { status: "unknown_booking", nextAt: ago(5 * MIN) });
+    const total = (c) => Object.values(c).reduce((sum, n) => sum + n, 0);
+    for (let i = 0; i < 3; i += 1) {
+      await redis().del(LOCK_KEY);
+      await sweepReconcile({ now: new Date(NOW.getTime() + i * 5 * MIN), redis: redis() });
+    }
+    expect(total(await courierQueue.getJobCounts())).toBe(3);
+    const jobs = await courierQueue.getJobs(["delayed", "waiting"]);
+    expect(new Set(jobs.map((j) => j.data.shipmentId)).size).toBe(3);
+  });
+
+  it("12b. a live job for the current or the previous minute counts, even when nextAt points elsewhere", async () => {
+    const cur = await make(A, { status: "unknown_booking", nextAt: ago(5 * MIN) });
+    const prev = await make(A, { status: "unknown_booking", nextAt: ago(6 * MIN) });
+    const none = await make(A, { status: "unknown_booking", nextAt: ago(7 * MIN) });
+    await courierQueue.add("reconcile", { shipmentId: String(cur) }, { jobId: reconcileJobId(cur, NOW), delay: 60 * MIN });
+    await courierQueue.add("reconcile", { shipmentId: String(prev) }, { jobId: reconcileJobId(prev, ago(MIN)), delay: 60 * MIN });
+    await expect(sweepReconcile({ now: NOW, redis: redis() })).resolves.toEqual({ result: "done", queued: 1 });
+    const jobs = await courierQueue.getJobs(["delayed", "waiting"]);
+    expect(jobs.filter((j) => j.data.shipmentId === String(none))).toHaveLength(1);
+    expect(jobs.filter((j) => j.data.shipmentId === String(cur))).toHaveLength(1);
+    expect(jobs.filter((j) => j.data.shipmentId === String(prev))).toHaveLength(1);
+  });
+
+  it("13. a row that throws every time is not selected again on the next sweep (poison rows rotate)", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    const poison = await make(A, { status: "unknown_booking", nextAt: ago(5 * MIN) });
+    const fine = await make(A, { status: "unknown_booking", nextAt: ago(5 * MIN) });
+    const seen = [];
+    const schedule = async (s) => {
+      seen.push(String(s._id));
+      if (String(s._id) === String(poison)) throw new Error("boom");
+      // what the real scheduleReconcile records for a job it added
+      await Shipment.collection.updateOne({ _id: s._id }, { $set: { "reconcile.nextAt": NOW } });
+      return true;
+    };
+    await sweepReconcile({ now: NOW, redis: redis(), schedule });
+    expect(seen).toContain(String(poison));
+    const row = await Shipment.collection.findOne({ _id: poison });
+    expect(row.reconcile.nextAt.getTime()).toBe(NOW.getTime() + 5 * MIN);
+
+    seen.length = 0;
+    await redis().del(LOCK_KEY);
+    await sweepReconcile({ now: new Date(NOW.getTime() + 5 * MIN), redis: redis(), schedule });
+    // the poison row moved back in the line; the healthy row is due again
+    expect(seen).not.toContain(String(poison));
+    expect(seen).toContain(String(fine));
   });
 
   it("10. a row whose shipment is gone counts for nothing; a failing search is logged and ends the sweep", async () => {

@@ -16,19 +16,26 @@ const LOCK_KEY = "p:courier:cron:reconcile-sweep";
 const LOCK_SECONDS = 240;
 const OVERDUE_MS = 2 * 60000;
 const BATCH = 200;
+// A picked row is not picked again for this long unless its job was recorded sooner
+const RETRY_AFTER_MS = 5 * 60000;
 // A job in one of these states will still run: queuing another would only pile up duplicates
 // while the worker is down, and they would all run at once when it comes back (I2).
 const LIVE_STATES = ["waiting", "delayed", "prioritized", "waiting-children", "active"];
 
-// Whether the job recorded by nextAt is still queued. A lookup error counts as "not queued":
-// re-queuing is safe (the reconcile lease stops a concurrent run), stranding is not.
-async function jobStillQueued(shipment) {
-  const nextAt = shipment?.reconcile?.nextAt;
-  if (!nextAt) return false;
+// Whether a job for this shipment is still queued: the one nextAt names, and the ones for the
+// current and the previous minute (a sweep that added a job but failed to record nextAt, or a
+// nextAt that was moved on). A lookup error counts as "not queued": re-queuing is safe (the
+// reconcile lease stops a concurrent run), stranding is not.
+async function jobStillQueued(shipment, now = new Date()) {
+  const dues = [now, new Date(now.getTime() - 60000)];
+  if (shipment?.reconcile?.nextAt) dues.unshift(new Date(shipment.reconcile.nextAt));
+  const ids = [...new Set(dues.map((due) => reconcileJobId(shipment._id, due)))];
   try {
-    const job = await courierQueue.getJob(reconcileJobId(shipment._id, new Date(nextAt)));
-    if (!job) return false;
-    return LIVE_STATES.includes(await job.getState());
+    for (const id of ids) {
+      const job = await courierQueue.getJob(id);
+      if (job && LIVE_STATES.includes(await job.getState())) return true;
+    }
+    return false;
   } catch {
     return false;
   }
@@ -58,16 +65,31 @@ async function sweepReconcile({
             { "reconcile.nextAt": null, createdAt: { $lt: cutoff } },
           ],
         })
-        .project({ _id: 1, tenantId: 1 })
+        .project({ _id: 1, tenantId: 1, "reconcile.nextAt": 1 })
         .limit(BATCH)
         .toArray(),
     );
-    for (const { _id, tenantId } of rows) {
+    // Move every picked row back in the line before working on it: a row that throws every time
+    // (a poison row) would otherwise be first again at the next sweep and starve the rest. A row
+    // that is queued gets its real nextAt from scheduleReconcile.
+    if (rows.length) {
+      const pushedTo = new Date(now.getTime() + RETRY_AFTER_MS);
+      try {
+        await runAsPlatform(() =>
+          Shipment.collection.updateMany({ _id: { $in: rows.map((r) => r._id) } }, { $set: { "reconcile.nextAt": pushedTo } }),
+        );
+      } catch {
+        console.warn("[Courier:sweep] rotate failed");
+      }
+    }
+    for (const { _id, tenantId, reconcile } of rows) {
       try {
         const ok = await runForTenant(tenantId, async () => {
-          const shipment = await Shipment.findById(_id).lean();
-          if (!shipment) return false;
-          if (await isQueued(shipment)) return false;
+          const found = await Shipment.findById(_id).lean();
+          if (!found) return false;
+          // The job (if any) was added under the nextAt the row had when it was picked
+          const shipment = { ...found, reconcile: { ...found.reconcile, nextAt: reconcile?.nextAt ?? null } };
+          if (await isQueued(shipment, now)) return false;
           // scheduleReconcile reports a failed enqueue as false instead of throwing
           return (await schedule(shipment, { delayMs: 0, now: () => now })) !== false;
         });

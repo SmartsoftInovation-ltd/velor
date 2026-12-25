@@ -44,6 +44,21 @@ describe("courierRateLimiter (config and fail-open)", () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
+  it("8c. a Lua reply that is not a finite number lets the call through with one fixed warning", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const sleep = jest.fn();
+    for (const reply of ["nan", "inf", undefined, {}, Infinity]) {
+      warn.mockClear();
+      const redis = { eval: jest.fn().mockResolvedValue(reply) };
+      const rl = createRateLimiter({ rpm: 60, redis, sleep });
+      await expect(rl.acquire("abc")).resolves.toBeUndefined();
+      expect(redis.eval).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith("[Courier:rate] bad limiter reply");
+    }
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
   it("9. rateLimitKey builds the Redis key", () => {
     expect(rateLimitKey("abc")).toBe("p:courier:steadfast:rl:abc");
   });

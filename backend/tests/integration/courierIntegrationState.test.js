@@ -9,6 +9,7 @@ const { testRedis } = require("../helpers/redis");
 const CourierIntegrationState = require("../../src/models/courierIntegrationState.model");
 const state = require("../../src/service/couriers/courierIntegrationState.service");
 const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
+const courierEvents = require("../../src/service/couriers/courierEvents");
 const { LOCK_KEY, probeProviderSuspension, scheduleProviderProbe } = require("../../src/jobs/courierProviderProbe.job");
 
 const ORIGIN = new URL(TEST_BASE_URL).origin;
@@ -178,6 +179,49 @@ describe("courier integration state, pause logic and provider probe", () => {
     });
   });
 
+  describe("health publishes", () => {
+    const statusPublishes = (publish) => publish.mock.calls.filter((c) => c[1] === courierEvents.EVENTS.INTEGRATION_STATUS);
+
+    it("18. three 401 events in a row publish once; a changed pause reason publishes again", async () => {
+      const publish = spy(courierEvents, "publish").mockResolvedValue(true);
+      for (let i = 0; i < 3; i += 1) await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      expect(statusPublishes(publish)).toHaveLength(1);
+      expect(statusPublishes(publish)[0][2]).toMatchObject({ provider: P, authStatus: "failed", pauseReason: "auth" });
+
+      await inA(() => state.recordAccountEvent(P, { type: "restricted" }));
+      expect(statusPublishes(publish)).toHaveLength(2);
+      expect(statusPublishes(publish)[1][2]).toMatchObject({ authStatus: "restricted", pauseReason: "restricted" });
+    });
+
+    it("18b. each store has its own last value", async () => {
+      await connect(B);
+      const publish = spy(courierEvents, "publish").mockResolvedValue(true);
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      await inB(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      expect(statusPublishes(publish)).toHaveLength(2);
+    });
+
+    it("18c. a failed publish is not remembered, so the next identical change is sent again", async () => {
+      const publish = spy(courierEvents, "publish").mockResolvedValueOnce(false).mockResolvedValue(true);
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      expect(statusPublishes(publish)).toHaveLength(2);
+    });
+
+    it("18d. an alert change and a lifted suspension still publish; force re-sends an unchanged health", async () => {
+      const publish = spy(courierEvents, "publish").mockResolvedValue(true);
+      await inA(() => state.publishHealth(P));
+      await inA(() => state.publishHealth(P));
+      expect(statusPublishes(publish)).toHaveLength(1);
+      await inA(() => state.setAlert(P, "WEBHOOK_SILENT"));
+      expect(statusPublishes(publish)).toHaveLength(2);
+      expect(statusPublishes(publish)[1][2].alerts.map((a) => a.code)).toEqual(["WEBHOOK_SILENT"]);
+      await inA(() => state.publishHealth(P, { force: true }));
+      expect(statusPublishes(publish)).toHaveLength(3);
+    });
+  });
+
   describe("provider probe", () => {
     const redis = () => testRedis();
 
@@ -263,6 +307,67 @@ describe("courier integration state, pause logic and provider probe", () => {
       await probeProviderSuspension();
       const s = await inA(() => state.getState(P));
       expect(s.authStatus).toBe("failed");
+    });
+
+    describe("probe budget", () => {
+      const fake = (replies) => {
+        const calls = { ping: 0, balance: 0 };
+        const factory = () => ({
+          ping: async () => replies[calls.ping++] ?? { ok: true },
+          getBalance: async () => {
+            calls.balance += 1;
+            return { ok: true };
+          },
+        });
+        return { calls, factory };
+      };
+      const timeout = { ok: false, error: { code: "COURIER_UNAVAILABLE" } };
+      const unauthorized = { ok: false, error: { code: "COURIER_AUTH_FAILED" } };
+      const real = () => createPauseStore();
+
+      beforeEach(async () => {
+        for (const slug of ["shop-c", "shop-d"]) await connect(await tenantFactory.create({ slug }));
+        await connect(B);
+        await suspend();
+      });
+
+      it("19. two ping timeouts do not use the budget, so a third store is still probed", async () => {
+        const { calls, factory } = fake([timeout, timeout]);
+        await expect(
+          probeProviderSuspension({ pauseStore: real(), clientFactory: factory, maxTenants: 2, redis: testRedis() }),
+        ).resolves.toEqual({ result: "cleared" });
+        expect(calls.ping).toBe(3);
+        expect(calls.balance).toBe(1);
+      });
+
+      it("19b. two 401s use it up, so the third store is not probed", async () => {
+        const { calls, factory } = fake([unauthorized, unauthorized]);
+        await expect(
+          probeProviderSuspension({ pauseStore: real(), clientFactory: factory, maxTenants: 2, redis: testRedis() }),
+        ).resolves.toEqual({ result: "no_tenant" });
+        expect(calls.ping).toBe(2);
+        expect(await pauseStore.getProviderSuspension(P)).not.toBeNull();
+      });
+
+      it("19c. a non-auth failure is still bounded: it cannot loop over every store forever", async () => {
+        for (const slug of ["e", "f", "g", "h", "i", "j", "k", "l"]) await connect(await tenantFactory.create({ slug: `shop-${slug}` }));
+        const { calls, factory } = fake(Array(40).fill(timeout));
+        await probeProviderSuspension({ pauseStore: real(), clientFactory: factory, maxTenants: 2, redis: testRedis() });
+        expect(calls.ping).toBeLessThanOrEqual(10);
+        expect(calls.ping).toBeGreaterThan(2);
+      });
+
+      it("19d. a failing balance call is judged by its code the same way", async () => {
+        const calls = { ping: 0 };
+        const factory = () => ({
+          ping: async () => ({ ok: true, n: (calls.ping += 1) }),
+          getBalance: async () => (calls.ping <= 2 ? timeout : { ok: true }),
+        });
+        await expect(
+          probeProviderSuspension({ pauseStore: real(), clientFactory: factory, maxTenants: 1, redis: testRedis() }),
+        ).resolves.toEqual({ result: "cleared" });
+        expect(calls.ping).toBe(3);
+      });
     });
 
     it("14. the schedule honours COURIER_PROBE_CRON", () => {

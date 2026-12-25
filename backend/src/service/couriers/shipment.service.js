@@ -231,7 +231,8 @@ const MARKS = {
     status: "unknown_booking",
     type: "booking",
     key: "booking:unknown",
-    text: (code) => `Booking result unknown (${code}); it will be reconciled`,
+    // The staff reading the timeline need what is happening, not an internal code
+    text: () => "Steadfast did not answer while booking; checking whether the parcel exists",
   },
 };
 

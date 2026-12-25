@@ -92,7 +92,8 @@ async function fanOutHealth() {
   let sent = 0;
   for (const { tenantId } of rows) {
     try {
-      await runForTenant(tenantId, () => publishHealth(PROVIDER));
+      // force: the suspension ended, so every store hears it even if its own numbers did not move
+      await runForTenant(tenantId, () => publishHealth(PROVIDER, { force: true }));
       sent += 1;
     } catch {
       console.warn("[Courier:health] fan-out tenant failed");

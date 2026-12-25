@@ -4,6 +4,7 @@ const cron = require("node-cron");
 const Order = require("../models/order.model");
 const { runAsPlatform, runForTenant } = require("../tenancy/context");
 const { reconcilePayment, releasePayment } = require("../service/onlinePayment.service");
+const { acquireCronLock } = require("./cronLock");
 
 // An online-payment order whose shopper never came back from the gateway (tab
 // closed, connection lost, IPN not delivered) still holds its stock. Every few
@@ -14,8 +15,13 @@ const { reconcilePayment, releasePayment } = require("../service/onlinePayment.s
 const QUIET_MINUTES = 30;
 const EXPIRE_HOURS = 24;
 const BATCH = 200;
+// Runs every 10 minutes on every API replica: one replica per slot (ADR-013). The TTL is below
+// the interval so a slot is never skipped, and a crashed replica never blocks the next one.
+const LOCK_KEY = "p:cron:reconcile-payments";
+const LOCK_SECONDS = 240;
 
-async function reconcilePayments(now = new Date()) {
+async function reconcilePayments(now = new Date(), { redis } = {}) {
+  if (!(await acquireCronLock(LOCK_KEY, LOCK_SECONDS, redis ? { redis } : undefined))) return { result: "locked" };
   try {
     // The search spans stores, so it reads the raw collection in platform
     // scope; each order is then handled inside its own store's context
@@ -54,6 +60,7 @@ async function reconcilePayments(now = new Date()) {
   } catch (err) {
     console.error("[PaymentReconcile] Failed:", err.message);
   }
+  return { result: "done" };
 }
 
 // Every 10 minutes
@@ -62,4 +69,4 @@ function schedulePaymentReconcile() {
   console.log("[PaymentReconcile] Scheduler registered — runs every 10 minutes");
 }
 
-module.exports = { schedulePaymentReconcile, reconcilePayments, QUIET_MINUTES, EXPIRE_HOURS };
+module.exports = { LOCK_KEY, schedulePaymentReconcile, reconcilePayments, QUIET_MINUTES, EXPIRE_HOURS };

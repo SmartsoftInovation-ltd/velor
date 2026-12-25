@@ -29,33 +29,9 @@ require(path.join(ROOT, "node_modules/module-alias"))(ROOT);
 const { routeInventory } = require("../helpers/routeInventory");
 
 // ------------------------------------------------------------------ handler scan
-const controllerSource = {};
-const handlerBody = (handlerExpr) => {
-  const m = handlerExpr.match(/^(\w+)\.(\w+)$/);
-  if (!m) return null;
-  const [, , fn] = m;
-  for (const file of fs.readdirSync(path.join(ROOT, "src/controller"))) {
-    if (!file.endsWith(".js")) continue;
-    controllerSource[file] = controllerSource[file] || fs.readFileSync(path.join(ROOT, "src/controller", file), "utf8");
-    const src = controllerSource[file];
-    const start = src.search(new RegExp(`(exports\\.${fn}\\s*=|\\b${fn}\\s*=\\s*asynchandeler|^const ${fn}\\s*=)`, "m"));
-    if (start === -1) continue;
-    const rest = src.slice(start + 1);
-    const next = rest.search(/\n(exports\.\w+\s*=|  \w+\s*=\s*asynchandeler|const auditBooking\s*=)/);
-    return { file, body: src.slice(start, next === -1 ? undefined : start + 1 + next) };
-  }
-  return null;
-};
-
+// Lives in tests/helpers/handlerScan.js so a unit test can build a row without running this script
+const { handlerBody, scan } = require("../helpers/handlerScan");
 const uniq = (a) => [...new Set(a)].sort();
-const scan = (body = "") => ({
-  bumps: uniq([...body.matchAll(/bumpNsVersion\(\s*"([^"]+)"/g)].map((m) => m[1]).concat(/bumpNsVersion\(\s*NS\w*\s*\)/.test(body) ? ["<module NS>"] : [])),
-  reads: /buildCacheKey|getCache\(/.test(body),
-  jobs: uniq([...body.matchAll(/(\w+Queue)\.(add|addBulk)\(\s*"?([\w-]*)"?/g)].map((m) => `${m[1]}${m[3] ? `:${m[3]}` : ""}`)),
-  audit: /logAudit\(|auditBooking\(/.test(body),
-  models: uniq([...body.matchAll(/\b([A-Z]\w*|\w+Model)\.(find\w*|create|update\w*|delete\w*|aggregate|bulkWrite|countDocuments|exists|insertMany)\(/g)].map((m) => m[1]).filter((n) => !["Promise", "Object", "Array", "JSON", "Math", "Number", "String", "Date"].includes(n))),
-  transaction: /withTransaction|startTransaction/.test(body),
-});
 
 // ------------------------------------------------------------------ models
 const loadModels = () => {
@@ -102,7 +78,7 @@ const loadModels = () => {
 const routes = routeInventory();
 const rows = routes.map((r) => {
   const handler = r.chain[r.chain.length - 1];
-  const found = handlerBody(handler);
+  const found = handlerBody(handler, r.file);
   return { ...r, handler, controller: found?.file, effects: scan(found?.body) };
 });
 

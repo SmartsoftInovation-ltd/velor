@@ -10,7 +10,7 @@ const { eventually } = require("../helpers/wait");
 const { runForTenant } = require("../../src/tenancy/context");
 const socketModule = require("../../src/socket/socket");
 const {
-  CHANNEL,
+  channel,
   EVENTS,
   shipmentUpdatedPayload,
   integrationStatusPayload,
@@ -76,6 +76,50 @@ describe("courierEvents", () => {
     expect(emit).toHaveBeenCalledWith(tenantA, "courier:shipment-updated", FIVE);
   });
 
+  it("scopes the channel by environment; a publish on the old bare channel is not received", async () => {
+    expect(channel()).toBe("bull-test:courier-events");
+    await start();
+    const raw = new IORedis(process.env.REDIS_URL);
+    await raw.publish("courier-events", JSON.stringify({ tenantId: tenantA, event: EVENTS.SHIPMENT_UPDATED, payload: FIVE }));
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+    await raw.publish(channel(), JSON.stringify({ tenantId: tenantA, event: EVENTS.SHIPMENT_UPDATED, payload: FIVE }));
+    await raw.quit();
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
+  });
+
+  it("publish() sends on the call-time channel, so a changed NODE_ENV moves it (F18)", async () => {
+    const redis = { publish: jest.fn().mockResolvedValue(1) };
+    await publish(tenantA, EVENTS.SHIPMENT_UPDATED, FIVE, { redis });
+    expect(redis.publish.mock.calls[0][0]).toBe("bull-test:courier-events");
+    const saved = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      await publish(tenantA, EVENTS.SHIPMENT_UPDATED, FIVE, { redis });
+    } finally {
+      process.env.NODE_ENV = saved;
+    }
+    expect(redis.publish.mock.calls[1][0]).toBe("bull-production:courier-events");
+  });
+
+  it("an integration-status event carries exactly its six fields, with alerts rebuilt", async () => {
+    await start();
+    const health = {
+      authStatus: "failed", pausedUntil: "2026-01-01T00:00:00.000Z", pauseReason: "auth", providerSuspended: "down",
+      alerts: [{ code: "NO_SUCCESS_2H", at: "2026-01-01T00:00:00.000Z", secret: "x" }], apiKey: "k", lastError: { message: "m" },
+    };
+    await publish(tenantA, EVENTS.INTEGRATION_STATUS, integrationStatusPayload("steadfast", health));
+    await eventually(() => expect(emit).toHaveBeenCalledTimes(1));
+    expect(emit).toHaveBeenCalledWith(tenantA, "courier:integration-status", {
+      provider: "steadfast",
+      authStatus: "failed",
+      pausedUntil: "2026-01-01T00:00:00.000Z",
+      pauseReason: "auth",
+      providerSuspended: "down",
+      alerts: [{ code: "NO_SUCCESS_2H", at: "2026-01-01T00:00:00.000Z" }],
+    });
+  });
+
   it("keeps tenants apart", async () => {
     await start();
     await publish(tenantA, EVENTS.SHIPMENT_UPDATED, { ...FIVE, shipmentId: "a" });
@@ -95,7 +139,7 @@ describe("courierEvents", () => {
     spy.on("message", (_c, m) => {
       if (!isForeign(m)) seen.push(m);
     });
-    await spy.subscribe(CHANNEL);
+    await spy.subscribe(channel());
     expect(await publish(null, EVENTS.SHIPMENT_UPDATED, FIVE)).toBe(false);
     expect(await publish(tenantA, "courier:unknown", {})).toBe(false);
     await settle();
@@ -108,10 +152,10 @@ describe("courierEvents", () => {
   it("ignores malformed messages and keeps working", async () => {
     await start();
     const raw = new IORedis(process.env.REDIS_URL);
-    await raw.publish(CHANNEL, "not json");
-    await raw.publish(CHANNEL, JSON.stringify({ event: EVENTS.SHIPMENT_UPDATED, payload: {} }));
-    await raw.publish(CHANNEL, JSON.stringify({ tenantId: 5, event: EVENTS.SHIPMENT_UPDATED, payload: {} }));
-    await raw.publish(CHANNEL, JSON.stringify({ tenantId: tenantA, event: "courier:other", payload: {} }));
+    await raw.publish(channel(), "not json");
+    await raw.publish(channel(), JSON.stringify({ event: EVENTS.SHIPMENT_UPDATED, payload: {} }));
+    await raw.publish(channel(), JSON.stringify({ tenantId: 5, event: EVENTS.SHIPMENT_UPDATED, payload: {} }));
+    await raw.publish(channel(), JSON.stringify({ tenantId: tenantA, event: "courier:other", payload: {} }));
     await raw.quit();
     await settle();
     expect(emit).not.toHaveBeenCalled();
@@ -175,7 +219,9 @@ describe("courierEvents", () => {
   it("takes the order id from a plain id and builds an integration payload from no health", () => {
     const payload = shipmentUpdatedPayload({ _id: "s9", order: "o9", status: "booked" });
     expect(payload.orderId).toBe("o9");
-    expect(integrationStatusPayload("steadfast")).toMatchObject({ provider: "steadfast", authStatus: undefined });
+    expect(integrationStatusPayload("steadfast")).toEqual({
+      provider: "steadfast", authStatus: undefined, pausedUntil: undefined, pauseReason: undefined, providerSuspended: undefined, alerts: [],
+    });
   });
 
   it("publishShipmentUpdated uses the ambient store, else the shipment's own", async () => {
@@ -201,7 +247,7 @@ describe("courierEvents", () => {
     await publish(tenantA, EVENTS.BATCH_PROGRESS, { batchId: "b1", status: "running", counts: { ...COUNTS, secret: 1 } });
     const raw = new IORedis(process.env.REDIS_URL);
     await raw.publish(
-      CHANNEL,
+      channel(),
       JSON.stringify({ tenantId: tenantA, event: EVENTS.BATCH_PROGRESS, payload: { batchId: "b2", status: "running", counts: { ...COUNTS, secret: 1, booked: "7" } } }),
     );
     await raw.quit();

@@ -129,6 +129,14 @@ describe("balance", () => {
     await expect(payout.balance()).rejects.toMatchObject({ statusCode: 502, code: "COURIER_UNAVAILABLE" });
   });
 
+  it("a null balance from the provider keeps the 502 and is not cached (F17)", async () => {
+    const spy = jest.spyOn(cache, "set");
+    provider.getBalance.mockResolvedValue({ balance: null });
+    await expect(payout.balance()).rejects.toMatchObject({ statusCode: 502, code: "COURIER_UNAVAILABLE" });
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it("rejects a non-numeric balance and answers even when the cache write fails", async () => {
     provider.getBalance.mockResolvedValue({ balance: "n/a" });
     await expect(payout.balance()).rejects.toMatchObject({ statusCode: 502 });

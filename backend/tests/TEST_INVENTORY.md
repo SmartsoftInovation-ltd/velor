@@ -144,7 +144,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
-| POST | `/api/v1/courier-return/create-courier-return` | staff | courier-return:add | — | courierReturnController.createCourierReturn (curierReturn.controller.js) | models: orderModel, productModel, variantModel |
+| POST | `/api/v1/courier-return/create-courier-return` | staff | courier-return:add | refuseCourierV2 | courierReturnController.createCourierReturn (curierReturn.controller.js) | models: orderModel, productModel, variantModel |
 | GET | `/api/v1/courier-return/get-all-courier-returns` | staff | courier-return:view | — | courierReturnController.getAllCourierReturns (curierReturn.controller.js) | — |
 
 ## api/createTransaction.api.js
@@ -270,11 +270,11 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
-| GET | `/api/v1/flash-sale` | staff | flash-sale:view | — | controller.list (contactMessage.controller.js) | models: ContactMessage |
-| POST | `/api/v1/flash-sale` | staff | flash-sale:add | validateBody(flashSaleSchema) | controller.create (contactMessage.controller.js) | models: ContactMessage |
+| GET | `/api/v1/flash-sale` | staff | flash-sale:view | — | controller.list (flashSale.controller.js) | models: FlashSale |
+| POST | `/api/v1/flash-sale` | staff | flash-sale:add | validateBody(flashSaleSchema) | controller.create (flashSale.controller.js) | models: FlashSale |
 | GET | `/api/v1/flash-sale/:id` | staff | flash-sale:view | — | controller.get (flashSale.controller.js) | — |
 | PUT | `/api/v1/flash-sale/:id` | staff | flash-sale:edit | validateBody(flashSaleSchema) | controller.update (flashSale.controller.js) | — |
-| DELETE | `/api/v1/flash-sale/:id` | staff | flash-sale:delete | — | controller.remove (contactMessage.controller.js) | — |
+| DELETE | `/api/v1/flash-sale/:id` | staff | flash-sale:delete | — | controller.remove (flashSale.controller.js) | — |
 
 ## api/fundhandover.api.js
 
@@ -305,7 +305,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | POST | `/api/v1/invoice/cash-ledger-report` | staff | cash-ledger:view | — | invoiceController.getCashLedgerReport (invoice.controller.js) | models: createTransactionModel |
 | POST | `/api/v1/invoice/courier-sendinfo` | staff | order-status-report:view | — | invoiceController.getCourierSendInformation (invoice.controller.js) | — |
 | POST | `/api/v1/invoice/followup-report` | staff | order-status-report:view | — | invoiceController.getOrdersByDateAndFollowUp (invoice.controller.js) | — |
-| GET | `/api/v1/invoice/getallaccounts` | staff | add-account:view | — | invoiceController.getAllAccounts (account.controller.js) | cache; models: Account |
+| GET | `/api/v1/invoice/getallaccounts` | staff | add-account:view | — | invoiceController.getAllAccounts (invoice.controller.js) | models: AccountModel |
 | POST | `/api/v1/invoice/getFundHandoverReport` | staff | fund-handover:view | — | invoiceController.getFundHandoverReport (invoice.controller.js) | models: fundhandoverModel |
 | POST | `/api/v1/invoice/invoicewise-report` | staff | order-invoice:view | — | invoiceController.getInvoiceReport (invoice.controller.js) | models: orderModel |
 | POST | `/api/v1/invoice/netwiseprofit-report` | staff | transaction-report:view | — | invoiceController.getInvoiceNetWiseProfit (invoice.controller.js) | models: createTransactionModel, invoiceModel |
@@ -327,10 +327,10 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
-| GET | `/api/v1/limited-offer` | staff | limited-offer:view | — | controller.list (contactMessage.controller.js) | models: ContactMessage |
+| GET | `/api/v1/limited-offer` | staff | limited-offer:view | — | controller.list (limitedOffer.controller.js) | — |
 | POST | `/api/v1/limited-offer` | staff | limited-offer:add | validateBody(addLimitedOfferSchema) | controller.add (limitedOffer.controller.js) | bump: <module NS>; models: LimitedOffer, Product, Variant |
-| PATCH | `/api/v1/limited-offer/:id` | staff | limited-offer:edit | validateBody(updateLimitedOfferSchema) | controller.update (flashSale.controller.js) | — |
-| DELETE | `/api/v1/limited-offer/:id` | staff | limited-offer:delete | — | controller.remove (contactMessage.controller.js) | — |
+| PATCH | `/api/v1/limited-offer/:id` | staff | limited-offer:edit | validateBody(updateLimitedOfferSchema) | controller.update (limitedOffer.controller.js) | bump: <module NS>; models: LimitedOffer |
+| DELETE | `/api/v1/limited-offer/:id` | staff | limited-offer:delete | — | controller.remove (limitedOffer.controller.js) | bump: <module NS>; models: LimitedOffer |
 
 ## api/merchant.api.js
 
@@ -356,8 +356,8 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
-| GET | `/api/v1/newsletter-subscribers` | staff | site-information:view | — | newsletterController.list (contactMessage.controller.js) | models: ContactMessage |
-| DELETE | `/api/v1/newsletter-subscribers/:id` | staff | site-information:delete | — | newsletterController.remove (contactMessage.controller.js) | — |
+| GET | `/api/v1/newsletter-subscribers` | staff | site-information:view | — | newsletterController.list (newsletter.controller.js) | models: NewsletterSubscriber |
+| DELETE | `/api/v1/newsletter-subscribers/:id` | staff | site-information:delete | — | newsletterController.remove (newsletter.controller.js) | models: NewsletterSubscriber |
 
 ## api/order.api.js
 
@@ -374,9 +374,9 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | GET | `/api/v1/order/getorderbyid` | staff | order:view | — | orderController.searchOrder (order.controller.js) | models: Order |
 | GET | `/api/v1/order/getordercountandamount` | staff | order:view | — | orderController.getOrderCountAndAmount (order.controller.js) | models: Order |
 | GET | `/api/v1/order/getorderstatus` | staff | order:view | — | orderController.getOrderStatusCount (order.controller.js) | models: Order |
-| GET | `/api/v1/order/incomplete-orders` | staff | incomplete-order:view | — | incompleteOrderController.list (contactMessage.controller.js) | models: ContactMessage |
-| DELETE | `/api/v1/order/incomplete-orders/:id` | staff | incomplete-order:delete | — | incompleteOrderController.remove (contactMessage.controller.js) | — |
-| PATCH | `/api/v1/order/incomplete-orders/:id` | staff | incomplete-order:edit | — | incompleteOrderController.update (flashSale.controller.js) | — |
+| GET | `/api/v1/order/incomplete-orders` | staff | incomplete-order:view | — | incompleteOrderController.list (incompleteOrder.controller.js) | models: IncompleteOrder |
+| DELETE | `/api/v1/order/incomplete-orders/:id` | staff | incomplete-order:delete | — | incompleteOrderController.remove (incompleteOrder.controller.js) | models: Cart |
+| PATCH | `/api/v1/order/incomplete-orders/:id` | staff | incomplete-order:edit | — | incompleteOrderController.update (incompleteOrder.controller.js) | models: IncompleteOrder |
 | GET | `/api/v1/order/incomplete-orders/:id` | staff | incomplete-order:view | — | incompleteOrderController.getOne (incompleteOrder.controller.js) | — |
 | POST | `/api/v1/order/incomplete-orders/:id/convert` | staff | incomplete-order:edit | — | incompleteOrderController.convert (incompleteOrder.controller.js) | — |
 | DELETE | `/api/v1/order/order-delete/:id` | staff | order:delete | — | orderController.deleteOrder (order.controller.js) | audit; models: Coupon, Invoice, Order, Shipment |
@@ -385,7 +385,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | POST | `/api/v1/order/pos/quote` | staff | order:add | — | posOrderController.quotePosOrder (posOrder.controller.js) | models: DeliveryCharge |
 | GET | `/api/v1/order/single-order/:id` | staff | order:view | — | orderController.getSingleOrder (order.controller.js) | models: Invoice, Order |
 | GET | `/api/v1/order/track-order/:invoiceid` | staff | order:view | — | orderController.trackOrder (order.controller.js) | models: Order |
-| GET | `/api/v1/order/web-notifications` | staff | order:view | — | webOrderNotification.list (contactMessage.controller.js) | models: ContactMessage |
+| GET | `/api/v1/order/web-notifications` | staff | order:view | — | webOrderNotification.list (webOrderNotification.controller.js) | models: Order |
 | PATCH | `/api/v1/order/web-notifications/:id/seen` | staff | order:view | — | webOrderNotification.markSeen (webOrderNotification.controller.js) | models: Order |
 | PATCH | `/api/v1/order/web-notifications/seen-all` | staff | order:view | — | webOrderNotification.markAllSeen (webOrderNotification.controller.js) | models: Order |
 
@@ -422,7 +422,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
 | POST | `/api/v1/permission/addpermission` | staff | platform-managed (403) | — | platformManaged | — |
-| GET | `/api/v1/permission/allpermissions` | staff | — | — | Permission.getAllPermissions (adduserpermission.controller.js) | models: Permission |
+| GET | `/api/v1/permission/allpermissions` | staff | — | — | Permission.getAllPermissions (permission.controller.js) | models: Permission |
 | DELETE | `/api/v1/permission/delete-permission/:slug` | staff | platform-managed (403) | — | platformManaged | — |
 | PUT | `/api/v1/permission/permission-active/:slug` | staff | platform-managed (403) | — | platformManaged | — |
 | PUT | `/api/v1/permission/permission-deactive/:slug` | staff | platform-managed (403) | — | platformManaged | — |
@@ -495,7 +495,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | POST | `/api/v1/report/employee-list` | staff | employee-list-report:view | reportLimiter | reportController.getEmployeeListReport (report.controller.js) | cache; models: Employee |
 | POST | `/api/v1/report/employee-payment` | staff | employee-payment-report:view | reportLimiter | reportController.getEmployeePaymentReport (report.controller.js) | cache; models: EmployeeAdvancePayment |
 | GET | `/api/v1/report/employee-payment/employees` | staff | employee-payment-report:view | reportLimiter | reportController.getEmployeePaymentEmployees (report.controller.js) | cache; models: Employee |
-| POST | `/api/v1/report/fund-handover` | staff | fund-handover:view | reportLimiter | reportController.getFundHandoverReport (invoice.controller.js) | models: fundhandoverModel |
+| POST | `/api/v1/report/fund-handover` | staff | fund-handover:view | reportLimiter | reportController.getFundHandoverReport (report.controller.js) | models: FundHandoverDescription |
 | POST | `/api/v1/report/invoice-profit` | staff | invoice-profit-report:view | reportLimiter | reportController.getInvoiceProfitReport (report.controller.js) | cache; models: Sales |
 | GET | `/api/v1/report/ledger-items` | staff | product-ledger-report:view | reportLimiter | reportController.getLedgerItems (report.controller.js) | cache; models: Product, Variant |
 | POST | `/api/v1/report/low-stock` | staff | low-stock-report:view | reportLimiter | reportController.getLowStockReport (report.controller.js) | cache; models: Product |
@@ -533,7 +533,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | POST | `/api/v1/report/top-sales-product` | staff | top-sales-product-report:view | reportLimiter | reportController.getTopSalesProductReport (report.controller.js) | cache; models: Order, Sales |
 | POST | `/api/v1/report/top-salesman` | staff | top-salesman-report:view | reportLimiter | reportController.getTopSalesmanReport (report.controller.js) | cache; models: Sales |
 | POST | `/api/v1/report/top-user` | staff | top-user-report:view | reportLimiter | reportController.getTopUserReport (report.controller.js) | cache; models: Sales |
-| POST | `/api/v1/report/transaction-report` | staff | transaction-report:view | reportLimiter | reportController.getTransactionReport (invoice.controller.js) | models: createTransactionModel |
+| POST | `/api/v1/report/transaction-report` | staff | transaction-report:view | reportLimiter | reportController.getTransactionReport (report.controller.js) | models: CrateTransaction |
 | GET | `/api/v1/report/transaction-report/options` | staff | transaction-report:view | reportLimiter | reportController.getTransactionReportOptions (report.controller.js) | models: Account, TransactionCategory |
 | POST | `/api/v1/report/transaction-summary` | staff | transaction-summary:view | reportLimiter | reportController.getTransactionSummaryReport (report.controller.js) | models: CrateTransaction |
 | POST | `/api/v1/report/upcoming-delivery-order` | staff | upcoming-delivery-order-report:view | reportLimiter | reportController.getUpcomingDeliveryOrderReport (report.controller.js) | cache; models: Sales |
@@ -577,9 +577,9 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
-| GET | `/api/v1/shipments` | staff | courier-delivery:view | validate(listQuerySchema, "query"), requireCourierV2 | shipmentController.list (contactMessage.controller.js) | models: ContactMessage |
+| GET | `/api/v1/shipments` | staff | courier-delivery:view | validate(listQuerySchema, "query"), requireCourierV2 | shipmentController.list (shipment.controller.js) | — |
 | POST | `/api/v1/shipments` | staff | courier-delivery:add | validate(bookOneSchema), requireCourierV2 | shipmentController.book (shipment.controller.js) | audit |
-| GET | `/api/v1/shipments/:id` | staff | courier-delivery:view | validate(idParamSchema, "params"), requireCourierV2 | shipmentController.getOne (incompleteOrder.controller.js) | — |
+| GET | `/api/v1/shipments/:id` | staff | courier-delivery:view | validate(idParamSchema, "params"), requireCourierV2 | shipmentController.getOne (shipment.controller.js) | models: Order |
 | POST | `/api/v1/shipments/:id/cancel-request` | staff | courier-delivery:edit | validate(idParamSchema, "params"), validate(cancelRequestSchema), requireCourierV2 | shipmentController.cancelRequest (shipment.controller.js) | audit |
 | POST | `/api/v1/shipments/:id/check` | staff | courier-delivery:edit | validate(idParamSchema, "params"), requireCourierV2 | shipmentController.check (shipment.controller.js) | — |
 | GET | `/api/v1/shipments/:id/events` | staff | courier-delivery:view | validate(idParamSchema, "params"), requireCourierV2 | shipmentController.listEvents (shipment.controller.js) | — |
@@ -597,7 +597,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | GET | `/api/v1/shipments/overview` | staff | courier-delivery:view | requireCourierV2, validate(overviewQuerySchema, "query") | shipmentController.overview (shipment.controller.js) | — |
 | POST | `/api/v1/shipments/preview` | staff | courier-delivery:add | validate(previewSchema), requireCourierV2 | shipmentController.preview (shipment.controller.js) | — |
 | GET | `/api/v1/shipments/ready` | staff | courier-delivery:view | validate(readyQuerySchema, "query"), requireCourierV2 | shipmentController.listReady (shipment.controller.js) | — |
-| GET | `/api/v1/shipments/returns` | staff | courier-return:view | validate(returnsQuerySchema, "query"), requireCourierV2 | shipmentController.returns (shipment.controller.js) | — |
+| GET | `/api/v1/shipments/returns` | staff | courier-return:view | validate(returnsQuerySchema, "query"), requireCourierV2 | shipmentController.returns (shipment.controller.js) | models: Order |
 
 ## api/shop.api.js
 
@@ -605,7 +605,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 |---|---|---|---|---|---|---|
 | POST | `/api/v1/shop/auth/forgot-password` | public | — | passwordResetLimiter | shopController.forgotPassword (shop.controller.js) | — |
 | POST | `/api/v1/shop/auth/login` | public | — | loginLimiter | shopController.login (shop.controller.js) | models: User |
-| POST | `/api/v1/shop/auth/refresh` | public | — | — | shopController.refresh (shipment.controller.js) | — |
+| POST | `/api/v1/shop/auth/refresh` | public | — | — | shopController.refresh (shop.controller.js) | models: User |
 | POST | `/api/v1/shop/auth/register` | public | — | registerLimiter | shopController.register (shop.controller.js) | models: User |
 | POST | `/api/v1/shop/auth/reset-password` | public | — | shopResetSubmitLimiter | shopController.resetPassword (shop.controller.js) | — |
 | POST | `/api/v1/shop/auth/verify-reset-code` | public | — | shopResetSubmitLimiter | shopController.verifyResetCode (shop.controller.js) | — |
@@ -622,21 +622,21 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | POST | `/api/v1/shop/me/password` | shopper | — | loginLimiter, shopperGuard | shopController.changePassword (shop.controller.js) | models: User |
 | POST | `/api/v1/shop/me/photo` | shopper | — | shopperGuard, singleFileUpload("image") | shopController.updatePhoto (shop.controller.js) | jobs: imageQueue:update-user-image; models: User |
 | DELETE | `/api/v1/shop/me/photo` | shopper | — | shopperGuard | shopController.removePhoto (shop.controller.js) | jobs: imageQueue:delete-cloudinary-image; models: User |
-| POST | `/api/v1/shop/order` | guestOrAuth | — | guestOrAuth | shopOrderController.createOrder (order.controller.js) | audit; models: Invoice, Order, Product, Variant, cartModel |
+| POST | `/api/v1/shop/order` | guestOrAuth | — | guestOrAuth | shopOrderController.createOrder (shopOrder.controller.js) | models: Cart, IncompleteOrder, Product, Variant |
 | POST | `/api/v1/shop/order/incomplete` | guestOrAuth | — | guestOrAuth, incompleteLimiter | shopOrderController.saveIncomplete (shopOrder.controller.js) | models: DeliveryCharge, IncompleteOrder |
 | GET | `/api/v1/shop/orders` | shopper | — | shopperGuard | shopController.myOrders (shop.controller.js) | models: Order |
 | GET | `/api/v1/shop/orders/:id` | shopper | — | shopperGuard | shopController.myOrder (shop.controller.js) | models: Order |
 | GET | `/api/v1/shop/outlets` | public | — | — | shopController.outlets (shop.controller.js) | models: OutletInformation |
 | GET | `/api/v1/shop/products` | public | — | — | shopCatalogController.products (shopCatalog.controller.js) | cache; models: SizeChart |
 | GET | `/api/v1/shop/products/:slug` | public | — | — | shopCatalogController.product (shopCatalog.controller.js) | cache |
-| GET | `/api/v1/shop/products/:slug/reviews` | public | — | — | shopReviewController.list (contactMessage.controller.js) | models: ContactMessage |
-| POST | `/api/v1/shop/products/:slug/reviews` | shopper | — | shopperGuard | shopReviewController.create (contactMessage.controller.js) | models: ContactMessage |
+| GET | `/api/v1/shop/products/:slug/reviews` | public | — | — | shopReviewController.list (shopReview.controller.js) | models: Review |
+| POST | `/api/v1/shop/products/:slug/reviews` | shopper | — | shopperGuard | shopReviewController.create (shopReview.controller.js) | models: Review |
 | GET | `/api/v1/shop/promo-banner` | public | — | — | shopController.promoBanner (shop.controller.js) | cache; models: DiscountBanner |
 | GET | `/api/v1/shop/return-policy` | public | — | — | returnPolicyController.shopReturnPolicy (returnPolicy.controller.js) | cache; models: ReturnPolicy |
 | GET | `/api/v1/shop/store` | public | — | — | shopController.store (shop.controller.js) | models: SiteInformation |
 | POST | `/api/v1/shop/subscribe` | public | — | subscribeLimiter | newsletterController.subscribe (newsletter.controller.js) | models: NewsletterSubscriber |
 | POST | `/api/v1/shop/track` | public | — | trackOrderLimiter | shopTrackController.track (shopTrack.controller.js) | models: Order, Product |
-| GET | `/api/v1/shop/track/:invoiceId` | public | — | — | shopOrderController.trackOrder (order.controller.js) | models: Order |
+| GET | `/api/v1/shop/track/:invoiceId` | public | — | — | shopOrderController.trackOrder (shopOrder.controller.js) | models: Order |
 
 ## api/siteinformation.api.js
 
@@ -763,21 +763,21 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | PUT | `/api/v1/auth/activate-user/:id` | staff | create-user:edit | — | authController.activateUser (user.controller.js) | — |
 | POST | `/api/v1/auth/add-user` | staff | create-user:add | singleFileUpload("image") | authController.addUser (user.controller.js) | bump: <module NS>; jobs: imageQueue:create-user-image; models: User |
 | PUT | `/api/v1/auth/add-user-permission` | staff | create-user:edit | — | authController.addPermissionToUser (user.controller.js) | models: Permission, User |
-| POST | `/api/v1/auth/change-password` | staff | — | changePasswordLimiter | authController.changePassword (shop.controller.js) | models: User |
+| POST | `/api/v1/auth/change-password` | staff | — | changePasswordLimiter | authController.changePassword (user.controller.js) | models: User |
 | PUT | `/api/v1/auth/deactivate-user/:id` | staff | create-user:edit | — | authController.deactivateUser (user.controller.js) | — |
 | DELETE | `/api/v1/auth/delete-user/:id` | staff | create-user:delete | — | authController.deleteUser (user.controller.js) | bump: <module NS>; jobs: imageQueue:delete-cloudinary-image; models: User |
-| POST | `/api/v1/auth/forgot-password` | public | — | passwordResetLimiter, workspaceTenant | authController.forgotPassword (shop.controller.js) | — |
+| POST | `/api/v1/auth/forgot-password` | public | — | passwordResetLimiter, workspaceTenant | authController.forgotPassword (user.controller.js) | — |
 | GET | `/api/v1/auth/get-user-added-by-admin` | staff | create-user:view | — | authController.getUserAddedByAdmin (user.controller.js) | cache; models: User |
 | GET | `/api/v1/auth/getallusers` | staff | create-user:view | — | authController.getAllUser (user.controller.js) | models: User |
 | GET | `/api/v1/auth/getme` | staff | — | — | authController.getMe (user.controller.js) | models: User |
 | GET | `/api/v1/auth/getuserbyemailorphone` | staff | create-user:view | — | authController.getUserbyEmailOrPhone (user.controller.js) | models: User |
 | GET | `/api/v1/auth/isSuperAdmin` | staff | — | — | authController.isSuperAdmin (user.controller.js) | models: User |
-| POST | `/api/v1/auth/login` | public | — | loginLimiter, workspaceTenant | authController.login (shop.controller.js) | models: User |
+| POST | `/api/v1/auth/login` | public | — | loginLimiter, workspaceTenant | authController.login (user.controller.js) | audit; models: User |
 | POST | `/api/v1/auth/logout` | public | — | — | authController.logout (user.controller.js) | models: User |
 | POST | `/api/v1/auth/refresh-token` | public | — | — | authController.refreshToken (user.controller.js) | models: User |
 | POST | `/api/v1/auth/registeruser` | public | — | registerLimiter, workspaceTenant | authController.registerUser (user.controller.js) | models: User |
 | PUT | `/api/v1/auth/remove-user-permission/:id` | staff | create-user:edit | — | authController.removePermissionFromUser (user.controller.js) | models: Permission, User |
-| POST | `/api/v1/auth/reset-password` | public | — | resetSubmitLimiter, workspaceTenant | authController.resetPassword (shop.controller.js) | — |
+| POST | `/api/v1/auth/reset-password` | public | — | resetSubmitLimiter, workspaceTenant | authController.resetPassword (user.controller.js) | — |
 | POST | `/api/v1/auth/send-email-verification` | public | — | passwordResetLimiter, workspaceTenant | authController.sendEmailVerification (user.controller.js) | models: User |
 | PUT | `/api/v1/auth/user-update/:id` | staff | create-user:edit | singleFileUpload("image") | authController.updateUser (user.controller.js) | bump: <module NS>; jobs: imageQueue:update-user-image; audit; models: User |
 | POST | `/api/v1/auth/verify-email` | public | — | resetSubmitLimiter, workspaceTenant | authController.verifyEmail (user.controller.js) | models: User |
@@ -798,11 +798,11 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | POST | `/api/v1/addvariantimage/:slug` | staff | variant:edit | multipleFileUploadWithFields([{ name: "image", maxCount: 10 }]) | variantController.addVariantImage (variant.controller.js) | bump: <module NS>, product; jobs: imageQueue:jobs |
 | DELETE | `/api/v1/deletevariantimage/:slug` | staff | variant:edit | — | variantController.deleteVariantImage (variant.controller.js) | bump: <module NS>, product; jobs: imageQueue:jobs |
 | GET | `/api/v1/search-variant` | staff | variant:view | — | variantController.searchVariants (variant.controller.js) | cache |
-| GET | `/api/v1/variant` | staff | variant:view | — | variantController.getAllVariants (stockAdjust.controller.js) | models: Product, Variant |
+| GET | `/api/v1/variant` | staff | variant:view | — | variantController.getAllVariants (variant.controller.js) | cache |
 | POST | `/api/v1/variant` | staff | variant:add | anyFileUpload() | variantController.createVariant (variant.controller.js) | bump: <module NS>, product; jobs: imageQueue:jobs |
 | DELETE | `/api/v1/variant/:slug` | staff | variant:delete | — | variantController.deleteVariant (variant.controller.js) | bump: <module NS>, product; jobs: imageQueue:publicIds |
 | PUT | `/api/v1/variant/:slug` | staff | variant:edit | anyFileUpload() | variantController.updateVariant (variant.controller.js) | bump: <module NS>, product; jobs: imageQueue:jobs |
-| GET | `/api/v1/variant/:slug` | staff | variant:view | — | variantController.getSingleVariant (stockAdjust.controller.js) | models: Product |
+| GET | `/api/v1/variant/:slug` | staff | variant:view | — | variantController.getSingleVariant (variant.controller.js) | cache |
 | POST | `/api/v1/variant/active` | staff | variant:edit | — | variantController.activateVariant (variant.controller.js) | bump: <module NS>, product |
 | POST | `/api/v1/variant/deactive` | staff | variant:edit | — | variantController.deactivateVariant (variant.controller.js) | bump: <module NS>, product |
 
@@ -973,7 +973,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 ### CourierPayout — `courierpayouts` (tenant-scoped)
 
-- Fields: `provider` String (required, enum: steadfast); `paymentId` String (required); `amount` Number; `charges` Number; `total` Number; `dueBills` Number; `paidBills` Number; `method` String; `statusLabel` String; `providerCreatedAt` Date; `readyAt` Date; `paidAt` Date; `parcels` Array; `matchedShipments` Number; `raw` Mixed; `syncedAt` Date; `createdAt` Date (immutable); `updatedAt` Date; `tenantId` ObjectId (required, immutable)
+- Fields: `provider` String (required, enum: steadfast); `paymentId` String (required); `amount` Number; `charges` Number; `total` Number; `dueBills` Number; `paidBills` Number; `method` String; `statusLabel` String; `providerCreatedAt` Date; `readyAt` Date; `paidAt` Date; `parcels` Array; `detailStatus` String; `matchedShipments` Number; `raw` Mixed; `syncedAt` Date; `createdAt` Date (immutable); `updatedAt` Date; `tenantId` ObjectId (required, immutable)
 - Indexes: {"tenantId":1}; {"tenantId":1,"provider":1,"paymentId":1} unique; {"tenantId":1,"providerCreatedAt":-1}
 - Hooks: post init; post save; pre aggregate scopeAggregate; pre bulkWrite scopeBulkWrite; pre countDocuments scopeQueryHook; pre deleteMany scopeQueryHook; pre deleteOne scopeQueryHook; pre deleteOne shardingPluginPreRemove; pre distinct scopeQueryHook; pre estimatedDocumentCount refuseEstimate; pre find scopeQueryHook; pre findOne scopeQueryHook; pre findOneAndDelete scopeQueryHook; pre findOneAndReplace _setTimestampsOnUpdate; pre findOneAndReplace scopeReplace; pre findOneAndUpdate _setTimestampsOnUpdate; pre findOneAndUpdate scopeQueryHook; pre insertMany scopeInsertMany; pre replaceOne _setTimestampsOnUpdate; pre replaceOne scopeReplace; pre save saveSubdocsPreSave; pre save shardingPluginPreSave; pre save stampDocument; pre save timestampsPreSave; pre save trackTransactionPreSave; pre update _setTimestampsOnUpdate; pre updateMany _setTimestampsOnUpdate; pre updateMany scopeQueryHook; pre updateOne _setTimestampsOnUpdate; pre updateOne scopeQueryHook; pre validate stampDocument
 
@@ -1204,7 +1204,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 ### Shipment — `shipments` (tenant-scoped)
 
-- Fields: `order` ObjectId (required); `provider` String (required, enum: steadfast); `invoice` String (required); `attempt` Number (required, min 1); `status` String (required, enum: booking/booked/unknown_booking/failed/in_transit/on_hold/awaiting_approval/delivered/partially_delivered/cancelled/exception); `active` Boolean (required); `providerStatus` String; `consignmentId` String; `trackingCode` String; `trackingLink` String; `recipient` Embedded (required); `codAmount` Number (required, min 0); `codOverride` Embedded; `note` String; `itemDescription` String; `totalLot` Number; `deliveryType` String (required, enum: home/hub); `deliveryCharge` Number; `codCollected` Number; `payout` Embedded; `cancelRequest` Embedded; `providerCancelRequest` Embedded; `returnRequest` Embedded; `returnProgress` Embedded; `serviceAlert` Embedded; `returnReceivedAt` Date; `batch` ObjectId; `source` String (required, enum: dashboard/bulk/legacy); `error` Embedded; `bookedAt` Date; `reconcile` Embedded; `sync` Embedded; `createdBy` ObjectId; `createdAt` Date (immutable); `updatedAt` Date; `tenantId` ObjectId (required, immutable)
+- Fields: `order` ObjectId (required); `provider` String (required, enum: steadfast); `invoice` String (required); `attempt` Number (required, min 1); `status` String (required, enum: booking/booked/unknown_booking/failed/in_transit/on_hold/awaiting_approval/delivered/partially_delivered/cancelled/exception); `active` Boolean (required); `providerStatus` String; `consignmentId` String; `trackingCode` String; `trackingLink` String; `recipient` Embedded (required); `codAmount` Number (required, min 0); `codOverride` Embedded; `note` String; `itemDescription` String; `totalLot` Number; `deliveryType` String (required, enum: home/hub); `deliveryCharge` Number; `codCollected` Number; `payout` Embedded; `cancelRequest` Embedded; `providerCancelRequest` Embedded; `returnRequest` Embedded; `returnProgress` Embedded; `serviceAlert` Embedded; `returnReceivedAt` Date; `batch` ObjectId; `source` String (required, enum: dashboard/bulk/legacy); `importedFinal` Boolean; `error` Embedded; `bookedAt` Date; `reconcile` Embedded; `sync` Embedded; `createdBy` ObjectId; `createdAt` Date (immutable); `updatedAt` Date; `tenantId` ObjectId (required, immutable)
 - Indexes: {"tenantId":1}; {"tenantId":1,"order":1} unique; {"tenantId":1,"provider":1,"invoice":1} unique; {"tenantId":1,"provider":1,"consignmentId":1} unique; {"tenantId":1,"trackingCode":1}; {"tenantId":1,"status":1,"createdAt":-1}; {"tenantId":1,"sync.nextPollAt":1}; {"tenantId":1,"status":1,"sync.nextPollAt":1}; {"reconcile.nextAt":1,"tenantId":1}; {"tenantId":1,"batch":1}; {"tenantId":1,"providerCancelRequest.verifyStatus":1}; {"tenantId":1,"createdAt":-1}; {"tenantId":1,"bookedAt":-1}; {"tenantId":1,"sync.finalAt":-1}; {"tenantId":1,"_id":-1}
 - Hooks: post init; post save; pre aggregate scopeAggregate; pre bulkWrite scopeBulkWrite; pre countDocuments scopeQueryHook; pre deleteMany scopeQueryHook; pre deleteOne scopeQueryHook; pre deleteOne shardingPluginPreRemove; pre distinct scopeQueryHook; pre estimatedDocumentCount refuseEstimate; pre find scopeQueryHook; pre findOne scopeQueryHook; pre findOneAndDelete scopeQueryHook; pre findOneAndReplace _setTimestampsOnUpdate; pre findOneAndReplace scopeReplace; pre findOneAndUpdate _setTimestampsOnUpdate; pre findOneAndUpdate scopeQueryHook; pre insertMany scopeInsertMany; pre replaceOne _setTimestampsOnUpdate; pre replaceOne scopeReplace; pre save saveSubdocsPreSave; pre save shardingPluginPreSave; pre save stampDocument; pre save timestampsPreSave; pre save trackTransactionPreSave; pre update _setTimestampsOnUpdate; pre updateMany _setTimestampsOnUpdate; pre updateMany scopeQueryHook; pre updateOne _setTimestampsOnUpdate; pre updateOne scopeQueryHook; pre validate stampDocument
 

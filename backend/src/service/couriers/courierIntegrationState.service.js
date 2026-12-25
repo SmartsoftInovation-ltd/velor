@@ -196,20 +196,34 @@ function toHealth(state, { providerSuspended = null, now = new Date() } = {}) {
   };
 }
 
+// The last health pushed per store and provider, kept in this process. A store failing with 401
+// again and again, or a lock-out re-recorded, would otherwise push the same health every time.
+// Per process on purpose: a restart or a second replica sends one repeat, never a missed change.
+const lastPublished = new Map();
+
+const healthSignature = (h) =>
+  JSON.stringify([h.authStatus, h.pauseReason, h.pausedUntil, h.providerSuspended, (h.alerts ?? []).map((a) => a.code)]);
+
 /**
  * Pushes the store's health to its dashboards (courier:integration-status) after a write
- * that changed authStatus, pausedUntil or pauseReason. Best effort: a Redis or read problem
+ * that changed authStatus, pausedUntil or pauseReason. Sent only when the health differs from
+ * the last one pushed for this store, unless force is set. Best effort: a Redis or read problem
  * is logged with fixed text and never changes the caller's result.
  */
-async function publishHealth(provider) {
+async function publishHealth(provider, { force = false } = {}) {
   try {
     const suspension = await createPauseStore().getProviderSuspension(provider);
     const health = toHealth(await getState(provider), { providerSuspended: suspension?.message ?? null });
-    await courierEvents.publish(
+    const key = `${getTenantId()}:${provider}`;
+    const signature = healthSignature(health);
+    if (!force && lastPublished.get(key) === signature) return;
+    const sent = await courierEvents.publish(
       getTenantId(),
       courierEvents.EVENTS.INTEGRATION_STATUS,
       courierEvents.integrationStatusPayload(provider, health),
     );
+    // A publish that did not reach Redis is not remembered, so the next change tries again
+    if (sent !== false) lastPublished.set(key, signature);
   } catch {
     console.warn("[Courier:events] publish failed");
   }

@@ -26,6 +26,8 @@ const service = require("../../src/settings/settings.service");
 const { cache } = require("../../src/config/redis.config");
 const sslcommerz = require("../../src/integrations/sslcommerz");
 const { reconcilePayments } = require("../../src/jobs/reconcilePayments.job");
+// The job takes a cron lock; these tests run it back to back, so each run wins its lock
+const ALWAYS_FIRST = { set: async () => "OK" };
 
 /**
  * Online payment is where a forged request costs the shop money or stock. The
@@ -300,18 +302,18 @@ describe("online payment (SSLCommerz)", () => {
       sslcommerz.querySession.mockResolvedValue({ APIConnect: "DONE", status: "VALID", val_id: "VAL1", tran_id: order.invoiceId });
       sslcommerz.validatePayment.mockResolvedValue(paid(order.invoiceId));
 
-      await reconcilePayments(new Date(Date.now() + HOUR));
+      await reconcilePayments(new Date(Date.now() + HOUR), { redis: ALWAYS_FIRST });
       expect((await orderOf(order.invoiceId)).paymentStatus).toBe("success");
     });
 
     it("leaves a recent order alone, and gives up one the gateway never answers for", async () => {
       const { order } = await placeOnline();
 
-      await reconcilePayments(new Date(Date.now() + HOUR));
+      await reconcilePayments(new Date(Date.now() + HOUR), { redis: ALWAYS_FIRST });
       expect((await orderOf(order.invoiceId)).paymentStatus).toBe("Pending");
       expect(await stock()).toBe(8);
 
-      await reconcilePayments(new Date(Date.now() + 25 * HOUR));
+      await reconcilePayments(new Date(Date.now() + 25 * HOUR), { redis: ALWAYS_FIRST });
       expect(await orderOf(order.invoiceId)).toMatchObject({ paymentStatus: "cancelled", orderStatus: "Cancelled" });
       expect(await stock()).toBe(10);
     });

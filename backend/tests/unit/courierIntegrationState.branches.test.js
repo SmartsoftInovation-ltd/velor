@@ -1,7 +1,9 @@
 // Branch coverage for courierIntegrationState.service: write failures are warnings, a duplicate-key
 // race on an alert is fine, and the success write's "visible change" rule. The model is stubbed.
 jest.mock("../../src/models/courierIntegrationState.model", () => ({ findOne: jest.fn(), updateOne: jest.fn(), findOneAndUpdate: jest.fn() }));
-jest.mock("../../src/tenancy/context", () => ({ getTenantId: () => "t1" }));
+// A new store per push: publishHealth skips a health equal to the one it last sent for the same store
+let mockTenant = 0;
+jest.mock("../../src/tenancy/context", () => ({ getTenantId: () => `t${mockTenant}` }));
 jest.mock("../../src/service/couriers/courierPauseStore", () => ({ createPauseStore: () => ({ getProviderSuspension: jest.fn().mockResolvedValue(null) }) }));
 jest.mock("../../src/service/couriers/courierEvents", () => ({ publish: jest.fn().mockResolvedValue(), EVENTS: { INTEGRATION_STATUS: "x" }, integrationStatusPayload: jest.fn(() => ({})) }));
 
@@ -77,6 +79,7 @@ describe("setAlert and clearAlert", () => {
 
 describe("recordSuccess pushes only a visible change", () => {
   const push = async (state) => {
+    mockTenant += 1;
     courierEvents.publish.mockClear();
     State.findOne.mockReturnValue(lean(state));
     await svc.recordSuccess("steadfast", { now: NOW });

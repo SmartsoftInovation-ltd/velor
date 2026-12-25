@@ -16,9 +16,24 @@ const { getState, accountEventHandler } = require("../service/couriers/courierIn
 const LOCK_KEY = "p:courier:cron:provider-probe";
 const LOCK_SECONDS = 540;
 
-// Outcomes: "ineligible" (no call was made, so it costs no budget), "skip" (asked, no answer),
+// Only an answer that points at the store's account (bad keys, restricted, locked out) spends the
+// probe budget: that store will not be asked again. A timeout or a 5xx says nothing about the
+// store and costs nothing, so the next store gets its turn; MAX_ATTEMPTS still bounds the run.
+const BUDGET_CODES = new Set([
+  "COURIER_AUTH_FAILED",
+  "COURIER_RESTRICTED",
+  "COURIER_ACCOUNT_RESTRICTED",
+  "COURIER_LOCKED_OUT",
+  "COURIER_RATE_LIMITED",
+]);
+const MAX_ATTEMPTS = 10;
+
+// Outcomes: "ineligible" (no call was made, so it costs no budget), "unanswered" (asked, a
+// non-account failure: no budget), "skip" (asked, an account failure: costs budget),
 // "cleared" or "still_suspended". Any throw is caught here so one bad store never ends the
 // run: the same stores come back in the same order next run, so a throw would recur forever.
+const failureOutcome = (envelope) => (BUDGET_CODES.has(envelope?.error?.code) ? "skip" : "unanswered");
+
 async function probeTenant(tenantId, { pauseStore, clientFactory }) {
   let called = false;
   try {
@@ -36,8 +51,10 @@ async function probeTenant(tenantId, { pauseStore, clientFactory }) {
         onAccountEvent: accountEventHandler("steadfast"),
       });
       called = true;
-      if (!(await client.ping()).ok) return "skip";
-      if (!(await client.getBalance()).ok) return "skip";
+      const ping = await client.ping();
+      if (!ping.ok) return failureOutcome(ping);
+      const balance = await client.getBalance();
+      if (!balance.ok) return failureOutcome(balance);
       await pauseStore.clearProviderSuspension("steadfast");
       return "cleared";
     });
@@ -46,7 +63,8 @@ async function probeTenant(tenantId, { pauseStore, clientFactory }) {
     // A courier refusal (401, 429, ...) is an ordinary answer; anything else is worth a line.
     // Fixed text only: the error could echo a key.
     if (!(err && typeof err.code === "string")) console.warn("[Courier:probe] tenant failed");
-    return called ? "skip" : "ineligible";
+    if (!called) return "ineligible";
+    return BUDGET_CODES.has(err && err.code) ? "skip" : "unanswered";
   }
 }
 
@@ -70,10 +88,13 @@ async function probeProviderSuspension({
         // Walk every enabled store, but stop after maxTenants real calls: stores that cannot be
         // asked (failed keys, no keys) are skipped for free, so they can never starve the rest.
         let probes = 0;
+        let attempts = 0;
         for (const { tenantId } of tenants) {
-          if (probes >= maxTenants) break;
+          if (probes >= maxTenants || attempts >= MAX_ATTEMPTS) break;
           const outcome = await probeTenant(tenantId, { pauseStore, clientFactory });
           if (outcome === "ineligible") continue;
+          attempts += 1;
+          if (outcome === "unanswered") continue;
           probes += 1;
           if (outcome === "cleared" || outcome === "still_suspended") {
             result = outcome;
