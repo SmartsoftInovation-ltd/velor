@@ -104,8 +104,10 @@ describe("delivery_status", () => {
     await run(body({ delivery_charge: 60, cod_amount: 500, updated_at: "2026-06-01 15:30:00", tracking_message: "Delivered ok" }));
     const [filter, update] = Shipment.findOneAndUpdate.mock.calls[0];
     expect(update.$set).toMatchObject({ deliveryCharge: 60, codCollected: 500 });
-    expect(update.$max).toBeDefined();
-    expect(filter.$or).toHaveLength(2);
+    // Steadfast's "2026-06-01 15:30:00" is Dhaka time (UTC+6)
+    const sent = new Date("2026-06-01T09:30:00.000Z");
+    expect(update.$max).toEqual({ "sync.providerUpdatedAt": sent });
+    expect(filter).toEqual({ _id: "s1", $or: [{ "sync.providerUpdatedAt": null }, { "sync.providerUpdatedAt": { $lt: sent } }] });
     expect(ShipmentEvent.create.mock.calls[0][0].text).toContain("Delivered ok");
     expect(queue.enqueueSync).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ reason: "webhook", delayMs: 50000 }));
   });

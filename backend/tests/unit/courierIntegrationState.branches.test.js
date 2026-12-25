@@ -23,7 +23,16 @@ afterEach(() => jest.restoreAllMocks());
 
 describe("recordWebhook", () => {
   it("works with its defaults, and a failed write is only a fixed warning", async () => {
+    const before = Date.now();
     await svc.recordWebhook("steadfast");
+    // Unsigned by default: only lastWebhookAt is written, stamped with the real clock
+    expect(State.updateOne).toHaveBeenCalledTimes(1);
+    const [filter, update, opts] = State.updateOne.mock.calls[0];
+    expect(filter).toEqual({ provider: "steadfast" });
+    expect(opts).toEqual({ upsert: true });
+    expect(Object.keys(update.$set)).toEqual(["lastWebhookAt"]);
+    expect(update.$set.lastWebhookAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(update.$set.lastWebhookAt.getTime()).toBeLessThanOrEqual(Date.now());
     State.findOne.mockReturnValue({ lean: () => Promise.reject(new Error("db")) });
     await expect(svc.recordWebhook("steadfast", { signed: true, now: NOW })).resolves.toBeUndefined();
     expect(console.warn).toHaveBeenCalledWith("[Courier:state] write failed");
@@ -90,8 +99,26 @@ describe("recordSuccess pushes only a visible change", () => {
 
   it("is debounced inside half a minute, and a failed write only warns", async () => {
     expect(await push({ authStatus: "ok", lastSuccessAt: new Date(NOW.getTime() - 1000) })).toBe(0);
-    expect(State.findOneAndUpdate.mock.calls.length + State.updateOne.mock.calls.length).toBeGreaterThanOrEqual(0);
+    // Debounced: read once, nothing written
+    expect(State.findOne).toHaveBeenCalledTimes(1);
+    expect(State.updateOne).not.toHaveBeenCalled();
+    expect(State.findOneAndUpdate).not.toHaveBeenCalled();
     State.findOne.mockReturnValue({ lean: () => Promise.reject(new Error("db")) });
     await expect(svc.recordSuccess("steadfast")).resolves.toBeUndefined();
+    expect(State.updateOne).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith("[Courier:state] write failed");
+  });
+
+  it("writes the full success set, and pulls NO_SUCCESS_2H in the same write", async () => {
+    State.findOne.mockReturnValue(lean({ authStatus: "failed", lastSuccessAt: null, pauseReason: "auth", alerts: [{ code: "NO_SUCCESS_2H" }] }));
+    await svc.recordSuccess("steadfast", { now: NOW });
+    expect(State.updateOne).toHaveBeenCalledWith(
+      { provider: "steadfast" },
+      {
+        $set: { authStatus: "ok", lastSuccessAt: NOW, consecutiveFailures: 0, lastError: null, pausedUntil: null, pauseReason: null },
+        $pull: { alerts: { code: "NO_SUCCESS_2H" } },
+      },
+      { upsert: true },
+    );
   });
 });
