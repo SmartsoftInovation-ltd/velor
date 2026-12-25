@@ -36,6 +36,42 @@ const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900";
 const headCell = "px-5 py-3 text-start text-theme-xs font-medium uppercase text-gray-500 dark:text-gray-400";
 
+// Packers pick by SKU: a single-variant item carries the product's SKU, any other the variant's
+const itemSku = (item: any): string =>
+  (item?.orderType === "singlevariant" ? item?.product?.sku : item?.variant?.sku) || "—";
+
+const OrderItems = ({ items }: { items: any[] | undefined }) =>
+  items?.length ? (
+    <ul className="space-y-2">
+      {items.map((item: any, i: number) => {
+        const images: string[] = [...(item?.product?.image ?? []), ...(item?.variant?.image ? [item.variant.image] : [])];
+        const lineTotal = Number(item.totalPrice ?? (Number(item.quantity) || 0) * (Number(item.retailPrice) || 0));
+        return (
+          <li key={item._id ?? i} className="flex items-start gap-2">
+            {images.length > 0 && (
+              <span className="flex shrink-0 gap-1">
+                {images.map((src, idx) => (
+                  <img key={idx} src={src} alt="" className="size-10 rounded object-cover" />
+                ))}
+              </span>
+            )}
+            <span>
+              <span className="font-medium">
+                {item?.product?.name || ""} {item?.variant?.variantName || ""}
+              </span>
+              <span className="block text-xs text-gray-600 dark:text-gray-400">SKU: {itemSku(item)}</span>
+              <span className="block text-xs text-gray-500">
+                {[item?.color, item?.size].filter(Boolean).join(" · ") || "—"} · {item.quantity} × {takaRounded(Number(item.retailPrice) || 0)} = {takaRounded(lineTotal || 0)}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  ) : (
+    <p className="italic text-gray-500">No items found.</p>
+  );
+
 // Pending web orders, sent to Pathao one at a time. Pathao is the only courier
 // here: Steadfast is booked from Courier → Ready to ship.
 export default function PathaoBookingTable() {
@@ -44,7 +80,7 @@ export default function PathaoBookingTable() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [sendingId, setSendingId] = useState<string | null>(null);
-  const [merchantId, setMerchantId] = useState("");
+  const [notConfigured, setNotConfigured] = useState(false);
   const isMobile = useIsMobile();
 
   const fetchOrders = async () => {
@@ -59,21 +95,24 @@ export default function PathaoBookingTable() {
   useEffect(() => {
     fetchOrders();
     const socket = initSocket();
-    //@ts-ignore
-    socket.on("connect", () => {
-      toast.success("Connected to server");
-    });
-    socket.on("orderPlaced", (data: any) => {
-      toast.success(data.message || "New order received!");
-      setOrders((prev) => [data.order, ...prev]);
-    });
-    return () => {
-      socket.off("orderPlaced");
+    // Named handlers, removed by reference: a bare off("orderPlaced") would also drop the
+    // header notifications' and the order list's listeners on the shared socket.
+    // Most emitters send { invoiceId, finalAmount } without the order, and only CourierPending
+    // orders belong here, so the list is reloaded rather than the payload prepended.
+    const onOrderPlaced = (data: any) => {
+      toast.success(data?.message || "New order received!");
+      fetchOrders();
     };
-  }, []);
-
-  useEffect(() => {
-    setMerchantId(localStorage.getItem(scopedStorageKey("merchantId_pathao")) || "");
+    // A reconnect may have missed orders: reload then too (no toast)
+    const onConnect = () => {
+      fetchOrders();
+    };
+    socket.on("orderPlaced", onOrderPlaced);
+    socket.on("connect", onConnect);
+    return () => {
+      socket.off("orderPlaced", onOrderPlaced);
+      socket.off("connect", onConnect);
+    };
   }, []);
 
   const handleDelete = async () => {
@@ -93,15 +132,23 @@ export default function PathaoBookingTable() {
 
   const handleSend = async (orderId: string) => {
     if (!orderId) return toast.error("Invalid order ID!");
-    if (!merchantId) return toast.error("Merchant ID is missing!");
     if (sendingId) return;
     setSendingId(orderId);
+    // The server books with the store's Pathao settings. A merchant id an old dashboard saved
+    // in this browser is still sent for older servers; a missing one never blocks the send.
+    const merchantId = localStorage.getItem(scopedStorageKey("merchantId_pathao"));
     try {
-      const { data } = await axiosSecure.post("/courier/pathao-create-order", { merchantId, orderId });
+      const { data } = await axiosSecure.post("/courier/pathao-create-order", merchantId ? { merchantId, orderId } : { orderId });
+      setNotConfigured(false);
       toast.success(data.message || "Order sent to courier successfully!");
       fetchOrders();
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to send order to courier!");
+      if (error?.response?.data?.code === "COURIER_NOT_CONFIGURED") {
+        setNotConfigured(true);
+        toast.error("Pathao is not set up — open Courier Settings");
+      } else {
+        toast.error(error.response?.data?.message || "Failed to send order to courier!");
+      }
     } finally {
       setSendingId(null);
     }
@@ -118,7 +165,7 @@ export default function PathaoBookingTable() {
     <Button
       className={`${className} ${focusRing}`}
       onClick={() => handleSend(order._id.toString())}
-      disabled={sendingId === order._id.toString()}
+      disabled={sendingId !== null}
       size="sm"
       aria-label={`Send ${order.invoiceId} to Pathao`}
       title="Send to Pathao"
@@ -140,7 +187,7 @@ export default function PathaoBookingTable() {
 
   return (
     <div>
-      <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] md:items-end">
+      <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-2 md:items-end">
         <div>
           <label htmlFor="pathao-order-search" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
             Find an order
@@ -152,26 +199,13 @@ export default function PathaoBookingTable() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <div>
-          <label htmlFor="pathao-merchant-id" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-            Merchant ID
-          </label>
-          <input
-            id="pathao-merchant-id"
-            type="text"
-            value={merchantId}
-            readOnly
-            aria-describedby={merchantId ? undefined : "pathao-merchant-hint"}
-            className="w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2.5 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-          />
-        </div>
-        {!merchantId && (
-          <p id="pathao-merchant-hint" className="text-sm text-gray-600 dark:text-gray-400 md:col-span-2">
-            No Pathao merchant ID is saved in this browser, so orders cannot be sent yet. Check{" "}
-            <Link to="/courier/settings" className={`font-medium text-accent-600 underline underline-offset-2 dark:text-accent-400 ${focusRing} rounded`}>
+        {notConfigured && (
+          <p role="alert" className="rounded-md bg-warning-50 px-3 py-2 text-sm text-warning-700 dark:bg-warning-500/15 dark:text-warning-400 md:col-span-2">
+            Pathao is not set up for this store. Open{" "}
+            <Link to="/courier/settings" className={`font-medium underline underline-offset-2 ${focusRing} rounded`}>
               Courier Settings
-            </Link>
-            .
+            </Link>{" "}
+            to add it.
           </p>
         )}
       </div>
@@ -196,7 +230,9 @@ export default function PathaoBookingTable() {
               <MobileCardRow label="Customer Type">
                 <Badge color={order.guestId ? "orange" : "info"}>{order.guestId ? "Guest" : "User"}</Badge>
               </MobileCardRow>
-              <MobileCardRow label="Items">{order.items?.length ?? 0}</MobileCardRow>
+              <div className="mb-2">
+                <OrderItems items={order.items} />
+              </div>
               <MobileCardRow label="Total">{takaRounded(Number(order.totalAmount) || 0)}</MobileCardRow>
               <MobileCardRow label="Discount">-{takaRounded(order.discountAmount || 0)}</MobileCardRow>
               <MobileCardRow label="Delivery">+{takaRounded(order.deliveryCharge?.deliveryCharge || 0)}</MobileCardRow>
@@ -242,31 +278,7 @@ export default function PathaoBookingTable() {
                       <Badge color={order.guestId ? "orange" : "info"}>{order.guestId ? "Guest" : "User"}</Badge>
                     </TableCell>
                     <TableCell className="px-5 py-3 text-theme-sm">
-                      {order.items?.length ? (
-                        <ul className="space-y-2">
-                          {order.items.map((item: any, i: number) => (
-                            <li key={item._id ?? i} className="flex items-center gap-2">
-                              {(item?.variant?.image || item?.product?.image?.[0]) && (
-                                <img
-                                  src={item?.variant?.image || item.product.image[0]}
-                                  alt=""
-                                  className="size-10 rounded object-cover"
-                                />
-                              )}
-                              <span>
-                                <span className="font-medium">
-                                  {item?.product?.name || ""} {item?.variant?.variantName || ""}
-                                </span>
-                                <span className="block text-xs text-gray-500">
-                                  {[item?.color, item?.size].filter(Boolean).join(" · ") || "—"} · {item.quantity} × {takaRounded(Number(item.retailPrice) || 0)}
-                                </span>
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="italic text-gray-500">No items found.</p>
-                      )}
+                      <OrderItems items={order.items} />
                     </TableCell>
                     <TableCell className="px-5 py-3 text-theme-sm">
                       <dl className="space-y-0.5">

@@ -969,7 +969,7 @@ error code on an edge case).
   created at Steadfast.
 - **Effect:** the API answers 500, the tracking code is never stored, and a
   retry books a second consignment for the same order.
-- **Tests:** `tests/integration/courier.test.js` "[BUG-073]" (Steadfast mocked with nock).
+- **Tests:** `tests/integration/shipments.test.js "[BUG-073]"` ("3. records the tracking code after a successful booking through POST /shipments [BUG-073]"; Steadfast mocked with nock).
 - **Fix (new path):** `POST /shipments` books through ShipmentService; the order save no longer writes `orderStatus`, and `tests/integration/shipments.test.js` "[BUG-073]" passes. The legacy `test.failing` in `courier.test.js` stays until the legacy route is proxied.
 - **Fix (courierV2 stores, Sprint 3):** for a store with `courierV2` on, the legacy `POST /courier/steadfast-create-order` and `/courier/steadfast-bulk-create-orders` are proxied to ShipmentService (`src/middleware/courierLegacyProxy.middleware.js`), so no dashboard path of a courierV2 store can write `orderStatus "COURIER_*"`; `tests/integration/courier.test.js` "Steadfast booking through ShipmentService (courierV2 stores)" "[BUG-073]" passes. Stores without the flag, and every store while `COURIER_LEGACY_PROXY=false` (the rollback switch), still reach `SteadFastCourier`; the legacy `test.failing` "[BUG-073]" stays expected-failing for them.
 - **Fixed:** the legacy SteadFastCourier class and the /courier/steadfast-* routes are removed (Sprint 6 legacy removal); every Steadfast booking goes through ShipmentService (POST /shipments), which never writes orderStatus. tests/integration/shipments.test.js "[BUG-073]" passes; the legacy test.failing is removed with the route.

@@ -308,6 +308,16 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
       expect(add).toHaveBeenCalledTimes(5);
     }, 90000);
 
+    it("I3b. (final review, removal branch) a courierV2-off store's 404s count toward the same per-IP limit", async () => {
+      process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "5";
+      await settings.updateSection(tenant._id, "steadfast", { courierV2: false });
+      const statuses = [];
+      for (let i = 0; i < 8; i += 1) statuses.push((await signed(delivery, { idempotencyKey: `off-${i}` })).status);
+      expect(statuses.slice(0, 5).every((s) => s === 404)).toBe(true);
+      expect(statuses.slice(5).every((s) => s === 429)).toBe(true);
+      expect(add).not.toHaveBeenCalled();
+    });
+
     it("I3. (final review) unknown keys from one IP hit a per-IP limit: 404s up to it, then 429 without a tenant lookup; signed deliveries are not counted", async () => {
       process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "10";
       // Valid stores' deliveries do not use up the IP's budget
