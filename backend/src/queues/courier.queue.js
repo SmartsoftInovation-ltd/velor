@@ -71,6 +71,17 @@ const BULK_CHUNK_BACKOFF = { type: "exponential", delay: 1000 };
 const bulkChunkJobId = (batchId, round, chunk) => `bulk-${batchId}-${round}-${chunk}`;
 
 /**
+ * Adds one chunk's job in the current tenant (H4, H6 and the batch sweeper share it, F15).
+ * Throws on a failed add.
+ */
+const enqueueBulkChunk = (batchId, round, chunk) =>
+  courierQueue.add("bulk-chunk", { batchId: String(batchId), chunk, round }, {
+    jobId: bulkChunkJobId(batchId, round, chunk),
+    attempts: BULK_CHUNK_ATTEMPTS,
+    backoff: BULK_CHUNK_BACKOFF,
+  });
+
+/**
  * Enqueues one bulk-chunk job per distinct chunk of the given round, in the batch's tenant.
  * Job data is ids only. Unlike scheduleReconcile this THROWS: H4 and H6 must answer 502 when
  * the batch could not be queued (Rulings).
@@ -78,15 +89,8 @@ const bulkChunkJobId = (batchId, round, chunk) => `bulk-${batchId}-${round}-${ch
 const enqueueBulkChunks = async (batch, round) => {
   const chunks = [...new Set(batch.items.filter((i) => (i.round ?? 0) === round).map((i) => i.chunk))]
     .sort((a, b) => a - b);
-  const batchId = String(batch._id);
   const run = async () => {
-    for (const chunk of chunks) {
-      await courierQueue.add("bulk-chunk", { batchId, chunk, round }, {
-        jobId: bulkChunkJobId(batchId, round, chunk),
-        attempts: BULK_CHUNK_ATTEMPTS,
-        backoff: BULK_CHUNK_BACKOFF,
-      });
-    }
+    for (const chunk of chunks) await enqueueBulkChunk(batch._id, round, chunk);
   };
   const tenantId = batch.tenantId || getTenantId();
   // A job without a tenant would fail in the worker (strict) or run unscoped: refuse it here
@@ -247,5 +251,6 @@ module.exports = {
   scheduleReconcile,
   BULK_CHUNK_ATTEMPTS,
   bulkChunkJobId,
+  enqueueBulkChunk,
   enqueueBulkChunks,
 };

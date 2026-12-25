@@ -460,6 +460,11 @@ const releaseOnThrow = async (shipmentId, lease, work) => {
     await work();
   } catch (err) {
     await releaseLease(shipmentId, lease);
+    // The shipment stays in "booking": a bulk item records which one it left (M7). Not
+    // enumerable, so it never rides along when an error is serialised.
+    if (err !== null && typeof err === "object") {
+      Object.defineProperty(err, "lockedShipmentId", { value: shipmentId, configurable: true });
+    }
     throw err;
   }
 };

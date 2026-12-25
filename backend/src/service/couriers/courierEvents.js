@@ -29,7 +29,11 @@ const isKnownEvent = (event) => Object.prototype.hasOwnProperty.call(PAYLOAD_FIE
 
 function countsOf(counts) {
   const out = {};
-  for (const key of COUNT_FIELDS) out[key] = Number(counts?.[key]) || 0;
+  for (const key of COUNT_FIELDS) {
+    // A counter is a tally: Infinity or a negative value (a drifted $inc) shows as 0
+    const n = Number(counts?.[key]);
+    out[key] = Number.isFinite(n) && n >= 0 ? n : 0;
+  }
   return out;
 }
 

@@ -217,6 +217,14 @@ describe("courierEvents", () => {
     expect(batchProgressPayload({ _id: "b9", status: "queued" }).counts).toEqual({ booked: 0, failed: 0, skipped: 0, pending: 0, checking: 0 });
   });
 
+  it("batchProgressPayload treats Infinity, negative and NaN counters as 0 (T1)", () => {
+    expect(
+      batchProgressPayload({ _id: "b9", status: "running", counts: { booked: Infinity, failed: -3, skipped: NaN, pending: 2, checking: "4" } }).counts,
+    ).toEqual({ booked: 0, failed: 0, skipped: 0, pending: 2, checking: 4 });
+    expect(batchProgressPayload({ _id: "b9", status: "running", counts: { booked: -Infinity, failed: "-1", pending: 0 } }).counts)
+      .toEqual({ booked: 0, failed: 0, skipped: 0, pending: 0, checking: 0 });
+  });
+
   it("publishBatchProgress uses the ambient store, else the batch's own, and never throws", async () => {
     await start();
     const lean = { _id: "b3", status: "running", counts: COUNTS, tenantId: tenantB };

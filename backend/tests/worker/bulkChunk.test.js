@@ -428,7 +428,7 @@ describe("bulk-chunk job (processBulkChunk)", () => {
       expect(after).toMatchObject({ status: "completed", counts: { pending: 0, booked: 2 } });
     });
 
-    it("a crash between the lock and pending -> sending: the re-run skips it, reconcile corrects it to booked", async () => {
+    it("a crash between the lock and pending -> sending: the re-run leaves it, reconcile corrects it to booked", async () => {
       const { orders, batch } = await ordersAndBatch(1);
       // What the chunk did before dying: the bulk lock, with no item record and no send
       const { shipment, lease } = await inT(async () => shipmentService.lockNew(
@@ -438,11 +438,12 @@ describe("bulk-chunk job (processBulkChunk)", () => {
       await inT(() => shipmentService.releaseLease(shipment._id, lease));
       const unmatched = noMatch();
 
-      expect(await run(batch)).toMatchObject({ result: "processed", skipped: 1 });
+      // The order's shipment carries this batch: the run that locked it settles it (M8)
+      expect(await run(batch)).toMatchObject({ result: "processed", skipped: 0 });
       expect(unmatched).toEqual([]);
       let after = await loadBatch(batch._id);
-      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "skipped", shipment: null });
-      expect(after).toMatchObject({ status: "completed", counts: { skipped: 1, booked: 0 } });
+      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "pending", shipment: null });
+      expect(after).toMatchObject({ status: "running", counts: { pending: 1, skipped: 0, booked: 0 } });
 
       nock(ORIGIN).get(statusPath(invoiceOf(0))).reply(...reply("status_by_invoice"));
       nock(ORIGIN).get(trackingsPath(invoiceOf(0))).reply(...reply("trackings"));
@@ -748,6 +749,187 @@ describe("bulk-chunk job (processBulkChunk)", () => {
       }
       expect(after.status).toBe("completed");
       await expectLeasesReleased();
+    });
+  });
+
+  describe("Sprint 6 Task 5: late bookings, the lease and stalled re-runs", () => {
+    // The chunk's bulk lock on one order, then its lease handed back, as a run that died leaves it
+    const lockedByBatch = async (order, batch) => {
+      const { shipment, lease } = await inT(async () => shipmentService.lockNew(
+        await shipmentService.prepareBooking(order._id),
+        { source: "bulk", batch: batch._id, leaseKind: "bulk" },
+      ));
+      await inT(() => shipmentService.releaseLease(shipment._id, lease));
+      return shipment;
+    };
+    const adopt = async (shipment, invoice) => {
+      nock(ORIGIN).get(statusPath(invoice)).reply(...reply("status_by_invoice"));
+      nock(ORIGIN).get(trackingsPath(invoice)).reply(...reply("trackings"));
+      return inT(() => processReconcileJob({ data: { shipmentId: String(shipment._id) } }));
+    };
+
+    it("5. an item failed by failChunkPending follows its shipment when reconcile books it later", async () => {
+      const { orders, batch } = await ordersAndBatch(1);
+      const shipment = await lockedByBatch(orders[0], batch);
+      await inT(() => bulk.failChunkPending(batch._id, { chunk: 0, round: 0 }));
+      let after = await loadBatch(batch._id);
+      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "failed", shipment: null });
+      expect(after).toMatchObject({ status: "completed_with_errors", counts: { failed: 1, booked: 0 } });
+      progress.mockClear();
+
+      expect(await adopt(shipment, invoiceOf(0))).toEqual({ result: "adopted" });
+      after = await loadBatch(batch._id);
+      expect(itemOf(after, orders[0]._id)).toMatchObject({
+        status: "booked", shipment: shipment._id, invoice: invoiceOf(0), code: null, message: null,
+      });
+      expect(counts(after)).toEqual({ booked: 1, failed: 0, skipped: 0, pending: 0, checking: 0 });
+      expect(after.status).toBe("completed");
+      expect(progress).toHaveBeenCalledTimes(1);
+      expect(courierEvents.batchProgressPayload(progress.mock.calls[0][0]).counts).toMatchObject({ booked: 1, failed: 0 });
+    });
+
+    it("6. a failed item that names a different shipment is not moved", async () => {
+      const { orders, batch } = await ordersAndBatch(1);
+      const shipment = await lockedByBatch(orders[0], batch);
+      const other = new mongoose.Types.ObjectId();
+      await inT(() => bulk.recordItem(batch._id, orders[0]._id, { from: "pending", to: "failed", shipment: other }));
+      progress.mockClear();
+
+      expect(await adopt(shipment, invoiceOf(0))).toEqual({ result: "adopted" });
+      const after = await loadBatch(batch._id);
+      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "failed", shipment: other });
+      expect(counts(after)).toEqual({ booked: 0, failed: 1, skipped: 0, pending: 0, checking: 0 });
+      expect(progress).not.toHaveBeenCalled();
+    });
+
+    it("7. M1: an unknown result is scheduled only after the chunk's leases are released", async () => {
+      const { orders, batch } = await ordersAndBatch(2);
+      nock(ORIGIN).post(BULK).reply(bulkReply((invoice) => (invoice === invoiceOf(0) ? bulkItem.success(invoice) : null)));
+      const release = jest.spyOn(shipmentService, "releaseLease");
+      const schedule = jest.spyOn(shipmentService, "scheduleSafely");
+
+      expect(await run(batch)).toMatchObject({ result: "processed", booked: 1, checking: 1 });
+      expect(schedule).toHaveBeenCalledTimes(1);
+      const [unknown] = await shipmentsOf(orders[1]._id);
+      expect(String(schedule.mock.calls[0][0]._id)).toBe(String(unknown._id));
+      const releasedAt = release.mock.calls
+        .map((c, i) => [String(c[0]), release.mock.invocationCallOrder[i]])
+        .filter(([id]) => id === String(unknown._id))
+        .map(([, order]) => order);
+      expect(releasedAt.length).toBeGreaterThan(0);
+      expect(Math.min(...releasedAt)).toBeLessThan(schedule.mock.invocationCallOrder[0]);
+      expect((await reconcileJobs()).map((j) => j.data.shipmentId)).toEqual([String(unknown._id)]);
+
+      // The first reconcile run finds the shipment free
+      const out = await adopt(unknown, invoiceOf(1));
+      expect(out).toEqual({ result: "adopted" });
+      expect(itemOf(await loadBatch(batch._id), orders[1]._id).status).toBe("booked");
+    });
+
+    it("7b. M1: a send that throws schedules every unknown shipment after the release too", async () => {
+      const { batch } = await ordersAndBatch(2);
+      jest.spyOn(getProvider("steadfast"), "bookMany").mockRejectedValueOnce(new Error("socket hang up"));
+      const release = jest.spyOn(shipmentService, "releaseLease");
+      const schedule = jest.spyOn(shipmentService, "scheduleSafely");
+
+      expect(await run(batch)).toMatchObject({ checking: 2 });
+      expect(schedule).toHaveBeenCalledTimes(2);
+      const lastRelease = Math.max(...release.mock.invocationCallOrder);
+      for (const order of schedule.mock.invocationCallOrder) expect(order).toBeGreaterThan(lastRelease);
+    });
+
+    it("8. M7: the event write after lockNew throws: the item fails with its shipment, which reconcile later books", async () => {
+      const { orders, batch } = await ordersAndBatch(1);
+      jest.spyOn(ShipmentEvent, "create").mockRejectedValueOnce(new Error("write failed 01712345678"));
+      const schedule = jest.spyOn(shipmentService, "scheduleSafely");
+      const unmatched = noMatch();
+
+      expect(await run(batch)).toMatchObject({ result: "processed", failed: 1 });
+      expect(unmatched).toEqual([]);
+      const [s] = await shipmentsOf(orders[0]._id);
+      expect(s).toMatchObject({ status: "booking", reconcile: { leaseUntil: null } });
+      let after = await loadBatch(batch._id);
+      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "failed", code: "COURIER_UNAVAILABLE", shipment: s._id });
+      expect(JSON.stringify(after.items)).not.toContain("01712345678");
+      // Reconcile is asked at once rather than waiting for the sweeper
+      expect(schedule.mock.calls.map((c) => String(c[0]._id))).toEqual([String(s._id)]);
+
+      expect(await adopt(s, invoiceOf(0))).toEqual({ result: "adopted" });
+      after = await loadBatch(batch._id);
+      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "booked", shipment: s._id, code: null });
+      expect(after).toMatchObject({ status: "completed", counts: { booked: 1, failed: 0 } });
+    });
+
+    it("8b. M7 on a retry item: the flipped shipment is named on the failed item", async () => {
+      const [order] = await inT(() => makeOrders(1));
+      nock(ORIGIN).post(CREATE).reply(...reply("create_order.400_errors"));
+      await expect(inT(() => shipmentService.bookOne(order._id))).rejects.toMatchObject({ code: "COURIER_VALIDATION_FAILED" });
+      nock.cleanAll();
+      const [failed] = await shipmentsOf(order._id);
+      const batch = await inT(() => makeBatch([order._id], { retryOf: { [order._id]: failed._id } }));
+      jest.spyOn(ShipmentEvent, "create").mockRejectedValueOnce(new Error("write failed"));
+
+      expect(await run(batch)).toMatchObject({ failed: 1 });
+      expect(itemOf(await loadBatch(batch._id), order._id)).toMatchObject({ status: "failed", shipment: failed._id });
+    });
+
+    it("9. M8: run B meets the order locked by this batch's run A and touches nothing", async () => {
+      const { orders, batch } = await ordersAndBatch(1);
+      // Run A has locked the order and not yet claimed the item
+      const { shipment, lease } = await inT(async () => shipmentService.lockNew(
+        await shipmentService.prepareBooking(orders[0]._id),
+        { source: "bulk", batch: batch._id, leaseKind: "bulk" },
+      ));
+      const unmatched = noMatch();
+
+      expect(await run(batch)).toEqual({ result: "processed", booked: 0, failed: 0, skipped: 0, checking: 0 });
+      expect(unmatched).toEqual([]);
+      let after = await loadBatch(batch._id);
+      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "pending", code: null });
+      expect(counts(after)).toEqual({ booked: 0, failed: 0, skipped: 0, pending: 1, checking: 0 });
+
+      // A's claim still wins, so A sends and settles it
+      expect(await inT(() => bulk.recordItem(batch._id, orders[0]._id, { from: "pending", to: "sending", shipment: shipment._id }))).toBe(true);
+      after = await loadBatch(batch._id);
+      expect(itemOf(after, orders[0]._id).status).toBe("sending");
+      expect((await load(shipment._id)).status).toBe("booking");
+      await inT(() => shipmentService.releaseLease(shipment._id, lease));
+    });
+
+    it("9b. M8: the same holds for a lost lock race and for a retry item this batch already flipped", async () => {
+      const orders = await inT(() => makeOrders(2));
+      nock(ORIGIN).post(CREATE).reply(...reply("create_order.400_errors"));
+      await expect(inT(() => shipmentService.bookOne(orders[1]._id))).rejects.toMatchObject({ code: "COURIER_VALIDATION_FAILED" });
+      nock.cleanAll();
+      const [failed] = await shipmentsOf(orders[1]._id);
+      const batch = await inT(() => makeBatch(orders.map((o) => o._id), { retryOf: { [orders[1]._id]: failed._id } }));
+      // Order 0: A's lock lands between B's check and B's own lock
+      const realLock = shipmentService.lockNew;
+      jest.spyOn(shipmentService, "lockNew").mockImplementationOnce(async (p, opts) => {
+        await realLock(p, opts);
+        return realLock(p, opts);
+      });
+      // Order 1: A already flipped the failed shipment for this batch
+      await inT(() => Shipment.updateOne({ _id: failed._id }, { $set: { status: "booking", active: true, batch: batch._id } }));
+      const unmatched = noMatch();
+
+      expect(await run(batch)).toEqual({ result: "processed", booked: 0, failed: 0, skipped: 0, checking: 0 });
+      expect(unmatched).toEqual([]);
+      const after = await loadBatch(batch._id);
+      for (const o of orders) expect(itemOf(after, o._id).status).toBe("pending");
+    });
+
+    it("a lost lock race with another batch's shipment is still SHIPMENT_EXISTS", async () => {
+      const [order] = await inT(() => makeOrders(1));
+      const other = await inT(() => makeBatch([order._id]));
+      const batch = await inT(() => makeBatch([order._id]));
+      const realLock = shipmentService.lockNew;
+      jest.spyOn(shipmentService, "lockNew").mockImplementationOnce(async (p, opts) => {
+        await realLock(p, { ...opts, batch: other._id });
+        return realLock(p, opts);
+      });
+      expect(await run(batch)).toMatchObject({ skipped: 1 });
+      expect(itemOf(await loadBatch(batch._id), order._id)).toMatchObject({ status: "skipped", code: "SHIPMENT_EXISTS" });
     });
   });
 

@@ -13,6 +13,7 @@ const { scheduleAuditLogPurge } = require("./src/jobs/purgeAuditLogs.job");
 const { schedulePaymentReconcile } = require("./src/jobs/reconcilePayments.job");
 const { scheduleProviderProbe } = require("./src/jobs/courierProviderProbe.job");
 const { scheduleReconcileSweep } = require("./src/jobs/courierReconcileSweep.job");
+const { scheduleBatchSweep } = require("./src/jobs/courierBatchSweep.job");
 const { schedulePollScheduler } = require("./src/jobs/courierPollScheduler.job");
 const { scheduleCourierNightly } = require("./src/jobs/courierNightly.job");
 const { scheduleCourierHealth } = require("./src/jobs/courierHealth.job");
@@ -36,6 +37,7 @@ dbConnect()
     schedulePaymentReconcile();
     scheduleProviderProbe();
     scheduleReconcileSweep();
+    scheduleBatchSweep();
     schedulePollScheduler();
     scheduleCourierNightly();
     scheduleCourierHealth();

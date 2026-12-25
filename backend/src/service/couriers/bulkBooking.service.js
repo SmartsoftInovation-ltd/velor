@@ -39,9 +39,12 @@ const isCoded = (err) => err instanceof customError && typeof err.code === "stri
  * Moves one order's item from `from` to `to`. Guarded by the item's current status, so a
  * re-run or a racing reconcile never moves an item twice. `from` may be a list (F3): each
  * value gets its own guarded update, in order, so the counter decremented is always the one
- * the item was really in. Returns false when no guard matched.
+ * the item was really in. `match` adds fields the item must also have. Returns false when no
+ * guard matched.
  */
-const recordItem = async (batchId, orderId, { from, to, shipment, invoice, code = null, message = null }) => {
+const recordItem = async (batchId, orderId, {
+  from, to, shipment, invoice, code = null, message = null, match = {},
+}) => {
   const set = {
     "items.$.status": to,
     "items.$.code": code ?? null,
@@ -57,7 +60,7 @@ const recordItem = async (batchId, orderId, { from, to, shipment, invoice, code 
       update.$inc = { [`counts.${COUNT_OF[status]}`]: -1, [`counts.${COUNT_OF[to]}`]: 1 };
     }
     const res = await CourierBatch.updateOne(
-      { _id: batchId, items: { $elemMatch: { order: orderId, status } } },
+      { _id: batchId, items: { $elemMatch: { ...match, order: orderId, status } } },
       update,
     );
     if (res.modifiedCount > 0) return true;
@@ -121,17 +124,26 @@ const itemStatusOf = (shipment) => {
   return "booked";
 };
 
+const SHIPMENT_EXISTS = { to: "skipped", code: "SHIPMENT_EXISTS", message: "This order already has a shipment." };
+
+// Another run of this same batch locked the order (a stalled job re-run racing the first, M8):
+// that run claims and settles the item, so this one records nothing for it.
+const heldByBatch = (shipment, batchId) =>
+  Boolean(shipment?.active) && shipment.batch != null && String(shipment.batch) === String(batchId);
+
 /**
- * Locks one item's order. Returns { locked: { item, shipment, lease, input } } or
- * { outcome: { to, code, message } } when the item ends here without a Shipment of its own.
+ * Locks one item's order. Returns { locked: { item, shipment, lease, input } },
+ * { outcome: { to, code, message, shipment? }, reconcile? } when the item ends here, or
+ * { held: true } when another run of this batch holds the order.
  */
 const lockItem = async (item, { batchId, actor, now }) => {
   const opts = { source: "bulk", batch: batchId, leaseKind: "bulk", actor, now };
   try {
     if (item.retryOf) {
       const failed = await Shipment.findById(item.retryOf).lean();
+      if (heldByBatch(failed, batchId) && String(failed.order) === String(item.order)) return { held: true };
       if (!failed || failed.status !== "failed" || String(failed.order) !== String(item.order)) {
-        return { outcome: { to: "skipped", code: "SHIPMENT_EXISTS", message: "This order already has a shipment." } };
+        return { outcome: SHIPMENT_EXISTS };
       }
       // The same document and the stored invoice (ADR-003), exactly as a staff retry
       const { p, input, mapped } = await shipmentService.prepareRetry(failed);
@@ -143,6 +155,7 @@ const lockItem = async (item, { batchId, actor, now }) => {
     }
 
     const p = await shipmentService.prepareBooking(item.order);
+    if (!p.eligible && heldByBatch(p.state?.activeShipment, batchId)) return { held: true };
     if (!p.eligible) return { outcome: { to: "skipped", code: p.reasons[0].code, message: p.reasons[0].message } };
     if (!p.mapped.ok) {
       return { outcome: { to: "failed", code: "COURIER_VALIDATION_FAILED", message: firstFieldMessage(p.mapped.fields) } };
@@ -154,7 +167,9 @@ const lockItem = async (item, { batchId, actor, now }) => {
       return { outcome: { to: "skipped", code: "NOT_FOUND", message: "Order not found" } };
     }
     if (err instanceof customError && err.statusCode === 409) {
-      return { outcome: { to: "skipped", code: "SHIPMENT_EXISTS", message: "This order already has a shipment." } };
+      // A lost lock race: the winner may be this batch's other run
+      const active = await Shipment.findOne({ order: item.order, active: true }, { active: 1, batch: 1 }).lean();
+      return heldByBatch(active, batchId) ? { held: true } : { outcome: SHIPMENT_EXISTS };
     }
     if (isCoded(err) && err.code === "SHIPMENT_NOT_ELIGIBLE") {
       const reason = err.data?.reasons?.[0];
@@ -163,7 +178,12 @@ const lockItem = async (item, { batchId, actor, now }) => {
     // Anything else is a bug for this one order: it must not stop the rest of the chunk, and
     // the item still ends with a result. Fixed text only.
     console.warn(`[Courier:bulk] item lock failed batch=${batchId} order=${item.order}`);
-    return { outcome: { to: "failed", code: "COURIER_UNAVAILABLE", message: "Could not prepare this booking. Try again." } };
+    const outcome = { to: "failed", code: "COURIER_UNAVAILABLE", message: "Could not prepare this booking. Try again." };
+    // The lock wrote its shipment before the failing write (M7): it stays in "booking", never
+    // sent. The item names it, so it follows the shipment once reconcile settles it.
+    const left = err?.lockedShipmentId;
+    if (!left) return { outcome };
+    return { outcome: { ...outcome, shipment: left }, reconcile: { _id: left } };
   }
 };
 
@@ -211,11 +231,16 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
   const actor = { id: (round > 0 ? batch.retriedBy : null) ?? batch.createdBy ?? null, name: null };
   const opts = { source: "bulk", actor, now };
   const locked = [];
+  // Shipments whose first reconcile is queued only once this run's leases are released (M1):
+  // a reconcile due while the chunk still held the lease would be skipped as leased
+  const toReconcile = [];
   try {
     for (const item of items) {
-      const { locked: l, outcome } = await lockItem(item, { batchId: batch._id, actor, now });
+      const { locked: l, outcome, reconcile, held } = await lockItem(item, { batchId: batch._id, actor, now });
+      if (held) continue;
+      if (reconcile) toReconcile.push(reconcile);
       if (outcome) {
-        await record(item, outcome.to, { code: outcome.code, message: outcome.message });
+        await record(item, outcome.to, { code: outcome.code, message: outcome.message, shipment: outcome.shipment });
         continue;
       }
       const claimed = await recordItem(batch._id, item.order, {
@@ -232,10 +257,11 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
       locked.push(l);
     }
 
-    if (locked.length > 0) await sendAndSettleChunk(locked, { ctx, provider, batchId: batch._id, opts, record });
+    if (locked.length > 0) await sendAndSettleChunk(locked, { ctx, provider, batchId: batch._id, opts, record, toReconcile });
   } finally {
     for (const l of locked) await shipmentService.releaseLease(l.shipment._id, l.lease);
   }
+  for (const s of toReconcile) await shipmentService.scheduleSafely(s);
 
   await finishAndPublish(batch._id, { now });
   return done("processed");
@@ -276,8 +302,9 @@ const abandonLocked = async (l, { batchId, opts }) => {
   }
 };
 
-// The chunk's one bulk request and the settle of every locked shipment in it.
-const sendAndSettleChunk = async (locked, { ctx, provider, batchId, opts, record }) => {
+// The chunk's one bulk request and the settle of every locked shipment in it. Shipments left
+// for reconcile go into toReconcile; the caller schedules them after releasing the leases.
+const sendAndSettleChunk = async (locked, { ctx, provider, batchId, opts, record, toReconcile }) => {
   const settledItem = (l, shipment, error) => {
     // The mark lost its conditional update and the shipment could not be read back: the item
     // still ends with a result, and an H6 retry of it meets the order's live shipment (409)
@@ -310,7 +337,7 @@ const sendAndSettleChunk = async (locked, { ctx, provider, batchId, opts, record
         } else {
           // The request may have left: Steadfast may have the parcels, so reconcile decides
           const s = await shipmentService.markUnknown(l.shipment, { code: "COURIER_UNAVAILABLE", message: "Booking result unknown" }, opts);
-          if (shipmentService.SETTLEABLE.includes(s?.status)) await shipmentService.scheduleSafely(s);
+          if (shipmentService.SETTLEABLE.includes(s?.status)) toReconcile.push(s);
           await settledItem(l, s);
         }
       } catch {
@@ -326,7 +353,7 @@ const sendAndSettleChunk = async (locked, { ctx, provider, batchId, opts, record
       const r = results[l.input.invoice] ?? NOT_REPORTED;
       const settled = await shipmentService.settleResult(l.shipment, r, opts);
       // A duplicate invoice lands here too, so reconcile adopts the parcel by invoice
-      if (settled.outcome === "unknown") await shipmentService.scheduleSafely(settled.shipment);
+      if (settled.outcome === "unknown") toReconcile.push(settled.shipment);
       await settledItem(l, settled.shipment, settled.error);
     } catch {
       // The shipment keeps its nextAt, so the sweeper hands it to reconcile, which records
@@ -338,7 +365,10 @@ const sendAndSettleChunk = async (locked, { ctx, provider, batchId, opts, record
 
 /**
  * Reconcile settled a bulk shipment later: move its item out of checking (or sending, when the
- * chunk could not settle it, or skipped, when a re-run skipped it) and tell the dashboards. Best effort, never throws.
+ * chunk could not settle it, or skipped, when a re-run skipped it) and tell the dashboards.
+ * A booked shipment also moves an item still pending (a run locked the order and died before
+ * claiming it, M8) or failed (failChunkPending or a lock-step write failed while the shipment
+ * was locked, M7), but only an item that names no shipment or this one. Best effort, never throws.
  */
 const recordReconciled = async (shipment) => {
   try {
@@ -351,8 +381,10 @@ const recordReconciled = async (shipment) => {
     // "skipped": the chunk locked this order but died before recording it, and a re-run then
     // skipped the order for its own shipment. Safe, because only this batch's chunk stamps
     // this batch on the order's shipment (review e).
+    const booked = to === "booked";
     const moved = await recordItem(shipment.batch, shipment.order, {
-      from: ["checking", SENDING, "skipped"],
+      from: booked ? ["checking", SENDING, "skipped", "failed", PENDING] : ["checking", SENDING, "skipped"],
+      match: booked ? { shipment: { $in: [null, shipment._id] } } : {},
       to,
       shipment: shipment._id,
       invoice: shipment.invoice,
@@ -585,5 +617,14 @@ const retryFailed = async (batchId, { actor = null, now = () => new Date() } = {
 };
 
 module.exports = {
-  chunkSize, recordItem, finishIfDone, processBulkChunk, failChunkPending, recordReconciled, startBulk, getBatch, retryFailed,
+  chunkSize,
+  recordItem,
+  finishIfDone,
+  finishAndPublish,
+  processBulkChunk,
+  failChunkPending,
+  recordReconciled,
+  startBulk,
+  getBatch,
+  retryFailed,
 };
