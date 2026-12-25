@@ -47,13 +47,54 @@ const codOf = (order, raw) => {
   return Number.isFinite(value) ? Math.min(1e6, Math.max(0, value)) : 0;
 };
 
+// Links the order to its legacy Shipment and writes the import note. The two writes are not one
+// transaction, so each is safe to repeat: the link is a plain $set and the note is unique on
+// { shipment, dedupeKey } (E11000 = already there). Returns true when something was written.
+const linkAndNote = async (order, shipment, now) => {
+  let wrote = false;
+  if (String(order.courier?.shipmentId ?? "") !== String(shipment._id)) {
+    const link = { "courier.shipmentId": shipment._id };
+    if (shipment.consignmentId) link["courier.consignmentId"] = shipment.consignmentId;
+    await Order.updateOne({ _id: order._id }, { $set: link }, { timestamps: false });
+    wrote = true;
+  }
+  try {
+    await ShipmentEvent.create({
+      shipment: shipment._id,
+      order: order._id,
+      type: "note",
+      source: "system",
+      text: NOTE,
+      occurredAt: now,
+      dedupeKey: "legacy-import",
+    });
+    wrote = true;
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+  }
+  return wrote;
+};
+
+// T7: a run that stopped between Shipment.create and the link or the note left a legacy Shipment
+// behind. Only source "legacy" is ours to finish; any other Shipment on the order is a real
+// booking and stays an `exists` skip. An order linked elsewhere is never re-pointed.
+const repairHalfDone = async (order, shipment, now) => {
+  if (shipment.source !== "legacy") return false;
+  const linkedTo = order.courier?.shipmentId;
+  if (linkedTo && String(linkedTo) !== String(shipment._id)) return false;
+  if (linkedTo && (await ShipmentEvent.exists({ shipment: shipment._id, dedupeKey: "legacy-import" }))) return false;
+  return linkAndNote(order, shipment, now);
+};
+
 // One source "legacy" Shipment per Steadfast order the old courier screen booked. Safe to re-run:
-// an order that already has any Shipment is counted under `exists` and not touched. Runs inside
+// an order that already has any Shipment is counted under `exists` and not touched, except a
+// half-done legacy import, which is finished and counted under `repaired`. Runs inside
 // the tenant's scope; logs nothing.
 const backfill = async ({ now = new Date() } = {}) => {
   const result = {
     orders: 0,
     created: 0,
+    repaired: 0,
     skipped: { exists: 0, noInvoice: 0, duplicateInvoice: 0, noRecipient: 0 },
     down: DOWN,
   };
@@ -69,8 +110,10 @@ const backfill = async ({ now = new Date() } = {}) => {
 
   for await (const order of cursor) {
     result.orders += 1;
-    if (await Shipment.exists({ order: order._id })) {
-      result.skipped.exists += 1;
+    const existing = await Shipment.findOne({ order: order._id }).select("_id source consignmentId").lean();
+    if (existing) {
+      if (await repairHalfDone(order, existing, now)) result.repaired += 1;
+      else result.skipped.exists += 1;
       continue;
     }
     const invoice = text(order.invoiceId);
@@ -128,18 +171,7 @@ const backfill = async ({ now = new Date() } = {}) => {
       continue;
     }
 
-    const link = { "courier.shipmentId": shipment._id };
-    if (consignmentId) link["courier.consignmentId"] = consignmentId;
-    await Order.updateOne({ _id: order._id }, { $set: link }, { timestamps: false });
-    await ShipmentEvent.create({
-      shipment: shipment._id,
-      order: order._id,
-      type: "note",
-      source: "system",
-      text: NOTE,
-      occurredAt: now,
-      dedupeKey: "legacy-import",
-    });
+    await linkAndNote(order, shipment, now);
     result.created += 1;
   }
   return result;

@@ -28,6 +28,8 @@ const MIGRATIONS = [
   require("./021-courier-indexes"),
   require("./022-backfill-steadfast-shipments"),
   require("./023-courier-permission-grants"),
+  // 024 (legacy courier field removal) is opt-in and never listed here (Task 12)
+  require("./025-repair-legacy-shipments"),
 ];
 
 const records = () => mongoose.connection.collection("migrations");

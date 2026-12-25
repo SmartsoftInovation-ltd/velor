@@ -205,6 +205,9 @@ const getFeatures = async (tenantId) => {
 const keyUsedElsewhere = (sectionKey, hash, tenantId) =>
   runAsPlatform(() => TenantSettings.exists({ [`data.${sectionKey}.keyHash`]: hash, tenantId: { $ne: tenantId } }));
 
+const keyInUse = () =>
+  new customError("These Steadfast keys are already connected to another store.", statusCodes.CONFLICT, "COURIER_KEY_IN_USE");
+
 // `enforce`: API writers refuse a key another store holds; the hash is derived on every write regardless.
 // undefined: apiKey not in the patch; null: cleared; string: the new fingerprint (409 if another store has it)
 const keyHashFor = async (definition, sectionKey, values, tenantId, enforce) => {
@@ -212,9 +215,7 @@ const keyHashFor = async (definition, sectionKey, values, tenantId, enforce) => 
   if (values.apiKey === null || values.apiKey === "") return null;
   const { keyFingerprint } = require("../service/couriers/courierPauseStore");
   const hash = keyFingerprint(values.apiKey);
-  if (enforce && (await keyUsedElsewhere(sectionKey, hash, tenantId))) {
-    throw new customError("These Steadfast keys are already connected to another store.", statusCodes.CONFLICT, "COURIER_KEY_IN_USE");
-  }
+  if (enforce && (await keyUsedElsewhere(sectionKey, hash, tenantId))) throw keyInUse();
   return hash;
 };
 
@@ -302,6 +303,20 @@ const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updat
     { $set: { [`data.${sectionKey}`]: next, updatedBy }, $inc: { version: 1 } },
     { upsert: true, new: true, lean: true },
   );
+
+  // R7 re-check after the write: two stores saving one new key at once both pass the check above.
+  // Whoever sees the other's hash now puts its own previous values back in one write (only if its
+  // new hash is still there) and refuses. Both may refuse; a retry then succeeds for one.
+  if (uniqueKey && typeof derived === "string" && (await keyUsedElsewhere(sectionKey, derived, tenantId))) {
+    const restored = await TenantSettings.findOneAndUpdate(
+      { tenantId, [`data.${sectionKey}.keyHash`]: derived },
+      { $set: { [`data.${sectionKey}`]: stored, updatedBy }, $inc: { version: 1 } },
+      { new: true, lean: true },
+    );
+    invalidateSettingsCache(tenantId);
+    if (restored) await publisher(JSON.stringify({ tenantId: String(tenantId), version: restored.version }));
+    throw keyInUse();
+  }
 
   invalidateSettingsCache(tenantId);
   await publisher(JSON.stringify({ tenantId: String(tenantId), version: saved.version }));

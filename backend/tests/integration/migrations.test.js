@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const { connectTestDb, disconnectTestDb } = require("../helpers/db");
 const { setSettingsEnv } = require("../helpers/settings");
-const { runMigrations, runCutover } = require("../../src/migrations/runner");
+const { runMigrations, runCutover, MIGRATIONS } = require("../../src/migrations/runner");
 const { auditTenancy } = require("../../src/migrations/audit");
 const { runForTenant } = require("../../src/tenancy/context");
 const Tenant = require("../../src/models/platform/tenant.model");
@@ -116,7 +116,15 @@ describe("Velor migration", () => {
         ["021-courier-indexes", "applied"],
         ["022-backfill-steadfast-shipments", "applied"],
         ["023-courier-permission-grants", "applied"],
+        ["025-repair-legacy-shipments", "applied"],
       ]);
+    });
+
+    // T7: 025 is the last migration; 024 (the legacy-field removal) is opt-in and never in the list (Task 12)
+    it("lists 025 last and never 024", () => {
+      const names = MIGRATIONS.map((m) => m.name);
+      expect(names.slice(-2)).toEqual(["023-courier-permission-grants", "025-repair-legacy-shipments"]);
+      expect(names.some((n) => n.startsWith("024-"))).toBe(false);
     });
 
     // BUG-P2-004 / P2-011: the product searches match name words through an index

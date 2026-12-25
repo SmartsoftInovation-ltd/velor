@@ -191,6 +191,53 @@ describe("migration 022-backfill-steadfast-shipments", () => {
     expect((await inA(() => Shipment.findOne({ order: bare._id }).lean())).bookedAt).toEqual(now);
   });
 
+  it("8. T7: a half-done import (legacy Shipment written, order not linked, no event) is repaired on the next run", async () => {
+    const order = await rawOrder(A, {
+      courier: { name: "Steadfast", trackingId: "T-H", status: "in_review", shipmentId: null, rawResponse: { consignment: { consignment_id: 9001 } } },
+    });
+    // The first run crashed right after Shipment.create: the order link and the import event never happened
+    const [ship] = await inA(() => Shipment.create([{
+      order: order._id, provider: "steadfast", invoice: order.invoiceId, status: "booked", consignmentId: "9001",
+      trackingCode: "T-H", recipient: { name: "X", phone: "01700000000", address: "Y" }, codAmount: 1, source: "legacy",
+    }]));
+    const orderUpdatedAt = (await inA(() => Order.findById(order._id).lean())).updatedAt;
+
+    const second = await run();
+    expect(second).toMatchObject({ orders: 1, created: 0, repaired: 1, skipped: { exists: 0, noInvoice: 0, duplicateInvoice: 0, noRecipient: 0 } });
+    const linked = await inA(() => Order.findById(order._id).lean());
+    expect(String(linked.courier.shipmentId)).toBe(String(ship._id));
+    expect(linked.courier.consignmentId).toBe("9001");
+    // timestamps false: the order's own update time is not moved by the repair
+    expect(linked.updatedAt).toEqual(orderUpdatedAt);
+    const events = await inA(() => ShipmentEvent.find({ shipment: ship._id }).lean());
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: "note", source: "system", dedupeKey: "legacy-import", text: "Imported from the old courier screen" });
+
+    const third = await run();
+    expect(third).toMatchObject({ orders: 1, created: 0, repaired: 0, skipped: { exists: 1 } });
+    expect(await inA(() => ShipmentEvent.countDocuments({ shipment: ship._id }))).toBe(1);
+    expect(await inA(() => Shipment.countDocuments({}))).toBe(1);
+  });
+
+  it("8b. T7: a linked order whose import event is missing gets the event (repaired), and an existing event is not doubled", async () => {
+    const order = await rawOrder(A);
+    await run();
+    const ship = await inA(() => Shipment.findOne({ order: order._id }).lean());
+    await inA(() => ShipmentEvent.deleteMany({ shipment: ship._id }));
+    const again = await run();
+    expect(again).toMatchObject({ created: 0, repaired: 1, skipped: { exists: 0 } });
+    expect(await inA(() => ShipmentEvent.countDocuments({ shipment: ship._id, dedupeKey: "legacy-import" }))).toBe(1);
+    // A non-legacy shipment on an unlinked order is never "repaired": it is someone else's booking
+    const v2 = await rawOrder(A, { courier: { name: "Steadfast", trackingId: "T-V", status: "in_review", shipmentId: null } });
+    await inA(() => Shipment.create({
+      order: v2._id, provider: "steadfast", invoice: v2.invoiceId, status: "booked", consignmentId: "4242",
+      recipient: { name: "X", phone: "01700000000", address: "Y" }, codAmount: 1,
+    }));
+    const last = await run();
+    expect(last).toMatchObject({ created: 0, repaired: 0, skipped: { exists: 2 } });
+    expect((await inA(() => Order.findById(v2._id).lean())).courier.shipmentId ?? null).toBeNull();
+  });
+
   it("7. runs with its default clock, and rethrows a failure that is not a duplicate key", async () => {
     await rawOrder(A);
     const create = jest.spyOn(Shipment, "create").mockRejectedValueOnce(new Error("disk full"));

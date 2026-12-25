@@ -438,6 +438,59 @@ describe("courier settings (/courier/settings/:courier)", () => {
       await as().patch("/courier/settings/steadfast").send({ webhookTokenRotatedAt: "2020-01-01T00:00:00.000Z" }).expect(403);
     });
 
+    it("T7-6. two stores saving the same new key at once: at most one keeps it; a refused store keeps its previous settings", async () => {
+      const prevA = { enabled: true, apiKey: "prev-key-a-000001", secretKey: "prev-secret-a-01" };
+      const prevB = { enabled: true, apiKey: "prev-key-b-000002", secretKey: "prev-secret-b-02" };
+      for (let round = 0; round < 10; round += 1) {
+        await as().patch("/courier/settings/steadfast").send(prevA).expect(200);
+        await saveB(prevB).expect(200);
+        settings.clearSettingsCache();
+        const key = `race-key-${round}-0000000`;
+        const [ra, rb] = await Promise.all([
+          as().patch("/courier/settings/steadfast").send({ apiKey: key }),
+          saveB({ apiKey: key }),
+        ]);
+        const statuses = [ra.status, rb.status];
+        expect(statuses.every((s) => s === 200 || s === 409)).toBe(true);
+        expect(statuses.filter((s) => s === 200).length).toBeLessThanOrEqual(1);
+        settings.clearSettingsCache();
+        for (const [res, t, prev] of [[ra, tenant, prevA], [rb, other, prevB]]) {
+          if (res.status !== 409) continue;
+          expect(res.body.code).toBe("COURIER_KEY_IN_USE");
+          expect((await settings.getSettings(t._id)).steadfast).toMatchObject(prev);
+          expect(await storedHash(t)).toBe(keyFingerprint(prev.apiKey));
+        }
+        const holders = await TenantSettings.countDocuments({ "data.steadfast.keyHash": keyFingerprint(key) });
+        expect(holders).toBeLessThanOrEqual(1);
+      }
+      expect(logged.join("\n")).not.toContain("race-key-");
+    });
+
+    it("T7-6b. the re-check after the write restores the previous values when another store took the key in between", async () => {
+      await as().patch("/courier/settings/steadfast").send({ ...KEYS, apiKey: "own-key-before-01" }).expect(200);
+      const before = await TenantSettings.findOne({ tenantId: tenant._id }).lean();
+      // Another store writes the hash between this store's pre-check and its write
+      const real = TenantSettings.exists.bind(TenantSettings);
+      let calls = 0;
+      const spy = jest.spyOn(TenantSettings, "exists").mockImplementation(async (filter) => {
+        calls += 1;
+        if (calls === 1) {
+          await TenantSettings.updateOne({ tenantId: other._id }, { $set: { "data.steadfast.keyHash": keyFingerprint(K) } }, { upsert: true });
+          return null;
+        }
+        return real(filter);
+      });
+      const res = await as().patch("/courier/settings/steadfast").send({ apiKey: K });
+      spy.mockRestore();
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("COURIER_KEY_IN_USE");
+      settings.clearSettingsCache();
+      const after = await TenantSettings.findOne({ tenantId: tenant._id }).lean();
+      expect(after.data.steadfast).toEqual(before.data.steadfast);
+      expect((await settings.getSettings(tenant._id)).steadfast.apiKey).toBe("own-key-before-01");
+      expect(JSON.stringify(res.body)).not.toContain(K);
+    });
+
     it("audits field names only", async () => {
       await as().patch("/courier/settings/steadfast").send({ ...KEYS, apiKey: K }).expect(200);
       await eventually(async () => {
