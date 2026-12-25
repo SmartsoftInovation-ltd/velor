@@ -72,7 +72,11 @@ describe("POST /shipments/:id/refresh (H12)", () => {
     nock(ORIGIN).get(TRACKINGS).once().reply(...reply(tracking));
   };
   const refresh = (id, as = asA()) => as.post(`/shipments/${id}/refresh`).send({});
-  const clearSlot = (id) => testRedis().del(sync.refreshKey(A._id, id));
+  // Frees both claims a refresh takes: the Redis slot and the shared sync.lastPolledAt claim (F8)
+  const clearSlot = async (id) => {
+    await testRedis().del(sync.refreshKey(A._id, id));
+    await inA(() => Shipment.updateOne({ _id: id }, { $set: { "sync.lastPolledAt": null } }));
+  };
 
   beforeAll(() => {
     nock.disableNetConnect();
@@ -302,6 +306,64 @@ describe("POST /shipments/:id/refresh (H12)", () => {
     const res = await refresh(id);
     expect(res.body.data.eventsAdded).toBe(1);
     expect(await events(id, "tracking")).toHaveLength(2);
+  });
+
+  it("S6-T3 4. a scheduled sync claimed 20 s ago: 429 REFRESH_TOO_SOON with no Steadfast request", async () => {
+    const { id } = await bookOk();
+    const polled = new Date(Date.now() - 20000);
+    await inA(() => Shipment.updateOne({ _id: id }, { $set: { "sync.lastPolledAt": polled } }));
+    const statusCall = nock(ORIGIN).get(STATUS).once().reply(200, statusFixture("pending").body);
+    const trackingCall = nock(ORIGIN).get(TRACKINGS).once().reply(...reply("trackings"));
+    const logs = await apiLogs();
+    const res = await refresh(id);
+    expect(res.status).toBe(429);
+    expectErrorEnvelope(res.body, 429);
+    expect(res.body.code).toBe("REFRESH_TOO_SOON");
+    expect(new Date(res.body.data.retryAt).getTime()).toBe(polled.getTime() + 60000);
+    expect(statusCall.isDone()).toBe(false);
+    expect(trackingCall.isDone()).toBe(false);
+    expect(await apiLogs()).toBe(logs);
+    const doc = await load(id);
+    expect(doc.sync.lastPolledAt).toEqual(polled);
+    // No call was made, so the Redis slot is given back
+    expect(await testRedis().exists(sync.refreshKey(A._id, id))).toBe(0);
+  });
+
+  it("S6-T3 4b. a refresh holds the shared claim: a sync right after reads nothing", async () => {
+    const { id } = await bookOk();
+    answer("pending");
+    expect((await refresh(id)).status).toBe(200);
+    const logs = await apiLogs();
+    const r = await inA(() => sync.syncShipment(id));
+    expect(r.result).toBe("skipped");
+    expect(await apiLogs()).toBe(logs);
+  });
+
+  it("S6-T3 5. a stopped parcel (nextPollAt null) refreshes and stays stopped", async () => {
+    const { id } = await bookOk();
+    await inA(() => Shipment.updateOne({ _id: id }, { $set: { "sync.nextPollAt": null } }));
+    answer("pending");
+    const res = await refresh(id);
+    expect(res.status).toBe(200);
+    const doc = await load(id);
+    expect(doc.status).toBe("in_transit");
+    expect(doc.sync.nextPollAt ?? null).toBeNull();
+    expect(doc.sync.lastPolledAt).toBeInstanceOf(Date);
+    expect(doc.sync.trackingFetchedAt).toBeInstanceOf(Date);
+  });
+
+  it("S6-T3 N6: refreshing a never-polled legacy parcel that turns final takes the order's courier time", async () => {
+    const { order, id } = await bookOk();
+    const orderAt = new Date(Date.now() - 5 * 86400000);
+    await inA(() => Shipment.updateOne({ _id: id }, { $set: { source: "legacy" } }));
+    await inA(() => Order.updateOne({ _id: order._id }, { $set: { "courier.updatedAt": orderAt } }));
+    answer("delivered");
+    const res = await refresh(id);
+    expect(res.status).toBe(200);
+    const doc = await load(id);
+    expect(doc.status).toBe("delivered");
+    expect(doc.sync.finalAt).toEqual(orderAt);
+    expect(doc.importedFinal).toBe(false);
   });
 
   it("takeSlot: SET NX PX 60000, retryAt from PTTL, fails open", async () => {

@@ -122,7 +122,8 @@ describe("a replayed tracking insert", () => {
     jest.spyOn(require("../../src/service/couriers/courierIntegrationState.service"), "assertCanCall").mockResolvedValue();
     jest.spyOn(require("../../src/config/redis.config").cache, "set").mockResolvedValue("OK");
     jest.spyOn(Shipment, "updateOne").mockResolvedValue({});
-    jest.spyOn(Shipment, "findOneAndUpdate").mockReturnValue(lean(null));
+    // The first call is the shared poll claim (S6-T3); the status write then loses to a concurrent change
+    jest.spyOn(Shipment, "findOneAndUpdate").mockReturnValueOnce(lean({ ...SHIP })).mockReturnValue(lean(null));
     jest.spyOn(ShipmentEvent, "insertMany").mockRejectedValue(err);
     return sync.refreshShipment("s1");
   };

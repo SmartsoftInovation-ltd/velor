@@ -69,7 +69,8 @@ describe("syncShipment", () => {
 
   it("defers when Steadfast answers with an account error, and fails (with a retry) on any other", async () => {
     const s = ship();
-    jest.spyOn(Shipment, "findOneAndUpdate").mockReturnValue(lean(s));
+    // The claim, and the failure count read back after its $inc (S6-T3 backoff)
+    jest.spyOn(Shipment, "findOneAndUpdate").mockReturnValue(lean({ ...s, sync: { failures: 1 } }));
     provider.getStatus.mockRejectedValueOnce(new customError("locked", 502, "COURIER_RATE_LIMITED"));
     await expect(poll(s)).resolves.toMatchObject({ result: "deferred" });
     provider.getStatus.mockRejectedValueOnce(new customError("odd", 500, "SOMETHING_ELSE"));

@@ -79,7 +79,8 @@ const STALE_AFTER_MS = 45 * 86400000;
 const HEALTHY_FACTOR = 3;
 const HEALTHY_WINDOW_MS = 24 * 3600000;
 const DEFERRED_MS = 10 * 60000;
-const FAILED_RETRY_MS = 15 * 60000;
+// A failed read backs off: 15 min after the first failure, doubling up to 6 hours
+const failureRetryMs = (failures) => Math.min(6 * 3600000, 15 * 60000 * 2 ** Math.max(0, failures - 1));
 const RETURN_STATUSES = ["cancelled", "partially_delivered"];
 // Reconcile owns these; the poll leaves them alone
 const UNPOLLED_STATUSES = ["booking", "unknown_booking", "failed"];
@@ -92,15 +93,18 @@ const isReturnReceived = (s) => String(s.returnProgress?.providerStatus ?? "").e
 /**
  * When to poll a shipment next. Pure. { at: null } means stop polling; stale marks a parcel that
  * has stayed open for 45 days. A settled parcel (delivered, or its return received) is read on
- * a slow cadence until a week after it settled.
+ * a slow cadence until a week after it settled, and never past 45 days from booking (it is
+ * settled, so it stops without being called stale).
  */
 const nextPollAt = (shipment, { webhookHealthy = false, now = new Date() } = {}) => {
   if (UNPOLLED_STATUSES.includes(shipment.status)) return { at: null, stale: false };
   const settled = shipment.status === "delivered" || isReturnReceived(shipment);
+  const since = shipment.bookedAt ?? shipment.createdAt;
+  const old = Boolean(since) && ms(now) - ms(since) > STALE_AFTER_MS;
+  if (settled && old) return { at: null, stale: false };
   const finalAt = shipment.sync?.finalAt;
   if (settled && finalAt && ms(now) - ms(finalAt) > STOP_AFTER_FINAL_MS) return { at: null, stale: false };
-  const since = shipment.bookedAt ?? shipment.createdAt;
-  if (!settled && since && ms(now) - ms(since) > STALE_AFTER_MS) return { at: null, stale: true };
+  if (!settled && old) return { at: null, stale: true };
 
   let key = shipment.status;
   if (settled) key = "settled";
@@ -125,7 +129,7 @@ const outcome = (shipment, changed, result) => ({ shipment, changed, result });
  */
 const applyProviderStatus = async (
   shipment,
-  { providerStatus, source = "poll", actor = null, updatedAt = null, now = () => new Date() } = {},
+  { providerStatus, source = "poll", actor = null, updatedAt = null, finalAt = null, now = () => new Date() } = {},
 ) => {
   if (isStaleUpdate(shipment, updatedAt)) return outcome(shipment, false, "stale");
   const mapped = getProvider(PROVIDER).mapStatus(providerStatus);
@@ -194,7 +198,8 @@ const applyProviderStatus = async (
 
   const at = now();
   const $set = { status: mapped.status, active: Shipment.isActiveStatus(mapped.status), providerStatus: reported };
-  if (mapped.final) $set["sync.finalAt"] = at;
+  // finalAt: a migrated parcel's own finish date, given by the caller (N6)
+  if (mapped.final) $set["sync.finalAt"] = finalAt ?? at;
   const updated = await Shipment.findOneAndUpdate(guard, { $set, ...stamp }, { new: true }).lean();
   if (!updated) return lost();
 
@@ -228,6 +233,42 @@ const trackingDocs = (shipment, rows) =>
     occurredAt: new Date(r.occurredAt),
   }));
 
+// The best date we hold for when a migrated parcel finished, never later than now: the order's
+// courier time from before the switch (the old screen and its webhook kept it), else the booking
+// date (Steadfast's created_at or the order's own date, set by 022), else its creation. The order
+// time is passed over when it is a v2 write: the parcel was received (a receive stamps the
+// order), or the time is after the import. A webhook's providerUpdatedAt is never used: it arrived
+// after the switch. The one rule for the first poll and for migration 025 (F9).
+const legacyFinalAt = (shipment, now, order = null, { importedAt = null } = {}) => {
+  const notAfterNow = (d) => (d && ms(d) <= ms(now) ? new Date(d) : null);
+  const orderAt = order?.courier?.updatedAt;
+  const v2Write = Boolean(shipment.returnReceivedAt) || Boolean(importedAt && orderAt && ms(orderAt) > ms(importedAt));
+  return (v2Write ? null : notAfterNow(orderAt)) ?? notAfterNow(shipment.bookedAt ?? shipment.createdAt) ?? now;
+};
+
+// legacyFinalAt with the order and the import event read from the database. Called before
+// applyProviderStatus, which moves the order's courier time to now.
+const legacyFinishOf = async (shipment, now) => {
+  const order = await Order.findById(shipment.order).select("courier.updatedAt").lean();
+  const imported = await ShipmentEvent.findOne({ shipment: shipment._id, dedupeKey: "legacy-import" }).select("occurredAt").lean();
+  return legacyFinalAt(shipment, now, order, { importedAt: imported?.occurredAt });
+};
+
+// N6: a migrated parcel on its first poll that turns final finished before the switch, so it
+// takes its own date, not now. It is not importedFinal: it was still open at import, so it stays
+// receivable and counts in COD (the I3 ruling covers only parcels final at import).
+const firstPollFinalAt = (shipment, polledBefore, now) =>
+  shipment.source === "legacy" && !polledBefore && !shipment.sync?.finalAt ? legacyFinishOf(shipment, now) : null;
+
+// The 60 s claim on sync.lastPolledAt that a poll and a refresh share, so between them Steadfast
+// is read at most once a minute per parcel. Returns the claimed document, or null.
+const claimPoll = (id, at) =>
+  Shipment.findOneAndUpdate(
+    { _id: id, $or: [{ "sync.lastPolledAt": null }, { "sync.lastPolledAt": { $lte: new Date(ms(at) - MIN_GAP_MS) } }] },
+    { $set: { "sync.lastPolledAt": at } },
+    { new: true },
+  ).lean();
+
 /**
  * H12: read Steadfast's status and tracking for one shipment now, at most once a minute.
  * Only an active booked parcel can be refreshed. Returns { shipment, changed, eventsAdded }.
@@ -243,34 +284,44 @@ const refreshShipment = async (id, { actor = null, now = () => new Date() } = {}
   const { ctx, provider } = await shipmentService.loadContext();
   await integrationState.assertCanCall(PROVIDER);
 
-  const slot = await takeSlot(refreshKey(getTenantId(), shipment._id));
+  const key = refreshKey(getTenantId(), shipment._id);
+  const slot = await takeSlot(key);
   if (!slot.ok) throw tooSoon(slot.retryAt);
 
+  // Then the claim a scheduled poll takes too (F8 keeps the Redis slot in front of it)
+  const polledBefore = shipment.sync?.lastPolledAt ?? null;
+  const claimedAt = now();
+  if (!(await claimPoll(shipment._id, claimedAt))) {
+    await releaseSlot(key);
+    const fresh = await Shipment.findById(shipment._id).select("sync.lastPolledAt").lean();
+    throw tooSoon(new Date(ms(fresh?.sync?.lastPolledAt ?? claimedAt) + MIN_GAP_MS));
+  }
+
   const pctx = shipmentService.providerCtx(ctx, shipment._id);
-  const status = await provider.getStatus(pctx, { consignmentId: shipment.consignmentId });
-  const tracking = await provider.getTracking(pctx, { invoice: shipment.invoice });
+  let status;
+  let tracking;
+  try {
+    status = await provider.getStatus(pctx, { consignmentId: shipment.consignmentId });
+    tracking = await provider.getTracking(pctx, { invoice: shipment.invoice });
+  } catch (err) {
+    // A failed refresh leaves the shipment as it was, claim included
+    await Shipment.updateOne({ _id: shipment._id, "sync.lastPolledAt": claimedAt }, { $set: { "sync.lastPolledAt": polledBefore } });
+    throw err;
+  }
   await shipmentService.recordProviderSuccess();
 
-  const applied = await applyProviderStatus(shipment, { providerStatus: status.providerStatus, source: "poll", actor, now });
+  const finalAt = await firstPollFinalAt(shipment, polledBefore, claimedAt);
+  const applied = await applyProviderStatus(shipment, { providerStatus: status.providerStatus, source: "poll", actor, finalAt, now });
   const eventsAdded = await insertEvents(trackingDocs(shipment, tracking));
 
   const at = now();
+  await Shipment.updateOne({ _id: shipment._id }, { $set: { "sync.lastPolledAt": at, "sync.trackingFetchedAt": at } });
+  // A stopped parcel (nextPollAt null) stays stopped: $max alone would set a date over null
   await Shipment.updateOne(
-    { _id: shipment._id },
-    {
-      $set: { "sync.lastPolledAt": at, "sync.trackingFetchedAt": at },
-      $max: { "sync.nextPollAt": new Date(at.getTime() + REFRESH_WINDOW_MS) },
-    },
+    { _id: shipment._id, "sync.nextPollAt": { $ne: null } },
+    { $max: { "sync.nextPollAt": new Date(at.getTime() + REFRESH_WINDOW_MS) } },
   );
   return { shipment: applied.shipment, changed: applied.changed, eventsAdded };
-};
-
-// The best date we hold for when a migrated parcel finished: its booking date (Steadfast's
-// created_at or the order's own date, set by 022), else its creation, never later than now. A
-// webhook's providerUpdatedAt is not used: it arrived after the switch, so it is not that date.
-const legacyFinalAt = (shipment, now) => {
-  const known = shipment.bookedAt ?? shipment.createdAt;
-  return known && new Date(known).getTime() < now.getTime() ? new Date(known) : now;
 };
 
 const webhookHealthyNow = async (now) => {
@@ -317,12 +368,8 @@ const syncShipment = async (id, { source = "poll", now = () => new Date(), webho
     return { result: "deferred", shipment };
   }
 
-  // Claim the 60 s slot. Only one parallel run gets it; the others read nothing.
-  const claimed = await Shipment.findOneAndUpdate(
-    { _id: id, $or: [{ "sync.lastPolledAt": null }, { "sync.lastPolledAt": { $lte: gapStart } }] },
-    { $set: { "sync.lastPolledAt": at } },
-    { new: true },
-  ).lean();
+  // Claim the 60 s slot. Only one parallel run (or a refresh) gets it; the others read nothing.
+  const claimed = await claimPoll(id, at);
   if (!claimed) {
     const fresh = await Shipment.findById(id).lean();
     if (fresh?.sync?.lastPolledAt) await skipUntilGap(fresh.sync.lastPolledAt);
@@ -339,15 +386,15 @@ const syncShipment = async (id, { source = "poll", now = () => new Date(), webho
       return { result: "deferred", shipment: claimed };
     }
     console.warn(`[Courier:sync] read failed shipment=${id}`);
-    await Shipment.updateOne(
-      { _id: id },
-      { $inc: { "sync.failures": 1 }, $set: { "sync.nextPollAt": new Date(ms(at) + FAILED_RETRY_MS) } },
-    );
+    // The count goes up first; the retry waits by the new count
+    const failed = await Shipment.findOneAndUpdate({ _id: id }, { $inc: { "sync.failures": 1 } }, { new: true }).lean();
+    await Shipment.updateOne({ _id: id }, { $set: { "sync.nextPollAt": new Date(ms(at) + failureRetryMs(failed.sync.failures)) } });
     return { result: "failed", shipment: claimed };
   }
   await shipmentService.recordProviderSuccess();
 
-  const applied = await applyProviderStatus(claimed, { providerStatus: answer.providerStatus, source, now });
+  const legacyAt = await firstPollFinalAt(claimed, shipment.sync?.lastPolledAt, at);
+  const applied = await applyProviderStatus(claimed, { providerStatus: answer.providerStatus, source, finalAt: legacyAt, now });
   let latest = applied.shipment;
   // A parcel that was final before finalAt existed gets it now, so it stops after a week. A
   // migrated (legacy) one finished before the switch: it takes its own date, never now, so the
@@ -355,7 +402,7 @@ const syncShipment = async (id, { source = "poll", now = () => new Date(), webho
   // (its COD predates payout sync and its return was handled on the old screen; final review I2/I3).
   if (Shipment.FINAL_STATUSES.includes(latest.status) && !latest.sync?.finalAt) {
     const legacy = latest.source === "legacy";
-    const finalAt = legacy ? legacyFinalAt(latest, at) : at;
+    const finalAt = legacy ? (legacyAt ?? (await legacyFinishOf(latest, at))) : at;
     const $set = { "sync.finalAt": finalAt, ...(legacy ? { importedFinal: true } : {}) };
     await Shipment.updateOne({ _id: id, "sync.finalAt": null }, { $set });
     latest = { ...latest, ...(legacy ? { importedFinal: true } : {}), sync: { ...latest.sync, finalAt } };
@@ -403,5 +450,5 @@ const refreshTracking = async (id, { now = () => new Date() } = {}) => {
 module.exports = {
   refreshTracking,
   REFRESH_WINDOW_MS, MIN_GAP_MS, INTERVAL_MS, refreshKey, checkKey, takeSlot, releaseSlot, tooSoon,
-  isStaleUpdate, nextPollAt, applyProviderStatus, syncShipment, refreshShipment,
+  isStaleUpdate, nextPollAt, failureRetryMs, legacyFinalAt, applyProviderStatus, syncShipment, refreshShipment,
 };

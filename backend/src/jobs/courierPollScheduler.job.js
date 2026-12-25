@@ -34,22 +34,26 @@ const pollEligibleTenants = async () => {
   return rows.map((r) => r.tenantId);
 };
 
-// The shipments of the current store that are due, earliest first. Active ones come first. A
-// cancelled parcel is not active, but its return is still polled, so it has its own lookup (and
-// its own partial index); both stay tenant-scoped through the plugin.
+// Up to this share of a run's batch goes to cancelled parcels, so a store with many due active
+// parcels cannot starve their returns
+const CANCELLED_SHARE = 0.25;
+
+// The shipments of the current store that are due, earliest first in each group. A cancelled
+// parcel is not active, but its return is still polled, so it has its own lookup (and its own
+// partial index); both stay tenant-scoped through the plugin. Cancelled ones come first: they
+// are the ones that starved behind the active ones.
 const dueShipments = async (now, limit) => {
-  const active = await Shipment.find({ active: true, "sync.nextPollAt": { $lte: now } })
-    .sort({ "sync.nextPollAt": 1 })
-    .limit(limit)
-    .select("_id")
-    .lean();
-  if (active.length >= limit) return active;
   const cancelled = await Shipment.find({ status: "cancelled", "sync.nextPollAt": { $lte: now } })
     .sort({ "sync.nextPollAt": 1 })
-    .limit(limit - active.length)
+    .limit(Math.ceil(limit * CANCELLED_SHARE))
     .select("_id")
     .lean();
-  return [...active, ...cancelled];
+  const active = await Shipment.find({ active: true, "sync.nextPollAt": { $lte: now } })
+    .sort({ "sync.nextPollAt": 1 })
+    .limit(limit - cancelled.length)
+    .select("_id")
+    .lean();
+  return [...cancelled, ...active];
 };
 
 async function runPollScheduler({

@@ -85,6 +85,50 @@ describe("nextPollAt (pure)", () => {
       expect(at({ ...fresh, status }).at).toBeNull();
     }
   });
+
+  it("S6-T3 1. a settled parcel booked over 45 days ago stops (not stale), even inside its final week", () => {
+    const settled = { ...fresh, status: "delivered", sync: { finalAt: new Date(now - 2 * DAY) } };
+    expect(at({ ...settled, bookedAt: new Date(now - 46 * DAY) })).toEqual({ at: null, stale: false });
+    expect(at({ ...settled, bookedAt: new Date(now - 44 * DAY) })).toEqual({ at: plus(12 * HOUR), stale: false });
+    // No booking date: its creation; a received return is settled too
+    expect(at({ ...settled, bookedAt: null, createdAt: new Date(now - 46 * DAY) })).toEqual({ at: null, stale: false });
+    const received = { ...fresh, status: "cancelled", bookedAt: new Date(now - 46 * DAY), returnProgress: { providerStatus: "cancelled_return_received" } };
+    expect(at(received)).toEqual({ at: null, stale: false });
+  });
+
+  it("S6-T3 2. failureRetryMs doubles from 15 minutes up to 6 hours", () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 20].map((n) => sync.failureRetryMs(n) / MIN)).toEqual([15, 15, 30, 60, 120, 240, 360, 360, 360]);
+  });
+});
+
+describe("legacyFinalAt (pure, shared with migration 025)", () => {
+  const now = new Date("2026-06-01T12:00:00Z");
+  const bookedAt = new Date("2026-03-01T08:00:00Z");
+  const createdAt = new Date("2026-02-01T08:00:00Z");
+  const orderAt = new Date("2026-05-27T12:00:00Z");
+  const legacy = { source: "legacy", bookedAt, createdAt };
+  const withOrder = { courier: { updatedAt: orderAt } };
+
+  it("takes the order's courier time, then bookedAt, then createdAt, never later than now", () => {
+    expect(sync.legacyFinalAt(legacy, now, withOrder)).toEqual(orderAt);
+    expect(sync.legacyFinalAt(legacy, now, { courier: {} })).toEqual(bookedAt);
+    expect(sync.legacyFinalAt(legacy, now, null)).toEqual(bookedAt);
+    expect(sync.legacyFinalAt(legacy, now)).toEqual(bookedAt);
+    expect(sync.legacyFinalAt({ ...legacy, bookedAt: null }, now, null)).toEqual(createdAt);
+    expect(sync.legacyFinalAt({ bookedAt: null, createdAt: null }, now, null)).toEqual(now);
+    // A future order time falls back to the booking date; a future booking date gives now
+    expect(sync.legacyFinalAt(legacy, now, { courier: { updatedAt: new Date(now.getTime() + DAY) } })).toEqual(bookedAt);
+    expect(sync.legacyFinalAt({ ...legacy, bookedAt: new Date(now.getTime() + DAY) }, now, null)).toEqual(now);
+  });
+
+  it("T1 carry-in: a receive time is never taken as the legacy final date", () => {
+    // The parcel was received: the order time is the receive, not the finish
+    expect(sync.legacyFinalAt({ ...legacy, returnReceivedAt: orderAt }, now, withOrder)).toEqual(bookedAt);
+    // The order was written after the import: a v2 write, not the legacy date
+    expect(sync.legacyFinalAt(legacy, now, withOrder, { importedAt: new Date(orderAt.getTime() - DAY) })).toEqual(bookedAt);
+    // Written before the import: the legacy date
+    expect(sync.legacyFinalAt(legacy, now, withOrder, { importedAt: new Date(orderAt.getTime() + DAY) })).toEqual(orderAt);
+  });
 });
 
 describe("applyProviderStatus guards and syncShipment", () => {
@@ -502,5 +546,95 @@ describe("applyProviderStatus guards and syncShipment", () => {
     const mine = await load(own);
     near(mine.sync.finalAt, 0);
     expect(mine.importedFinal).toBe(false);
+  });
+
+  it("S6-T3 2. three 503 polls back off 15, 30, 60 minutes; a success resets failures and the interval", async () => {
+    const { id } = await make();
+    nock(ORIGIN).get(STATUS).times(9).reply(503, { message: "down" });
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    const t0 = Date.now();
+    const times = [0, 1, 2].map((n) => new Date(t0 + n * 61000));
+    const expected = [15, 30, 60];
+    for (const [n, when] of times.entries()) {
+      expect((await syncA(id, { now: () => when })).result).toBe("failed");
+      const doc = await load(id);
+      expect(doc.sync.failures).toBe(n + 1);
+      expect(doc.sync.nextPollAt.getTime()).toBe(when.getTime() + expected[n] * MIN);
+    }
+    answer("pending");
+    const later = new Date(t0 + 3 * 61000);
+    expect((await syncA(id, { now: () => later })).result).toBe("applied");
+    const ok = await load(id);
+    expect(ok.sync.failures).toBe(0);
+    expect(ok.sync.nextPollAt.getTime()).toBe(later.getTime() + 60 * MIN);
+  });
+
+  it("S6-T3 3. N6: a never-polled legacy parcel that turns final takes the order's courier time, not now, and stays receivable", async () => {
+    const orderAt = new Date(Date.now() - 5 * DAY);
+    const { order: o, id } = await make({ source: "legacy" }, { courier: { updatedAt: orderAt } });
+    answer("delivered");
+    expect((await syncA(id)).result).toBe("applied");
+    const doc = await load(id);
+    expect(doc.status).toBe("delivered");
+    expect(doc.sync.finalAt).toEqual(orderAt);
+    expect(doc.importedFinal).toBe(false);
+    // The order mirror still moves to now
+    near((await inA(() => Order.findById(o._id).lean())).courier.updatedAt, 0);
+
+    // A second poll does not move finalAt
+    answer("delivered");
+    expect((await syncA(id, { now: () => new Date(Date.now() + 61000) })).result).toBe("unchanged");
+    expect((await load(id)).sync.finalAt).toEqual(orderAt);
+  });
+
+  it("S6-T3 3. N6: no order courier time → bookedAt; an order written after the import → bookedAt; a dashboard parcel → now", async () => {
+    const bookedAt = new Date(Date.now() - 9 * DAY);
+    const { id } = await make({ source: "legacy", bookedAt });
+    answer("delivered");
+    await syncA(id);
+    expect(await load(id)).toMatchObject({ status: "delivered", importedFinal: false, sync: expect.objectContaining({ finalAt: bookedAt }) });
+
+    // T1 carry-in: the order's courier time is after the import event, so it is a v2 write (a receive), not the legacy date
+    const cid = "1424171";
+    const { id: late } = await make(
+      { source: "legacy", bookedAt, consignmentId: cid },
+      { courier: { updatedAt: new Date(Date.now() - DAY) } },
+    );
+    await inA(() => ShipmentEvent.create({
+      shipment: late, order: new mongoose.Types.ObjectId(), type: "note", source: "system",
+      text: "Imported from the old courier screen", occurredAt: new Date(Date.now() - 3 * DAY), dedupeKey: "legacy-import",
+    }));
+    nock(ORIGIN).get(`/api/v1/status_by_cid/${cid}`).once().reply(200, statusFixture("delivered").body);
+    await syncA(late);
+    expect((await load(late)).sync.finalAt).toEqual(bookedAt);
+
+    const cid2 = "1424172";
+    const { id: own } = await make({ consignmentId: cid2 }, { courier: { updatedAt: new Date(Date.now() - 5 * DAY) } });
+    nock(ORIGIN).get(`/api/v1/status_by_cid/${cid2}`).once().reply(200, statusFixture("delivered").body);
+    await syncA(own);
+    near((await load(own)).sync.finalAt, 0);
+  });
+
+  it("S6-T3 3. N6: a legacy parcel polled before keeps the normal rule (finalAt now)", async () => {
+    const { id } = await make(
+      { source: "legacy", sync: { lastPolledAt: new Date(Date.now() - 2 * HOUR) } },
+      { courier: { updatedAt: new Date(Date.now() - 5 * DAY) } },
+    );
+    answer("delivered");
+    await syncA(id);
+    const doc = await load(id);
+    near(doc.sync.finalAt, 0);
+    expect(doc.importedFinal).toBe(false);
+
+    // Already final and polled before finalAt existed (I2): the same helper, order time included
+    const orderAt = new Date(Date.now() - 6 * DAY);
+    const cid = "1424173";
+    const { id: old } = await make(
+      { source: "legacy", status: "delivered", providerStatus: "delivered", consignmentId: cid, sync: { lastPolledAt: new Date(Date.now() - 2 * HOUR) } },
+      { courier: { updatedAt: orderAt } },
+    );
+    nock(ORIGIN).get(`/api/v1/status_by_cid/${cid}`).once().reply(200, statusFixture("delivered").body);
+    expect((await syncA(old)).result).toBe("unchanged");
+    expect(await load(old)).toMatchObject({ importedFinal: true, sync: expect.objectContaining({ finalAt: orderAt }) });
   });
 });

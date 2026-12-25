@@ -57,14 +57,23 @@ async function runCourierNightly({
         const stored = await markStale(now);
         // A failed or restricted store, or one in a pause, is never called
         if (!callsAllowed(await getState(PROVIDER), now)) return { stored, called: false };
-        for (const name of NIGHTLY_SYNCS) await enqueue.tenantSync(name, { slot, tenantId });
-        await enqueue.payouts({ slot, tenantId });
-        const moving = await Shipment.find({ active: true, status: { $in: ["in_transit", "on_hold"] } })
-          .sort({ _id: 1 })
-          .limit(TRACKING_LIMIT)
-          .select("_id tenantId")
-          .lean();
-        for (const shipment of moving) await enqueue.tracking(shipment, { now: () => now });
+        // Its own catch, so the parcels marked stale above are still counted
+        try {
+          for (const name of NIGHTLY_SYNCS) await enqueue.tenantSync(name, { slot, tenantId });
+          await enqueue.payouts({ slot, tenantId });
+          // The least recently fetched first (never fetched sorts first), so the cap rotates
+          // through every parcel instead of taking the same ones each night
+          const moving = await Shipment.find({ active: true, status: { $in: ["in_transit", "on_hold"] } })
+            .sort({ "sync.trackingFetchedAt": 1, _id: 1 })
+            .limit(TRACKING_LIMIT)
+            .select("_id tenantId")
+            .lean();
+          for (const shipment of moving) await enqueue.tracking(shipment, { now: () => now });
+        } catch {
+          // Fixed text only: the error could echo a connection string.
+          console.warn("[Courier:nightly] enqueue failed");
+          return { stored, called: false };
+        }
         return { stored, called: true };
       });
       stale += marked.stored;

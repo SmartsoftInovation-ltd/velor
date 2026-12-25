@@ -127,6 +127,38 @@ describe("courier poll scheduler", () => {
     expect(queuedIds()).toContain(c1);
   });
 
+  it("S6-T3 6. limit 200 with 300 active and 80 cancelled due: 50 cancelled and 150 active, oldest first in each", async () => {
+    const rows = (n, { status, active, base }) => Array.from({ length: n }, (_, i) => {
+      seq += 1;
+      return {
+        _id: new mongoose.Types.ObjectId(),
+        tenantId: A._id,
+        order: new mongoose.Types.ObjectId(),
+        provider: "steadfast",
+        invoice: `SL-POLL${seq}`,
+        attempt: 1,
+        status,
+        active,
+        consignmentId: `C${seq}`,
+        recipient: { name: "R", phone: "01712345678", address: "Dhaka" },
+        codAmount: 100,
+        deliveryType: "home",
+        // i = 0 is the oldest due
+        sync: { nextPollAt: ago(base + (n - i) * MIN) },
+        createdAt: NOW,
+        updatedAt: NOW,
+      };
+    });
+    const active = rows(300, { status: "in_transit", active: true, base: 0 });
+    const cancelled = rows(80, { status: "cancelled", active: false, base: 0 });
+    await Shipment.collection.insertMany([...active, ...cancelled]);
+    const out = await run({ limit: 200 });
+    expect(out.queued).toBe(200);
+    const order = enqueue.mock.calls.map((c) => String(c[0]._id));
+    expect(order.slice(0, 50)).toEqual(cancelled.slice(0, 50).map((r) => String(r._id)));
+    expect(order.slice(50)).toEqual(active.slice(0, 150).map((r) => String(r._id)));
+  });
+
   it("10. a paused store and a restricted store are skipped, and so is one with failed keys", async () => {
     await make(A);
     await make(B);

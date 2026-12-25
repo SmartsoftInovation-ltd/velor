@@ -181,8 +181,85 @@ describe("courier nightly and health jobs", () => {
       enqueue.tenantSync.mockRejectedValueOnce(new Error("mongodb://secret@host"));
       const out = await run();
       expect(out.tenants).toBe(1);
+      // S6-T3: an enqueue throw has its own fixed line
       const text = console.warn.mock.calls.flat().join(" ");
-      expect(text).toContain("[Courier:nightly] tenant failed");
+      expect(text).toContain("[Courier:nightly] enqueue failed");
+      expect(text).not.toContain("secret");
+
+      // Anything else in the store (here the stale marking) is still a tenant failure
+      await testRedis().del(nightly.LOCK_KEY);
+      console.warn.mockClear();
+      jest.spyOn(Shipment, "updateMany").mockRejectedValueOnce(new Error("mongodb://secret@host"));
+      expect((await run()).tenants).toBe(1);
+      const second = console.warn.mock.calls.flat().join(" ");
+      expect(second).toContain("[Courier:nightly] tenant failed");
+      expect(second).not.toContain("secret");
+    });
+
+    it("S6-T3 7. the tracking cap takes the least recently fetched first, so every parcel gets its turn", async () => {
+      const yesterday = ago(DAY);
+      const docs = Array.from({ length: 600 }, (_, i) => {
+        seq += 1;
+        return {
+          _id: new mongoose.Types.ObjectId(),
+          tenantId: A._id,
+          order: new mongoose.Types.ObjectId(),
+          provider: "steadfast",
+          invoice: `SL-NH${seq}`,
+          attempt: 1,
+          status: "in_transit",
+          active: true,
+          consignmentId: `C${seq}`,
+          recipient: { name: "R", phone: "01712345678", address: "Dhaka" },
+          codAmount: 100,
+          deliveryType: "home",
+          bookedAt: ago(DAY),
+          // The first 500 by _id were fetched yesterday; the last 100 never
+          sync: { nextPollAt: ago(H), ...(i < 500 ? { trackingFetchedAt: yesterday } : {}) },
+          createdAt: NOW,
+          updatedAt: NOW,
+        };
+      });
+      await Shipment.collection.insertMany(docs);
+      const tracked = () => enqueue.tracking.mock.calls.map((c) => String(c[0]._id));
+
+      await run();
+      const first = tracked();
+      expect(first).toHaveLength(500);
+      const never = docs.slice(500).map((d) => String(d._id));
+      expect(first).toEqual(expect.arrayContaining(never));
+      expect(first.slice(0, 100).sort()).toEqual([...never].sort());
+
+      // The first run's fetches are written; the next night starts with the 100 it left out
+      const fetched = new Date(NOW.getTime() + H);
+      await Shipment.collection.updateMany(
+        { _id: { $in: first.map((id) => new mongoose.Types.ObjectId(id)) } },
+        { $set: { "sync.trackingFetchedAt": fetched } },
+      );
+      const leftOut = docs.map((d) => String(d._id)).filter((id) => !first.includes(id));
+      expect(leftOut).toHaveLength(100);
+      enqueue.tracking.mockClear();
+      await testRedis().del(nightly.LOCK_KEY);
+      await run({ now: new Date(NOW.getTime() + DAY) });
+      const second = tracked();
+      expect(second).toHaveLength(500);
+      expect(second.slice(0, 100).sort()).toEqual([...leftOut].sort());
+    });
+
+    it("S6-T3 8. an enqueue that throws keeps that store's stale count; the other stores still run", async () => {
+      await make(A, { createdAt: ago(46 * DAY) });
+      await make(A, { createdAt: ago(47 * DAY) });
+      const b1 = await make(B);
+      enqueue.tenantSync.mockImplementation(async (name, { tenantId }) => {
+        if (String(tenantId) === String(A._id)) throw new Error("redis://secret@host");
+        return true;
+      });
+      const out = await run();
+      expect(out.stale).toBe(2);
+      expect(out.tenants).toBe(1);
+      expect(enqueue.tracking.mock.calls.map((c) => String(c[0]._id))).toEqual([String(b1)]);
+      const text = console.warn.mock.calls.flat().join(" ");
+      expect(text).toContain("[Courier:nightly] enqueue failed");
       expect(text).not.toContain("secret");
     });
   });
