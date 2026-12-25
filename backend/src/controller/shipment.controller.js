@@ -21,7 +21,7 @@ const { createPauseStore } = require("../service/couriers/courierPauseStore");
 const { getTenantId } = require("../tenancy/context");
 
 const can = (req) => (moduleName, action) => hasPermission(req.user, moduleName, action);
-const dto = (req, shipment) => toShipmentDto(shipment, { provider: getProvider("steadfast"), can: can(req) });
+const dto = (req, shipment, extra = {}) => toShipmentDto(shipment, { provider: getProvider("steadfast"), can: can(req), ...extra });
 const actorOf = (req) => ({ id: req.user._id, name: req.user.name });
 const iso = (d) => (d ? new Date(d).toISOString() : null);
 
@@ -357,8 +357,11 @@ exports.recall = asynchandeler(async (req, res) => {
 // @desc  H17: the returns list in its four tabs, with the tab counts
 exports.returns = asynchandeler(async (req, res) => {
   const { items, nextCursor, counts } = await courierReturn.listReturns(req.query);
+  // One read per page (F4): a parcel whose order was deleted can only be closed with nothingBack
+  const orderIds = items.map(({ shipment }) => shipment.order).filter(Boolean);
+  const live = new Set((await Order.find({ _id: { $in: orderIds } }).select("_id").lean()).map((o) => String(o._id)));
   return apiResponse.sendSuccess(res, statusCodes.OK, "Returns", {
-    items: items.map(({ shipment, type, stage }) => ({ ...dto(req, shipment), type, stage })),
+    items: items.map(({ shipment, type, stage }) => ({ ...dto(req, shipment, { orderDeleted: !live.has(String(shipment.order)) }), type, stage })),
     nextCursor,
     counts,
   });
@@ -366,18 +369,22 @@ exports.returns = asynchandeler(async (req, res) => {
 
 // @desc  H16: staff confirm what came back; the units go back to stock once
 exports.receive = asynchandeler(async (req, res) => {
+  const nothingBack = req.body.nothingBack === true;
   const { shipment, received, units } = await courierReturn.receiveReturn(req.params.id, {
     lines: req.body.lines,
     note: req.body.note,
+    nothingBack,
     actor: actorOf(req),
   });
   logAudit({
     req,
-    action: "CREATE",
+    // A close with nothing back is a stock decision of zero units, so it is filed with stock adjustments
+    action: nothingBack ? "STOCK_ADJUST" : "CREATE",
     entityType: "courier-return",
     entityId: shipment._id,
     entityLabel: shipment.invoice,
-    after: { shipmentId: String(shipment._id), units },
+    after: nothingBack ? { shipmentId: String(shipment._id), units: 0, nothingBack: true } : { shipmentId: String(shipment._id), units },
   });
-  return apiResponse.sendSuccess(res, statusCodes.OK, "Returned items added to stock", { shipment: dto(req, shipment), received, units });
+  const message = nothingBack ? "Return closed. Nothing was added to stock." : "Returned items added to stock";
+  return apiResponse.sendSuccess(res, statusCodes.OK, message, { shipment: dto(req, shipment), received, units });
 });

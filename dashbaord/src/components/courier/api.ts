@@ -64,8 +64,11 @@ export const courierApi = {
   recall: async (id: string, reason: string) =>
     unwrap<RecallResult>(await axiosSecure.post(`/shipments/${id}/return-request`, { reason })),
   returns: async (q: ReturnsQuery) => unwrap<ReturnsView>(await axiosSecure.get("/shipments/returns", { params: q })),
-  receive: async (id: string, lines: ReceiveLine[], note?: string) =>
-    unwrap<{ shipment: Shipment; received: ReceiveLine[]; units?: number }>(await axiosSecure.post(`/shipments/${id}/receive`, { lines, note })),
+  // nothingBack (F7): close the parcel with nothing restocked; sent only when true
+  receive: async (id: string, lines: ReceiveLine[], note?: string, nothingBack?: boolean) =>
+    unwrap<{ shipment: Shipment; received: ReceiveLine[]; units?: number }>(
+      await axiosSecure.post(`/shipments/${id}/receive`, nothingBack ? { lines, note, nothingBack: true } : { lines, note }),
+    ),
   overview: async (q: OverviewQuery) => unwrap<Overview>(await axiosSecure.get("/shipments/overview", { params: q })),
   balance: async () => unwrap<{ balance: number; cachedAt: string }>(await axiosSecure.get(`${FINANCE}/steadfast/balance`)),
   payouts: async (q: PayoutsQuery) =>

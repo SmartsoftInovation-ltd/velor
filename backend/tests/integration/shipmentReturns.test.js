@@ -342,6 +342,100 @@ describe("H17 returns list, H16 receive and the no-double-restock guard", () => 
     expect(res.body.data).toMatchObject({ units: 0, received: [] });
   });
 
+  describe("Sprint 6 T2: nothing usable came back (N7) and deleted orders (M8)", () => {
+    const toReceive = (over = {}, orderId = order._id) =>
+      make("cancelled", { returnProgress: { providerStatus: "cancelled_return_received", at: new Date() }, ...over }, orderId);
+    const NOTE = "Box crushed, items destroyed";
+
+    it("S6-1. nothingBack closes the parcel: units 0, the event, one STOCK_ADJUST audit, no row, no stock, out of To receive", async () => {
+      const id = await toReceive();
+      const before = (await list()).body.data.counts["to-receive"];
+      const res = await receive(id, { lines: lines(0, 0), note: NOTE, nothingBack: true });
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ units: 0, received: [] });
+      expect(res.body.data.shipment.returnReceivedAt).toEqual(expect.any(String));
+      expect((await load(id)).returnReceivedAt).toBeTruthy();
+
+      const ev = await events(id, "return_received");
+      expect(ev).toHaveLength(1);
+      expect(ev[0].source).toBe("staff");
+      expect(ev[0].text.startsWith("Closed with nothing put back in stock:")).toBe(true);
+      expect(ev[0].text).toBe(`Closed with nothing put back in stock: ${NOTE}`);
+
+      await new Promise((r) => setTimeout(r, 50));
+      const audits = (await auditJobs()).filter((j) => j.data.entity.id === id);
+      expect(audits).toHaveLength(1);
+      expect(audits[0].data.action).toBe("STOCK_ADJUST");
+      expect(audits[0].data.after).toMatchObject({ shipmentId: id, units: 0, nothingBack: true });
+
+      expect(await returnsOf(id)).toHaveLength(0);
+      expect(await variantNow()).toMatchObject({ stockVariant: 7, totalSales: 3 });
+      expect(await capNow()).toMatchObject({ stock: 20, totalSales: 4 });
+      expect((await orderNow()).orderStatus).toBe("Shipped");
+      expect((await list()).body.data.counts["to-receive"]).toBe(before - 1);
+    });
+
+    it("S6-2. nothingBack with a quantity or a short note is 400; all zero without it stays 422 NOTHING_RECEIVED", async () => {
+      const id = await toReceive();
+      const qty = await receive(id, { lines: lines(1, 0), note: NOTE, nothingBack: true });
+      expect(qty.status).toBe(400);
+      expect(qty.body.message).toBe("Leave the quantities at 0 when nothing came back.");
+      const short = await receive(id, { lines: lines(0, 0), note: "abc", nothingBack: true });
+      expect(short.status).toBe(400);
+      expect(short.body.message).toBe("Say what happened to the parcel (at least 5 characters).");
+      const zero = await receive(id, { lines: lines(0, 0), note: NOTE });
+      expect(zero.status).toBe(422);
+      expect(zero.body.data.reasons[0].code).toBe("NOTHING_RECEIVED");
+      // F3: an empty list is accepted only with nothingBack; the note may be up to 500 characters
+      expect((await receive(id, { lines: [] })).status).toBe(400);
+      expect((await receive(id, { lines: lines(0, 0), note: "x".repeat(501), nothingBack: true })).status).toBe(400);
+      expect((await load(id)).returnReceivedAt ?? null).toBeNull();
+      expect((await receive(id, { lines: [], note: "y".repeat(500), nothingBack: true })).status).toBe(200);
+    });
+
+    it("S6-3. a second receive after a nothingBack close is 409 ALREADY_RECEIVED", async () => {
+      const id = await toReceive();
+      expect((await receive(id, { lines: lines(0, 0), note: NOTE, nothingBack: true })).status).toBe(200);
+      const again = await receive(id, { lines: lines(2, 1) });
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe("ALREADY_RECEIVED");
+      const twice = await receive(id, { lines: lines(0, 0), note: NOTE, nothingBack: true });
+      expect(twice.status).toBe(409);
+      expect(await variantNow()).toMatchObject({ stockVariant: 7 });
+    });
+
+    it("S6-4. an orphan parcel (order deleted): the row says orderDeleted and keeps Receive; H16 is 422 ORDER_DELETED, nothingBack closes it (F5)", async () => {
+      const orphanOrder = await newOrder();
+      const id = await toReceive({}, orphanOrder);
+      const kept = await toReceive();
+      await inA(() => Order.deleteOne({ _id: orphanOrder }));
+
+      const rows = (await list()).body.data.items;
+      expect(rows.find((r) => r.id === id)).toMatchObject({ orderDeleted: true, actions: expect.objectContaining({ canReceive: true }) });
+      expect(rows.find((r) => r.id === kept)).toMatchObject({ orderDeleted: false });
+
+      const res = await receive(id, { lines: lines(1, 0) });
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe("SHIPMENT_NOT_ELIGIBLE");
+      expect(res.body.data.reasons).toEqual([{ code: "ORDER_DELETED", message: "This order was deleted, so there is nothing to put back in stock." }]);
+      expect((await load(id)).returnReceivedAt ?? null).toBeNull();
+
+      const closed = await receive(id, { lines: [], note: "Order was removed", nothingBack: true });
+      expect(closed.status).toBe(200);
+      expect(closed.body.data).toMatchObject({ units: 0, received: [] });
+      expect((await load(id)).returnReceivedAt).toBeTruthy();
+      expect(await variantNow()).toMatchObject({ stockVariant: 7 });
+    });
+
+    it("S6-5. courier-return:view only cannot close with nothingBack (403)", async () => {
+      const id = await toReceive();
+      const viewer = tokenFor(await createUserIn(A, { grants: { "courier-return": ["view"] } }));
+      const res = await receive(id, { lines: lines(0, 0), note: NOTE, nothingBack: true }, asA(viewer));
+      expect(res.status).toBe(403);
+      expect((await load(id)).returnReceivedAt ?? null).toBeNull();
+    });
+  });
+
   it("final I3: the legacy create-courier-return refuses a courierV2 store (404) and adds no stock; a flag-off store still reaches it", async () => {
     const res = await asA().post("/courier-return/create-courier-return").send({ orderId: String(order._id) });
     expect(res.status).toBe(404);

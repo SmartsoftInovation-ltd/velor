@@ -35,6 +35,7 @@ const HANDLED_BEFORE_SWITCH = {
   message: "This parcel was already finished before the switch to the new courier screens; its return was handled there.",
 };
 const NOTHING_RECEIVED = { code: "NOTHING_RECEIVED", message: "Enter at least one item that came back." };
+const ORDER_DELETED = { code: "ORDER_DELETED", message: "This order was deleted, so there is nothing to put back in stock." };
 const RECEIVE_MESSAGE = "This parcel can't be received.";
 const CANCEL_MESSAGE = "This parcel can't be cancel-requested.";
 const RECALL_MESSAGE = "This parcel can't be recalled.";
@@ -93,6 +94,13 @@ const requestCancel = async (id, { actor, reason = "", now = () => new Date() } 
   return { shipment, instructions: { portalUrl: PORTAL_URL, phone: PORTAL_PHONE } };
 };
 
+// Errors that prove Steadfast did not take the recall: the client's account stops (401, 403, the
+// key lockout, a suspension) and its checks before any HTTP (no keys, bad input)
+const RELEASE_CODES = [
+  "COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED", "COURIER_SUSPENDED",
+  "COURIER_NOT_CONFIGURED", "COURIER_VALIDATION_FAILED",
+];
+
 // Gives the claim back, but only the one this run made
 const releaseClaim = (shipmentId, at) =>
   Shipment.updateOne({ _id: shipmentId, "returnRequest.externalId": null, "returnRequest.at": at }, { $set: { returnRequest: null } });
@@ -100,7 +108,8 @@ const releaseClaim = (shipmentId, at) =>
 /**
  * H15: asks Steadfast to bring an undelivered parcel back. The request is claimed locally first,
  * so only one of two parallel calls reaches Steadfast. A refusal or an account error gives the
- * claim back; an unconfirmed answer (timeout, 5xx) keeps it, and the nightly returns-sync links it.
+ * claim back; an unconfirmed answer (timeout, 5xx, or any other error once the call started) keeps
+ * it, and the nightly returns-sync links it.
  */
 const requestRecall = async (id, { actor, reason = "", now = () => new Date() } = {}) => {
   const current = await Shipment.findById(id).lean();
@@ -122,8 +131,15 @@ const requestRecall = async (id, { actor, reason = "", now = () => new Date() } 
   try {
     result = await provider.requestReturn(shipmentService.providerCtx(ctx, current._id), { consignmentId: current.consignmentId }, reason || undefined);
   } catch (err) {
-    await releaseClaim(current._id, at);
-    throw err;
+    // A definite "no" (an account stop, or a check before any HTTP) gives the claim back. Anything
+    // else may have reached Steadfast, so it is kept like an unconfirmed answer: sending the recall
+    // again could make a second request, and the nightly returns-sync links the first.
+    if (RELEASE_CODES.includes(err?.code)) {
+      await releaseClaim(current._id, at);
+      throw err;
+    }
+    console.warn(`[Courier:recall] unconfirmed after a provider error shipment=${current._id}`);
+    result = { outcome: "unknown" };
   }
 
   if (result.outcome === "refused") {
@@ -257,20 +273,56 @@ const checkLines = (requested, shipped) => {
 };
 
 /**
+ * H16 with nothingBack (N7): nothing usable came back (lost, destroyed) or the order was deleted.
+ * The parcel is stamped received with the reason in its timeline, so it leaves "To receive"; no
+ * CourierReturn row, no stock and no order write. The caller writes the audit entry.
+ */
+const closeWithNothingBack = async (current, { note, actor, at }) => {
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const claimed = await Shipment.updateOne({ _id: current._id, returnReceivedAt: null }, { $set: { returnReceivedAt: at } }, { session });
+      if (!claimed.matchedCount) throw alreadyReceived();
+      await ShipmentEvent.create(
+        [{
+          shipment: current._id,
+          order: current.order,
+          type: "return_received",
+          source: "staff",
+          status: current.status,
+          text: `Closed with nothing put back in stock: ${String(note ?? "").slice(0, 500)}`.slice(0, 500),
+          occurredAt: at,
+          dedupeKey: "return-received",
+          actor: actorOf(actor),
+        }],
+        { session },
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
+  const shipment = await Shipment.findById(current._id).populate("createdBy", "name").lean();
+  await shipmentService.notify(shipment);
+  return { shipment, units: 0, received: [] };
+};
+
+/**
  * H16: staff confirm what came back. In one transaction the shipment is stamped (so only one of two
  * parallel receives wins), the CourierReturn rows are written and the stock goes back. It never
  * writes orderStatus (Q4). An order cancelled earlier already gave all its stock back, so then
  * nothing is added and no row is written: the unit is not counted twice.
  * Returns { shipment, received: [{ productId, variantId, quantity }] }.
  */
-const receiveReturn = async (id, { lines, note = "", actor, now = () => new Date() } = {}) => {
+const receiveReturn = async (id, { lines, note = "", nothingBack = false, actor, now = () => new Date() } = {}) => {
   const current = await Shipment.findById(id).lean();
   if (!current) throw notFound();
   if (current.returnReceivedAt) throw alreadyReceived();
   if (current.importedFinal) throw notEligible([HANDLED_BEFORE_SWITCH], RECEIVE_MESSAGE);
   if (!isReceivable(current)) throw notEligible([NOT_RECEIVABLE], RECEIVE_MESSAGE);
+  if (nothingBack) return closeWithNothingBack(current, { note, actor, at: now() });
   const order = await Order.findById(current.order).lean();
-  if (!order) throw notEligible([{ code: "NOT_RECEIVABLE", message: "The order of this parcel no longer exists." }], RECEIVE_MESSAGE);
+  // deleteOrder already gave the stock back; the parcel can still be closed with nothingBack (F5)
+  if (!order) throw notEligible([ORDER_DELETED], RECEIVE_MESSAGE);
 
   const checked = checkLines(lines, await shippedLines(order));
   const toStock = checked.filter((l) => l.quantity > 0);

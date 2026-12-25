@@ -83,14 +83,18 @@ describe("requestRecall", () => {
     await expect(svc.requestRecall(oid(), { now })).rejects.toMatchObject({ statusCode: 422 });
   });
 
-  it("gives the claim back when the provider throws or refuses", async () => {
+  it("gives the claim back on an account error or a refusal; keeps it on an uncertain throw (S6 T2, F6)", async () => {
     Shipment.findById.mockReturnValue(q(booked()));
-    provider.requestReturn.mockRejectedValueOnce(new Error("down"));
+    provider.requestReturn.mockRejectedValueOnce(Object.assign(new Error("down"), { code: "COURIER_AUTH_FAILED" }));
     await expect(svc.requestRecall(oid(), { now })).rejects.toThrow("down");
     expect(Shipment.updateOne).toHaveBeenCalledTimes(2);
+    Shipment.updateOne.mockClear();
+    provider.requestReturn.mockRejectedValueOnce(new Error("socket hang up"));
+    await expect(svc.requestRecall(oid(), { now })).resolves.toMatchObject({ outcome: "unconfirmed" });
+    expect(Shipment.updateOne).toHaveBeenCalledTimes(1);
     provider.requestReturn.mockResolvedValueOnce({ outcome: "refused", reason: "too late" });
     await expect(svc.requestRecall(oid(), { now, reason: "r" })).rejects.toMatchObject({ code: "RECALL_NOT_ALLOWED" });
-    expect(provider.requestReturn.mock.calls[1][2]).toBe("r");
+    expect(provider.requestReturn.mock.calls.at(-1)[2]).toBe("r");
   });
 
   it("stores the confirmed status (or pending for an unknown one) and keeps an unconfirmed claim", async () => {

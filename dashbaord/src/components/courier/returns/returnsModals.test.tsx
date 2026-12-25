@@ -224,6 +224,65 @@ describe("Receive edge cases", () => {
   });
 });
 
+describe("Receive: nothing usable came back (Sprint 6 T2)", () => {
+  const open = (over: Partial<Shipment> = {}) => setup((p) => <ReceiveReturnModal shipment={shipment(over)} {...p} />);
+  const ZEROS = [{ productId: "p1", variantId: "v1", quantity: 0 }, { productId: "p2", variantId: null, quantity: 0 }];
+
+  it("ticking it zeroes and disables the quantities, asks what happened, and closes without restocking", async () => {
+    api.receive.mockResolvedValue({ shipment: shipment(), received: [], units: 0 });
+    const { user, onDone, onClose } = open();
+    const shirt = await screen.findByLabelText(/T-Shirt L/);
+    await user.click(screen.getByRole("checkbox", { name: "Nothing usable came back" }));
+    expect(shirt).toBeDisabled();
+    expect(shirt).toHaveValue(0);
+    expect(screen.getByLabelText(/Cap/)).toBeDisabled();
+    const what = screen.getByLabelText("What happened to the parcel?");
+    expect(what).toBeRequired();
+    expect(screen.queryByRole("button", { name: "Add to stock" })).toBeNull();
+    await user.type(what, "Box crushed, items destroyed");
+    await user.dblClick(screen.getByRole("button", { name: "Close without restocking" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.receive).toHaveBeenCalledTimes(1);
+    expect(api.receive).toHaveBeenCalledWith("s1", ZEROS, "Box crushed, items destroyed", true);
+    expect(onDone).toHaveBeenCalledWith("Return closed. Nothing was added to stock.");
+  });
+
+  it("a note under 5 characters keeps submit disabled with a linked hint; unticking restores the quantities", async () => {
+    const { user } = open();
+    const shirt = await screen.findByLabelText(/T-Shirt L/);
+    const box = screen.getByRole("checkbox", { name: "Nothing usable came back" });
+    await user.click(box);
+    const what = screen.getByLabelText("What happened to the parcel?");
+    await user.type(what, "lost");
+    const submit = screen.getByRole("button", { name: "Close without restocking" });
+    expect(submit).toBeDisabled();
+    const hint = screen.getByText("At least 5 characters.");
+    expect(what.getAttribute("aria-describedby")?.split(" ")).toContain(hint.id);
+    await user.click(submit);
+    expect(api.receive).not.toHaveBeenCalled();
+
+    await user.click(box);
+    expect(shirt).toBeEnabled();
+    expect(shirt).toHaveValue(2);
+    expect(screen.getByLabelText(/Cap/)).toHaveValue(1);
+    expect(screen.getByRole("button", { name: "Add to stock" })).toBeInTheDocument();
+  });
+
+  it("a parcel whose order was deleted opens with the box ticked and locked, and sends no lines (F5)", async () => {
+    api.receive.mockResolvedValue({ shipment: shipment(), received: [], units: 0 });
+    const { user, onDone } = open({ orderDeleted: true });
+    const box = screen.getByRole("checkbox", { name: "Nothing usable came back" });
+    expect(box).toBeChecked();
+    expect(box).toBeDisabled();
+    expect(screen.getByText(/This order was deleted/)).toBeInTheDocument();
+    expect(http.get).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("What happened to the parcel?"), "Order removed by mistake");
+    await user.click(screen.getByRole("button", { name: "Close without restocking" }));
+    await waitFor(() => expect(api.receive).toHaveBeenCalledWith("s1", [], "Order removed by mistake", true));
+    expect(onDone).toHaveBeenCalledWith("Return closed. Nothing was added to stock.");
+  });
+});
+
 describe("focus return when the opener is gone", () => {
   it("goes to the fallback element on close", async () => {
     const fallback = document.createElement("button");

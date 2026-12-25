@@ -212,6 +212,52 @@ describe("H14 cancel request and H15 recall", () => {
     expect((await recall(id)).status).toBe(200);
   });
 
+  describe("Sprint 6 T2: an uncertain recall failure keeps the claim (F6)", () => {
+    const { steadfastProvider } = require("../../src/service/couriers/providers/steadfast/steadfastProvider");
+    const shipmentService = require("../../src/service/couriers/shipment.service");
+    const { customError } = require("../../src/lib/CustomError");
+    afterEach(() => jest.restoreAllMocks());
+
+    it("S6-6. a plain Error from the provider call answers 200 unconfirmed, keeps the claim, and a second H15 is 422", async () => {
+      const id = await make("in_transit");
+      const spy = jest.spyOn(steadfastProvider, "requestReturn").mockRejectedValue(new Error("socket hang up"));
+      const res = await recall(id);
+      expect(res.status).toBe(200);
+      expect(res.body.data.outcome).toBe("unconfirmed");
+      expect(res.body.data.shipment.flags.returnStatus).toBe("pending");
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect((await load(id)).returnRequest).toMatchObject({ externalId: null, status: "pending" });
+      const rows = await events(id, "return_requested");
+      expect(rows).toHaveLength(1);
+      expect(rows[0].text).toBe("Recall sent; Steadfast did not confirm");
+
+      const again = await recall(id);
+      expect(again.status).toBe(422);
+      expect(again.body.data.reasons[0].code).toBe("NOT_RECALLABLE");
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it("S6-6b. a coded account error from the provider call gives the claim back", async () => {
+      const id = await make("in_transit");
+      jest.spyOn(steadfastProvider, "requestReturn")
+        .mockRejectedValue(new customError("Steadfast says this account is inactive", 502, "COURIER_ACCOUNT_RESTRICTED"));
+      const res = await recall(id);
+      expect(res.status).toBe(502);
+      expect(res.body.code).toBe("COURIER_ACCOUNT_RESTRICTED");
+      expect((await load(id)).returnRequest ?? null).toBeNull();
+      expect(await events(id, "return_requested")).toHaveLength(0);
+    });
+
+    it("S6-6c. a throw from loadContext (before any call) claims nothing; a later H15 goes through", async () => {
+      const id = await make("in_transit");
+      jest.spyOn(shipmentService, "loadContext").mockRejectedValueOnce(new Error("settings unreadable"));
+      expect((await recall(id)).status).toBe(500);
+      expect((await load(id)).returnRequest ?? null).toBeNull();
+      nock(ORIGIN).post(RETURN).once().reply(...reply("return.created"));
+      expect((await recall(id)).status).toBe(200);
+    });
+  });
+
   it("7. permissions, flag and tenancy", async () => {
     const id = await make("booked");
     const viewer = tokenFor(await createUserIn(A, { grants: { "courier-return": ["view"], "courier-delivery": ["view", "add"] } }));

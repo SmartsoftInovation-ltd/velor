@@ -34,13 +34,26 @@ const returnsQuerySchema = joi.object({
   cursor: objectId,
   limit: joi.number().integer().min(1).max(100).default(25),
 });
+const receiveLine = joi.object({
+  productId: objectId.required(),
+  variantId: objectId.allow(null),
+  quantity: joi.number().integer().min(0).max(100000).required(),
+});
+// nothingBack (N7): the parcel came back with nothing usable, or its order is gone. Then the lines
+// may be empty but must all be 0, and the note must say what happened (F3).
 const receiveSchema = joi.object({
-  lines: joi.array().min(1).max(100).items(joi.object({
-    productId: objectId.required(),
-    variantId: objectId.allow(null),
-    quantity: joi.number().integer().min(0).max(100000).required(),
-  })).required(),
-  note: joi.string().trim().max(250).allow(""),
+  nothingBack: joi.boolean().default(false),
+  lines: joi.when("nothingBack", {
+    is: true,
+    then: joi.array().max(100).items(receiveLine),
+    otherwise: joi.array().min(1).max(100).items(receiveLine),
+  }).required(),
+  note: joi.string().trim().max(500).allow(""),
+}).custom((value, helpers) => {
+  if (!value.nothingBack) return value;
+  if (value.lines.some((l) => l.quantity !== 0)) return helpers.message({ custom: "Leave the quantities at 0 when nothing came back." });
+  if ((value.note ?? "").length < 5) return helpers.message({ custom: "Say what happened to the parcel (at least 5 characters)." });
+  return value;
 });
 const idParamSchema = joi.object({ id: objectId.required() });
 const orderIdParamSchema = joi.object({ orderId: objectId.required() });

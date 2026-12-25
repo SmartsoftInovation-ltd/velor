@@ -28,7 +28,7 @@ export type Shipment = {
   createdBy: { id: string; name: string } | null;
   /** When staff confirmed the returned parcel back in stock */
   returnReceivedAt: string | null;
-  /** Only the single-shipment read checks it (H9); lists leave it out */
+  /** Checked by the single-shipment read (H9) and the returns list (H17); other lists leave it out */
   orderDeleted?: boolean;
 };
 export type CourierCapabilities = { cancel: boolean; sandbox: boolean; bulk: "sync" | "async" | "none"; bulkMax: number;
