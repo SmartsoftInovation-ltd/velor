@@ -153,9 +153,10 @@ const ReasonChip = ({ row, id }: { row: ReadyOrder; id?: string }) => {
   );
 };
 
-const RowActions = ({ row, canBook, onBook, tooltips, reasonId }: {
+const RowActions = ({ row, canBook, onBook, tooltips, reasonId, stale }: {
   row: ReadyOrder;
   canBook: boolean;
+  stale: boolean;
   onBook: (booking: Booking) => void;
   tooltips: boolean;
   reasonId?: string;
@@ -163,7 +164,7 @@ const RowActions = ({ row, canBook, onBook, tooltips, reasonId }: {
   const invoice = invoiceOf(row);
   if (canBook && row.retryShipmentId) {
     return (
-      <button type="button" className={RETRY} aria-label={`Retry ${invoice}`}
+      <button type="button" className={`${RETRY} disabled:cursor-not-allowed disabled:opacity-50`} disabled={stale} aria-label={`Retry ${invoice}`}
         onClick={() => onBook({ orderId: row.orderId, invoiceId: row.invoiceId, retryShipmentId: row.retryShipmentId })}>
         <TbRotateClockwise className="size-4" aria-hidden="true" />
         Retry
@@ -172,7 +173,7 @@ const RowActions = ({ row, canBook, onBook, tooltips, reasonId }: {
   }
   if (canBook && row.eligible) {
     return (
-      <button type="button" className={BOOK} aria-label={`Book ${invoice}`}
+      <button type="button" className={`${BOOK} disabled:cursor-not-allowed disabled:opacity-50`} disabled={stale} aria-label={`Book ${invoice}`}
         onClick={() => onBook({ orderId: row.orderId, invoiceId: row.invoiceId, retryShipmentId: null })}>
         <TbTruckDelivery className="size-4" aria-hidden="true" />
         Book
@@ -192,8 +193,9 @@ const RowActions = ({ row, canBook, onBook, tooltips, reasonId }: {
   );
 };
 
-const RowCheckbox = ({ row, checked, onToggle, reasonId }: {
+const RowCheckbox = ({ row, checked, onToggle, reasonId, stale }: {
   row: ReadyOrder;
+  stale: boolean;
   checked: boolean;
   onToggle: (row: ReadyOrder) => void;
   reasonId: string;
@@ -205,14 +207,15 @@ const RowCheckbox = ({ row, checked, onToggle, reasonId }: {
       className={CHECKBOX}
       aria-label={`Select order ${invoiceOf(row)}`}
       checked={selectable && checked}
-      disabled={!selectable}
+      disabled={!selectable || stale}
       aria-describedby={selectable ? undefined : reasonId}
       onChange={() => onToggle(row)}
     />
   );
 };
 
-const SelectAll = ({ selected, selectable, onToggle, label }: {
+const SelectAll = ({ selected, selectable, onToggle, label, stale }: {
+  stale: boolean;
   selected: number;
   selectable: number;
   onToggle: () => void;
@@ -231,7 +234,7 @@ const SelectAll = ({ selected, selectable, onToggle, label }: {
       className={CHECKBOX}
       aria-label={label ? undefined : "Select all loaded"}
       checked={full}
-      disabled={selectable === 0}
+      disabled={selectable === 0 || stale}
       onChange={onToggle}
     />
   );
@@ -335,14 +338,15 @@ export default function ReadyToShipTable() {
   }, [query]);
   useEffect(() => {
     setSelected((prev) => {
-      if (prev.size === 0) return prev;
+      if (prev.size === 0 || isPlaceholderData) return prev.size === 0 ? prev : new Set();
       const present = new Set(rows.filter(isSelectable).map((r) => r.orderId));
       const kept = [...prev].filter((id) => present.has(id));
       return kept.length === prev.size ? prev : new Set(kept);
     });
-  }, [rows]);
+  }, [rows, isPlaceholderData]);
 
-  const selectableRows = useMemo(() => (canBook ? rows.filter(isSelectable) : []), [rows, canBook]);
+  // Rows of the previous filter (placeholder) are never selectable: nothing is booked from a list the filter no longer shows
+  const selectableRows = useMemo(() => (canBook && !isPlaceholderData ? rows.filter(isSelectable) : []), [rows, canBook, isPlaceholderData]);
   const selectedRows = useMemo(() => selectableRows.filter((r) => selected.has(r.orderId)), [selectableRows, selected]);
   // A refetch that empties the selection closes the confirm for good, so a later tick can't reopen it
   useEffect(() => {
@@ -351,7 +355,7 @@ export default function ReadyToShipTable() {
 
   const capToast = () => toast(CAP_TEXT, { id: "bulk-cap" });
   const toggleRow = (row: ReadyOrder) => {
-    if (!isSelectable(row)) return;
+    if (!isSelectable(row) || isPlaceholderData) return;
     if (!selected.has(row.orderId) && selectedRows.length >= MAX_BULK) {
       capToast();
       return;
@@ -364,6 +368,7 @@ export default function ReadyToShipTable() {
     });
   };
   const toggleAll = () => {
+    if (isPlaceholderData) return;
     const full = selectedRows.length > 0 && selectedRows.length >= Math.min(selectableRows.length, MAX_BULK);
     if (full) {
       setSelected(new Set());
@@ -554,7 +559,7 @@ export default function ReadyToShipTable() {
       ) : isMobile ? (
         <div aria-busy={isPlaceholderData || undefined} className={`${selectedRows.length > 0 ? "space-y-3 pb-24" : "space-y-3"} ${isPlaceholderData ? "opacity-60" : ""}`}>
         {canBook && rows.length > 0 ? (
-          <SelectAll selected={selectedRows.length} selectable={selectableRows.length} onToggle={toggleAll} label="Select all loaded" />
+          <SelectAll selected={selectedRows.length} selectable={selectableRows.length} onToggle={toggleAll} label="Select all loaded" stale={isPlaceholderData} />
         ) : null}
         <MobileCardList
           items={rows}
@@ -566,7 +571,7 @@ export default function ReadyToShipTable() {
                 <div className="flex min-w-0 items-start gap-3">
                   {canBook ? (
                     <span className="flex h-6 items-center">
-                      <RowCheckbox row={row} checked={selected.has(row.orderId)} onToggle={toggleRow} reasonId={reasonIdOf(row)} />
+                      <RowCheckbox row={row} checked={selected.has(row.orderId)} onToggle={toggleRow} reasonId={reasonIdOf(row)} stale={isPlaceholderData} />
                     </span>
                   ) : null}
                   <InvoiceCell row={row} />
@@ -580,7 +585,7 @@ export default function ReadyToShipTable() {
                 <MobileCardRow label="Items">{row.itemsCount}</MobileCardRow>
               </div>
               <div className="flex items-center justify-end gap-2 border-t border-gray-100 pt-3 dark:border-white/[0.05]">
-                <RowActions row={row} canBook={canBook} onBook={setBooking} tooltips={false} reasonId={reasonIdOf(row)} />
+                <RowActions row={row} canBook={canBook} stale={isPlaceholderData} onBook={setBooking} tooltips={false} reasonId={reasonIdOf(row)} />
               </div>
             </article>
           )}
@@ -603,7 +608,7 @@ export default function ReadyToShipTable() {
                       className={`${HEAD} ${NUMERIC.has(column) || column === "Action" ? "!text-right" : ""}`}>
                       {column === "Invoice" && canBook ? (
                         <span className="flex items-center gap-3">
-                          <SelectAll selected={selectedRows.length} selectable={selectableRows.length} onToggle={toggleAll} />
+                          <SelectAll selected={selectedRows.length} selectable={selectableRows.length} onToggle={toggleAll} stale={isPlaceholderData} />
                           {column}
                         </span>
                       ) : column}
@@ -623,7 +628,7 @@ export default function ReadyToShipTable() {
                       {canBook ? (
                         <div className="flex min-w-0 items-start gap-3">
                           <span className="flex h-5 items-center">
-                            <RowCheckbox row={row} checked={selected.has(row.orderId)} onToggle={toggleRow} reasonId={reasonIdOf(row)} />
+                            <RowCheckbox row={row} checked={selected.has(row.orderId)} onToggle={toggleRow} reasonId={reasonIdOf(row)} stale={isPlaceholderData} />
                           </span>
                           <InvoiceCell row={row} />
                         </div>
@@ -638,7 +643,7 @@ export default function ReadyToShipTable() {
                     <td className={`${CELL} text-right text-sm tabular-nums text-gray-600 dark:text-gray-300`}>{row.itemsCount}</td>
                     <td className={`${CELL} !overflow-visible`}>
                       <div className="flex min-w-0 items-center justify-end gap-2">
-                        <RowActions row={row} canBook={canBook} onBook={setBooking} tooltips reasonId={reasonIdOf(row)} />
+                        <RowActions row={row} canBook={canBook} stale={isPlaceholderData} onBook={setBooking} tooltips reasonId={reasonIdOf(row)} />
                       </div>
                     </td>
                   </tr>
@@ -649,7 +654,7 @@ export default function ReadyToShipTable() {
         </div>
       )}
 
-      {hasNextPage && !isError ? (
+      {hasNextPage && !isError && !isPlaceholderData ? (
         <div className="flex justify-center">
           <button
             type="button"

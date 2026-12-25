@@ -104,6 +104,35 @@ afterEach(() => {
 });
 
 describe("ReadyToShipTable", () => {
+  it("I1: while a filter change loads, the stale rows' checkboxes, Select all, Book and Load more are disabled and nothing can be selected; they are live again when the new rows land", async () => {
+    let release!: (v: unknown) => void;
+    api.ready
+      .mockResolvedValueOnce(page([row({ orderId: "o1", invoiceId: "INV-1" })], "c2"))
+      .mockReturnValueOnce(new Promise((r) => { release = r; }) as never);
+    setup();
+    await screen.findByText("INV-1");
+    expect(screen.getByRole("checkbox", { name: "Select order INV-1" })).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "Packaging" } });
+    await waitFor(() => expect(api.ready).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("INV-1")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select order INV-1" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Select all loaded" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Book INV-1" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select order INV-1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Book INV-1" }));
+    expect(screen.queryByRole("region", { name: "Bulk booking" })).toBeNull();
+    expect(modalProps).not.toHaveBeenCalled();
+
+    await act(async () => { release(page([row({ orderId: "o9", invoiceId: "INV-9" })], "c3")); });
+    await screen.findByText("INV-9");
+    expect(screen.getByRole("checkbox", { name: "Select order INV-9" })).toBeEnabled();
+    expect(screen.getByRole("checkbox", { name: "Select all loaded" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Book INV-9" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
+  });
+
   it("skeleton: a filter change keeps the old rows, marks the list aria-busy with an inline spinner, and shows the skeleton only on first load", async () => {
     let release!: (v: unknown) => void;
     api.ready
