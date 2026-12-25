@@ -90,13 +90,17 @@ function evaluate(results) {
   const slowest = durations.length ? Math.max(...durations) : null;
   add("batch-time", "NFR-3", "Slowest bulk batch (seconds)", fmt(slowest, 0), `<= ${LIMITS.batchSeconds}`, num(slowest) && slowest <= LIMITS.batchSeconds);
   const started = m.batches?.started ?? 0;
-  add("batch-finished", "NFR-3", "Bulk batches finished", `${m.batches?.finished ?? 0} of ${started}`, "all", started > 0 && m.batches?.finished === started);
+  const size = m.batches?.size;
+  const booked = m.batches?.booked || [];
+  const allBooked = num(size) && booked.length === started && booked.every((b) => b >= size);
+  add("batch-finished", "NFR-3", "Bulk batches finished with every order booked", `${m.batches?.finished ?? 0} of ${started} finished, booked ${booked.join("/") || "n/a"} of ${size ?? "n/a"} each`, "all finished, all booked", started > 0 && m.batches?.finished === started && allBooked);
 
   const twice = m.duplicates?.createdTwice;
   add("duplicates", "NFR-1", "Invoices created more than once at the stub", num(twice) ? String(twice) : "n/a", "0", num(twice) && twice === 0 && (m.duplicates?.invoices ?? 0) > 0);
 
   const p99 = m.webhooks?.p99Ms;
-  add("webhook-p99", "NFR-17", "Webhook answer p99 (ms)", fmt(p99, 0), `<= ${LIMITS.webhookP99Ms}`, num(p99) && p99 <= LIMITS.webhookP99Ms && (m.webhooks?.sent ?? 0) > 0);
+  const sent = m.webhooks?.sent ?? 0;
+  add("webhook-p99", "NFR-17", "Webhook answer p99 (ms), every delivery answered 200", `${fmt(p99, 0)} ms, ${m.webhooks?.ok ?? 0} of ${sent} answered 200`, `<= ${LIMITS.webhookP99Ms} and all 200`, num(p99) && p99 <= LIMITS.webhookP99Ms && sent > 0 && m.webhooks?.ok === sent);
 
   const listP95 = m.list?.p95Ms;
   add("list-p95", "NFR-2", "Shipment list p95 (ms)", fmt(listP95, 0), `<= ${LIMITS.listP95Ms}`, num(listP95) && listP95 <= LIMITS.listP95Ms);
@@ -141,6 +145,8 @@ function renderReport(results, template = fs.readFileSync(TEMPLATE_PATH, "utf8")
     batchDetail: table(["Bulk batches", "Value"], {
       "started": m.batches?.started ?? "n/a",
       "finished": m.batches?.finished ?? "n/a",
+      "booked per batch": (m.batches?.booked || []).join(", ") || "n/a",
+      "failed per batch": (m.batches?.failed || []).join(", ") || "n/a",
       "durations (s)": (m.batches?.durationsSec || []).map((s) => fmt(s, 0)).join(", ") || "n/a",
       "invoices booked": m.duplicates?.invoices ?? "n/a",
       "invoices created more than once": m.duplicates?.createdTwice ?? "n/a",

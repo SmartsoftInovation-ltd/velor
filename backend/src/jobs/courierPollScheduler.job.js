@@ -42,20 +42,23 @@ const CANCELLED_SHARE = 0.25;
 // parcel is not active, but its return is still polled, so it has its own lookup (and its own
 // partial index); both stay tenant-scoped through the plugin. Cancelled ones come first: they
 // are the ones that starved behind the active ones.
+// The two lookups as plain filter / sort / limit, so the load test explains exactly these
+const DUE_SORT = { "sync.nextPollAt": 1 };
+const cancelledDueQuery = (now, limit) => ({
+  filter: { status: "cancelled", "sync.nextPollAt": { $lte: now } },
+  sort: DUE_SORT,
+  limit: Math.ceil(limit * CANCELLED_SHARE),
+});
+const activeDueQuery = (now, room) => ({ filter: { active: true, "sync.nextPollAt": { $lte: now } }, sort: DUE_SORT, limit: room });
+
 const dueShipments = async (now, limit) => {
-  const cancelled = await Shipment.find({ status: "cancelled", "sync.nextPollAt": { $lte: now } })
-    .sort({ "sync.nextPollAt": 1 })
-    .limit(Math.ceil(limit * CANCELLED_SHARE))
-    .select("_id")
-    .lean();
+  const c = cancelledDueQuery(now, limit);
+  const cancelled = await Shipment.find(c.filter).sort(c.sort).limit(c.limit).select("_id").lean();
   // limit(0) means no limit in Mongo, so a batch the cancelled ones filled skips the lookup
   const room = Math.max(0, limit - cancelled.length);
   if (room === 0) return cancelled;
-  const active = await Shipment.find({ active: true, "sync.nextPollAt": { $lte: now } })
-    .sort({ "sync.nextPollAt": 1 })
-    .limit(room)
-    .select("_id")
-    .lean();
+  const a = activeDueQuery(now, room);
+  const active = await Shipment.find(a.filter).sort(a.sort).limit(a.limit).select("_id").lean();
   return [...cancelled, ...active];
 };
 
@@ -106,4 +109,4 @@ function schedulePollScheduler() {
   console.log(`[Courier:poll] Scheduler registered — cron "${expr}"`);
 }
 
-module.exports = { LOCK_KEY, LOCK_SECONDS, callsAllowed, pollEligibleTenants, runPollScheduler, schedulePollScheduler };
+module.exports = { cancelledDueQuery, activeDueQuery, LOCK_KEY, LOCK_SECONDS, callsAllowed, pollEligibleTenants, runPollScheduler, schedulePollScheduler };

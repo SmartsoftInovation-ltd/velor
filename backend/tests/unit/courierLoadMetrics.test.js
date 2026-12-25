@@ -17,7 +17,7 @@ const passing = () => ({
       active: { plan: { stage: "FETCH", inputStage: { stage: "IXSCAN", keyPattern: { tenantId: 1, "sync.nextPollAt": 1 } } } },
       cancelled: { plan: { stage: "FETCH", inputStage: { stage: "IXSCAN", keyPattern: { tenantId: 1, status: 1, createdAt: -1 } } } },
     },
-    batches: { durationsSec: [31, 44], finished: 2, started: 2 },
+    batches: { durationsSec: [31, 44], finished: 2, started: 2, size: 100, booked: [100, 100], failed: [0, 0] },
     duplicates: { invoices: 400, createdTwice: 0 },
     webhooks: { sent: 500, ok: 500, p50Ms: 12, p95Ms: 40, p99Ms: 90 },
     list: { samples: 50, p50Ms: 20, p95Ms: 60, shipments: 5000 },
@@ -118,5 +118,22 @@ describe("courier load metrics (pure)", () => {
     r.measures.webhooks = { sent: 0, ok: 0, p99Ms: null };
     r.measures.pollLag.p95Min = null;
     expect(metrics.evaluate(r).filter((v) => !v.pass).map((v) => v.id).sort()).toEqual(["poll-lag", "webhook-p99"]);
+  });
+
+  it("8. a webhook run where not every delivery got 200 fails, however fast the answers", () => {
+    const r = passing();
+    r.measures.webhooks.ok = 0; // all 401 or 429, answered quickly
+    expect(metrics.evaluate(r).filter((v) => !v.pass).map((v) => v.id)).toEqual(["webhook-p99"]);
+  });
+
+  it("9. a batch that finished with orders failed fails, and so does the chaos run", () => {
+    const r = passing();
+    r.measures.batches.booked = [100, 60];
+    r.measures.batches.failed = [0, 40];
+    expect(metrics.evaluate(r).filter((v) => !v.pass).map((v) => v.id)).toEqual(["batch-finished"]);
+    r.params.chaos = true;
+    r.measures.chaos = { enabled: true, killed: true, replaced: true };
+    expect(metrics.evaluate(r).filter((v) => !v.pass).map((v) => v.id)).toEqual(["batch-finished"]);
+    expect(metrics.renderReport(r)).toMatch(/RESULT: FAIL/);
   });
 });

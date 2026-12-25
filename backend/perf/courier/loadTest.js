@@ -212,15 +212,16 @@ async function main(args) {
     const bulkBooking = require("../../src/service/couriers/bulkBooking.service");
     const shipmentQuery = require("../../src/service/couriers/shipmentQuery.service");
 
-    // Explain of the scheduler's two lookups (copied from courierPollScheduler.job.js dueShipments)
+    // Explain of the scheduler's own two lookups (filter, sort and limit come from the job module)
+    const { cancelledDueQuery, activeDueQuery } = require("../../src/jobs/courierPollScheduler.job");
     const explainAt = new Date(baseTime + 5 * 60000);
-    const explainFor = (filter) => ctx.runForTenant(tenants[0].id, async () => {
-      const out = await Shipment.find(filter).sort({ "sync.nextPollAt": 1 }).limit(200).select("_id").lean().explain("queryPlanner");
-      return out;
-    });
+    const schedulerLimit = Number(process.env.COURIER_POLL_BATCH) || 200;
+    const explainFor = (q) => ctx.runForTenant(tenants[0].id, async () =>
+      Shipment.find(q.filter).sort(q.sort).limit(q.limit).select("_id").lean().explain("queryPlanner"));
+    const cancelledQ = cancelledDueQuery(explainAt, schedulerLimit);
     const explain = {
-      active: { plan: await explainFor({ active: true, "sync.nextPollAt": { $lte: explainAt } }) },
-      cancelled: { plan: await explainFor({ status: "cancelled", "sync.nextPollAt": { $lte: explainAt } }) },
+      active: { plan: await explainFor(activeDueQuery(explainAt, schedulerLimit - cancelledQ.limit)) },
+      cancelled: { plan: await explainFor(cancelledQ) },
     };
 
     const t0 = Date.now();
@@ -307,17 +308,17 @@ async function main(args) {
       say(`bulk batches started=${started.filter((s) => s.id).length} of ${args.batches}`);
       const killed = args.chaos ? killAndReplace() : null;
       await Promise.all(started.map(async (s) => {
-        if (!s.id) { batchResults.push({ finished: false, sec: null }); return; }
+        if (!s.id) { batchResults.push({ finished: false, sec: null, booked: 0, failed: 0 }); return; }
         const deadline = s.began + 300000;
         while (Date.now() < deadline) {
-          const row = await ctx.runForTenant(s.tenant.id, () => CourierBatch.findById(s.id).select("status").lean());
+          const row = await ctx.runForTenant(s.tenant.id, () => CourierBatch.findById(s.id).select("status counts").lean());
           if (row && ["completed", "completed_with_errors"].includes(row.status)) {
-            batchResults.push({ finished: true, sec: (Date.now() - s.began) / 1000 });
+            batchResults.push({ finished: true, sec: (Date.now() - s.began) / 1000, booked: row.counts?.booked ?? 0, failed: row.counts?.failed ?? 0 });
             return;
           }
           await sleep(500);
         }
-        batchResults.push({ finished: false, sec: (Date.now() - s.began) / 1000 });
+        batchResults.push({ finished: false, sec: (Date.now() - s.began) / 1000, booked: 0, failed: 0 });
       }));
       if (killed) await killed;
       say(`bulk batches finished=${batchResults.filter((r) => r.finished).length} of ${args.batches}`);
@@ -400,7 +401,7 @@ async function main(args) {
         keyRate: { maxPerMinute: metrics.maxPerMinute(stats.byKeyPerMinute), keys: Object.keys(stats.byKeyPerMinute).length, stubRequests: stats.requests },
         pollLag: { due: due.length, polled: due.length - unpolled, unpolled, p50Min: metrics.percentile(lags, 50), p95Min: metrics.percentile(lags, 95), maxMin: lags.length ? Math.max(...lags) : null, schedulerRuns: ticks, queued: queuedTotal },
         explain,
-        batches: { started: args.batches, finished: batchResults.filter((r) => r.finished).length, durationsSec: batchResults.filter((r) => r.sec !== null).map((r) => flatten(r.sec)) },
+        batches: { started: args.batches, size: args.batchSize, finished: batchResults.filter((r) => r.finished).length, booked: batchResults.map((r) => r.booked), failed: batchResults.map((r) => r.failed), durationsSec: batchResults.filter((r) => r.sec !== null).map((r) => flatten(r.sec)) },
         duplicates: { invoices: Object.keys(stats.createsByInvoice).length, createdTwice: twice },
         webhooks: { sent: webhookSamples.length, ok: webhookSamples.filter((s) => s.status === 200).length, p50Ms: metrics.percentile(webhookMs, 50), p95Ms: metrics.percentile(webhookMs, 95), p99Ms: metrics.percentile(webhookMs, 99) },
         list: { samples: listSamples.length, shipments: args.listShipments, p50Ms: metrics.percentile(listSamples, 50), p95Ms: metrics.percentile(listSamples, 95) },
