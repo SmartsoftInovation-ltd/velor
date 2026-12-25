@@ -63,7 +63,7 @@ Notes for the person flipping:
 
 ## 4. Pilot
 
-1. Flip the pilot stores: `npm run courier:flag -- --tenant <slug> --on`. The legacy booking routes now proxy to the new service for them; `COURIER_LEGACY_PROXY=false` stops the proxying without a deploy.
+1. Flip the pilot stores: `npm run courier:flag -- --tenant <slug> --on`. The legacy booking routes now proxy to the new service for them; `COURIER_LEGACY_PROXY=false` stops the proxying without a deploy (valid only before the legacy-removal merge; the proxy is deleted by it).
 2. Watch for 48 hours (migration-strategy section 4 step 8):
    - API error rate and `unknown_booking` count (a growing count means Steadfast timeouts or 5xx).
    - Webhook authentication failures (401) and rate-limit answers (429) per store.
@@ -80,9 +80,9 @@ Flip every remaining store with the same command, a few at a time. Two weeks sta
 
 ## 6. Retirement
 
-1. Set `COURIER_LEGACY_RETIRED=true` on the API and restart it. The old courier routes answer 410 `LEGACY_RETIRED` for every store.
+1. (Valid only before the legacy-removal merge.) Set `COURIER_LEGACY_RETIRED=true` on the API and restart it. The old courier routes answer 410 `LEGACY_RETIRED` for every store.
 2. Keep that window for one release, at least 2 weeks. Watch the 410 counts in the access logs: a store that keeps hitting the old URLs has a bookmark or an old tab to fix.
-3. Unsetting the variable and restarting brings the old routes back (rollback for this stage).
+3. Unsetting the variable and restarting brings the old routes back (rollback for this stage; valid only before the legacy-removal merge).
 
 ## 7. Removal
 
@@ -103,11 +103,11 @@ Without `--confirm-irreversible` the runner refuses. 024 is never part of `npm r
 | Stage | Switch | Data impact |
 |---|---|---|
 | Polling misbehaves (any stage) | `COURIER_POLL_CRON=off` on the API, restart. Optionally stop `worker:courier`. | None. Shipments keep their last state; polling resumes when the variable is removed. |
-| A store has problems after the flip | `npm run courier:flag -- --tenant <slug> --off`. The store is out of the poll list at once and the legacy screens return. | Parcels booked through the new path keep `order.courier` filled, so the old screens still show them. |
-| The legacy proxy misroutes | `COURIER_LEGACY_PROXY=false`, restart. Old routes run the old handler again, untouched. | None. |
+| A store has problems after the flip | `npm run courier:flag -- --tenant <slug> --off`. The store is out of the poll list at once. Before the legacy-removal merge the legacy screens return. After the merge, `--off` only stops v2 for the store: there are no legacy screens or routes to fall back to, and the removed paths answer 410. | Parcels booked through the new path keep `order.courier` filled, so the old screens still show them. |
+| The legacy proxy misroutes | Valid only before the legacy-removal merge: `COURIER_LEGACY_PROXY=false`, restart. Old routes run the old handler again, untouched. After the merge the proxy does not exist; see the Removal row. | None. |
 | Steadfast incident | `COURIER_STEADFAST_ENABLED=false`, restart API and worker. Every call stops, booking answers 503 `COURIER_DISABLED`, the UI shows a banner. | None. |
-| Retirement (410) | Unset `COURIER_LEGACY_RETIRED`, restart. | None. |
-| Removal | Revert the deploy (git). | Only 024 cannot be undone (the Merchant secrets are gone by design). |
+| Retirement (410) | Valid only before the legacy-removal merge: unset `COURIER_LEGACY_RETIRED`, restart. | None. |
+| Removal (after the merge) | Revert the deploy to the pre-merge release. The legacy routes return, and `COURIER_LEGACY_PROXY` and `COURIER_LEGACY_RETIRED` work again on that release. Neither variable nor `courier:flag --off` restores legacy code on the merged release. | Only 024 cannot be undone (the Merchant secrets are gone by design). |
 | Migrations 022, 023 | `022.down` and `023.down` (exported by the migration files) delete the legacy shipments and take back the added grants. Use them on a copy only, through the `courier:rehearse` logic. In production, flag the store off instead. | `022.down` deletes every `source: "legacy"` Shipment and its events and unsets `order.courier.shipmentId` and `consignmentId` on those orders. |
 
 ### The rollback rehearsal
@@ -136,7 +136,7 @@ Alerts show in Courier Settings and go to the store owner by mail (`COURIER_ALER
 | `WEBHOOK_UNSIGNED` | Webhook 401 counts for the store | The token in Steadfast's portal does not match ours. Generate a new token in the WebhookPanel and paste it into Steadfast. |
 | `WEBHOOK_SILENT` (24 h without a signed webhook) | `lastSignedWebhookAt`; the portal's callback URL | Polling keeps statuses current (up to 2 hours late). Re-save the URL and token in the portal. |
 | Stuck bulk batch | The batch stays "running" with items "pending" or "checking" | The batch sweeper (`COURIER_BATCH_SWEEP_CRON`, every 10 minutes) re-adds a lost chunk job and finishes the batch. If it does not move after two sweeps, check `worker:courier` and Redis. |
-| 410 spikes after `COURIER_LEGACY_RETIRED=true` | Access logs: which store and which path | Tell the store to use the new Shipments screens; unset the variable and restart if a pilot store is blocked. |
+| 410 spikes after `COURIER_LEGACY_RETIRED=true` (before the removal merge) or on the removed paths (after it) | Access logs: which store and which path | Tell the store to use the new Shipments screens. Before the merge only: unset the variable and restart if a pilot store is blocked. After the merge the 410 is permanent for these paths; revert the deploy to the pre-merge release only for a real incident. |
 | Queue depth growing | Is `worker:courier` running, is Redis healthy | Scale the worker; check the rate-limit waits. |
 | Duplicate parcel reported | Shipment events and API logs for both consignments; `courier:check` | Cancel one in the Steadfast portal and file a P1 with both ids. |
 | Global incident | None | `COURIER_STEADFAST_ENABLED=false`, restart API and worker. |
