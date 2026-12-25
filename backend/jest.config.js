@@ -80,5 +80,6 @@ module.exports = {
     // Courier (Sprint 6)
     "./src/migrations/025-repair-legacy-shipments.js": { lines: 95, branches: 85 },
     "./src/middleware/redisRateStore.js": { lines: 95, branches: 90 },
+    "./src/service/couriers/courierRollout.service.js": { lines: 90, branches: 75 },
   },
 };

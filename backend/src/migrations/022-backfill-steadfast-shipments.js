@@ -47,6 +47,15 @@ const codOf = (order, raw) => {
   return Number.isFinite(value) ? Math.min(1e6, Math.max(0, value)) : 0;
 };
 
+// Why an order is never imported, or null when it is eligible (it still may already have a
+// Shipment). One predicate for the import and for the rollout reconciliation check.
+const importSkipReason = (order) => {
+  if (!text(order.invoiceId)) return "noInvoice";
+  const ship = order.shippingInfo || {};
+  if (!text(ship.fullName) || !text(ship.phone) || !text(ship.address)) return "noRecipient";
+  return null;
+};
+
 // Links the order to its legacy Shipment and writes the import note. The two writes are not one
 // transaction, so each is safe to repeat: the link is a plain $set and the note is unique on
 // { shipment, dedupeKey } (E11000 = already there). Returns true when something was written.
@@ -121,17 +130,14 @@ const backfill = async ({ now = new Date() } = {}) => {
       else result.skipped[outcome] += 1;
       continue;
     }
-    const invoice = text(order.invoiceId);
-    if (!invoice) {
-      result.skipped.noInvoice += 1;
+    const skip = importSkipReason(order);
+    if (skip) {
+      result.skipped[skip] += 1;
       continue;
     }
+    const invoice = text(order.invoiceId);
     const ship = order.shippingInfo || {};
     const recipient = { name: text(ship.fullName), phone: text(ship.phone), address: text(ship.address) };
-    if (!recipient.name || !recipient.phone || !recipient.address) {
-      result.skipped.noRecipient += 1;
-      continue;
-    }
 
     const raw = order.courier.rawResponse?.consignment ?? {};
     const mapped = mapStatus(text(order.courier.status) || text(raw.status) || "in_review");
@@ -182,8 +188,32 @@ const backfill = async ({ now = new Date() } = {}) => {
   return result;
 };
 
+// Executable reverse (rollout rehearsal, and a copy of a store only): deletes the source "legacy"
+// Shipments and their events, and unsets the link on the orders that still point at one. A
+// v2-booked Shipment, and an order re-booked on the new screen, are never touched.
+const down = async ({ tenant }) =>
+  runForTenant(tenant._id, async () => {
+    const out = { deletedShipments: 0, deletedEvents: 0, unlinkedOrders: 0 };
+    const ids = (await Shipment.find({ source: "legacy" }).select("_id").lean()).map((s) => s._id);
+    for (let i = 0; i < ids.length; i += BATCH) {
+      const slice = ids.slice(i, i + BATCH);
+      out.deletedEvents += (await ShipmentEvent.deleteMany({ shipment: { $in: slice } })).deletedCount;
+      out.unlinkedOrders += (
+        await Order.updateMany(
+          { "courier.shipmentId": { $in: slice } },
+          { $unset: { "courier.shipmentId": "", "courier.consignmentId": "" } },
+          { timestamps: false },
+        )
+      ).modifiedCount;
+      out.deletedShipments += (await Shipment.deleteMany({ _id: { $in: slice }, source: "legacy" })).deletedCount;
+    }
+    return out;
+  });
+
 module.exports = {
   name: "022-backfill-steadfast-shipments",
   up: async ({ tenant, now }) => runForTenant(tenant._id, () => backfill({ now })),
+  down,
   backfill,
+  importSkipReason,
 };

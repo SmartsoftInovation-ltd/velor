@@ -58,6 +58,9 @@
     "perf:measure": "node perf/lib/guard.js && node perf/measure/index.js",
     "perf:experiment": "node perf/lib/guard.js && node perf/experiments/index.js",
     "perf:report": "node scripts/phase2-report.mjs",
+    "courier:check": "node src/scripts/courierRollout.js check",
+    "courier:flag": "node src/scripts/courierRollout.js flag",
+    "courier:rehearse": "node src/scripts/courierRollout.js rehearse",
     "perf:courier": "node perf/lib/guard.js && node perf/courier/loadTest.js"
   },
   "_moduleAliases": {
