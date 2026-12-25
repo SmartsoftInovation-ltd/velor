@@ -25,6 +25,9 @@ function maskValues(value) {
 /** Deep copy of `body` with personal and secret keys, and every value under `values`, hidden. Pure. */
 function maskBody(body, depth = 0) {
   if (body === null || body === undefined) return body ?? null;
+  // A body stored as text (a raw or JSON string) cannot be masked key by key, so it is hidden
+  // whole. Only at the top: a nested string such as `note: "ok"` is an ordinary value.
+  if (typeof body === "string") return depth === 0 ? REDACTED : body;
   if (typeof body !== "object" || body instanceof Date) return body;
   if (depth > MAX_DEPTH) return "[depth]";
   if (Array.isArray(body)) return body.map((v) => maskBody(v, depth + 1));

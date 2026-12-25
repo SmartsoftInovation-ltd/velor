@@ -26,6 +26,12 @@ describe("maskBody edges", () => {
     expect(JSON.stringify(maskBody(deep))).toContain("[depth]");
   });
 
+  it("hides a top-level string whole (raw or JSON text) and leaves nested strings alone", () => {
+    expect(maskBody("01712345678")).toBe("<redacted>");
+    expect(maskBody('{"phone":"01712345678"}')).toBe("<redacted>");
+    expect(maskBody({ note: "ok", list: ["a"] })).toEqual({ note: "ok", list: ["a"] });
+  });
+
   it("hides every value under `values`, whatever its shape", () => {
     expect(maskBody({ values: ["a", "b"] })).toEqual({ values: ["<redacted>", "<redacted>"] });
     expect(maskBody({ values: { x: "1" } })).toEqual({ values: { x: "<redacted>" } });
