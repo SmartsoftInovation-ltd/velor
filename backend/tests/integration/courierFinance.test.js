@@ -232,6 +232,7 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
       paidOut: 400.25, // 0.25 + 400 (the ready payout is not paid)
       outstanding: 1160.5, // 1560.75 - 400.25
       deliveryCharges: 290.1, // 60 + 60 + 100 + 70.1
+      unreconciled: 0,
       counts: { booked: 7, delivered: 4, paidOut: 2 },
     });
     expect(res.body.data.items).toHaveLength(7);
@@ -394,10 +395,16 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
     expect((await stateNow()).lastSuccessAt).toEqual(old);
   });
 
-  it("final I2: a legacy parcel delivered before the switch (importedFinal) and never matched to a payout is not outstanding", async () => {
+  // Round 2 N1: only a parcel that predates payout sync (finished before the 30-day unpaid window
+  // syncPayouts re-reads) is left out of outstanding
+  const DAYS = 24 * 3600000;
+  const imported = (codAmount, daysAgo, over = {}) =>
+    make("delivered", { codAmount, source: "legacy", importedFinal: true, sync: { finalAt: new Date(Date.now() - daysAgo * DAYS) }, ...over });
+
+  it("final N1: an imported parcel delivered before the payout-sync window and never paid is not outstanding, and is reported as unreconciled", async () => {
     await make("delivered", { codAmount: 1000 });
-    await make("delivered", { codAmount: 5000, source: "legacy", importedFinal: true });
-    await make("delivered", { codAmount: 700, source: "legacy", importedFinal: true, payout: { paymentId: "SFC-9", paidAt: new Date() } });
+    await imported(5000, 31);
+    await imported(700, 40, { payout: { paymentId: "SFC-9", paidAt: new Date() } });
     // A legacy parcel still in transit at the switch is reconciled like any other
     await make("delivered", { codAmount: 300, source: "legacy", importedFinal: false });
     const res = await asA().get("/courier-finance/cod-report");
@@ -406,7 +413,15 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
       delivered: 7000, // 1000 + 5000 + 700 + 300
       paidOut: 700,
       outstanding: 1300, // 1000 + 300: the unmatched 5000 predates payout sync
+      unreconciled: 5000,
       counts: { booked: 4, delivered: 4, paidOut: 1 },
     });
+  });
+
+  it("final N1: an imported parcel delivered inside the payout-sync window with no paid payout is still outstanding", async () => {
+    await imported(5000, 29);
+    await imported(400, 2, { payout: { paymentId: "SFC-READY", paidAt: null } });
+    const res = await asA().get("/courier-finance/cod-report");
+    expect(res.body.data.summary).toMatchObject({ delivered: 5400, paidOut: 0, outstanding: 5400, unreconciled: 0 });
   });
 });

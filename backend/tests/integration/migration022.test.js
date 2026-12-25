@@ -258,19 +258,25 @@ describe("migration 022-backfill-steadfast-shipments", () => {
 
     it("I2. Overview and COD: no spike on the migration day, a real delivery time, and history not shown as outstanding", async () => {
       await rawOrder(A, {
-        createdAt: new Date("2026-05-10T06:00:00Z"),
-        updatedAt: new Date("2026-05-12T06:00:00Z"),
-        courier: { name: "Steadfast", trackingId: "T-1", status: "delivered", shipmentId: null, rawResponse: { consignment: { created_at: "2026-05-10T06:00:00.000Z", cod_amount: 900 } } },
+        createdAt: new Date("2026-04-10T06:00:00Z"),
+        updatedAt: new Date("2026-04-12T06:00:00Z"),
+        courier: { name: "Steadfast", trackingId: "T-1", status: "delivered", shipmentId: null, rawResponse: { consignment: { created_at: "2026-04-10T06:00:00.000Z", cod_amount: 900 } } },
+      });
+      // Delivered 2 days before the switch: payout sync can still match it, so it stays outstanding (N1)
+      await rawOrder(A, {
+        createdAt: new Date("2026-05-28T06:00:00Z"),
+        updatedAt: new Date("2026-05-30T06:00:00Z"),
+        courier: { name: "Steadfast", trackingId: "T-2", status: "delivered", shipmentId: null, rawResponse: { consignment: { created_at: "2026-05-28T06:00:00.000Z", cod_amount: 250 } } },
       });
       await run(A, { now: NOW });
-      const out = await inA(() => overview({ from: new Date("2026-05-01T00:00:00Z"), to: new Date("2026-06-01T23:59:59Z"), now: NOW }));
-      expect(out.counts.delivered).toBe(1);
+      const out = await inA(() => overview({ from: new Date("2026-04-01T00:00:00Z"), to: new Date("2026-06-01T23:59:59Z"), now: NOW }));
+      expect(out.counts.delivered).toBe(2);
       expect(out.avgHoursToDeliver).toBe(48);
-      expect(out.daily.find((x) => x.date === "2026-05-12").delivered).toBe(1);
+      expect(out.daily.find((x) => x.date === "2026-04-12").delivered).toBe(1);
       expect(out.daily.find((x) => x.date === "2026-06-01").delivered).toBe(0);
-      expect(out.cod).toMatchObject({ delivered: 900, paidOut: 0, outstanding: 0 });
-      const all = await inA(() => codSummary({}));
-      expect(all.outstanding).toBe(0);
+      expect(out.cod).toMatchObject({ delivered: 1150, paidOut: 0, outstanding: 250, unreconciled: 900 });
+      const all = await inA(() => codSummary({ now: NOW }));
+      expect(all).toMatchObject({ outstanding: 250, unreconciled: 900 });
     });
 
     it("I2. attention: a legacy parcel still moving after 45 days is stale; a legacy final one is not", async () => {

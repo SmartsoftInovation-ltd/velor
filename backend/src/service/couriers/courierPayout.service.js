@@ -170,10 +170,14 @@ const collectedOf = (s) => (CONFIRMED.includes(s.status) ? s.codCollected ?? s.c
 
 /**
  * Sums over the shipments created in [from, to]; every figure rounded to 2 decimals. Outstanding
- * leaves out a migrated parcel that was delivered before the switch (importedFinal) and never
- * matched to a payout: payout sync only reads recent payouts, so its money cannot be reconciled.
+ * leaves out a migrated parcel that finished before the switch (importedFinal) more than the
+ * payout-sync window ago and was never matched to a paid payout: payout sync only re-reads that
+ * window, so its money cannot be reconciled. That amount is returned as `unreconciled`.
  */
-const codSummary = async ({ from, to } = {}) => {
+const codSummary = async ({ from, to, now = new Date() } = {}) => {
+  // Payout sync re-reads unpaid payouts of the last UNPAID_WINDOW_MS only: a parcel that finished
+  // before that window opened predates payout sync and can never be matched now
+  const syncedSince = new Date(now.getTime() - UNPAID_WINDOW_MS);
   const groups = await Shipment.aggregate([
     { $match: baseMatch({ from, to }) },
     {
@@ -181,7 +185,13 @@ const codSummary = async ({ from, to } = {}) => {
         _id: {
           status: "$status",
           paid: { $ne: [{ $ifNull: ["$payout.paidAt", null] }, null] },
-          imported: { $eq: [{ $ifNull: ["$importedFinal", false] }, true] },
+          imported: {
+            $and: [
+              { $eq: [{ $ifNull: ["$importedFinal", false] }, true] },
+              // A missing finalAt ($ifNull to epoch) counts as before the window
+              { $lt: [{ $ifNull: ["$sync.finalAt", new Date(0)] }, syncedSince] },
+            ],
+          },
         },
         count: { $sum: 1 },
         cod: { $sum: "$codAmount" },
@@ -205,7 +215,7 @@ const codSummary = async ({ from, to } = {}) => {
         sum.paidOut += g.collected;
         counts.paidOut += g.count;
       } else if (imported) {
-        // Delivered before the switch, so before payout sync could match it: never "outstanding"
+        // Finished before the switch and before the payout-sync window: never "outstanding"
         sum.unreconciled += g.collected;
       }
     }
@@ -217,6 +227,8 @@ const codSummary = async ({ from, to } = {}) => {
     paidOut: round2(sum.paidOut),
     outstanding: round2(round2(sum.delivered) - round2(sum.paidOut) - round2(sum.unreconciled)),
     deliveryCharges: round2(sum.deliveryCharges),
+    // Delivered COD left out of outstanding because it predates payout sync (the dashboard says so)
+    unreconciled: round2(sum.unreconciled),
     counts,
   };
 };

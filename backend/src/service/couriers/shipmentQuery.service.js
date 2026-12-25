@@ -194,7 +194,7 @@ const overview = async ({ from, to, now = new Date() }) => {
       { $match: { createdAt: created, status: "delivered", bookedAt: { $type: "date" }, "sync.finalAt": { $type: "date" } } },
       { $group: { _id: null, ms: { $avg: { $subtract: ["$sync.finalAt", "$bookedAt"] } } } },
     ]),
-    codSummary({ from, to }),
+    codSummary({ from, to, now }),
     perDay("bookedAt", {}, from, to),
     perDay("sync.finalAt", { status: "delivered" }, from, to),
     perDay("sync.finalAt", { status: "cancelled" }, from, to),
@@ -219,7 +219,7 @@ const overview = async ({ from, to, now = new Date() }) => {
     avgHoursToDeliver: avg.length ? round1(avg[0].ms / 3600000) : null,
     cod: {
       booked: cod.booked, awaitingApproval: cod.awaitingApproval, delivered: cod.delivered,
-      paidOut: cod.paidOut, outstanding: cod.outstanding, deliveryCharges: cod.deliveryCharges,
+      paidOut: cod.paidOut, outstanding: cod.outstanding, deliveryCharges: cod.deliveryCharges, unreconciled: cod.unreconciled,
     },
     daily: dhakaDays(from, to).map((date) => ({ date, booked: b[date] ?? 0, delivered: d[date] ?? 0, cancelled: c[date] ?? 0 })),
     attention,
