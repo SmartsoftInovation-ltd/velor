@@ -10,7 +10,7 @@ import OrderDateFilter from "../../tables/OrderTable/OrderDateFilter";
 import { dateRangeParams, NO_DATES, type DateRange } from "../../tables/OrderTable/orderDates";
 import { courierApi } from "../api";
 import DateTimeStamp from "../DateTimeStamp";
-import { Taka, takaRounded } from "../money";
+import { Taka, takaRounded, unreconciledText } from "../money";
 import { ck } from "../queryKeys";
 import { shortText } from "../returns/returnsUi";
 import StatCard from "../StatCard";
@@ -237,7 +237,14 @@ export default function PayoutsAndCod() {
               <StatCard label="COD booked"><Taka value={summary.booked} /></StatCard>
               <StatCard label="Delivered"><Taka value={summary.delivered} /></StatCard>
               <StatCard label="Paid out"><Taka value={summary.paidOut} /></StatCard>
-              <StatCard label="Outstanding" hint="Delivered, not yet paid out"><Taka value={summary.outstanding} /></StatCard>
+              <StatCard
+                label="Outstanding"
+                hint={unreconciledText(summary.unreconciled)
+                  ? `Delivered, not yet paid out. Excludes ${unreconciledText(summary.unreconciled)}`
+                  : "Delivered, not yet paid out"}
+              >
+                <Taka value={summary.outstanding} />
+              </StatCard>
             </>
           ) : cod.isPending ? (
             <div role="status" aria-busy="true" aria-label="Loading summary" className="col-span-2 grid animate-pulse grid-cols-2 gap-3 lg:col-span-4 lg:grid-cols-4">

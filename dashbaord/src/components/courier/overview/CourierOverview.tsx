@@ -8,7 +8,7 @@ import ListEmptyState from "../../common/ListEmptyState";
 import OrderDateFilter from "../../tables/OrderTable/OrderDateFilter";
 import { dateRangeParams, type DateRange } from "../../tables/OrderTable/orderDates";
 import { courierApi, courierErrorOf } from "../api";
-import { Taka, takaRounded } from "../money";
+import { Taka, takaRounded, unreconciledText } from "../money";
 import { ck } from "../queryKeys";
 import StatCard from "../StatCard";
 import type { AttentionReason, Overview, OverviewQuery } from "../types";
@@ -123,6 +123,9 @@ export default function CourierOverview() {
             <span aria-hidden="true"> · </span>
             COD outstanding <strong className="font-semibold tabular-nums"><Taka value={data.cod.outstanding} /></strong>
           </p>
+          {unreconciledText(data.cod.unreconciled) ? (
+            <p className="-mt-2 text-xs text-gray-500 dark:text-gray-400">COD outstanding excludes {unreconciledText(data.cod.unreconciled)}</p>
+          ) : null}
 
           <section aria-labelledby="overview-daily" className={PANEL}>
             <h2 id="overview-daily" className="text-sm font-semibold text-gray-900 dark:text-white/90">Daily shipments</h2>

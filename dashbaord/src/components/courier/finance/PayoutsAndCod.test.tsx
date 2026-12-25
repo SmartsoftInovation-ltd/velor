@@ -50,7 +50,7 @@ const codRow = (over: Partial<CodRow> = {}): CodRow => ({
 });
 const report = (items: CodRow[] = [codRow()], nextCursor: string | null = null): CodReport => ({
   summary: {
-    booked: 2000.4, awaitingApproval: 300.6, delivered: 1060.75, paidOut: 500.2, outstanding: 560.55, deliveryCharges: 100,
+    booked: 2000.4, awaitingApproval: 300.6, delivered: 1060.75, paidOut: 500.2, outstanding: 560.55, deliveryCharges: 100, unreconciled: 0,
     counts: { booked: 3, delivered: 2, paidOut: 1 },
   },
   items, nextCursor,
@@ -98,6 +98,21 @@ describe("PayoutsAndCod", () => {
     expect(within(awaiting).getByText("Not counted as delivered until Steadfast confirms")).toBeInTheDocument();
     // apart: not inside the row of the other cards
     expect(awaiting.parentElement).not.toBe(delivered.parentElement);
+  });
+
+  it("round 2 N2: says what Outstanding leaves out only when there is an unreconciled amount", async () => {
+    setup();
+    const outstanding = await screen.findByRole("group", { name: "Outstanding" });
+    expect(within(outstanding).getByText("Delivered, not yet paid out")).toBeInTheDocument();
+    expect(screen.queryByText(/before payout tracking started/)).toBeNull();
+  });
+
+  it("round 2 N2: names the left-out amount from parcels delivered before payout tracking started", async () => {
+    const r = report();
+    api.codReport.mockResolvedValue({ ...r, summary: { ...r.summary, unreconciled: 125000.4 } });
+    setup();
+    const outstanding = await screen.findByRole("group", { name: "Outstanding" });
+    expect(await within(outstanding).findByText("Delivered, not yet paid out. Excludes ৳1,25,000 from parcels delivered before payout tracking started.")).toBeInTheDocument();
   });
 
   describe("Export CSV", () => {

@@ -105,7 +105,9 @@ export type Overview = {
   counts: { booked: number; inTransit: number; awaitingApproval: number; delivered: number; partiallyDelivered: number;
     cancelled: number; exception: number; failed: number };
   successRate: number | null; avgHoursToDeliver: number | null;
-  cod: { booked: number; awaitingApproval: number; delivered: number; paidOut: number; outstanding: number; deliveryCharges: number };
+  cod: { booked: number; awaitingApproval: number; delivered: number; paidOut: number; outstanding: number; deliveryCharges: number;
+    /** Delivered COD left out of outstanding: parcels finished before payout tracking started (migrated) */
+    unreconciled?: number };
   daily: { date: string; booked: number; delivered: number; cancelled: number }[];
   attention: number;
   recentDelivered: { id: string; invoice: string; recipientName: string | null; codAmount: number; finalAt: string }[];

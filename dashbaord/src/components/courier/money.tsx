@@ -11,3 +11,9 @@ export const Taka = ({ value }: { value: number | null | undefined }) =>
   typeof value === "number" && Number.isFinite(value) ? <>{takaRounded(value)}</> : (
     <><span aria-hidden="true">—</span><span className="sr-only">not available</span></>
   );
+
+/** The caption for COD that outstanding leaves out (migrated parcels finished before payout tracking); null when there is none */
+export const unreconciledText = (value: number | null | undefined): string | null =>
+  typeof value === "number" && Number.isFinite(value) && Math.round(value) > 0
+    ? `${takaRounded(value)} from parcels delivered before payout tracking started.`
+    : null;

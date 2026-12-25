@@ -35,7 +35,7 @@ const api = vi.mocked(courierApi);
 const overview = (over: Partial<Overview> = {}): Overview => ({
   counts: { booked: 10, inTransit: 5, awaitingApproval: 2, delivered: 20, partiallyDelivered: 1, cancelled: 3, exception: 1, failed: 4 },
   successRate: 94.6, avgHoursToDeliver: 31,
-  cod: { booked: 500000, awaitingApproval: 9000, delivered: 300000, paidOut: 175700, outstanding: 124300.4, deliveryCharges: 3000 },
+  cod: { booked: 500000, awaitingApproval: 9000, delivered: 300000, paidOut: 175700, outstanding: 124300.4, deliveryCharges: 3000, unreconciled: 0 },
   daily: [
     { date: "2026-12-01", booked: 3, delivered: 1, cancelled: 0 },
     { date: "2026-12-02", booked: 4, delivered: 2, cancelled: 1 },
@@ -81,6 +81,19 @@ describe("CourierOverview", () => {
     expect(line).toHaveTextContent("Success rate 94.6%");
     expect(line).toHaveTextContent("Avg. time to deliver 31 h");
     expect(line).toHaveTextContent("COD outstanding ৳1,24,300");
+  });
+
+  it("round 2 N2: explains a non-zero unreconciled amount under the COD line, and says nothing when it is zero", async () => {
+    setup();
+    await screen.findByTestId("summary-line");
+    expect(screen.queryByText(/before payout tracking started/)).toBeNull();
+  });
+
+  it("round 2 N2: shows the left-out amount when there is one", async () => {
+    const base = overview();
+    api.overview.mockResolvedValue(overview({ cod: { ...base.cod, unreconciled: 9000 } }));
+    setup();
+    expect(await screen.findByText("COD outstanding excludes ৳9,000 from parcels delivered before payout tracking started.")).toBeInTheDocument();
   });
 
   it("shows null rates as a dash with screen reader text, never NaN or 0%", async () => {

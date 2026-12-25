@@ -33,9 +33,9 @@ type Props = {
   wide?: boolean;
   /** false: Esc, the backdrop and the close button do nothing; only the dialog's own button closes it */
   dismissible?: boolean;
-}
+};
 
-const stay = () => {};;
+const stay = () => {};
 
 /**
  * The frame of the three return dialogs: a titled Modal that takes focus on open, keeps Tab inside,
