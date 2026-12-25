@@ -13,7 +13,6 @@ const Shipment = require("../../src/models/shipment.model");
 const ShipmentEvent = require("../../src/models/shipmentEvent.model");
 const CourierIntegrationState = require("../../src/models/courierIntegrationState.model");
 const { auditQueue } = require("../../src/queues/audit.queue");
-const orderStatusService = require("../../src/service/orderStatus.service");
 const sync = require("../../src/service/couriers/shipmentSync.service");
 const auto = require("../../src/service/couriers/courierOrderStatus");
 
@@ -239,14 +238,70 @@ describe("applyAutoStatus through the sync", () => {
       expect(o.courier.status).toBe("partially_delivered");
     });
 
-    it("7. a throw inside changeOrderStatus is a warning only: the sync is still applied", async () => {
+    it("7. a failing order write is a warning only: the sync is still applied", async () => {
       const { order, id } = await make();
-      jest.spyOn(orderStatusService, "changeOrderStatus").mockRejectedValue(new Error("boom"));
+      // only the automatic status write fails; the sync's own courier.status write goes through
+      const real = Order.updateOne.bind(Order);
+      jest.spyOn(Order, "updateOne").mockImplementation((filter, update, ...rest) =>
+        (update?.$set?.orderStatus ? Promise.reject(new Error("boom")) : real(filter, update, ...rest)));
       expect((await syncTo(id, "pending")).result).toBe("applied");
       expect((await inT(() => Shipment.findById(id).lean())).status).toBe("in_transit");
       expect((await orderNow(order._id)).orderStatus).toBe("Confirmed");
       const lines = warnSpy.mock.calls.map((c) => c.join(" ")).filter((l) => l.includes("[Courier:auto-status]"));
       expect(lines).toEqual([`[Courier:auto-status] failed shipment=${id}`]);
+    });
+
+    it("S6-6. a staff change between the read and the write wins: conflict, one note, no audit", async () => {
+      const { order, id } = await make();
+      const real = Order.findById.bind(Order);
+      jest.spyOn(Order, "findById").mockImplementationOnce(async (...args) => {
+        const doc = await real(...args);
+        await Order.updateOne({ _id: order._id }, { $set: { orderStatus: "Hold" } });
+        return doc;
+      });
+      const shipment = await inT(() => Shipment.findById(id).lean());
+      expect(await inT(() => auto.applyAutoStatus({ ...shipment, status: "in_transit" }))).toEqual({ result: "conflict" });
+      const o = await orderNow(order._id);
+      expect(o.orderStatus).toBe("Hold");
+      expect(o.courier.lastAutoStatus ?? null).toBeNull();
+      const notes = await events(id, "note");
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toMatchObject({ text: "Order status was changed by staff; not updated", dedupeKey: `auto-conflict-${id}-Shipped` });
+      expect(autoAudits()).toHaveLength(0);
+    });
+
+    it("S6-7. a move writes orderStatus and lastAutoStatus in one update, and audits it", async () => {
+      const { order, id } = await make({}, owner._id);
+      const spy = jest.spyOn(Order, "updateOne");
+      const shipment = await inT(() => Shipment.findById(id).lean());
+      expect(await inT(() => auto.applyAutoStatus({ ...shipment, status: "in_transit" }))).toEqual({ result: "applied" });
+      expect(spy).toHaveBeenCalledTimes(1);
+      const [filter, update] = spy.mock.calls[0];
+      expect(filter).toMatchObject({ _id: order._id, orderStatus: "Confirmed", "courier.lastAutoStatus": null });
+      expect(update.$set).toMatchObject({ orderStatus: "Shipped", "courier.lastAutoStatus": "Shipped" });
+      expect(String(update.$set.followUp)).toBe(String(owner._id));
+      const o = await orderNow(order._id);
+      expect(o).toMatchObject({ orderStatus: "Shipped", courier: expect.objectContaining({ lastAutoStatus: "Shipped" }) });
+      expect(String(o.followUp)).toBe(String(owner._id));
+      expect(autoAudits()).toHaveLength(1);
+    });
+
+    it("S6-8. TARGET never names Cancelled, and a Cancelled order is never moved", () => {
+      expect(Object.values(auto.TARGET)).not.toContain("Cancelled");
+      for (const target of Object.values(auto.TARGET)) {
+        for (const last of [null, "Shipped", "Cancelled"]) {
+          expect(auto.decide({ orderStatus: "Cancelled", courier: { lastAutoStatus: last } }, target)).toBe("cancelled");
+        }
+      }
+    });
+
+    it("S6-9. a failing note after a durable move still reports applied", async () => {
+      const { order, id } = await make();
+      jest.spyOn(ShipmentEvent, "create").mockRejectedValue(new Error("down"));
+      const shipment = await inT(() => Shipment.findById(id).lean());
+      expect(await inT(() => auto.applyAutoStatus({ ...shipment, status: "in_transit" }))).toEqual({ result: "applied" });
+      expect((await orderNow(order._id)).orderStatus).toBe("Shipped");
+      expect(autoAudits()).toHaveLength(1);
     });
 
     it("applyAutoStatus reports off when the flag is switched back off", async () => {

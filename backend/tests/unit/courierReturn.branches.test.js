@@ -139,6 +139,8 @@ describe("receiveReturn", () => {
   const arm = (shipment, order) => {
     Shipment.findById.mockReturnValue(q(shipment));
     Order.findById.mockReturnValue(q(order));
+    // the in-transaction order write matches only while the order is not Cancelled
+    Order.updateOne.mockResolvedValue({ matchedCount: order?.orderStatus === "Cancelled" ? 0 : 1 });
     receivedQuantities.mockResolvedValue(new Map());
     session = { withTransaction: jest.fn(async (fn) => fn()), endSession: jest.fn().mockResolvedValue() };
     jest.spyOn(mongoose, "startSession").mockResolvedValue(session);
@@ -200,6 +202,20 @@ describe("receiveReturn", () => {
     expect(err.data.reasons).toEqual([{ code: "NOTHING_RECEIVED", message: "Enter at least one item that came back." }]);
     expect(Shipment.updateOne).not.toHaveBeenCalled();
     expect(CourierReturn.insertMany).not.toHaveBeenCalled();
+  });
+
+  it("decides on the in-transaction order write: an order cancelled after the first read gets no stock", async () => {
+    const ship = booked({ status: "cancelled" });
+    arm(ship, order());
+    Order.updateOne.mockResolvedValue({ matchedCount: 0 });
+    const out = await svc.receiveReturn(ship._id, { lines: [{ productId: String(P1), quantity: 2 }], now });
+    expect(Order.updateOne.mock.calls[0][0]).toMatchObject({ orderStatus: { $ne: "Cancelled" } });
+    expect(Order.updateOne.mock.calls[0][2]).toEqual({ session });
+    expect(out).toMatchObject({ units: 2, received: [] });
+    expect(CourierReturn.insertMany).not.toHaveBeenCalled();
+    expect(stock.restoreStock).not.toHaveBeenCalled();
+    expect(stock.refreshCatalogue).not.toHaveBeenCalled();
+    expect(ShipmentEvent.create).toHaveBeenCalled();
   });
 
   it("answers ALREADY_RECEIVED when a parallel receive won, and still ends the session", async () => {

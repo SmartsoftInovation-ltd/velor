@@ -274,19 +274,25 @@ const receiveReturn = async (id, { lines, note = "", actor, now = () => new Date
 
   const checked = checkLines(lines, await shippedLines(order));
   const toStock = checked.filter((l) => l.quantity > 0);
-  const stockBack = order.orderStatus !== "Cancelled";
+  // This read only shapes the checks; whether stock goes back is decided inside the transaction.
   // An all-zero receive would stamp the parcel for good and put nothing back (M1). A cancelled
   // order already gave all its stock back, so there a zero receive only records the parcel.
-  if (stockBack && toStock.length === 0) throw notEligible([NOTHING_RECEIVED], RECEIVE_MESSAGE);
+  if (order.orderStatus !== "Cancelled" && toStock.length === 0) throw notEligible([NOTHING_RECEIVED], RECEIVE_MESSAGE);
   const units = toStock.reduce((sum, l) => sum + l.quantity, 0);
   const at = now();
   const reason = current.returnRequest?.status === "completed" ? "return_request" : current.status === "partially_delivered" ? "partial_delivery" : "cancelled_return";
 
+  let stockBack = false;
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       const claimed = await Shipment.updateOne({ _id: current._id, returnReceivedAt: null }, { $set: { returnReceivedAt: at } }, { session });
       if (!claimed.matchedCount) throw alreadyReceived();
+      // Writing the order takes its lock until commit, so a staff cancel (changeOrderStatus claims
+      // Cancelled with a conditional write) lands wholly before or after this transaction: before,
+      // nothing matches here and no stock is added; after, its net already counts these rows.
+      const live = await Order.updateOne({ _id: current.order, orderStatus: { $ne: "Cancelled" } }, { $set: { "courier.updatedAt": at } }, { session });
+      stockBack = live.matchedCount > 0;
       if (stockBack && toStock.length) {
         await CourierReturn.insertMany(
           toStock.map((l) => ({
