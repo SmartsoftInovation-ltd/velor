@@ -174,15 +174,15 @@ y.push("paths:");
 // { "200": "<schema text>" } types the envelope's `data`; responseDescriptions: { "<code>": text } replaces
 // the default description of that answer (such an answer is written inline, not as a shared $ref).
 const SHIPMENT_BOOK_BODY = "{ type: object, required: [orderId], properties: { orderId: { type: string }, overrides: { type: object } } }";
-// Legacy courier routes (Sprint 6): deprecated, every answer names the successor, and a store switched
-// to COURIER_LEGACY_RETIRED gets 410 LEGACY_RETIRED. The headers come from legacyCourier.middleware.js.
-const LEGACY_HEADERS = { Deprecation: "\"true\" on every answer, for every store", Link: "The route that replaces this one, rel=successor-version" };
-const LEGACY = (extra = {}) => ({
+// Removed legacy courier routes (Sprint 6 removal branch): src/routes/api/legacyGone.api.js answers every one of
+// the nine with 410 LEGACY_RETIRED for every store, with no auth and no Deprecation header.
+const GONE_TEXT = "LEGACY_RETIRED: removed. This screen was replaced by Steadfast shipping. Use Courier → Ready to ship.";
+const GONE = (summary) => ({
   deprecated: true,
-  responseHeaders: { "200": LEGACY_HEADERS, "201": LEGACY_HEADERS, "400": LEGACY_HEADERS, "401": LEGACY_HEADERS, "410": LEGACY_HEADERS },
+  summary: `Removed (always 410): ${summary}`,
+  omitResponses: ["201"],
   extraResponses: ["410"],
-  responseDescriptions: { "410": "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)" },
-  ...extra,
+  responseDescriptions: { "410": GONE_TEXT },
 });
 const NUM = "{ type: number }";
 const COD_SUMMARY = `{ type: object, properties: { booked: ${NUM}, awaitingApproval: ${NUM}, delivered: ${NUM}, paidOut: ${NUM}, outstanding: ${NUM}, deliveryCharges: ${NUM}, unreconciled: { type: number, description: "Delivered COD from before payout sync; left out of outstanding" }, counts: { type: object, properties: { booked: { type: integer }, delivered: { type: integer }, paidOut: { type: integer } } } } }`;
@@ -282,16 +282,15 @@ const OVERRIDES = {
   "POST /shipments/{id}/check": { tag: "shipments", summary: "Check again: ask Steadfast now about a booking still waiting on it (once a minute per shipment)", successResponses: ["202"], omitResponses: ["201"], extraResponses: ["422", "429", "503"] },
   "POST /shipments/preview": { tag: "shipments", summary: "Preview the Steadfast payload and validation for one order, or for the retry of its failed shipment (no Steadfast call)", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, overrides: { type: object } } }", extraResponses: ["422"] },
   "POST /shipments": { tag: "shipments", summary: "Book one order with Steadfast", body: SHIPMENT_BOOK_BODY, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
-  "POST /courier/steadfast-create-order": { tag: "courier", summary: "Deprecated: with courierV2 on, books one order through the shipment service (same answer as POST /shipments); with it off, the legacy flow runs unchanged", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, merchantId: {} } }", ...LEGACY({ successResponses: ["202"], extraResponses: ["409", "422", "502", "503", "410"] }) },
-  "POST /courier/steadfast-bulk-create-orders": { tag: "courier", summary: "Deprecated: with courierV2 on, books up to 100 orders one by one through the shipment service; with it off, the legacy flow runs unchanged", body: "{ type: object, required: [orderIds], properties: { orderIds: { type: array, maxItems: 100, items: { type: string } }, merchantId: {} } }", ...LEGACY() },
-  // Sprint 6: the five /merchant routes and the two /courier-return routes are replaced by Courier Settings and Shipments
-  "POST /merchant/create-merchant": { tag: "merchant", summary: "Deprecated: replaced by PATCH /courier/settings/{courier}", ...LEGACY() },
-  "GET /merchant/get-all-merchants": { tag: "merchant", summary: "Deprecated: replaced by GET /courier/settings/{courier}", ...LEGACY() },
-  "GET /merchant/get-merchant/{id}": { tag: "merchant", summary: "Deprecated: replaced by GET /courier/settings/{courier}", ...LEGACY() },
-  "PUT /merchant/update-merchant/{id}": { tag: "merchant", summary: "Deprecated: replaced by PATCH /courier/settings/{courier}", ...LEGACY() },
-  "DELETE /merchant/delete-merchant/{id}": { tag: "merchant", summary: "Deprecated: replaced by PATCH /courier/settings/{courier}", ...LEGACY() },
-  "POST /courier-return/create-courier-return": { tag: "courier-return", summary: "Deprecated: replaced by POST /shipments/{id}/return-request", ...LEGACY() },
-  "GET /courier-return/get-all-courier-returns": { tag: "courier-return", summary: "Deprecated: replaced by GET /shipments/returns", ...LEGACY() },
+  "POST /courier/steadfast-create-order": { tag: "courier", ...GONE("use POST /shipments") },
+  "POST /courier/steadfast-bulk-create-orders": { tag: "courier", ...GONE("use POST /shipments/bulk") },
+  "POST /merchant/create-merchant": { tag: "merchant", ...GONE("use PATCH /courier/settings/{courier}") },
+  "GET /merchant/get-all-merchants": { tag: "merchant", ...GONE("use GET /courier/settings/{courier}") },
+  "GET /merchant/get-merchant/{id}": { tag: "merchant", ...GONE("use GET /courier/settings/{courier}") },
+  "PUT /merchant/update-merchant/{id}": { tag: "merchant", ...GONE("use PATCH /courier/settings/{courier}") },
+  "DELETE /merchant/delete-merchant/{id}": { tag: "merchant", ...GONE("use PATCH /courier/settings/{courier}") },
+  "POST /courier-return/create-courier-return": { tag: "courier-return", ...GONE("use POST /shipments/{id}/return-request") },
+  "GET /courier-return/get-all-courier-returns": { tag: "courier-return", ...GONE("use GET /shipments/returns") },
   // The order status change: 409 when the order changed under the editor (orderStatus.service.js)
   "PUT /order/order-update/{id}": { extraResponses: ["409"], responseDescriptions: { "409": "ORDER_CHANGED: the order changed while it was being edited; reload and try again" } },
   // Courier (Sprint 4): bulk booking
