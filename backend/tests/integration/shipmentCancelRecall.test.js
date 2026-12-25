@@ -248,6 +248,19 @@ describe("H14 cancel request and H15 recall", () => {
       expect(await events(id, "return_requested")).toHaveLength(0);
     });
 
+    it("S6-6d. a plain throw after the claim but before the provider call (providerCtx) gives the claim back", async () => {
+      const id = await make("in_transit");
+      const call = jest.spyOn(steadfastProvider, "requestReturn");
+      jest.spyOn(shipmentService, "providerCtx").mockImplementationOnce(() => { throw new Error("ctx broken"); });
+      const res = await recall(id);
+      expect(res.status).toBe(500);
+      expect(call).not.toHaveBeenCalled();
+      expect((await load(id)).returnRequest ?? null).toBeNull();
+      expect(await events(id, "return_requested")).toHaveLength(0);
+      nock(ORIGIN).post(RETURN).once().reply(...reply("return.created"));
+      expect((await recall(id)).status).toBe(200);
+    });
+
     it("S6-6c. a throw from loadContext (before any call) claims nothing; a later H15 goes through", async () => {
       const id = await make("in_transit");
       jest.spyOn(shipmentService, "loadContext").mockRejectedValueOnce(new Error("settings unreadable"));

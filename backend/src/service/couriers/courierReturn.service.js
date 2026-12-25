@@ -95,7 +95,8 @@ const requestCancel = async (id, { actor, reason = "", now = () => new Date() } 
 };
 
 // Errors that prove Steadfast did not take the recall: the client's account stops (401, 403, the
-// key lockout, a suspension) and its checks before any HTTP (no keys, bad input)
+// key lockout, a suspension) and its checks before any HTTP (no keys, bad input). Keep in step with
+// ACCOUNT_CODES in shipmentSync.service.js: a new account code added there belongs here too.
 const RELEASE_CODES = [
   "COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED", "COURIER_SUSPENDED",
   "COURIER_NOT_CONFIGURED", "COURIER_VALIDATION_FAILED",
@@ -127,9 +128,20 @@ const requestRecall = async (id, { actor, reason = "", now = () => new Date() } 
   );
   if (!claimed.matchedCount) throw notEligible([NOT_RECALLABLE], RECALL_MESSAGE);
 
+  // Built before the call, so a throw here (nothing sent yet) gives the claim back. The provider
+  // builds its HTTP client inside requestReturn; the Steadfast client's only throw at construction
+  // is the coded COURIER_NOT_CONFIGURED, which RELEASE_CODES releases.
+  let pctx;
+  try {
+    pctx = shipmentService.providerCtx(ctx, current._id);
+  } catch (err) {
+    await releaseClaim(current._id, at);
+    throw err;
+  }
+
   let result;
   try {
-    result = await provider.requestReturn(shipmentService.providerCtx(ctx, current._id), { consignmentId: current.consignmentId }, reason || undefined);
+    result = await provider.requestReturn(pctx, { consignmentId: current.consignmentId }, reason || undefined);
   } catch (err) {
     // A definite "no" (an account stop, or a check before any HTTP) gives the claim back. Anything
     // else may have reached Steadfast, so it is kept like an unconfirmed answer: sending the recall

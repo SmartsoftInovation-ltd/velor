@@ -268,6 +268,19 @@ describe("Receive: nothing usable came back (Sprint 6 T2)", () => {
     expect(screen.getByRole("button", { name: "Add to stock" })).toBeInTheDocument();
   });
 
+  it("an order that fails to load does not block closing without restocking (sends no lines)", async () => {
+    http.get.mockRejectedValue(new Error("offline"));
+    api.receive.mockResolvedValue({ shipment: shipment(), received: [], units: 0 });
+    const { user } = open();
+    await screen.findByText(/Could not load the order/);
+    await user.click(screen.getByRole("checkbox", { name: "Nothing usable came back" }));
+    await user.type(screen.getByLabelText("What happened to the parcel?"), "Parcel lost by the rider");
+    const submit = screen.getByRole("button", { name: "Close without restocking" });
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+    await waitFor(() => expect(api.receive).toHaveBeenCalledWith("s1", [], "Parcel lost by the rider", true));
+  });
+
   it("a parcel whose order was deleted opens with the box ticked and locked, and sends no lines (F5)", async () => {
     api.receive.mockResolvedValue({ shipment: shipment(), received: [], units: 0 });
     const { user, onDone } = open({ orderDeleted: true });
@@ -275,6 +288,7 @@ describe("Receive: nothing usable came back (Sprint 6 T2)", () => {
     expect(box).toBeChecked();
     expect(box).toBeDisabled();
     expect(screen.getByText(/This order was deleted/)).toBeInTheDocument();
+    expect(screen.queryByText(/Count what came back/)).toBeNull();
     expect(http.get).not.toHaveBeenCalled();
     await user.type(screen.getByLabelText("What happened to the parcel?"), "Order removed by mistake");
     await user.click(screen.getByRole("button", { name: "Close without restocking" }));

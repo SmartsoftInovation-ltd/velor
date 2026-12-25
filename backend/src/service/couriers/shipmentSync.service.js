@@ -83,6 +83,7 @@ const FAILED_RETRY_MS = 15 * 60000;
 const RETURN_STATUSES = ["cancelled", "partially_delivered"];
 // Reconcile owns these; the poll leaves them alone
 const UNPOLLED_STATUSES = ["booking", "unknown_booking", "failed"];
+// Same account stops as RELEASE_CODES in courierReturn.service.js (recall); keep both in step
 const ACCOUNT_CODES = ["COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED", "COURIER_SUSPENDED", "COURIER_NOT_CONFIGURED"];
 
 const ms = (d) => new Date(d).getTime();

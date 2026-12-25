@@ -92,6 +92,7 @@ export default function ReceiveReturnModal({ shipment, onClose, onDone, restoreF
 
   const send = useMutation({
     mutationFn: () => {
+      // nothingBack needs no lines: when the order could not be read, an empty list is sent
       const body: ReceiveLine[] = lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: nothingBack ? 0 : parsed(l) }));
       return nothingBack ? courierApi.receive(shipment.id, body, note.trim(), true) : courierApi.receive(shipment.id, body, note.trim() || undefined);
     },
@@ -203,11 +204,12 @@ export default function ReceiveReturnModal({ shipment, onClose, onDone, restoreF
   const noteLabel = nothingBack ? "What happened to the parcel?" : "Note";
   const describedBy = [noteShort ? `${baseId}-min` : null, `${baseId}-count`].filter(Boolean).join(" ");
   const pending = send.isPending ? (nothingBack ? "Closing the return…" : "Adding to stock…") : "";
-  const waitingForOrder = !orderGone && (order.isPending || order.isError || lines.length === 0);
+  // Closing with nothing back needs no lines, so a failed or empty order never blocks it
+  const waitingForOrder = !orderGone && !nothingBack && (order.isPending || order.isError || lines.length === 0);
 
   return (
     <ReturnsModal restoreFocus={restoreFocus} title={`Receive return for ${shipment.invoice}`} onClose={onClose}>
-      <p className="text-sm text-gray-700 dark:text-gray-300">Count what came back. The units go back to stock, unless the order was cancelled: its stock was restored then.</p>
+      {orderGone ? null : <p className="text-sm text-gray-700 dark:text-gray-300">Count what came back. The units go back to stock, unless the order was cancelled: its stock was restored then.</p>}
       {body}
       <div className="flex items-start gap-3 rounded-lg border border-gray-200 px-3 py-3 dark:border-gray-700">
         <input
