@@ -209,6 +209,36 @@ describe("courier integration state, pause logic and provider probe", () => {
       expect(statusPublishes(publish)).toHaveLength(2);
     });
 
+    it("18e. the last published health lives in Redis, shared by the API and the worker", async () => {
+      const publish = spy(courierEvents, "publish").mockResolvedValue(true);
+      const key = `p:courier:health-sig:${A._id}:${P}`;
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      expect(await testRedis().exists(key)).toBe(1);
+      const ttl = await testRedis().ttl(key);
+      expect(ttl).toBeGreaterThan(0);
+      expect(await testRedis().get(key)).not.toMatch(/failed|auth/);
+      // another process pushed a different health: the key now differs, so this process publishes again
+      await testRedis().set(key, "other-process-value", "EX", 60);
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      expect(statusPublishes(publish)).toHaveLength(2);
+      // and the same health, now recorded by this very process, is skipped from Redis alone
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      expect(statusPublishes(publish)).toHaveLength(2);
+      // a key that expired or was flushed means "unknown": publish
+      await testRedis().del(key);
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      expect(statusPublishes(publish)).toHaveLength(3);
+    });
+
+    it("18f. a Redis error fails open: the health is published", async () => {
+      const publish = spy(courierEvents, "publish").mockResolvedValue(true);
+      spy(require("../../src/config/redis.config").cache, "get").mockRejectedValue(new Error("down"));
+      spy(require("../../src/config/redis.config").cache, "set").mockRejectedValue(new Error("down"));
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      expect(statusPublishes(publish)).toHaveLength(2);
+    });
+
     it("18d. an alert change and a lifted suspension still publish; force re-sends an unchanged health", async () => {
       const publish = spy(courierEvents, "publish").mockResolvedValue(true);
       await inA(() => state.publishHealth(P));

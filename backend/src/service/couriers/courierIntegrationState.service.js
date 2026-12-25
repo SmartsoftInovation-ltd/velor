@@ -3,6 +3,7 @@
 // feed it; bookings read it first so a paused or failed store is refused without any HTTP.
 // Everything runs inside a tenant context (the model is tenant-scoped).
 
+const { createHash } = require("crypto");
 const CourierIntegrationState = require("../../models/courierIntegrationState.model");
 const { customError } = require("../../lib/CustomError");
 const { getTenantId } = require("../../tenancy/context");
@@ -196,13 +197,27 @@ function toHealth(state, { providerSuspended = null, now = new Date() } = {}) {
   };
 }
 
-// The last health pushed per store and provider, kept in this process. A store failing with 401
-// again and again, or a lock-out re-recorded, would otherwise push the same health every time.
-// Per process on purpose: a restart or a second replica sends one repeat, never a missed change.
-const lastPublished = new Map();
+// The last health pushed per store and provider. A store failing with 401 again and again, or a
+// lock-out re-recorded, would otherwise push the same health every time. Kept in Redis because
+// both the API and worker:courier publish: a per-process copy would suppress a needed push after
+// the other process changed the health. The value is a hash of the health, never the health.
+const HEALTH_SIG_TTL_SEC = 86400;
+const healthSigKey = (provider) => `p:courier:health-sig:${getTenantId()}:${provider}`;
+const redisCache = () => require("../../config/redis.config").cache;
 
 const healthSignature = (h) =>
-  JSON.stringify([h.authStatus, h.pauseReason, h.pausedUntil, h.providerSuspended, (h.alerts ?? []).map((a) => a.code)]);
+  createHash("sha1")
+    .update(JSON.stringify([h.authStatus, h.pauseReason, h.pausedUntil, h.providerSuspended, (h.alerts ?? []).map((a) => a.code)]))
+    .digest("hex");
+
+// Fails open: an unreadable or missing signature means "publish"
+async function lastSignature(key) {
+  try {
+    return await redisCache().get(key);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Pushes the store's health to its dashboards (courier:integration-status) after a write
@@ -214,16 +229,16 @@ async function publishHealth(provider, { force = false } = {}) {
   try {
     const suspension = await createPauseStore().getProviderSuspension(provider);
     const health = toHealth(await getState(provider), { providerSuspended: suspension?.message ?? null });
-    const key = `${getTenantId()}:${provider}`;
+    const key = healthSigKey(provider);
     const signature = healthSignature(health);
-    if (!force && lastPublished.get(key) === signature) return;
+    if (!force && (await lastSignature(key)) === signature) return;
     const sent = await courierEvents.publish(
       getTenantId(),
       courierEvents.EVENTS.INTEGRATION_STATUS,
       courierEvents.integrationStatusPayload(provider, health),
     );
     // A publish that did not reach Redis is not remembered, so the next change tries again
-    if (sent !== false) lastPublished.set(key, signature);
+    if (sent !== false) await redisCache().set(key, signature, "EX", HEALTH_SIG_TTL_SEC).catch(() => {});
   } catch {
     console.warn("[Courier:events] publish failed");
   }

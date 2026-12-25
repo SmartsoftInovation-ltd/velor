@@ -16,7 +16,7 @@ const LOCK_KEY = "p:courier:cron:reconcile-sweep";
 const LOCK_SECONDS = 240;
 const OVERDUE_MS = 2 * 60000;
 const BATCH = 200;
-// A picked row is not picked again for this long unless its job was recorded sooner
+// A picked row is not picked again for this long
 const RETRY_AFTER_MS = 5 * 60000;
 // A job in one of these states will still run: queuing another would only pile up duplicates
 // while the worker is down, and they would all run at once when it comes back (I2).
@@ -60,28 +60,27 @@ async function sweepReconcile({
         .find({
           status: { $in: ["booking", "unknown_booking"] },
           "reconcile.lastResult": { $ne: "stalled" },
-          $or: [
-            { "reconcile.nextAt": { $lt: cutoff } },
-            { "reconcile.nextAt": null, createdAt: { $lt: cutoff } },
+          $and: [
+            {
+              $or: [
+                { "reconcile.nextAt": { $lt: cutoff } },
+                { "reconcile.nextAt": null, createdAt: { $lt: cutoff } },
+              ],
+            },
+            // Rotation: a row picked in the last RETRY_AFTER_MS waits its turn (see below)
+            { $or: [{ "reconcile.sweptAt": null }, { "reconcile.sweptAt": { $lt: new Date(now.getTime() - RETRY_AFTER_MS) } }] },
           ],
         })
         .project({ _id: 1, tenantId: 1, "reconcile.nextAt": 1 })
         .limit(BATCH)
         .toArray(),
     );
-    // Move every picked row back in the line before working on it: a row that throws every time
-    // (a poison row) would otherwise be first again at the next sweep and starve the rest. A row
-    // that is queued gets its real nextAt from scheduleReconcile.
-    if (rows.length) {
-      const pushedTo = new Date(now.getTime() + RETRY_AFTER_MS);
-      try {
-        await runAsPlatform(() =>
-          Shipment.collection.updateMany({ _id: { $in: rows.map((r) => r._id) } }, { $set: { "reconcile.nextAt": pushedTo } }),
-        );
-      } catch {
-        console.warn("[Courier:sweep] rotate failed");
-      }
-    }
+    // Rows that did not get a new job (queued already, enqueue failed, or threw) are stamped
+    // after the loop: a row that fails every time (a poison row) would otherwise be first again
+    // at every sweep and starve the rest. A separate field, not nextAt: nextAt names the row's
+    // queued job, and moving it would hide that job from the live-job check and let the sweep
+    // add a duplicate while the worker is down.
+    const rotate = [];
     for (const { _id, tenantId, reconcile } of rows) {
       try {
         const ok = await runForTenant(tenantId, async () => {
@@ -94,9 +93,18 @@ async function sweepReconcile({
           return (await schedule(shipment, { delayMs: 0, now: () => now })) !== false;
         });
         if (ok) queued += 1;
+        else rotate.push(_id);
       } catch {
+        rotate.push(_id);
         // Fixed text and the id only: the error could echo a connection string.
         console.warn(`[Courier:sweep] shipment ${_id} failed`);
+      }
+    }
+    if (rotate.length) {
+      try {
+        await runAsPlatform(() => Shipment.collection.updateMany({ _id: { $in: rotate } }, { $set: { "reconcile.sweptAt": now } }));
+      } catch {
+        console.warn("[Courier:sweep] rotate failed");
       }
     }
   } catch {

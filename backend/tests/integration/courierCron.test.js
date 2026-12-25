@@ -228,20 +228,20 @@ describe("courier cron: shared lock and reconcile sweeper", () => {
     expect(live[0].id).toBe(reconcileJobId(id, NOW));
 
     // once that job is gone (a lost Redis job), a later sweep queues again; the skipped row was
-    // moved back by RETRY_AFTER_MS, so it is due again 7 minutes after the sweep that skipped it (5 + the 2 minute overdue margin)
+    // stamped (sweptAt), so it is picked again after 5 minutes after the sweep that skipped it
     await courierQueue.drain(true);
     await redis().del(LOCK_KEY);
     await expect(sweepReconcile({ now: later, redis: redis() })).resolves.toEqual({ result: "done", queued: 0 });
     await redis().del(LOCK_KEY);
-    await expect(sweepReconcile({ now: new Date(later.getTime() + 8 * MIN), redis: redis() })).resolves.toEqual({ result: "done", queued: 1 });
+    await expect(sweepReconcile({ now: new Date(later.getTime() + 6 * MIN), redis: redis() })).resolves.toEqual({ result: "done", queued: 1 });
   });
 
-  it("12. worker down: three sweeps 5 min apart leave one job per shipment", async () => {
+  it("12. worker down: seven sweeps 5 min apart leave one job per shipment", async () => {
     await make(A, { status: "unknown_booking", nextAt: ago(5 * MIN) });
     await make(A, { status: "booking", nextAt: null, createdAt: ago(10 * MIN) });
     await make(B, { status: "unknown_booking", nextAt: ago(5 * MIN) });
     const total = (c) => Object.values(c).reduce((sum, n) => sum + n, 0);
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 7; i += 1) {
       await redis().del(LOCK_KEY);
       await sweepReconcile({ now: new Date(NOW.getTime() + i * 5 * MIN), redis: redis() });
     }
@@ -278,7 +278,8 @@ describe("courier cron: shared lock and reconcile sweeper", () => {
     await sweepReconcile({ now: NOW, redis: redis(), schedule });
     expect(seen).toContain(String(poison));
     const row = await Shipment.collection.findOne({ _id: poison });
-    expect(row.reconcile.nextAt.getTime()).toBe(NOW.getTime() + 5 * MIN);
+    expect(row.reconcile.sweptAt.getTime()).toBe(NOW.getTime());
+    expect(row.reconcile.nextAt.getTime()).toBe(NOW.getTime() - 5 * MIN);
 
     seen.length = 0;
     await redis().del(LOCK_KEY);

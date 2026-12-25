@@ -132,6 +132,9 @@ const shipmentSchema = new mongoose.Schema(
           // When the next reconcile job is due; the sweeper re-enqueues a shipment whose time
           // has long passed (a lost Redis job) or that never got one
           nextAt: { type: Date, default: null },
+          // When the sweeper last picked this shipment; it rotates the line so one row that
+          // fails every time cannot be first at every sweep. nextAt stays the queued job's pointer.
+          sweptAt: { type: Date, default: null },
           // Exclusive hold while one run (booking, retry or reconcile) talks to Steadfast for
           // this shipment. A reconcile claims only a free or expired lease, so two runs can
           // never both ask "not found" and both re-send create_order (ADR-003).
