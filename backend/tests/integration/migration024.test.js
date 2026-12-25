@@ -94,6 +94,10 @@ describe("migration 024-purge-merchant-secrets", () => {
     await expect(migration.purge({ now: NOW })).rejects.toThrow(/inside a tenant/);
   });
 
+  it("refuses to run outside a tenant when called with no arguments at all", async () => {
+    await expect(migration.purge()).rejects.toThrow(/inside a tenant/);
+  });
+
   it("is flagged irreversible and defaults now", async () => {
     expect(migration).toMatchObject({ name: "024-purge-merchant-secrets", irreversible: true });
     expect(await migration.up({ tenant: A })).toMatchObject({ purged: 1 });

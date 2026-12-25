@@ -127,8 +127,8 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | GET | `/api/v1/courier/settings/:courier/logs` | staff | courier-merchant:view | validate(logsQuerySchema, "query"), requireCourierV2 | courierSettingsController.listLogs (courierSettings.controller.js) | — |
 | POST | `/api/v1/courier/settings/:courier/test` | staff | courier-merchant:edit | courierTestLimiter | courierSettingsController.testCourierSettings (courierSettings.controller.js) | — |
 | POST | `/api/v1/courier/settings/:courier/webhook-token` | staff | courier-merchant:edit | requireCourierV2 | courierSettingsController.rotateWebhookToken (courierSettings.controller.js) | audit |
-| POST | `/api/v1/courier/steadfast-bulk-create-orders` | staff | courier-delivery:add | proxySteadfastBulk | courierController.bulkSteadFastOrder (courier.controller.js) | — |
-| POST | `/api/v1/courier/steadfast-create-order` | staff | courier-delivery:add | proxySteadfastCreate | courierController.createSteadFastOrder (courier.controller.js) | — |
+| POST | `/api/v1/courier/steadfast-bulk-create-orders` | staff | courier-delivery:add | deprecated("/shipments/bulk"), retireGate, proxySteadfastBulk | courierController.bulkSteadFastOrder (courier.controller.js) | — |
+| POST | `/api/v1/courier/steadfast-create-order` | staff | courier-delivery:add | deprecated("/shipments"), retireGate, proxySteadfastCreate | courierController.createSteadFastOrder (courier.controller.js) | — |
 | GET | `/api/v1/courier/zone/:cityId` | staff | courier-delivery:view | — | courierController.getPathaoZonesByCity (courier.controller.js) | — |
 
 ## api/courierFinance.api.js
@@ -144,8 +144,8 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
-| POST | `/api/v1/courier-return/create-courier-return` | staff | courier-return:add | refuseCourierV2 | courierReturnController.createCourierReturn (curierReturn.controller.js) | models: orderModel, productModel, variantModel |
-| GET | `/api/v1/courier-return/get-all-courier-returns` | staff | courier-return:view | — | courierReturnController.getAllCourierReturns (curierReturn.controller.js) | — |
+| POST | `/api/v1/courier-return/create-courier-return` | staff | courier-return:add | deprecated("/shipments/returns"), retireGate, refuseCourierV2 | courierReturnController.createCourierReturn (curierReturn.controller.js) | models: orderModel, productModel, variantModel |
+| GET | `/api/v1/courier-return/get-all-courier-returns` | staff | courier-return:view | deprecated("/shipments/returns"), retireGate | courierReturnController.getAllCourierReturns (curierReturn.controller.js) | — |
 
 ## api/createTransaction.api.js
 
@@ -336,11 +336,11 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
-| POST | `/api/v1/merchant/create-merchant` | staff | courier-merchant:add | — | merchantController.createMerchant (marchant.controller.js) | — |
-| DELETE | `/api/v1/merchant/delete-merchant/:id` | staff | courier-merchant:delete | — | merchantController.deleteMerchantById (marchant.controller.js) | models: Merchant |
-| GET | `/api/v1/merchant/get-all-merchants` | staff | courier-merchant:view | — | merchantController.getAllMerchants (marchant.controller.js) | models: Merchant |
-| GET | `/api/v1/merchant/get-merchant/:id` | staff | courier-merchant:view | — | merchantController.getMerchantById (marchant.controller.js) | models: Merchant |
-| PUT | `/api/v1/merchant/update-merchant/:id` | staff | courier-merchant:edit | — | merchantController.updateMerchantById (marchant.controller.js) | models: Merchant |
+| POST | `/api/v1/merchant/create-merchant` | staff | courier-merchant:add | ...retiring | merchantController.createMerchant (marchant.controller.js) | — |
+| DELETE | `/api/v1/merchant/delete-merchant/:id` | staff | courier-merchant:delete | ...retiring | merchantController.deleteMerchantById (marchant.controller.js) | models: Merchant |
+| GET | `/api/v1/merchant/get-all-merchants` | staff | courier-merchant:view | ...retiring | merchantController.getAllMerchants (marchant.controller.js) | models: Merchant |
+| GET | `/api/v1/merchant/get-merchant/:id` | staff | courier-merchant:view | ...retiring | merchantController.getMerchantById (marchant.controller.js) | models: Merchant |
+| PUT | `/api/v1/merchant/update-merchant/:id` | staff | courier-merchant:edit | ...retiring | merchantController.updateMerchantById (marchant.controller.js) | models: Merchant |
 
 ## api/moneyTransfer.api.js
 

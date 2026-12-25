@@ -176,4 +176,10 @@ describe("hookFailureBudget", () => {
     expect(Date.now() - t0).toBeLessThan(1000);
     for (const call of warn.mock.calls) expect(call).toEqual(["[Courier:webhook] failure budget unavailable"]);
   });
+
+  it("builds with no options at all and keeps the defaults", () => {
+    const s = new RedisRateStore();
+    expect(s).toMatchObject({ prefix: undefined, localKeys: false, windowMs: 60000, injectedClient: null });
+    expect(s.now).toBe(Date.now);
+  });
 });
