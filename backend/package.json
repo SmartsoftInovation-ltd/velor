@@ -45,7 +45,7 @@
     "test:integration": "jest tests/integration",
     "test:worker": "jest tests/worker",
     "test:contract": "jest tests/contract",
-    "test:coverage": "jest --coverage",
+    "test:coverage": "jest --coverage --maxWorkers=2 --forceExit",
     "test:mutation": "stryker run",
     "test:bugs": "BUG_AUDIT=1 jest -t \"BUG-\"",
     "test:inventory": "node tests/scripts/generateInventory.js",
