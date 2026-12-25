@@ -87,7 +87,8 @@ describe("courier routes (/courier)", () => {
         .reply(200, { status: 200, consignment: { tracking_code: "SF123", status: "in_review" } });
       const res = await as().post("/courier/steadfast-create-order").send({ orderId: order._id.toString() });
       expect(scope.isDone()).toBe(true);
-      expect(res.headers.deprecation).toBeUndefined();
+      expect(res.headers.deprecation).toBe("true");
+      expect(res.headers.link).toBe(`<${process.env.BASE_URL || "/api/v1"}/shipments>; rel="successor-version"`);
       expect(sent).toMatchObject({ invoice: "INV-SF1", recipient_phone: "01712345678", cod_amount: 960 });
     });
 
@@ -103,20 +104,20 @@ describe("courier routes (/courier)", () => {
     });
 
     // F1: a store without courierV2 keeps the legacy route exactly as it was: the legacy
-    // handler is reached for any body (no Joi), with no Deprecation header and no Shipment
-    it("courierV2 off: both routes reach the legacy SteadFastCourier, unchanged, with no Deprecation header", async () => {
+    // handler is reached for any body (no Joi), with a Deprecation header and no Shipment
+    it("courierV2 off: both routes reach the legacy SteadFastCourier, unchanged, with the Deprecation header", async () => {
       const single = jest.spyOn(SteadFastCourier.prototype, "createOrder").mockResolvedValue({ legacy: "single" });
       const bulk = jest.spyOn(SteadFastCourier.prototype, "bulkCreateOrders").mockResolvedValue([{ legacy: "bulk" }]);
       try {
         const one = await as().post("/courier/steadfast-create-order").send({ orderId: "x", merchantId: "m1" });
         expect(one.status).toBe(201);
-        expect(one.headers.deprecation).toBeUndefined();
+        expect(one.headers.deprecation).toBe("true");
         expect(one.body).toMatchObject({ message: "Steadfast order created", data: { legacy: "single" } });
         expect(single).toHaveBeenCalledWith("x");
 
         const many = await as().post("/courier/steadfast-bulk-create-orders").send({ orderIds: [] });
         expect(many.status).toBe(201);
-        expect(many.headers.deprecation).toBeUndefined();
+        expect(many.headers.deprecation).toBe("true");
         expect(many.body).toMatchObject({ message: "Steadfast bulk orders created", data: [{ legacy: "bulk" }] });
         expect(bulk).toHaveBeenCalledWith([]);
       } finally {
@@ -250,7 +251,7 @@ describe("courier routes (/courier)", () => {
       for (const body of [{}, { orderId: "x" }]) {
         const res = await create(body);
         expect(res.status).toBe(400);
-        expect(res.headers.deprecation).toBeUndefined();
+        expect(res.headers.deprecation).toBe("true");
       }
       const many = Array.from({ length: 101 }, (_, i) => i.toString(16).padStart(24, "0"));
       for (const body of [{}, { orderIds: [] }, { orderIds: many }, { orderIds: [oid, oid] }]) {
@@ -287,7 +288,7 @@ describe("courier routes (/courier)", () => {
       });
     });
 
-    it("rollback: COURIER_LEGACY_PROXY=false sends both routes to the legacy class, with no header and no Shipment", async () => {
+    it("rollback: COURIER_LEGACY_PROXY=false sends both routes to the legacy class, with the Deprecation header and no Shipment", async () => {
       process.env.COURIER_LEGACY_PROXY = "false";
       const single = jest.spyOn(SteadFastCourier.prototype, "createOrder").mockResolvedValue({ legacy: "single" });
       const many = jest.spyOn(SteadFastCourier.prototype, "bulkCreateOrders").mockResolvedValue([{ legacy: "bulk" }]);
@@ -295,12 +296,12 @@ describe("courier routes (/courier)", () => {
         const order = await newOrder();
         const one = await create({ orderId: String(order._id) });
         expect(one.status).toBe(201);
-        expect(one.headers.deprecation).toBeUndefined();
+        expect(one.headers.deprecation).toBe("true");
         expect(one.body).toMatchObject({ message: "Steadfast order created", data: { legacy: "single" } });
         expect(single).toHaveBeenCalledWith(String(order._id));
         const b = await bulk({ orderIds: [String(order._id)] });
         expect(b.status).toBe(201);
-        expect(b.headers.deprecation).toBeUndefined();
+        expect(b.headers.deprecation).toBe("true");
         expect(many).toHaveBeenCalledWith([String(order._id)]);
       } finally {
         single.mockRestore();

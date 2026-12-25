@@ -3,9 +3,12 @@ const _ = express.Router();
 const courierReturnController = require("../../controller/curierReturn.controller");
 const { authGuard } = require("../../middleware/authMiddleware");
 const { authorize } = require("../../middleware/checkPermission.middleware");
+const { deprecated, retireGate } = require("../../middleware/legacyCourier.middleware");
 const { refuseCourierV2 } = require("../../middleware/courierV2.middleware");
 
 _.route("/create-courier-return").post(
+  deprecated("/shipments/returns"),
+  retireGate,
   authGuard,
   authorize("courier-return", "add"),
   // A courierV2 store receives returns through POST /shipments/:id/receive (H16) only
@@ -14,6 +17,8 @@ _.route("/create-courier-return").post(
 );
 
 _.route("/get-all-courier-returns").get(
+  deprecated("/shipments/returns"),
+  retireGate,
   authGuard,
   authorize("courier-return", "view"),
   courierReturnController.getAllCourierReturns,

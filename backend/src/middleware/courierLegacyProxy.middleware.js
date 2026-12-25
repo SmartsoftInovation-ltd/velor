@@ -31,7 +31,6 @@ const checkBody = (schema, req, res) =>
 const proxySteadfastCreate = asynchandeler(async (req, res, next) => {
   if (!(await proxyActive())) return next();
   await checkBody(legacyCreateSchema, req, res);
-  res.set("Deprecation", "true");
   // merchantId is ignored: the store's own Courier Settings are used
   req.body = { orderId: req.body.orderId, overrides: {} };
   // Same answer, audit and errors as H3 (POST /shipments)
@@ -41,7 +40,6 @@ const proxySteadfastCreate = asynchandeler(async (req, res, next) => {
 const proxySteadfastBulk = asynchandeler(async (req, res, next) => {
   if (!(await proxyActive())) return next();
   await checkBody(legacyBulkSchema, req, res);
-  res.set("Deprecation", "true");
   const actor = { id: req.user._id, name: req.user.name };
   const results = [];
   // Sequential: one lock and one Steadfast call at a time
