@@ -69,23 +69,24 @@ const ActionToggle = ({ checked, onChange, action, hint }: ToggleProps) => {
   const Icon = cfg.icon;
   const hintId = useId();
   return (
-    <button
-      type="button"
-      onClick={onChange}
-      data-action={action}
-      aria-pressed={checked}
-      aria-describedby={hint ? hintId : undefined}
-      title={hint}
-      className={`relative flex items-center gap-2 px-3 py-2 max-md:min-h-11 rounded-lg text-xs font-semibold transition-all duration-150 border select-none w-full justify-start
-        ${checked
-          ? `${cfg.selectedBg} ${cfg.selectedColor} ${cfg.selectedBorder} shadow-sm`
-          : `bg-white dark:bg-gray-800/60 ${cfg.border} ${cfg.color} hover:opacity-80 active:scale-95`
-        }`}
-    >
-      <Icon className="size-3" />
-      <span className="capitalize">{action}</span>
-      {hint && <span id={hintId} className="sr-only">{hint}</span>}
-    </button>
+    <div>
+      <button
+        type="button"
+        onClick={onChange}
+        data-action={action}
+        aria-pressed={checked}
+        aria-describedby={hint ? hintId : undefined}
+        className={`relative flex items-center gap-2 px-3 py-2 max-md:min-h-11 rounded-lg text-xs font-semibold transition-all duration-150 border select-none w-full justify-start
+          ${checked
+            ? `${cfg.selectedBg} ${cfg.selectedColor} ${cfg.selectedBorder} shadow-sm`
+            : `bg-white dark:bg-gray-800/60 ${cfg.border} ${cfg.color} hover:opacity-80 active:scale-95`
+          }`}
+      >
+        <Icon className="size-3" />
+        <span className="capitalize">{action}</span>
+      </button>
+      {hint && <p id={hintId} className="mt-1 px-1 text-[11px] leading-snug text-gray-500 dark:text-gray-400">{hint}</p>}
+    </div>
   );
 };
 

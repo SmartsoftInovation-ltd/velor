@@ -55,6 +55,9 @@ describe.each(pages)("%s courier modules", (_name, Page) => {
       screen.getByRole("group", { name: module }).querySelector(`button[data-action="${action}"]`);
     expect(hinted("Courier Settings", "view")).toHaveAccessibleDescription("See courier settings, logs and the merchant list");
     expect(hinted("Courier Settings", "edit")).toHaveAccessibleDescription("Save keys, test, webhook token; edit merchants");
+    const view = hinted("Courier Settings", "view") as HTMLElement;
+    expect(view).toHaveAccessibleName("view");
+    expect(screen.getByText("See courier settings, logs and the merchant list")).toBeVisible();
     expect(hinted("Courier Delivery", "add")).toHaveAccessibleDescription("Book parcels");
     expect(hinted("Courier Delivery", "edit")).toHaveAccessibleDescription("Retry, cancel request, refresh, change COD");
     expect(hinted("Courier Return", "add")).toHaveAccessibleDescription("Recall a parcel");
