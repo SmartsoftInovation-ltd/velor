@@ -113,7 +113,7 @@ const getSslCommerzConfig = async () => {
   };
 };
 
-// Merchant-shaped config consumed by PathaoCourier / SteadFastCourier.
+// Merchant-shaped config consumed by PathaoCourier.
 // Returns null when the store has no courier context to read (callers then fall
 // back to the store's own Merchant document, which is tenant-scoped).
 const getCourierConfig = async (provider) => {

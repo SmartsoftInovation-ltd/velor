@@ -109,32 +109,7 @@ exports.getPathaoAreasByZone = asynchandeler(async (req, res) => {
   apiResponse.sendSuccess(res, 200, "Areas fetched successfully", areas);
 });
 
-// Steadfast Courier Integration
-const SteadFastCourier = require("../service/couriers/steadFast/SteadFastCourier");
 const { statusCodes } = require("../constant/constant");
-// Create single order
-exports.createSteadFastOrder = asynchandeler(async (req, res) => {
-  const { merchantId, orderId } = req.body;
-  const merchant = await resolveMerchant("steadfast", merchantId);
-  if (!merchant) throw new customError("Merchant not found", 404);
-  const courier = new SteadFastCourier(merchant);
-  const order = await courier.createOrder(orderId);
-  if (!order) throw new customError("Failed to create Steadfast order", 500);
-  apiResponse.sendSuccess(res, 201, "Steadfast order created", order);
-});
-
-// create bulk order
-exports.bulkSteadFastOrder = asynchandeler(async (req, res) => {
-  const { orderIds, merchantId } = req.body;
-  const merchant = await resolveMerchant("steadfast", merchantId);
-  if (!merchant) throw new customError("Merchant not found", 404);
-  const courier = new SteadFastCourier(merchant);
-  const orders = await courier.bulkCreateOrders(orderIds);
-
-  if (!orders)
-    throw new customError("Failed to create Steadfast bulk orders", 500);
-  apiResponse.sendSuccess(res, 201, "Steadfast bulk orders created", orders);
-});
 
 // ---------- per-tenant webhooks (/api/v1/hooks/:provider/:webhookKey) ----------
 // The tenant context is opened from the webhook key; the provider secret proves the caller.
@@ -146,21 +121,4 @@ exports.handlePathaoHook = asynchandeler(async (req, res) => {
   const { pathao } = await getSettings(getTenantId());
   const courier = new PathaoCourier({ ...pathao, tenantId: getTenantId() });
   await courier.handlePathaoWebhook(req, res, pathao.enabled ? pathao.webhookSecret : null);
-});
-
-exports.handleSteadfastHook = asynchandeler(async (req, res) => {
-  const { steadfast } = await getSettings(getTenantId());
-  const expected = steadfast.enabled ? steadfast.webhookToken : null;
-  if (!SteadFastCourier.isValidWebhookToken(req.headers.authorization, expected)) {
-    return res.status(401).json({ status: "error", message: "Invalid API token" });
-  }
-
-  try {
-    const courier = new SteadFastCourier({ baseURL: steadfast.baseUrl });
-    await courier.applyWebhook(req.body);
-    return res.status(200).json({ status: "success", message: "Webhook received successfully." });
-  } catch (error) {
-    console.error("❌ Steadfast webhook error:", error.message);
-    return res.status(200).json({ status: "error", message: error.message });
-  }
 });

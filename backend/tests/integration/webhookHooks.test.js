@@ -81,17 +81,17 @@ describe("per-tenant webhook routes", () => {
     expect((await orderOf(burger)).courier.status).not.toBe("Delivered");
   });
 
-  it("Steadfast webhook requires that tenant's token and updates only its order", async () => {
+  it("a flag-off store's Steadfast hook does not exist (404) and updates no order, whatever the token", async () => {
     const body = { invoice: "INV-1", status: "delivered", tracking_code: "SF1" };
 
-    await request(app).post(`/api/v1/hooks/steadfast/${pizza.webhookKey}`).set("Authorization", "Bearer wrong").send(body).expect(401);
-    await request(app).post(`/api/v1/hooks/steadfast/${pizza.webhookKey}`).set("Authorization", "Bearer pizza-steadfast-token").send(body).expect(200);
+    await request(app).post(`/api/v1/hooks/steadfast/${pizza.webhookKey}`).set("Authorization", "Bearer wrong").send(body).expect(404);
+    await request(app).post(`/api/v1/hooks/steadfast/${pizza.webhookKey}`).set("Authorization", "Bearer pizza-steadfast-token").send(body).expect(404);
 
-    expect((await orderOf(pizza)).courier.trackingId).toBe("SF1");
+    expect((await orderOf(pizza)).courier.trackingId).toBe("C1");
     expect((await orderOf(burger)).courier.trackingId).toBe("C1");
   });
 
   it("rejects webhooks for a tenant that has not configured the courier", async () => {
-    await request(app).post(`/api/v1/hooks/steadfast/${burger.webhookKey}`).set("Authorization", "Bearer anything").send({ invoice: "INV-1" }).expect(401);
+    await request(app).post(`/api/v1/hooks/steadfast/${burger.webhookKey}`).set("Authorization", "Bearer anything").send({ invoice: "INV-1" }).expect(404);
   });
 });

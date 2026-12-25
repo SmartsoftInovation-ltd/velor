@@ -103,16 +103,8 @@ const attentionQuerySchema = joi.object({
   limit: joi.number().integer().min(1).max(100).default(25),
 });
 
-// The legacy /courier/steadfast-* bodies, checked inside the proxy (courierV2 stores only).
-// merchantId is accepted and ignored: the store's own Courier Settings are used.
-const legacyCreateSchema = joi.object({ orderId: objectId.required(), merchantId: joi.any() });
-const legacyBulkSchema = joi.object({
-  orderIds: joi.array().items(objectId).min(1).max(100).unique().required(),
-  merchantId: joi.any(),
-});
-
 module.exports = {
   bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
-  bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema, listQuerySchema, countsQuerySchema,
+  bulkSchema, batchIdParamSchema, listQuerySchema, countsQuerySchema,
   overviewQuerySchema, attentionQuerySchema, cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
 };

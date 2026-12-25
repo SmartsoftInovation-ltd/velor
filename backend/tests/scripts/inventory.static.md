@@ -57,7 +57,6 @@ No repeatable BullMQ jobs exist.
 | Cloudinary | `helpers/cloudinary.js` | nock (`api.cloudinary.com`) |
 | SSLCommerz | `integrations/sslcommerz.js` (`sslcommerz-lts` → node-fetch) | nock (`sandbox.sslcommerz.com`) |
 | Pathao | `service/couriers/PathaoCourier.js`, `courierCityZone.js` | nock |
-| Steadfast | `service/couriers/steadFast/SteadFastCourier.js` | nock |
 | DNS (domain verification) | `service/domainVerification.service.js` | existing tests stub the resolver |
 
 ## Risk ranking

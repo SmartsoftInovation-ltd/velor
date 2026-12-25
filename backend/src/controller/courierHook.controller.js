@@ -6,7 +6,6 @@ const CourierWebhookEvent = require("../models/courierWebhookEvent.model");
 const { steadfastProvider } = require("../service/couriers/providers/steadfast/steadfastProvider");
 const integrationState = require("../service/couriers/courierIntegrationState.service");
 const { enqueueWebhook } = require("../queues/courier.queue");
-const courierController = require("./courier.controller");
 const rateLimits = require("../middleware/rateLimit.middleware");
 
 // W1 (ADR-017): the signed Steadfast webhook receiver. It faces the internet, so:
@@ -61,39 +60,11 @@ async function recordUnauthorized(req, raw, verdict) {
   }
 }
 
-// The legacy handler, behind the same raw parser. A body parsed upstream (an object) is used as is.
-async function handleLegacy(req, res) {
-  // The per-IP limit the global limiter no longer applies to this path; it answers a 429 itself
-  let passed = false;
-  let failure = null;
-  await rateLimits.legacySteadfastHookLimiter(req, res, (err) => {
-    if (err) failure = err;
-    else passed = true;
-  });
-  if (failure) throw failure;
-  if (!passed) return undefined;
-  if (Buffer.isBuffer(req.body)) {
-    let parsed = {};
-    if (req.body.length && req.is("json")) {
-      try {
-        parsed = JSON.parse(req.body.toString("utf8"));
-      } catch {
-        return res.status(400).json({ status: "error", message: "Invalid JSON" });
-      }
-      // express.json only accepted objects and arrays
-      if (parsed === null || typeof parsed !== "object") {
-        return res.status(400).json({ status: "error", message: "Invalid JSON" });
-      }
-    }
-    req.body = parsed;
-  }
-  return courierController.handleSteadfastHook(req, res);
-}
-
 const handleSteadfast = asynchandeler(async (req, res) => {
   const tenantId = getTenantId();
   const { steadfast } = await settings.getSettings(tenantId);
-  if (!steadfast.courierV2) return handleLegacy(req, res);
+  // A store without the rollout flag has no Steadfast shipping: the hook does not exist for it
+  if (!steadfast.courierV2) return res.status(404).json({ status: "error", message: "Not found" });
 
   // No raw bytes (an empty POST, or a body parsed upstream): verifyWebhook counts them as empty
   const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
