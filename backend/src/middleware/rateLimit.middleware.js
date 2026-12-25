@@ -249,6 +249,28 @@ const steadfastHookLimiter = rateLimit({
   handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
 });
 
+// Unknown keys on the Steadfast hook, per IP (final review I3). The global per-IP limiter skips
+// /hooks/steadfast/ (F11) and the per-store limits need a known store, so without this a random
+// key got unlimited 404s, each one a Tenant lookup. Mounted before the lookup. Only 404s count
+// (an unknown key, or in the removal branch a store with courierV2 off): Steadfast delivers every
+// store's webhooks from a few shared IPs, so its signed deliveries, a known store's 401s (which
+// have that store's failure budget) and the per-store 429s must never use up this budget.
+const steadfastHookUnknownKeyLimiter = rateLimit({
+  store: new RedisRateStore({ prefix: "p:rl:steadfast-hook-ip:" }),
+  windowMs: 15 * 60 * 1000,
+  // Read per request, so an operator's change (and a test's override) applies without a reload
+  limit: () => Number(process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP) || 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: statusCodes.TOO_MANY_REQUESTS,
+  keyGenerator: (req) => `steadfast-hook-ip:${clientIp(req)}`,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (req, res) => res.statusCode !== statusCodes.NOT_FOUND,
+  // A Redis outage answers totalHits 0 (fail open), which this check would report as a bug
+  validate: { positiveHits: false },
+  handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
+});
+
 const HOOK_FAIL_TTL_SECONDS = 120;
 let hookBudgetWarnAt = -Infinity;
 // INCR and the expiry in one step (fix M1): a key never stays without a TTL
@@ -431,6 +453,7 @@ module.exports = {
   dashboardLimiter,
   courierTestLimiter,
   steadfastHookLimiter,
+  steadfastHookUnknownKeyLimiter,
   hookFailureBudget,
   legacySteadfastHookLimiter,
   domainVerifyLimiter,

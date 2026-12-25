@@ -311,6 +311,27 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
       expect(add).toHaveBeenCalledTimes(5);
     }, 90000);
 
+    it("I3. (final review) unknown keys from one IP hit a per-IP limit: 404s up to it, then 429 without a tenant lookup; signed deliveries are not counted", async () => {
+      process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "10";
+      // Valid stores' deliveries do not use up the IP's budget
+      for (let i = 0; i < 15; i += 1) await signedTo(tenant, DEFAULT_TOKEN, `ok-${i}`).expect(200);
+      // Nor do a known store's failed checks (they have the per-store failure budget)
+      await post(delivery, webhookHeaders(delivery, { token: "not-the-token" })).expect(401);
+
+      const Tenant = require("../../src/models/platform/tenant.model");
+      const lookups = jest.spyOn(Tenant, "findOne");
+      const statuses = [];
+      for (let i = 0; i < 15; i += 1) {
+        statuses.push((await request(ctx.server).post(`/api/v1/hooks/steadfast/no-such-key-${i}`).set(webhookHeaders(delivery)).send(delivery)).status);
+      }
+      expect(statuses.slice(0, 10).every((s) => s === 404)).toBe(true);
+      expect(statuses.slice(10).every((s) => s === 429)).toBe(true);
+      // The limited requests never reach the tenant lookup
+      expect(lookups).toHaveBeenCalledTimes(10);
+      const limited = await request(ctx.server).post("/api/v1/hooks/steadfast/no-such-key-x").set(webhookHeaders(delivery)).send(delivery).expect(429);
+      expect(limited.body).toEqual({ status: "error", message: "Too many requests" });
+    }, 60000);
+
     it("T4-2b. (fix I1) 1,250 wrong-Bearer requests in a minute do not use up the ceiling: a signed delivery still gets 200", async () => {
       const bad = webhookHeaders(delivery, { token: "not-the-token" });
       const statuses = new Set();

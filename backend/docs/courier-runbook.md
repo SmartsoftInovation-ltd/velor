@@ -23,7 +23,7 @@ Tools used below:
 5. Set the optional env values you want (all have defaults):
    - `COURIER_COD_CSV_CAP`: row cap of the COD CSV export.
    - `COURIER_BALANCE_CACHE_SEC`: how long the Steadfast balance is cached.
-   - `COURIER_POLL_CRON` (default every 5 minutes, `off` stops polling), `COURIER_POLL_BATCH`, `COURIER_BATCH_SWEEP_CRON` (default every 10 minutes, `off` disables), `COURIER_WEBHOOK_CEILING_PER_MIN` (1200), `COURIER_WEBHOOK_RATE_PER_MIN` (120, the unauthenticated failure budget), `COURIER_ALERT_EMAIL` (`off` disables alert mail).
+   - `COURIER_POLL_CRON` (default every 5 minutes, `off` stops polling), `COURIER_POLL_BATCH`, `COURIER_BATCH_SWEEP_CRON` (default every 10 minutes, `off` disables), `COURIER_WEBHOOK_CEILING_PER_MIN` (1200), `COURIER_WEBHOOK_RATE_PER_MIN` (120, the unauthenticated failure budget), `COURIER_WEBHOOK_UNKNOWN_PER_IP` (300 unknown-key 404s per IP per 15 minutes; past it the IP gets 429 on every Steadfast hook URL for the rest of the window), `COURIER_ALERT_EMAIL` (`off` disables alert mail).
    - `COURIER_LEGACY_RETIRED` stays unset until section 6.
 6. Take a Mongo snapshot of `orders`, `tenantsettings`, `merchants`, `courierreturns` and the courier collections before the first migration.
 
