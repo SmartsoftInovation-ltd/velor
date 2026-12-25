@@ -8,6 +8,7 @@ const { hasPermission } = require("../middleware/checkPermission.middleware");
 const { toShipmentDto } = require("../service/couriers/shipmentDto");
 const { getProvider } = require("../service/couriers/providers");
 const payoutService = require("../service/couriers/courierPayout.service");
+const { dhakaDay } = require("../queues/courier.queue");
 const Shipment = require("../models/shipment.model");
 const CourierPayout = require("../models/courierPayout.model");
 
@@ -92,19 +93,24 @@ exports.payout = asynchandeler(async (req, res) => {
   });
 });
 
-const dayOf = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "all");
+// The store's day, not UTC: a range ending 00:30 on 1 July in Dhaka is named for 1 July
+const dayOf = (d) => (d ? dhakaDay(d) : "all");
 
 // @desc  F4: the COD reconciliation, as JSON or as a CSV download
 exports.codReport = asynchandeler(async (req, res) => {
   const { from, to, cursor, limit, format } = req.query;
   if (format === "csv") {
     const cap = Number(process.env.COURIER_COD_CSV_CAP) || payoutService.CSV_CAP;
-    const { rows, truncated } = await payoutService.codRowsAll({ from, to, cap });
+    const [{ rows, truncated }, { unreconciled }] = await Promise.all([
+      payoutService.codRowsAll({ from, to, cap }),
+      payoutService.codSummary({ from, to }),
+    ]);
     res.status(statusCodes.OK);
     res.set("Content-Type", "text/csv; charset=utf-8");
     res.set("Content-Disposition", `attachment; filename="steadfast-cod-${dayOf(from)}-${dayOf(to)}.csv"`);
     if (truncated) res.set("X-Truncated", "true");
-    return res.send(payoutService.toCsv(rows, { truncatedAt: truncated ? cap : null }));
+    if (unreconciled > 0) res.set("X-Unreconciled", unreconciled.toFixed(2));
+    return res.send(payoutService.toCsv(rows, { truncatedAt: truncated ? cap : null, unreconciled }));
   }
   const [summary, page] = await Promise.all([payoutService.codSummary({ from, to }), payoutService.codRows({ from, to, cursor, limit })]);
   return apiResponse.sendSuccess(res, statusCodes.OK, "COD report", { summary, items: page.items, nextCursor: page.nextCursor });

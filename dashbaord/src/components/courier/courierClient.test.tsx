@@ -192,14 +192,22 @@ describe("courierApi (sprint 5)", () => {
       status: 200, data: blob,
       headers: { "x-truncated": "true" },
     });
-    expect(await courierApi.codReportCsv({ from: "a", to: "b" })).toEqual({ blob, truncated: true });
+    expect(await courierApi.codReportCsv({ from: "a", to: "b" })).toEqual({ blob, truncated: true, unreconciled: null });
     expect(get).toHaveBeenLastCalledWith("/courier-finance/cod-report", { params: { from: "a", to: "b", format: "csv" }, responseType: "blob" });
   });
 
   it("codReportCsv: no X-Truncated header means complete, ", async () => {
     const blob = new Blob(["x"], { type: "text/csv" });
     get.mockResolvedValue({ status: 200, data: blob, headers: {} });
-    expect(await courierApi.codReportCsv({})).toEqual({ blob, truncated: false });
+    expect(await courierApi.codReportCsv({})).toEqual({ blob, truncated: false, unreconciled: null });
+  });
+
+  it("codReportCsv reads X-Unreconciled as a number, and ignores a value that is not one", async () => {
+    const blob = new Blob(["x"], { type: "text/csv" });
+    get.mockResolvedValue({ status: 200, data: blob, headers: { "x-unreconciled": "9000.00" } });
+    expect(await courierApi.codReportCsv({})).toEqual({ blob, truncated: false, unreconciled: 9000 });
+    get.mockResolvedValue({ status: 200, data: blob, headers: { "x-unreconciled": "abc" } });
+    expect((await courierApi.codReportCsv({})).unreconciled).toBeNull();
   });
 
   it("logs reads the settings logs path; rotateWebhookToken posts to the token path", async () => {

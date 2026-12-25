@@ -43,7 +43,9 @@ describe("syncPayouts", () => {
     const totals = await payout.syncPayouts({ now });
     expect(totals).toEqual({ fetched: 1, created: 1, detailed: 1, matched: 0 });
     const fields = CourierPayout.findOneAndUpdate.mock.calls[0][1].$set;
-    expect(fields).toMatchObject({ method: null, statusLabel: null, readyAt: null, paidAt: null, providerCreatedAt: NOW });
+    expect(fields).toMatchObject({ method: null, statusLabel: null, readyAt: null, paidAt: null });
+    expect(fields).not.toHaveProperty("providerCreatedAt");
+    expect(CourierPayout.findOneAndUpdate.mock.calls[0][1].$setOnInsert).toMatchObject({ providerCreatedAt: NOW });
   });
 
   it("keeps the first created time, uses readyAt or paidAt when it is the only one, and defaults the options", async () => {
@@ -51,14 +53,16 @@ describe("syncPayouts", () => {
     CourierPayout.findOneAndUpdate.mockReturnValue(lean({ _id: oid(), paymentId: "p1", paidAt: null, parcels: [{}] }));
     provider.listPayouts.mockResolvedValue({ items: [{ ...bareRow, readyAt: new Date("2026-02-01") }], hasMore: true });
     await payout.syncPayouts();
-    expect(CourierPayout.findOneAndUpdate.mock.calls[0][1].$set.providerCreatedAt).toEqual(new Date("2026-01-01"));
+    // Never rewritten: the field lives in $setOnInsert only
+    expect(CourierPayout.findOneAndUpdate.mock.calls[0][1].$set).not.toHaveProperty("providerCreatedAt");
+    expect(CourierPayout.findOneAndUpdate.mock.calls[0][1].$setOnInsert.providerCreatedAt).toEqual(new Date("2026-02-01"));
 
     CourierPayout.findOne.mockReturnValueOnce(lean(null));
     CourierPayout.findOneAndUpdate.mockReturnValue(lean({ _id: oid(), paymentId: "p1", paidAt: null }));
     provider.getPayout.mockResolvedValue({ parcels: [] });
     provider.listPayouts.mockResolvedValue({ items: [{ ...bareRow, paidAt: new Date("2026-03-01") }], hasMore: false });
     await payout.syncPayouts({ maxPages: 1 });
-    expect(CourierPayout.findOneAndUpdate.mock.calls.at(-2)[1].$set.providerCreatedAt).toEqual(new Date("2026-03-01"));
+    expect(CourierPayout.findOneAndUpdate.mock.calls.at(-2)[1].$setOnInsert.providerCreatedAt).toEqual(new Date("2026-03-01"));
   });
 
   it("moves the paid date onto the shipments when a ready payout was paid, and stops when a known page has no waiting payouts", async () => {

@@ -308,6 +308,105 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
     expect(`${probe.headers["access-control-expose-headers"] ?? ""}`).toMatch(/X-Truncated/i);
   });
 
+  it("T6 case 1: the CSV ends with a note and X-Unreconciled when parcels predate payout tracking; none when nothing is left out", async () => {
+    await make("delivered", { invoice: "INV-IN", codAmount: 1000 });
+    await imported(5000, 31);
+    const res = await asA().get("/courier-finance/cod-report?format=csv").buffer(true);
+    expect(res.headers["x-unreconciled"]).toBe("5000.00");
+    expect(`${res.headers["access-control-expose-headers"] ?? ""}`).toMatch(/X-Unreconciled/i);
+    const lines = res.text.split("\r\n").filter(Boolean);
+    expect(lines).toHaveLength(4); // header, 2 rows, note
+    expect(lines.at(-1)).toBe("Note,Excludes 5000.00 BDT from parcels delivered before payout tracking started,,,,,,");
+    // The note sits after the data rows, so it is the only line starting with Note
+    expect(lines.filter((l) => l.startsWith("Note,"))).toHaveLength(1);
+
+    await inA(() => Shipment.deleteMany({}));
+    await make("delivered", { invoice: "INV-ONLY", codAmount: 100 });
+    const clean = await asA().get("/courier-finance/cod-report?format=csv").buffer(true);
+    expect(clean.headers["x-unreconciled"]).toBeUndefined();
+    expect(clean.text).not.toContain("Note,");
+    expect(clean.text.split("\r\n").filter(Boolean)).toHaveLength(2);
+  });
+
+  it("T6 case 2: the filename days are the Asia/Dhaka days of from and to", async () => {
+    // 18:30Z on 30 June is 00:30 on 1 July in Dhaka
+    const res = await asA().get("/courier-finance/cod-report?format=csv&from=2025-12-31T18:30:00.000Z&to=2026-06-30T18:30:00.000Z").buffer(true);
+    expect(res.headers["content-disposition"]).toBe('attachment; filename="steadfast-cod-2026-01-01-2026-07-01.csv"');
+    const open = await asA().get("/courier-finance/cod-report?format=csv&to=2026-06-30T18:30:00.000Z").buffer(true);
+    expect(open.headers["content-disposition"]).toBe('attachment; filename="steadfast-cod-all-2026-07-01.csv"');
+  });
+
+  it("T6 case 3: a paused store gets its coded error, never a warm cached balance", async () => {
+    nock(ORIGIN).get(BALANCE).once().reply(...reply("balance"));
+    expect((await asA().get("/courier-finance/steadfast/balance")).status).toBe(200);
+    expect(await cache.get(`p:courier:balance:${A._id}`)).not.toBeNull();
+    await inA(() => CourierIntegrationState.updateOne({ provider: "steadfast" }, { $set: { authStatus: "failed" } }, { upsert: true }));
+    const paused = await asA().get("/courier-finance/steadfast/balance");
+    expect(paused.status).toBe(502);
+    expect(paused.body.code).toBe("COURIER_AUTH_FAILED");
+    expect(paused.body.data?.balance).toBeUndefined();
+  });
+
+  it("T6 case 4: a re-sync keeps the original providerCreatedAt when Steadfast's value differs", async () => {
+    listMock(); // created_at 2026-09-18 11:04:22 Dhaka
+    detailMock();
+    await syncJob();
+    const first = (await inA(() => CourierPayout.findOne({ paymentId: "SFC-88213" }).lean())).providerCreatedAt;
+    const changed = loadFixture("payments.list").body;
+    changed.payments[0].created_at = "2026-10-30 08:00:00";
+    nock(ORIGIN).get(PAYMENTS).query(true).once().reply(200, changed);
+    await syncJob();
+    const again = (await inA(() => CourierPayout.findOne({ paymentId: "SFC-88213" }).lean())).providerCreatedAt;
+    expect(again.getTime()).toBe(first.getTime());
+  });
+
+  it("T6 case 5: a zero-parcel payout is re-read only when its listed status changed", async () => {
+    const emptyDetail = { ...loadFixture("payment.detail").body, parcels: [] };
+    const listWith = (label) => {
+      const body = loadFixture("payments.list").body;
+      Object.assign(body.payments[0], { paid_at: null, status_label: label });
+      nock(ORIGIN).get(PAYMENTS).query(true).once().reply(200, body);
+    };
+    listWith("Ready");
+    nock(ORIGIN).get(DETAIL).once().reply(200, emptyDetail);
+    expect(await syncJob()).toMatchObject({ detailed: 1 });
+    expect((await inA(() => CourierPayout.findOne({ paymentId: "SFC-88213" }).lean())).detailStatus).toBe("Ready");
+
+    listWith("Ready");
+    const unused = nock(ORIGIN).get(DETAIL).once().reply(200, emptyDetail);
+    expect(await syncJob()).toMatchObject({ fetched: 1, detailed: 0 });
+    expect(unused.isDone()).toBe(false);
+
+    listWith("Paid");
+    expect(await syncJob()).toMatchObject({ detailed: 1 });
+    expect(unused.isDone()).toBe(true);
+    expect((await inA(() => CourierPayout.findOne({ paymentId: "SFC-88213" }).lean())).detailStatus).toBe("Paid");
+  });
+
+  it("T6 case 6: a watched unpaid payout missing from a page that reaches past 30 days is read directly, with no page 2", async () => {
+    await inA(() => CourierPayout.create({
+      provider: "steadfast", paymentId: "SFC-GONE", statusLabel: "Ready", paidAt: null,
+      providerCreatedAt: new Date(Date.now() - 5 * 24 * 3600000), parcels: [],
+    }));
+    const old = new Date(Date.now() - 40 * 24 * 3600000 + 6 * 3600000).toISOString().slice(0, 19).replace("T", " ");
+    const body = loadFixture("payments.list").body;
+    body.payments = Array.from({ length: 10 }, (_, i) => ({ ...body.payments[0], payment_id: `OLD-${i}`, created_at: old }));
+    const pages = [];
+    nock(ORIGIN).get(PAYMENTS).query(true).times(2).reply(function listPage(uri) {
+      pages.push(uri);
+      return [200, body];
+    });
+    nock(ORIGIN).get(/\/api\/v1\/payments\/OLD-\d/).times(10).reply(200, { ...loadFixture("payment.detail").body, parcels: [] });
+    let goneCalls = 0;
+    nock(ORIGIN).get("/api/v1/payments/SFC-GONE").times(3).reply(() => {
+      goneCalls += 1;
+      return [200, { ...loadFixture("payment.detail").body, parcels: [] }];
+    });
+    await syncJob();
+    expect(pages).toHaveLength(1);
+    expect(goneCalls).toBe(1);
+  });
+
   it("6b. toCsv guards every leading formula character", () => {
     const row = (invoice) => ({ invoice, consignmentId: "1", status: "delivered", cod: 1, collected: 1, deliveryCharge: 0, payment: null, paidAt: null });
     for (const bad of ["=1+1", "+1", "-1", "@SUM", "\tx", "\rx"]) {

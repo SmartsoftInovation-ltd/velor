@@ -90,7 +90,7 @@ export default function PayoutsAndCod() {
     setExportError("");
     setExportNote("");
     try {
-      const { blob, truncated } = await courierApi.codReportCsv(dates);
+      const { blob, truncated, unreconciled } = await courierApi.codReportCsv(dates);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -99,7 +99,12 @@ export default function PayoutsAndCod() {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 0);
-      if (truncated) setExportNote("Truncated: the file stops at the row limit. Narrow the date range and export again.");
+      const notes = [];
+      if (truncated) notes.push("Truncated: the file stops at the row limit. Narrow the date range and export again.");
+      if (unreconciled && unreconciled > 0) {
+        notes.push(`The file ends with a note: it excludes ${takaRounded(unreconciled)} from parcels delivered before payout tracking started.`);
+      }
+      setExportNote(notes.join(" "));
     } catch (e) {
       setExportError(shortText(getApiErrorMessage(e, "Could not export the COD report.")));
     } finally {

@@ -200,6 +200,8 @@ const TENANT_SYNC_ATTEMPTS = 3;
 const TENANT_SYNC_BACKOFF = { type: "exponential", delay: 30000 };
 
 // yyyymmdd in Asia/Dhaka (UTC+6, no DST): the day slot of a nightly per-tenant job
+// The Asia/Dhaka calendar day (yyyy-mm-dd) of a moment: Dhaka has no DST, so +6h is exact
+const dhakaDay = (at = new Date()) => new Date(new Date(at).getTime() + 6 * 3600000).toISOString().slice(0, 10);
 const dhakaDaySlot = (at = new Date()) => new Date(at.getTime() + 6 * 3600000).toISOString().slice(0, 10).replace(/-/g, "");
 
 const tenantSyncJobId = (name, tenantId, slot) => `${name}-${tenantId}-${slot}`;
@@ -232,6 +234,7 @@ module.exports = {
   payoutsJobId,
   tenantSyncJobId,
   dhakaDaySlot,
+  dhakaDay,
   enqueueTenantSync,
   enqueuePayoutsSync,
   webhookJobId,

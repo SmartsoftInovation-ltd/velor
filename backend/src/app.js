@@ -24,7 +24,7 @@ app.use(
     origin: corsOrigin,
     credentials: true,
     // The dashboard reads these on the COD CSV download
-    exposedHeaders: ["X-Truncated", "Content-Disposition"],
+    exposedHeaders: ["X-Truncated", "X-Unreconciled", "Content-Disposition"],
   }),
 );
 

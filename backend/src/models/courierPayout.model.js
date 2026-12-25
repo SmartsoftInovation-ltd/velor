@@ -23,6 +23,9 @@ const courierPayoutSchema = new mongoose.Schema(
         { _id: false },
       ),
     ],
+    // The status label when the detail (parcels) was last read; null = never read. A payout with no
+    // parcels is read again only when its listed status moves off this.
+    detailStatus: { type: String, default: null },
     matchedShipments: { type: Number, default: 0 },
     raw: Mixed,
     syncedAt: { type: Date, default: null },

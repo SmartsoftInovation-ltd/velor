@@ -128,7 +128,7 @@ describe("PayoutsAndCod", () => {
     afterEach(() => click.mockRestore());
 
     it("calls the export once on a double click, downloads through an object URL and revokes it", async () => {
-      let resolve!: (v: { blob: Blob; truncated: boolean }) => void;
+      let resolve!: (v: { blob: Blob; truncated: boolean; unreconciled: number | null }) => void;
       api.codReportCsv.mockReturnValue(new Promise((r) => { resolve = r; }));
       const { user } = setup();
       await user.click(await screen.findByRole("button", { name: "Pick dates" }));
@@ -136,7 +136,7 @@ describe("PayoutsAndCod", () => {
       await user.dblClick(button);
       expect(api.codReportCsv).toHaveBeenCalledTimes(1);
       expect(button).toBeDisabled();
-      resolve({ blob: new Blob(["x"]), truncated: false });
+      resolve({ blob: new Blob(["x"]), truncated: false, unreconciled: null });
       await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
       expect(createObjectURL).toHaveBeenCalledTimes(1);
       expect(download).toBe("steadfast-cod-2026-12-01-2026-12-05.csv");
@@ -146,12 +146,29 @@ describe("PayoutsAndCod", () => {
     });
 
     it("names the file from the picked dates and tells the user when the export was cut short", async () => {
-      api.codReportCsv.mockResolvedValue({ blob: new Blob(["x"]), truncated: true });
+      api.codReportCsv.mockResolvedValue({ blob: new Blob(["x"]), truncated: true, unreconciled: null });
       const { user } = setup();
       await user.click(await screen.findByRole("button", { name: "Export CSV" }));
       await waitFor(() => expect(click).toHaveBeenCalled());
       expect(download).toBe("steadfast-cod-all-all.csv");
       expect(await screen.findByRole("status", { name: "Export result" })).toHaveTextContent("Truncated: the file stops at the row limit. Narrow the date range and export again.");
+    });
+
+    it("T6 case 7: announces the note the file ends with when the server left an amount out", async () => {
+      api.codReportCsv.mockResolvedValue({ blob: new Blob(["x"]), truncated: false, unreconciled: 9000 });
+      const { user } = setup();
+      await user.click(await screen.findByRole("button", { name: "Export CSV" }));
+      expect(await screen.findByRole("status", { name: "Export result" })).toHaveTextContent(
+        "The file ends with a note: it excludes ৳9,000 from parcels delivered before payout tracking started.",
+      );
+    });
+
+    it("T6: says nothing about a note when nothing was left out", async () => {
+      api.codReportCsv.mockResolvedValue({ blob: new Blob(["x"]), truncated: false, unreconciled: 0 });
+      const { user } = setup();
+      await user.click(await screen.findByRole("button", { name: "Export CSV" }));
+      await waitFor(() => expect(click).toHaveBeenCalled());
+      expect(screen.queryByText(/The file ends with a note/)).toBeNull();
     });
 
     it("shows an alert when the export fails", async () => {
@@ -232,7 +249,7 @@ describe("PayoutsAndCod", () => {
   });
 
   it("clears the truncation note when the dates change", async () => {
-    api.codReportCsv.mockResolvedValue({ blob: new Blob(["x"]), truncated: true });
+    api.codReportCsv.mockResolvedValue({ blob: new Blob(["x"]), truncated: true, unreconciled: null });
     Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} });
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const { user } = setup();

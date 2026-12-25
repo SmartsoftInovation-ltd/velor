@@ -11,7 +11,8 @@ const SETTINGS = "/courier/settings/steadfast";
 const FINANCE = "/courier-finance";
 
 // The backend wraps every success as { statusCode, message, data }.
-export type CsvDownload = { blob: Blob; truncated: boolean };
+// unreconciled: the amount the file's closing note says was left out of Outstanding (null: no note)
+export type CsvDownload = { blob: Blob; truncated: boolean; unreconciled: number | null };
 
 const unwrap = <T>(res: { data: { data: T } }): T => res.data.data;
 
@@ -81,9 +82,11 @@ export const courierApi = {
   codReportCsv: async (q: Omit<CodReportQuery, "cursor" | "limit">): Promise<CsvDownload> => {
     const res = await axiosSecure.get<Blob>(`${FINANCE}/cod-report`, { params: { ...q, format: "csv" }, responseType: "blob" });
     const headers = (res.headers ?? {}) as Record<string, unknown>;
+    const left = Number(headers["x-unreconciled"]);
     return {
       blob: res.data,
       truncated: String(headers["x-truncated"] ?? "").toLowerCase() === "true",
+      unreconciled: headers["x-unreconciled"] !== undefined && Number.isFinite(left) ? left : null,
     };
   },
   logs: async (q: LogsQuery) => unwrap<Paged<ApiLog | WebhookLog>>(await axiosSecure.get(`${SETTINGS}/logs`, { params: q })),

@@ -52,26 +52,31 @@ const matchParcels = async (payout, parcels) => {
   return seen.size;
 };
 
-// Writes the list row. Returns the stored payout, whether it was new and whether it already held parcels.
+// Writes the list row. Returns the stored payout, whether it was new and whether its detail needs no new read.
 const upsertRow = async (row, at) => {
   const existing = await CourierPayout.findOne({ provider: PROVIDER, paymentId: row.paymentId }).lean();
   const fields = {
     amount: row.amount, charges: row.charges, total: row.total, dueBills: row.dueBills, paidBills: row.paidBills,
     method: row.method ?? null, statusLabel: row.statusLabel ?? null,
-    providerCreatedAt: existing?.providerCreatedAt ?? row.providerCreatedAt ?? row.readyAt ?? row.paidAt ?? at,
     readyAt: row.readyAt ?? null, paidAt: row.paidAt ?? null,
     syncedAt: at,
     raw: row,
   };
   const payout = await CourierPayout.findOneAndUpdate(
     { provider: PROVIDER, paymentId: row.paymentId },
-    { $set: fields, $setOnInsert: { parcels: [], matchedShipments: 0 } },
+    {
+      $set: fields,
+      // Steadfast's creation time is read once: later lists may differ, and the 30-day window keys on it
+      $setOnInsert: { parcels: [], matchedShipments: 0, providerCreatedAt: row.providerCreatedAt ?? row.readyAt ?? row.paidAt ?? at },
+    },
     { upsert: true, new: true },
   ).lean();
   // The payout moved from ready to paid: keep the paid date on its shipments in step
   const paidChanged = existing && String(existing.paidAt ?? "") !== String(payout.paidAt ?? "");
   if (paidChanged) await Shipment.updateMany({ "payout.payoutId": payout._id }, { $set: { "payout.paidAt": payout.paidAt ?? null } });
-  return { payout, created: !existing, hadParcels: Boolean(existing?.parcels?.length) };
+  // Nothing to read again: it holds parcels, or its detail came back empty at this very status
+  const settled = Boolean(existing?.parcels?.length) || (existing?.detailStatus ?? null) === (row.statusLabel ?? "");
+  return { payout, created: !existing, hadParcels: settled };
 };
 
 /**
@@ -89,12 +94,17 @@ const syncPayouts = async ({ now = () => new Date(), maxPages = DEFAULT_MAX_PAGE
     provider: PROVIDER, paidAt: null, providerCreatedAt: { $gte: new Date(now().getTime() - UNPAID_WINDOW_MS) },
   }).sort({ providerCreatedAt: -1 }).limit(UNPAID_LIMIT).select("paymentId").lean()).map((p) => p.paymentId));
 
+  const cutoff = now().getTime() - UNPAID_WINDOW_MS;
+  let pastWindow = false;
   for (let page = 1; page <= maxPages; page += 1) {
     const { items, hasMore } = await provider.listPayouts(pctx, { page });
     if (page === 1) await shipmentService.recordProviderSuccess();
     let known = false;
+    let oldest = Infinity;
     for (const row of items) {
       totals.fetched += 1;
+      const listedAt = row.providerCreatedAt ?? row.readyAt ?? row.paidAt;
+      if (listedAt) oldest = Math.min(oldest, new Date(listedAt).getTime());
       waiting.delete(row.paymentId);
       let { payout, created, hadParcels } = await upsertRow(row, now());
       if (created) totals.created += 1;
@@ -104,12 +114,30 @@ const syncPayouts = async ({ now = () => new Date(), maxPages = DEFAULT_MAX_PAGE
       }
       const detail = await provider.getPayout(pctx, payout.paymentId);
       totals.detailed += 1;
-      payout = await CourierPayout.findOneAndUpdate({ _id: payout._id }, { $set: { parcels: detail.parcels } }, { new: true }).lean();
+      payout = await CourierPayout.findOneAndUpdate(
+        { _id: payout._id },
+        { $set: { parcels: detail.parcels, detailStatus: payout.statusLabel ?? "" } },
+        { new: true },
+      ).lean();
       const matched = await matchParcels(payout, detail.parcels);
       await CourierPayout.updateOne({ _id: payout._id }, { $set: { matchedShipments: matched } });
       totals.matched += matched;
     }
     if ((known && waiting.size === 0) || !hasMore) break;
+    // The list is newest first: past the window every watched payout should have been listed
+    if (oldest < cutoff) {
+      pastWindow = true;
+      break;
+    }
+  }
+  // A watched payout the list no longer shows: one direct read each, not a walk to maxPages
+  if (pastWindow) {
+    for (const paymentId of waiting) {
+      const detail = await provider.getPayout(pctx, paymentId);
+      totals.detailed += 1;
+      const stored = await CourierPayout.findOneAndUpdate({ provider: PROVIDER, paymentId }, { $set: { parcels: detail.parcels, syncedAt: now() } }, { new: true }).lean();
+      if (stored) totals.matched += await matchParcels(stored, detail.parcels);
+    }
   }
   return totals;
 };
@@ -131,11 +159,11 @@ const readCache = async () => {
 
 /** The Steadfast balance, cached per store. Redis errors call through. A failed read is COURIER_UNAVAILABLE. */
 const balance = async ({ now = () => new Date() } = {}) => {
+  const { ctx, provider } = await shipmentService.loadContext();
+  // Before the cache: a paused or failed store gets its coded error, not a number it can no longer trust
+  await integrationState.assertCanCall(PROVIDER);
   const cached = await readCache();
   if (cached) return { balance: cached.balance, cachedAt: cached.cachedAt };
-
-  const { ctx, provider } = await shipmentService.loadContext();
-  await integrationState.assertCanCall(PROVIDER);
   let result;
   try {
     result = await provider.getBalance(shipmentService.providerCtx(ctx));
@@ -279,7 +307,7 @@ const money = (n) => (n === null || n === undefined ? "" : Number(n).toFixed(2))
 const when = (d) => (d ? new Date(d).toISOString() : "");
 
 /** The report as CSV: a fixed header, then every cell quoted with formula starts neutralised; "\r\n" line ends. */
-const toCsv = (rows, { truncatedAt = null } = {}) => {
+const toCsv = (rows, { truncatedAt = null, unreconciled = 0 } = {}) => {
   const lines = [CSV_HEADER.join(",")];
   for (const r of rows) {
     lines.push([
@@ -288,6 +316,11 @@ const toCsv = (rows, { truncatedAt = null } = {}) => {
     ].join(","));
   }
   if (truncatedAt) lines.push(cell(`Truncated at ${truncatedAt} rows, narrow the date range`));
+  // The totals on screen leave this out of Outstanding: say so where the file is read. The text has
+  // no comma or quote, so it needs no quoting; the empty cells keep the row as wide as the header.
+  if (unreconciled > 0) {
+    lines.push(["Note", `Excludes ${unreconciled.toFixed(2)} BDT from parcels delivered before payout tracking started`, ...Array(CSV_HEADER.length - 2).fill("")].join(","));
+  }
   return `${lines.join("\r\n")}\r\n`;
 };
 
