@@ -1,5 +1,5 @@
 import { CurrencyIcon } from "@/components/ui/icons-filter";
-import Link from "next/link";
+import { ShopLink } from "@/components/shop/shop-link";
 import { buildShopHref } from "@/lib/catalog/query-params";
 import type { ShopQuery } from "@/lib/catalog/types";
 import { cn } from "@/lib/cn";
@@ -25,7 +25,7 @@ export function PriceFilter({ query }: { query: ShopQuery }) {
             query.minPrice === bracket.min && query.maxPrice === bracket.max;
           return (
             <li key={bracket.label}>
-              <Link
+              <ShopLink
                 href={buildShopHref(query, {
                   minPrice: active ? undefined : bracket.min,
                   maxPrice: active ? undefined : bracket.max,
@@ -48,7 +48,7 @@ export function PriceFilter({ query }: { query: ShopQuery }) {
                   {active ? <span className="size-2 rounded-full bg-brand-500" /> : null}
                 </span>
                 {bracket.label}
-              </Link>
+              </ShopLink>
             </li>
           );
         })}

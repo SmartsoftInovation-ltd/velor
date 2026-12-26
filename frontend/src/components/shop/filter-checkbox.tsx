@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ShopLink } from "@/components/shop/shop-link";
 import { cn } from "@/lib/cn";
 
 /**
@@ -18,7 +18,7 @@ export function FilterCheckbox({
   count?: number;
 }) {
   return (
-    <Link
+    <ShopLink
       href={href}
       aria-pressed={checked}
       className="group flex items-center gap-2.5 min-h-10 rounded-md px-2 py-2 text-small text-text-secondary transition-colors duration-150 hover:bg-bg-hover hover:text-text-primary"
@@ -52,6 +52,6 @@ export function FilterCheckbox({
       {count === undefined ? null : (
         <span className="text-caption text-text-tertiary tabular">{count}</span>
       )}
-    </Link>
+    </ShopLink>
   );
 }

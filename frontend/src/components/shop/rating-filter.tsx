@@ -1,5 +1,5 @@
 import { StarIcon } from "@/components/ui/icons-filter";
-import Link from "next/link";
+import { ShopLink } from "@/components/shop/shop-link";
 import { Stars } from "@/components/ui/stars";
 import { buildShopHref } from "@/lib/catalog/query-params";
 import { RATING_OPTIONS } from "@/lib/catalog/taxonomy";
@@ -15,7 +15,7 @@ export function RatingFilter({ query }: { query: ShopQuery }) {
           const active = query.minRating === rating;
           return (
             <li key={rating}>
-              <Link
+              <ShopLink
                 href={buildShopHref(query, {
                   minRating: active ? undefined : rating,
                 })}
@@ -33,7 +33,7 @@ export function RatingFilter({ query }: { query: ShopQuery }) {
                 {active ? (
                   <span className="ml-auto text-caption text-text-brand">Clear</span>
                 ) : null}
-              </Link>
+              </ShopLink>
             </li>
           );
         })}

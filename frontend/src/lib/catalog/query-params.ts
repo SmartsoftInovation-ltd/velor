@@ -99,3 +99,20 @@ export function toggleValue<T extends string>(
   else set.add(value);
   return set.size ? [...set] : undefined;
 }
+
+// A filter, sort or search on top of the plain page. Such URLs stay out of the
+// index (shop-seo.ts), and every combination is its own URL.
+const REFINING_PARAMS = ["q", "colors", "sizes", "availability", "minPrice", "maxPrice", "rating", "sort", "view"];
+
+/**
+ * `rel` for a link to a shop URL: "nofollow" when the URL is a refinement, so
+ * crawlers do not walk every combination of filters (one crawler doing that
+ * took the shop offline). A category, a subcategory or one brand stays
+ * followable: those are pages people search for.
+ */
+export function shopLinkRel(href: string): "nofollow" | undefined {
+  const search = new URLSearchParams(href.split("?")[1] ?? "");
+  const refined =
+    REFINING_PARAMS.some((param) => search.has(param)) || (search.get("brands") ?? "").includes(",");
+  return refined ? "nofollow" : undefined;
+}

@@ -5,9 +5,10 @@ import { requestOrigin } from "@/lib/store-api";
 /**
  * The shop's filter and sort links. Every combination is its own URL, so a
  * crawler following them never runs out of pages, and each one is a full
- * server render. They carry noindex already; category pages stay crawlable.
+ * server render. They carry noindex already; category and brand pages stay
+ * crawlable (more than one brand is kept out by the links' rel="nofollow").
  */
-const REFINED_SHOP = ["q", "brands", "colors", "sizes", "availability", "minPrice", "maxPrice", "rating", "sort", "view"].map(
+const REFINED_SHOP = ["q", "colors", "sizes", "availability", "minPrice", "maxPrice", "rating", "sort", "view"].map(
   (param) => `/shop*${param}=`,
 );
 
