@@ -27,20 +27,22 @@ const POLL_EVERY_RED_MS = 2 * HOUR_MS;
 const WEIGHT = Object.freeze({ min: 0.5, max: 10 });
 const DELIVERY_TYPE = Object.freeze({ normal: 48, on_demand: 12 });
 const ITEM_TYPE = Object.freeze({ document: 1, parcel: 2 });
-// Thrown before Pathao processed anything and true for every later order in a batch.
-const ACCOUNT_CODES = new Set(["COURIER_AUTH_FAILED", "COURIER_RATE_LIMITED", "COURIER_NOT_CONFIGURED"]);
+// Thrown before Pathao processed anything and true for every later order in a batch. A token
+// 403 is thrown by the token manager (or the client's restricted pause) as ACCOUNT_RESTRICTED.
+const ACCOUNT_CODES = new Set(["COURIER_AUTH_FAILED", "COURIER_RATE_LIMITED", "COURIER_NOT_CONFIGURED", "COURIER_ACCOUNT_RESTRICTED"]);
 // A 403 comes back as an envelope (not thrown) but is just as true for every later order.
 const ACCOUNT_RESULT_CODES = new Set(["COURIER_ACCOUNT_RESTRICTED"]);
 const RETRYABLE_CODES = new Set(["COURIER_RATE_LIMITED", "COURIER_UNAVAILABLE"]);
 
 const unavailable = (message) => new customError(message, 502, "COURIER_UNAVAILABLE");
+const accountRestricted = () => new customError("Pathao refused this account", 403, "COURIER_ACCOUNT_RESTRICTED");
+const isRestricted = (env) => Boolean(env && env.error && env.error.code === "COURIER_ACCOUNT_RESTRICTED");
 const validationError = (message, fields) => {
   const err = new customError(message, 422, "COURIER_VALIDATION_FAILED");
   if (fields) err.data = { fields };
   return err;
 };
 
-const positiveInt = (v) => Number.isInteger(v) && v > 0;
 const positiveIntId = (v) => {
   const n = typeof v === "number" ? v : /^\d+$/.test(String(v ?? "")) ? Number(v) : NaN;
   return Number.isSafeInteger(n) && n > 0 ? n : null;
@@ -95,12 +97,24 @@ function thrownResult(err) {
   };
 }
 
-// The pickup store comes from the input, else from settings; a prepaid order collects nothing (PTH-011).
+const given = (v) => v != null && v !== "";
+
+// The pickup store: the input's (a digit string becomes an integer), else the settings one. An
+// input store id that is not a positive integer is kept as sent, so the mapper refuses it; it is
+// never silently replaced by the settings store.
+function storeIdFor(src, ctx) {
+  if (given(src.storeId)) return positiveIntId(src.storeId) ?? src.storeId;
+  // Settings keep the store id as a digit string (database-design §2); the mapper wants an integer.
+  const fallback = ctx ? ctx.storeId : undefined;
+  return given(fallback) ? (positiveIntId(fallback) ?? fallback) : src.storeId;
+}
+
+// A prepaid order collects nothing (PTH-011).
 function prepare(input, ctx) {
   const src = input && typeof input === "object" ? input : {};
   const out = { ...src };
-  // Settings keep the store id as a digit string (database-design §2); the mapper wants an integer.
-  if (!positiveInt(src.storeId) && ctx && ctx.storeId != null) out.storeId = positiveIntId(ctx.storeId) ?? ctx.storeId;
+  const storeId = storeIdFor(src, ctx);
+  if (storeId !== undefined) out.storeId = storeId;
   if (src.prepaid === true) out.codAmount = 0;
   return out;
 }
@@ -322,6 +336,7 @@ class PathaoProvider extends CourierProvider {
       if (env.error && env.error.code === "COURIER_NOT_FOUND") {
         throw new customError("Pathao does not know this consignment", 404, "COURIER_NOT_FOUND");
       }
+      if (isRestricted(env)) throw accountRestricted();
       throw unavailable("Pathao status unavailable");
     }
     const d = env.data || {};
@@ -342,9 +357,7 @@ class PathaoProvider extends CourierProvider {
     for (let page = 1; page <= MAX_STORE_PAGES; page += 1) {
       const env = await client.listStores({ page });
       if (!env.ok) {
-        if (env.error && env.error.code === "COURIER_ACCOUNT_RESTRICTED") {
-          throw new customError("Pathao refused this account", 403, "COURIER_ACCOUNT_RESTRICTED");
-        }
+        if (isRestricted(env)) throw accountRestricted();
         throw unavailable("Pathao stores unavailable");
       }
       const data = env.data || {};
@@ -395,7 +408,9 @@ class PathaoProvider extends CourierProvider {
     const src = input && typeof input === "object" ? input : {};
     const dest = src.destination && typeof src.destination === "object" ? src.destination : {};
     const fields = {};
-    const storeId = positiveInt(src.storeId) ? src.storeId : positiveIntId(ctx.storeId);
+    // A given input store id must itself be a positive integer (a digit string is fine); only a
+    // missing one falls back to the settings store.
+    const storeId = given(src.storeId) ? positiveIntId(src.storeId) : positiveIntId(ctx.storeId);
     if (storeId === null) fields.storeId = "A Pathao store must be selected";
     const city = positiveIntId(dest.cityId);
     if (city === null) fields["destination.cityId"] = "Choose a city";
@@ -418,7 +433,10 @@ class PathaoProvider extends CourierProvider {
       recipient_city: city,
       recipient_zone: zone,
     });
-    if (!env.ok) throw unavailable("Pathao quote unavailable");
+    if (!env.ok) {
+      if (isRestricted(env)) throw accountRestricted();
+      throw unavailable("Pathao quote unavailable");
+    }
     const d = env.data || {};
     return {
       finalPrice: numOrNull(d.final_price),

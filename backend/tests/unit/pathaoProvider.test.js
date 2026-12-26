@@ -760,6 +760,98 @@ describe("quoteCharge", () => {
   });
 });
 
+describe("final review: token 429/403, 403 envelopes, digit-string input.storeId", () => {
+  it("a 500-item bookMany with issue-token 429 makes one issue call, not 500", async () => {
+    let issues = 0;
+    nock(TEST_BASE_URL)
+      .post(`${P}/issue-token`)
+      .times(500)
+      .reply(() => {
+        issues += 1;
+        return [429, { message: "Too Many Attempts." }, { "Retry-After": "90" }];
+      });
+    const orders = nock(TEST_BASE_URL).post(`${P}/orders`).times(500).reply(200, created("C", "X"));
+    const list = Array.from({ length: 500 }, (_, i) => input({ invoice: `INV-${i}` }));
+    const res = await provider.bookMany(CTX, list);
+    expect(issues).toBe(1);
+    expect(orders.isDone()).toBe(false);
+    const values = Object.values(res);
+    expect(values).toHaveLength(500);
+    for (const r of values) expect(r).toMatchObject({ outcome: "rejected", error: { code: "COURIER_RATE_LIMITED", retryable: true } });
+  });
+
+  it("issue-token 403 stops the batch as COURIER_ACCOUNT_RESTRICTED after one issue call", async () => {
+    let issues = 0;
+    nock(TEST_BASE_URL)
+      .post(`${P}/issue-token`)
+      .times(50)
+      .reply(() => {
+        issues += 1;
+        return [403, { message: "Forbidden" }];
+      });
+    const list = Array.from({ length: 50 }, (_, i) => input({ invoice: `INV-${i}` }));
+    const res = await provider.bookMany(CTX, list);
+    expect(issues).toBe(1);
+    for (const r of Object.values(res)) {
+      expect(r).toMatchObject({ outcome: "rejected", error: { code: "COURIER_ACCOUNT_RESTRICTED", httpStatus: 403, retryable: false } });
+    }
+  });
+
+  it("a thrown COURIER_ACCOUNT_RESTRICTED stops the batch through the account stop set", async () => {
+    const restricted = new customError("Pathao refused this account", 403, "COURIER_ACCOUNT_RESTRICTED");
+    const calls = [];
+    const createOrder = jest.fn(async (payload) => {
+      calls.push(payload.merchant_order_id);
+      await new Promise((r) => setImmediate(r));
+      if (payload.merchant_order_id === "INV-1") throw restricted;
+      return { ok: true, httpStatus: 200, data: { consignment_id: "C", order_status: "Pending" }, error: null, uncertain: false };
+    });
+    const p = new PathaoProvider({ redis, clientFactory: () => ({ createOrder }) });
+    const res = await p.bookMany(CTX, ["INV-1", "INV-2", "INV-3", "INV-4"].map((invoice) => input({ invoice })));
+    expect(res["INV-3"]).toEqual(res["INV-1"]);
+    expect(res["INV-4"]).toEqual(res["INV-1"]);
+    expect(calls.sort()).toEqual(["INV-1", "INV-2"]);
+  });
+
+  it("getStatus maps a 403 envelope to COURIER_ACCOUNT_RESTRICTED", async () => {
+    mockToken();
+    nock(TEST_BASE_URL).get(`${P}/orders/DL403/info`).reply(403, { message: "Forbidden" });
+    await expect(provider.getStatus(CTX, { consignmentId: "DL403" })).rejects.toMatchObject({ code: "COURIER_ACCOUNT_RESTRICTED", statusCode: 403 });
+  });
+
+  it("quoteCharge maps a 403 envelope to COURIER_ACCOUNT_RESTRICTED", async () => {
+    const pricePlan = async () => ({ ok: false, httpStatus: 403, error: { code: "COURIER_ACCOUNT_RESTRICTED" } });
+    const p = new PathaoProvider({ redis, clientFactory: () => ({ pricePlan }) });
+    const q = { destination: { cityId: 1, zoneId: 2 } };
+    await expect(p.quoteCharge(CTX, q)).rejects.toMatchObject({ code: "COURIER_ACCOUNT_RESTRICTED", statusCode: 403 });
+  });
+
+  it("book: a digit-string input.storeId is used (as an integer), not replaced by ctx.storeId", async () => {
+    mockToken();
+    let sent;
+    nock(TEST_BASE_URL).post(`${P}/orders`, (b) => { sent = b; return true; }).reply(200, fx("create-order").body);
+    await provider.book(CTX, input({ storeId: "555" }));
+    expect(sent.store_id).toBe(555);
+    expect(provider.validate(input({ storeId: "555" }), {}).ok).toBe(true);
+  });
+
+  it("book: a non-numeric input.storeId is refused locally, never replaced by ctx.storeId", async () => {
+    const r = await provider.book(CTX, input({ storeId: "abc" }));
+    expect(r).toMatchObject({ outcome: "rejected", error: { fieldSource: "local", fields: { storeId: expect.any(String) } } });
+  });
+
+  it("quoteCharge: a digit-string input.storeId is used; a non-numeric one is refused", async () => {
+    mockToken();
+    let sent;
+    nock(TEST_BASE_URL).post(`${P}/merchant/price-plan`, (b) => { sent = b; return true; }).reply(200, fx("price-plan").body);
+    await provider.quoteCharge(CTX, { storeId: "777", destination: { cityId: 1, zoneId: 2 } });
+    expect(sent.store_id).toBe(777);
+    const err = await provider.quoteCharge(CTX, { storeId: "abc", destination: { cityId: 1, zoneId: 2 } }).catch((e) => e);
+    expect(err).toMatchObject({ code: "COURIER_VALIDATION_FAILED" });
+    expect(err.data.fields).toHaveProperty("storeId");
+  });
+});
+
 describe("webhooks, status and polling", () => {
   it("verifyWebhook checks the shared secret, including the previous one within its window", () => {
     const now = new Date("2026-12-26T00:00:00Z").getTime();
