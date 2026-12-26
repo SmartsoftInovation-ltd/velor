@@ -2,7 +2,6 @@ const axios = require("axios");
 const nodemailer = require("nodemailer");
 const SSLCommerzPayment = require("sslcommerz-lts");
 const cloudinary = require("cloudinary").v2;
-const PathaoAuth = require("../service/couriers/PathaoAuth");
 const { SECTIONS } = require("./definitions");
 const { createSteadfastClient } = require("../service/couriers/providers/steadfast/steadfastClient");
 
@@ -54,14 +53,30 @@ const TESTERS = {
     return { isLive: s.isLive };
   },
 
-  pathao: async (s) => {
-    let issued = null;
-    const auth = new PathaoAuth(
-      { merchantID: s.clientId, merchantSecret: s.clientSecret, baseURL: s.baseUrl, username: s.username, password: s.password },
-      { get: async () => null, set: async (tokens) => { issued = tokens; } },
-    );
-    await auth.issueToken();
-    return { tokenIssued: Boolean(issued?.access_token) };
+  pathao: async (s, { tenantId = null, onAccountEvent = null } = {}) => {
+    // Through the provider, so the test honours the token cache and the pause, and the host
+    // follows the environment (never a stored URL). The caller holds the decrypted section.
+    const { courierContextFrom } = require("../integrations/config");
+    const { pathaoProvider } = require("../service/couriers/providers/pathao/pathaoProvider");
+    const reject = (message, reason) => Object.assign(new Error(scrub(String(message), s, "pathao")), { reason });
+    const r = await pathaoProvider.testConnection(courierContextFrom("pathao", tenantId, { pathao: s }));
+    if (r.ok) {
+      // Counts only: never the store list or a token
+      return { tokenIssued: true, storeFound: true, storeActive: true, storeCount: r.detail.stores.length };
+    }
+    const code = r.error?.code;
+    if (r.status === "auth_failed") {
+      onAccountEvent?.({ type: "auth_failed" });
+      throw reject(r.message, "AUTH_FAILED");
+    }
+    if (code === "COURIER_ACCOUNT_RESTRICTED") {
+      onAccountEvent?.({ type: "restricted" });
+      throw reject(r.message, "RESTRICTED");
+    }
+    if (code === "COURIER_RATE_LIMITED") throw reject(r.message, "RATE_LIMITED");
+    if (r.status === "store_missing") throw reject(r.message, s.storeId ? "STORE_MISSING" : "NO_STORE");
+    if (r.status === "store_inactive") throw reject(r.message, "STORE_INACTIVE");
+    throw reject(r.message, "UNREACHABLE");
   },
 
   steadfast: async (s, { onAccountEvent = null } = {}) => {
@@ -100,10 +115,14 @@ const TESTERS = {
   },
 };
 
+// Fields a test can run without (Pathao: the store is picked from the list the test returns)
+const OPTIONAL_FOR_TEST = { pathao: ["storeId"] };
+
 const requiredFor = (sectionKey, values) => {
   if (sectionKey === "email" && values.mode !== "smtp") return [];
+  const skipped = OPTIONAL_FOR_TEST[sectionKey] || [];
   return Object.entries(SECTIONS[sectionKey].fields)
-    .filter(([name, field]) => field.required && isEmpty(values[name]))
+    .filter(([name, field]) => field.required && !skipped.includes(name) && isEmpty(values[name]))
     .map(([name]) => name);
 };
 
@@ -115,7 +134,7 @@ const scrub = (message, values, sectionKey) =>
 
 const hasTester = (sectionKey) => Boolean(TESTERS[sectionKey]);
 
-// options reach the tester as its second argument (Steadfast: the account-event listener)
+// options reach the tester as its second argument (tenantId, and the account-event listener)
 const runSettingsTest = async (sectionKey, values, options = {}) => {
   const missing = requiredFor(sectionKey, values);
   if (missing.length) return { ok: false, error: `Missing ${missing.join(", ")}` };

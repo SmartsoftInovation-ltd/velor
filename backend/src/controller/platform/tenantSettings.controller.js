@@ -54,6 +54,6 @@ exports.testSection = (sectionKey) =>
   asynchandeler(async (req, res) => {
     const tenant = await findTenant(req.params.tenantId);
     const values = (await settings.getSettings(tenant._id))[sectionKey];
-    const result = await runSettingsTest(sectionKey, values);
+    const result = await runSettingsTest(sectionKey, values, { tenantId: tenant._id });
     return apiResponse.sendSuccess(res, statusCodes.OK, result.ok ? "Connection OK" : "Connection failed", result);
   });

@@ -121,7 +121,7 @@ const stampKeyHash = async (courier, apiKey) => {
 exports.testCourierSettings = asynchandeler(async (req, res) => {
   const courier = sectionOr404(req.params.courier);
   const values = (await settings.getSettings(getTenantId()))[courier];
-  const result = await runSettingsTest(courier, values, { onAccountEvent: integrationState.accountEventHandler(courier) });
+  const result = await runSettingsTest(courier, values, { tenantId: getTenantId(), onAccountEvent: integrationState.accountEventHandler(courier) });
   if (result.ok) {
     await integrationState.recordSuccess(courier);
     await stampKeyHash(courier, values.apiKey);
