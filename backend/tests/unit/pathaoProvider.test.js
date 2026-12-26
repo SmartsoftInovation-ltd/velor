@@ -11,6 +11,8 @@ const {
   PathaoProvider,
   pathaoProvider,
 } = require("../../src/service/couriers/providers/pathao/pathaoProvider");
+const courierEvents = require("../../src/service/couriers/courierEvents");
+const { credHash } = require("../../src/service/couriers/providers/pathao/pathaoTokenManager");
 const { useLogScan } = require("../helpers/pathaoLogScan");
 
 // Fails a test whose console output holds a Pathao secret, token or full phone number
@@ -940,5 +942,53 @@ describe("rate limiter wiring", () => {
     const factory = jest.fn(() => ({}));
     new PathaoProvider({ redis: fakeRedis(), clientFactory: factory, rateLimiter }).client(CTX);
     expect(factory.mock.calls[0][0].rateLimiter).toBe(rateLimiter);
+  });
+});
+
+describe("auth-failure events", () => {
+  // An expired token with a refresh token, so both grants are tried and both are refused.
+  function seedExpiredToken() {
+    redis.store.set(
+      `t:tenant-1:courier:pathao:token:${credHash(CTX)}`,
+      JSON.stringify({ accessToken: "old-access-0000", refreshToken: "old-refresh-0000", expiresAt: Date.now() - 1000, issuedAt: Date.now() - 1e6 }),
+    );
+  }
+
+  it("publishes one failed-auth integration status when both grants are refused", async () => {
+    const publish = jest.spyOn(courierEvents, "publish").mockResolvedValue(true);
+    seedExpiredToken();
+    const issue = nock(TEST_BASE_URL).post(`${P}/issue-token`).times(2).reply(401, { message: "Invalid credentials" });
+    await expect(provider.listStores(CTX)).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
+    expect(issue.isDone()).toBe(true);
+    expect(publish).toHaveBeenCalledTimes(1);
+    const [tenant, event, payload] = publish.mock.calls[0];
+    expect(tenant).toBe("tenant-1");
+    expect(typeof tenant).toBe("string");
+    expect(event).toBe(courierEvents.EVENTS.INTEGRATION_STATUS);
+    expect(payload).toMatchObject({ provider: "pathao", authStatus: "failed", pauseReason: "auth", pausedUntil: null, providerSuspended: null, alerts: [] });
+    expect(JSON.stringify(payload)).not.toContain(credHash(CTX));
+  });
+
+  it("an ObjectId-like tenant id is published as a string", async () => {
+    const publish = jest.spyOn(courierEvents, "publish").mockResolvedValue(true);
+    nock(TEST_BASE_URL).post(`${P}/issue-token`).reply(401, {});
+    const tenantId = { toString: () => "64b7f0c2a1b2c3d4e5f60718" };
+    await provider.testConnection({ ...CTX, tenantId });
+    expect(publish.mock.calls[0][0]).toBe("64b7f0c2a1b2c3d4e5f60718");
+  });
+
+  it("a publish that throws still gives COURIER_AUTH_FAILED", async () => {
+    jest.spyOn(courierEvents, "publish").mockRejectedValue(new Error("redis down"));
+    nock(TEST_BASE_URL).post(`${P}/issue-token`).reply(401, {});
+    await expect(provider.listStores(CTX)).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
+  });
+
+  it("an injected onAuthFailed replaces the default publisher", async () => {
+    const publish = jest.spyOn(courierEvents, "publish").mockResolvedValue(true);
+    const onAuthFailed = jest.fn(async () => {});
+    nock(TEST_BASE_URL).post(`${P}/issue-token`).reply(401, {});
+    await expect(new PathaoProvider({ redis, onAuthFailed }).listStores(CTX)).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
+    expect(onAuthFailed).toHaveBeenCalledTimes(1);
+    expect(publish).not.toHaveBeenCalled();
   });
 });

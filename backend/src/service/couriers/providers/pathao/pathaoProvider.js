@@ -8,6 +8,7 @@
 
 const { CourierProvider } = require("../CourierProvider");
 const { customError } = require("../../../../lib/CustomError");
+const courierEvents = require("../../courierEvents");
 const { createPauseStore } = require("../../courierPauseStore");
 const { createRateLimiter } = require("../../courierRateLimiter");
 const { createPathaoClient, issueToken } = require("./pathaoClient");
@@ -136,6 +137,16 @@ function normaliseStore(row) {
   };
 }
 
+// Tells the tenant's dashboards the login was refused. Called through the module object so tests
+// can spy; the hash never goes into the payload.
+function publishAuthFailed({ tenantId }) {
+  return courierEvents.publish(
+    String(tenantId),
+    courierEvents.EVENTS.INTEGRATION_STATUS,
+    courierEvents.integrationStatusPayload("pathao", { authStatus: "failed", pauseReason: "auth", pausedUntil: null, providerSuspended: null, alerts: [] }),
+  );
+}
+
 const CONNECTION_STATUS = { COURIER_AUTH_FAILED: "auth_failed", COURIER_NOT_CONFIGURED: "not_configured" };
 
 function connectionFailed(err, tokenIssued) {
@@ -168,12 +179,14 @@ class PathaoProvider extends CourierProvider {
     locations = null,
     issue = issueToken,
     rateLimiter = null,
+    onAuthFailed = publishAuthFailed,
   } = {}) {
     super();
     this.clientFactory = clientFactory;
     this.now = now;
     this.sleep = sleep;
     this.issue = issue;
+    this.onAuthFailed = onAuthFailed;
     this.redisClient = redis;
     this.injected = { tokenManager, pauseStore, locations, rateLimiter };
     this.cached = {};
@@ -205,7 +218,7 @@ class PathaoProvider extends CourierProvider {
       };
       if (name === "pauseStore") this.cached[name] = createPauseStore({ redis: this.redisClient || undefined, now: this.now });
       if (name === "tokenManager") {
-        this.cached[name] = createTokenManager({ redis: lazyRedis, issue: this.issue, pauseStore: this.shared("pauseStore"), now: this.now });
+        this.cached[name] = createTokenManager({ redis: lazyRedis, issue: this.issue, pauseStore: this.shared("pauseStore"), now: this.now, onAuthFailed: this.onAuthFailed });
       }
       if (name === "rateLimiter") this.cached[name] = createRateLimiter({ provider: "pathao", redis: this.redisClient || undefined, now: this.now });
       if (name === "locations") this.cached[name] = createLocations({ redis: lazyRedis });

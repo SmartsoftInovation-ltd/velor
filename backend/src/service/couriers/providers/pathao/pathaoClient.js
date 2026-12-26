@@ -35,6 +35,9 @@ const AUTH_FAILED_MESSAGE =
   "Pathao refused the login. Check the client ID, client secret, login email and password in Courier Settings. " +
   "If you changed your Pathao password, enter the new one here.";
 const RATE_LIMITED_MESSAGE = "Pathao is limiting requests for this account. Try again later.";
+// A second 401 on a data call: the login worked, the data call did not. A short pause, not the
+// 30-day token one; forget() on a settings save clears it.
+const REPEATED_401_PAUSE_MS = 10 * 60 * 1000;
 const enc = encodeURIComponent;
 
 // Pathao publishes no limits yet; a real per-credential limiter is wired with the provider (P2).
@@ -196,7 +199,10 @@ function createPathaoClient({
       // 401: the token was revoked or expired early. Drop it and repeat once (writes too: A-P4,
       // Pathao refuses before processing); a second 401 is a login failure.
       if (code === "COURIER_AUTH_FAILED") {
-        if (reauthed) throw authFailed();
+        if (reauthed) {
+          await store.setKeyPause(PROVIDER, scope, { reason: "auth", until: now() + REPEATED_401_PAUSE_MS });
+          throw authFailed();
+        }
         reauthed = true;
         await tokenManager.invalidate(ctx);
         continue;

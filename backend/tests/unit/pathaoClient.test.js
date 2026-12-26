@@ -533,6 +533,38 @@ describe("401 handling", () => {
     expectNoSecrets(err);
   });
 
+  it("a second 401 on a data call pauses the credential for 10 minutes, then the next call is refused before HTTP", async () => {
+    const c = counted(401, { message: "Unauthenticated." });
+    nock(TEST_BASE_URL).get(`${P}/orders/DL1/info`).times(6).reply(c.reply);
+    const first = await rejection(build().orderInfo("DL1"));
+    expect(first.code).toBe("COURIER_AUTH_FAILED");
+    expect(c.seen).toHaveLength(2);
+    const pause = await pauseStore.getKeyPause("pathao", SCOPE);
+    expect(pause).toMatchObject({ reason: "auth" });
+    expect(pause.until.getTime()).toBe(clock.t + 10 * 60 * 1000);
+
+    const again = await rejection(build().orderInfo("DL1"));
+    expect(again.code).toBe("COURIER_AUTH_FAILED");
+    expect(c.seen).toHaveLength(2);
+    expect(tokenManager.getAccessToken).toHaveBeenCalledTimes(2);
+
+    // Ten minutes later the pause is over and Pathao is asked again.
+    clock.t += 10 * 60 * 1000 + 1;
+    await rejection(build().orderInfo("DL1"));
+    expect(c.seen).toHaveLength(4);
+  });
+
+  it("forget(tenantId, hash, ctx) clears the repeated-401 pause", async () => {
+    const real = createTokenManager({ redis, issue: issueToken, pauseStore, now: () => clock.t, sleep });
+    nock(TEST_BASE_URL).get(`${P}/orders/DL1/info`).times(2).reply(401, {});
+    await rejection(build().orderInfo("DL1"));
+    expect(await pauseStore.getKeyPause("pathao", SCOPE)).toMatchObject({ reason: "auth" });
+    await real.forget("tenant-1", HASH, CTX);
+    expect(await pauseStore.getKeyPause("pathao", SCOPE)).toBeNull();
+    nock(TEST_BASE_URL).get(`${P}/orders/DL1/info`).reply(200, { type: "success", code: 200, data: { order_status_slug: "Pending" } });
+    expect((await build().orderInfo("DL1")).ok).toBe(true);
+  });
+
   it("with the real token manager, bad credentials give COURIER_AUTH_FAILED (never TOKEN_FAILED)", async () => {
     tokenManager = createTokenManager({ redis, issue: issueToken, pauseStore, now: () => clock.t, sleep });
     const tok = counted(401, { message: "invalid_client" });
@@ -756,6 +788,14 @@ describe("read retries", () => {
       expect.stringMatching(/order_info 503 \d+ms shipment=ship1 code=COURIER_UNAVAILABLE attempt=2$/),
       expect.stringMatching(/order_info 503 \d+ms shipment=ship1 code=COURIER_UNAVAILABLE attempt=3$/),
     ]);
+  });
+
+  it("a read retried 3 times on 503 takes one rate-limit slot", async () => {
+    const rateLimiter = { acquire: jest.fn(async () => {}) };
+    nock(TEST_BASE_URL).get(`${P}/orders/DL1/info`).times(3).reply(503, {});
+    await build({ rateLimiter }).orderInfo("DL1");
+    expect(rateLimiter.acquire).toHaveBeenCalledTimes(1);
+    expect(rateLimiter.acquire).toHaveBeenCalledWith(HASH);
   });
 
   it("succeeds when a retry answers 200", async () => {
