@@ -1,7 +1,9 @@
 const rateLimit = require("express-rate-limit");
-const { MemoryStore } = rateLimit;
+const { MemoryStore, ipKeyGenerator } = rateLimit;
 const { statusCodes } = require("../constant/constant");
 const { getTenantId } = require("../tenancy/context");
+const { trustsHostHeader } = require("./requestTenant.middleware");
+const { normalizeHost } = require("../models/platform/tenantDomain.model");
 const { RedisRateStore, withTimeout, isReady } = require("./redisRateStore");
 
 // Brute-force protection for the authentication endpoints.
@@ -209,6 +211,45 @@ const courierTestLimiter = rateLimit({
   keyGenerator: (req) => `courier-test:${getTenantId() || clientIp(req)}:${req.path}`,
   handler: tooMany("Too many connection tests. Please wait 10 minutes and try again."),
 });
+
+// The store a storefront call is made for. The storefront calls from its own
+// server, so every shopper of every store shares that one IP; the host is only
+// believed when the proxy sets it (see requestTenant.middleware).
+const storefrontHost = (req) => {
+  if (!trustsHostHeader()) return "";
+  const host = normalizeHost(req.headers["x-tenant-host"]);
+  return typeof host === "string" ? host : "";
+};
+
+/**
+ * The app-wide limiter, in front of every route. Callers are counted per IP,
+ * except storefront calls: counted per IP, the shop's server spent the budget
+ * for all its shoppers at once, and one busy crawler took every store offline.
+ * Those get a budget per store instead. Limits are read per request, so a
+ * changed env applies without rebuilding the app.
+ *
+ * Steadfast sends every store's webhooks from a few IPs, so a per-IP count would
+ * let one busy store's deliveries block the rest; that hook has its own
+ * per-store ceiling on Redis. Only it: the payment callbacks and the Pathao hook
+ * have no other limiter and keep this one (F11).
+ */
+const createApiLimiter = (base = process.env.BASE_URL || "/api/v1") =>
+  rateLimit({
+    store: newStore(),
+    windowMs: 15 * 60 * 1000,
+    limit: (req) =>
+      storefrontHost(req)
+        ? Number(process.env.STOREFRONT_RATE_LIMIT_MAX) || 20000
+        : Number(process.env.RATE_LIMIT_MAX) || 1000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const host = storefrontHost(req);
+      return host ? `storefront:${host}` : ipKeyGenerator(clientIp(req));
+    },
+    message: "Too many requests from this IP, please try again later.",
+    skip: (req) => req.path.startsWith(`${base}/hooks/steadfast/`),
+  });
 
 // Test hook: forget every counter so one suite's attempts cannot spill into the next
 /**
@@ -449,6 +490,7 @@ const subscribeLimiter = [
 ];
 
 module.exports = {
+  createApiLimiter,
   contactLimiter,
   incompleteLimiter,
   subscribeLimiter,
