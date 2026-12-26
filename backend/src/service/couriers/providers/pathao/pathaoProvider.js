@@ -1,6 +1,6 @@
 // Pathao implementation of the CourierProvider contract (backend-design §1.3-§1.4): booking one
 // order at a time, status from order info, stores, locations, price quotes and the webhook
-// helpers. No Mongo and no axios here: HTTP lives in pathaoClient.js, tokens in
+// helpers. No Mongo and no HTTP client here: HTTP lives in pathaoClient.js, tokens in
 // pathaoTokenManager.js. Redis, the client factory and the clock come in injected; the default
 // Redis client is resolved on first use, so requiring this file never opens a connection.
 // Account-level errors thrown by the client (auth, rate limit, not configured) propagate from

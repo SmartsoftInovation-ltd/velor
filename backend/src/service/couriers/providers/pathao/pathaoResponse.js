@@ -1,7 +1,7 @@
 // Pure normaliser: every Pathao answer (JSON, HTML, any HTTP status) becomes the shared envelope
 // {ok, httpStatus, data, error{code,message,fields,retryable}|null, uncertain} (+ message, the
 // tag-stripped text Pathao sent). Rules: plan/pathao/04-api-guide/request-response/errors.md.
-// No axios, redis or models here; pathaoClient.js calls these functions.
+// No HTTP client, redis or models here; pathaoClient.js calls these functions.
 
 const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
