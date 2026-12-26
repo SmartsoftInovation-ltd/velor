@@ -44,7 +44,7 @@ describe("platform tenant settings API", () => {
     ["sms", { enabled: true, apiUrl: "http://bulksmsbd.net/api/smsapi", apiKey: "sms-key-123456", senderId: "8809617" }],
     ["email", { mode: "smtp", smtpHost: "smtp.gmail.com", smtpUser: "shop@example.com", smtpPassword: "smtp-pass-123" }],
     ["payment/sslcommerz", { enabled: true, storeId: "pizza66f0test", storePassword: "pizza66f0test@ssl" }],
-    ["couriers/pathao", { enabled: true, baseUrl: "https://api-hermes.pathao.com", clientId: "cid", clientSecret: "csecret-123", username: "u@example.com", password: "pathao-pass", storeId: "123" }],
+    ["couriers/pathao", { enabled: true, environment: "live", clientId: "cid", clientSecret: "csecret-123", username: "u@example.com", password: "pathao-pass", storeId: "123" }],
     ["couriers/steadfast", { enabled: true, baseUrl: "https://portal.packzy.com/api/v1", apiKey: "sf-key", secretKey: "sf-secret-1" }],
     ["cloudinary", { enabled: true, cloudName: "pizza-cdn", apiKey: "123456789012345", apiSecret: "cloud-secret-1" }],
   ])("PATCH %s assigns the section and never echoes secrets", async (path, body) => {

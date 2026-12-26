@@ -37,11 +37,11 @@ describe("per-tenant webhook routes", () => {
     await runForTenant(pizza._id, () => Order.create(order));
     await runForTenant(burger._id, () => Order.create(order));
     await service.updateSection(pizza._id, "pathao", {
-      enabled: true, baseUrl: "https://api-hermes.pathao.com", clientId: "c", clientSecret: "s", username: "u@shop.test", password: "p", storeId: "1", webhookSecret: "pizza-pathao-secret",
+      enabled: true, environment: "live", clientId: "c", clientSecret: "s", username: "u@shop.test", password: "p", storeId: "1", webhookSecret: "pizza-pathao-secret",
     });
     await service.updateSection(pizza._id, "steadfast", { enabled: true, baseUrl: "https://portal.packzy.com/api/v1", apiKey: "k", secretKey: "s", webhookToken: "pizza-steadfast-token" });
     await service.updateSection(burger._id, "pathao", {
-      enabled: true, baseUrl: "https://api-hermes.pathao.com", clientId: "c", clientSecret: "s", username: "u@shop.test", password: "p", storeId: "1", webhookSecret: "burger-pathao-secret",
+      enabled: true, environment: "live", clientId: "c", clientSecret: "s", username: "u@shop.test", password: "p", storeId: "1", webhookSecret: "burger-pathao-secret",
     });
   });
   afterEach(clearTestDb);
