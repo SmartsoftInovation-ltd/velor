@@ -109,6 +109,9 @@ class SteadfastProvider extends CourierProvider {
       payouts: true,
       webhookAuth: "hmac",
       weightUnit: null,
+      statusSource: "poll",
+      locations: false,
+      stores: false,
     };
   }
 

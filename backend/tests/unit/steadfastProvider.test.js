@@ -286,6 +286,7 @@ describe("SteadfastProvider static surface", () => {
     expect(provider.capabilities()).toEqual({
       cancel: false, sandbox: false, bulk: "sync", bulkMax: 500, returnRequest: "recall",
       chargeQuote: false, balance: true, payouts: true, webhookAuth: "hmac", weightUnit: null,
+      statusSource: "poll", locations: false, stores: false,
     });
     const bad = input({ invoice: "bad invoice!" });
     expect(provider.validate(bad)).toEqual(mapper.validate(bad));

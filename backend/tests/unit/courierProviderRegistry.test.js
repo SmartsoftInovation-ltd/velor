@@ -130,6 +130,8 @@ describe("CourierProvider base class defaults", () => {
     ["findByInvoice", [{}, "INV"]], ["getReturnProgress", [{}, {}]], ["requestReturn", [{}, {}, "why"]],
     ["listCancelRequests", [{}, 1]], ["listReturns", [{}, 1]], ["listPayouts", [{}, 1]],
     ["getPayout", [{}, "p1"]], ["getBalance", [{}]],
+    ["testConnection", [{}]], ["listStores", [{}]], ["createStore", [{}, {}]],
+    ["lookupLocations", [{}, "city", null]], ["quoteCharge", [{}, {}]],
   ];
 
   it.each(OPS)("%s rejects with ACTION_NOT_SUPPORTED", async (op, args) => {
@@ -148,6 +150,16 @@ describe("CourierProvider base class defaults", () => {
       const p = new Fake();
       expect(() => p.verifyWebhook({}, "", {})).toThrow(expect.objectContaining({ code: "ACTION_NOT_SUPPORTED" }));
       expect(() => p.parseWebhook({}, {})).toThrow(expect.objectContaining({ code: "ACTION_NOT_SUPPORTED" }));
+    });
+  });
+
+  it("extended defaults: capabilities, webhook headers, poll delay", () => {
+    load(({ Fake, DEFAULT_CAPABILITIES }) => {
+      const p = new Fake();
+      expect(DEFAULT_CAPABILITIES).toMatchObject({ statusSource: "poll", locations: false, stores: false });
+      expect(p.capabilities()).toMatchObject({ statusSource: "poll", locations: false, stores: false });
+      expect(p.webhookResponseHeaders({})).toEqual({});
+      expect(p.nextPollDelay({}, {})).toBeNull();
     });
   });
 

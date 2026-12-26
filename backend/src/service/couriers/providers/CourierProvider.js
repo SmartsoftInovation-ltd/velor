@@ -13,7 +13,7 @@ const SHIPMENT_BUCKETS = ["booked", "in_transit", "awaiting_approval", "final", 
 const DEFAULT_CAPABILITIES = Object.freeze({
   cancel: false,
   sandbox: false,
-  bulk: "none",
+  bulk: "none", // "sync" | "async" | "queued" | "none"
   bulkMax: 0,
   returnRequest: "none",
   chargeQuote: false,
@@ -21,6 +21,9 @@ const DEFAULT_CAPABILITIES = Object.freeze({
   payouts: false,
   webhookAuth: "none",
   weightUnit: null,
+  statusSource: "poll", // "poll" | "webhook"
+  locations: false,
+  stores: false,
 });
 
 /**
@@ -32,6 +35,12 @@ const DEFAULT_CAPABILITIES = Object.freeze({
  * @property {string|null} [defaultNote]
  * @property {boolean} [exchange]
  * @property {"home"|"hub"} deliveryType
+ * @property {number} [weightKg]                    // pathao: 0.5-10; ignored by Steadfast
+ * @property {"document"|"parcel"} [itemType]       // pathao 1|2
+ * @property {"normal"|"on_demand"} [deliverySpeed] // pathao 48|12
+ * @property {number} [itemQuantity]
+ * @property {{cityId: (number|null), zoneId: (number|null), areaId: (number|null)}} [destination] // null -> key omitted
+ * @property {number} [storeId]                     // overrides ctx.storeId
  *
  * @typedef {Object} BookingResult
  * @property {"booked"|"rejected"|"unknown"} outcome
@@ -42,8 +51,12 @@ const DEFAULT_CAPABILITIES = Object.freeze({
  *
  * @typedef {Object} CourierContext
  * @property {string} tenantId
- * @property {{apiKey: string, secretKey: string}} credentials
- * @property {string} baseUrl
+ * @property {Object} credentials   // provider-shaped:
+ *   // steadfast: {apiKey, secretKey}
+ *   // pathao:    {clientId, clientSecret, username, password}
+ * @property {string} baseUrl       // pathao: from the environment table, never typed by a user
+ * @property {"sandbox"|"live"} [environment]
+ * @property {number} [storeId]     // pathao default pickup store
  * @property {string} [shipmentId]
  * @property {string} [batchId]
  */
@@ -74,6 +87,19 @@ class CourierProvider {
   async getPayout(ctx, id) { throw notSupported(this, "getPayout"); }
   async listParcels(ctx, state, page) { throw notSupported(this, "listParcels"); }
   async getBalance(ctx) { throw notSupported(this, "getBalance"); }
+
+  // OAuth couriers, stores, locations and quotes (Pathao). Unsupported by default.
+  async testConnection(ctx) { throw notSupported(this, "testConnection"); }
+  async listStores(ctx) { throw notSupported(this, "listStores"); }
+  async createStore(ctx, input) { throw notSupported(this, "createStore"); }
+  async lookupLocations(ctx, level, parentId) { throw notSupported(this, "lookupLocations"); }
+  async quoteCharge(ctx, input) { throw notSupported(this, "quoteCharge"); }
+
+  // Headers a webhook reply must carry; none by default.
+  webhookResponseHeaders(secrets) { return {}; } // eslint-disable-line no-unused-vars
+
+  // Milliseconds until the next status poll; null means "use the scheduler default".
+  nextPollDelay(shipment, health) { return null; } // eslint-disable-line no-unused-vars
 
   // Webhooks are deferred, so these are synchronous and unsupported by default.
   verifyWebhook(headers, rawBody, secrets) { throw notSupported(this, "verifyWebhook"); }
