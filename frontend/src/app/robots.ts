@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { headers } from "next/headers";
+import { REFINING_PARAMS } from "@/lib/catalog/query-params";
 import { requestOrigin } from "@/lib/store-api";
 
 /**
@@ -8,9 +9,7 @@ import { requestOrigin } from "@/lib/store-api";
  * server render. They carry noindex already; category and brand pages stay
  * crawlable (more than one brand is kept out by the links' rel="nofollow").
  */
-const REFINED_SHOP = ["q", "colors", "sizes", "availability", "minPrice", "maxPrice", "rating", "sort", "view"].map(
-  (param) => `/shop*${param}=`,
-);
+const REFINED_SHOP = REFINING_PARAMS.map((param) => `/shop*${param}=`);
 
 /**
  * Per domain, since one build serves every store. Private pages are not blocked

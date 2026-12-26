@@ -42,6 +42,8 @@ export function requestOrigin(requestHeaders: Headers): string | undefined {
   }
 }
 
+const API_TIMEOUT_MS = Number(process.env.API_TIMEOUT_MS) || 10_000;
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -77,6 +79,9 @@ function storefrontKey(): Record<string, string> {
 export async function apiFetch<T>(tenantHost: string, path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${apiUrl()}${path}`, {
     ...init,
+    // A hung API must not hang the page, nor every visitor waiting on the same
+    // shared call (apiFetchShared): give up and let the caller's fallback show
+    signal: init.signal ?? AbortSignal.timeout(API_TIMEOUT_MS),
     cache: "no-store",
     headers: { ...init.headers, "x-tenant-host": tenantHost, ...storefrontKey() },
   });

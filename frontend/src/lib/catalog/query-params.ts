@@ -112,7 +112,7 @@ export function toggleValue<T extends string>(
 
 // A filter, sort or search on top of the plain page. Such URLs stay out of the
 // index (shop-seo.ts), and every combination is its own URL.
-const REFINING_PARAMS = ["q", "colors", "sizes", "availability", "minPrice", "maxPrice", "rating", "sort", "view"];
+export const REFINING_PARAMS = ["q", "colors", "sizes", "availability", "minPrice", "maxPrice", "rating", "sort", "view"];
 
 /**
  * `rel` for a link to a shop URL: "nofollow" when the URL is a refinement, so
