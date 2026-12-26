@@ -1,6 +1,10 @@
 const nock = require("nock");
 const fx = require("../fixtures/pathao");
 const m = require("../../src/service/couriers/providers/pathao/pathaoMapper");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
 
 beforeAll(() => nock.disableNetConnect());
 afterAll(() => nock.enableNetConnect());

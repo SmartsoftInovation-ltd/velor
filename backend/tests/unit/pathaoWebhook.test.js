@@ -1,4 +1,8 @@
 const PathaoCourier = require("../../src/service/couriers/PathaoCourier");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
 
 const makeRes = () => {
   const res = {};

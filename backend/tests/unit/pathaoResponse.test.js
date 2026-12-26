@@ -1,6 +1,10 @@
 const nock = require("nock");
 const { normalizeResponse, networkFailure, stripTags } = require("../../src/service/couriers/providers/pathao/pathaoResponse");
 const { loadFixture } = require("../fixtures/pathao");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
 
 nock.disableNetConnect();
 

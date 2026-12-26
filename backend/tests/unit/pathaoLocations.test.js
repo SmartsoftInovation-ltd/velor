@@ -10,6 +10,10 @@ const {
   CITY_ALIASES,
   LOCATION_TTL_MS,
 } = require("../../src/service/couriers/providers/pathao/pathaoLocations");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
 
 nock.disableNetConnect();
 

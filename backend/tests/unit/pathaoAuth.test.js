@@ -5,6 +5,10 @@ const axios = require("axios");
 const mongoose = require("mongoose");
 const PathaoAuth = require("../../src/service/couriers/PathaoAuth");
 const { RedisTokenStore, MerchantTokenStore } = require("../../src/service/couriers/pathaoTokenStore");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
 
 const memoryStore = () => {
   let value = null;

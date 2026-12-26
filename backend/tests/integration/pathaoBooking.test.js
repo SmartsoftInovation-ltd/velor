@@ -10,6 +10,10 @@ const { runForTenant } = require("../../src/tenancy/context");
 const Order = require("../../src/models/order.model");
 const Shipment = require("../../src/models/shipment.model");
 const settings = require("../../src/settings/settings.service");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
 
 const PATHAO = "https://pathao.tenant.example";
 

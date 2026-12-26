@@ -3,6 +3,10 @@ const crypto = require("crypto");
 const { verify, parse, dedupeKey, responseHeaders, HEADER, INTEGRATION_HEADER, PREVIOUS_SECRET_GRACE_MS } =
   require("../../src/service/couriers/providers/pathao/pathaoWebhook");
 const { webhookNames, webhookFixture, TEST_WEBHOOK } = require("../fixtures/pathao");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
 
 beforeAll(() => nock.disableNetConnect());
 afterAll(() => nock.enableNetConnect());

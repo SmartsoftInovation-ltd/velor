@@ -4,6 +4,10 @@
 const nock = require("nock");
 const { credHash, createTokenManager } = require("../../src/service/couriers/providers/pathao/pathaoTokenManager");
 const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
 
 nock.disableNetConnect();
 

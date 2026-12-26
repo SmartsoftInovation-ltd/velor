@@ -13,6 +13,10 @@ const mongoose = require("mongoose");
 const Order = require("../../src/models/order.model");
 const PathaoCourier = require("../../src/service/couriers/PathaoCourier");
 const { customError } = require("../../src/lib/CustomError");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
 
 const BASE = "https://pathao.hotfix.test";
 const TOKEN = "tok-SECRET-123";

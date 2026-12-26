@@ -1,6 +1,14 @@
 const fs = require("fs");
 const path = require("path");
 const fx = require("../fixtures/pathao");
+const nock = require("nock");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
+
+// This file makes no HTTP call; a slip must fail instead of reaching a real Pathao host
+nock.disableNetConnect();
 
 const DIR = path.join(__dirname, "../fixtures/pathao");
 const FORBIDDEN = ["test@pathao.com", "zcommerce-h4ja.onrender.com", "<present,", "DL121224VS8TTJ", "RL121224VS8TTJ", "TS-123"];

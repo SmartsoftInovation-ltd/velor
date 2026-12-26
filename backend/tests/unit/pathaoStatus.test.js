@@ -3,6 +3,14 @@ const {
 } = require("../../src/service/couriers/providers/pathao/pathaoStatus");
 const { SHIPMENT_STATUSES, SHIPMENT_BUCKETS } = require("../../src/service/couriers/providers/CourierProvider");
 const { webhookNames, webhookFixture } = require("../fixtures/pathao");
+const nock = require("nock");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
+
+// This file makes no HTTP call; a slip must fail instead of reaching a real Pathao host
+nock.disableNetConnect();
 
 // event: [status, bucket, final, rank]
 const EXPECTED = {

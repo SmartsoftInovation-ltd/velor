@@ -14,6 +14,10 @@ const {
   DEFAULT_TIMEOUTS,
   MAX_TOKEN_TIMEOUT_MS,
 } = require("../../src/service/couriers/providers/pathao/pathaoClient");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Fails a test whose console output holds a Pathao secret, token or full phone number
+useLogScan();
 
 nock.disableNetConnect();
 
