@@ -65,4 +65,24 @@ describe("PathaoAuth", () => {
       expect.anything(),
     );
   });
+
+  it("rejects with COURIER_NOT_CONFIGURED and sends nothing when the store has no Pathao login", async () => {
+    const noLogin = { merchantID: "cid", merchantSecret: "csec", baseURL: "https://api-hermes.pathao.com" };
+    const auth = new PathaoAuth(noLogin, memoryStore());
+
+    await expect(auth.issueToken()).rejects.toMatchObject({ code: "COURIER_NOT_CONFIGURED", statusCode: 422 });
+    expect(axios.post).not.toHaveBeenCalled();
+
+    const half = new PathaoAuth({ ...noLogin, username: "owner@pizza.test" }, memoryStore());
+    await expect(half.getValidToken()).rejects.toMatchObject({ code: "COURIER_NOT_CONFIGURED" });
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps no hard-coded login in PathaoAuth.js", () => {
+    const src = require("fs").readFileSync(require.resolve("../../src/service/couriers/PathaoAuth.js"), "utf8");
+    expect(src).not.toMatch(/@pathao\.com/);
+    expect(src).not.toMatch(/\bpassword\s*:\s*["'`]/);
+    expect(src).not.toMatch(/\busername\s*:\s*["'`]/);
+    expect(src).not.toMatch(/\bbase_url\b/);
+  });
 });

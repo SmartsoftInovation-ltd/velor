@@ -1,7 +1,6 @@
 const axios = require("axios");
 const { customError } = require("../../lib/CustomError");
 const { MerchantTokenStore, RedisTokenStore } = require("./pathaoTokenStore");
-const { isProduction } = require("../../config/nodeEnv");
 
 class PathaoAuth {
   /**
@@ -31,16 +30,7 @@ class PathaoAuth {
       };
     }
 
-    return isProduction()
-      ? { base_url: this.baseURL, client_id: this.client_id, client_secret: this.client_secret }
-      : {
-          base_url: this.baseURL,
-          client_id: this.client_id,
-          client_secret: this.client_secret,
-          username: "test@pathao.com",
-          grant_type: "password",
-          password: "lovePathao",
-        };
+    throw new customError("Pathao login (email and password) is not configured", 422, "COURIER_NOT_CONFIGURED");
   }
 
   async saveTokens({ access_token, refresh_token, expires_in }) {
@@ -54,8 +44,10 @@ class PathaoAuth {
 
   /** STEP 1: New token issue */
   async issueToken() {
+    // Built first: a store without a login answers 422 and nothing is sent to Pathao
+    const payload = this.issuePayload();
     try {
-      const response = await axios.post(`${this.baseURL}/aladdin/api/v1/issue-token`, this.issuePayload(), {
+      const response = await axios.post(`${this.baseURL}/aladdin/api/v1/issue-token`, payload, {
         headers: { "Content-Type": "application/json" },
       });
       return await this.saveTokens(response.data);
