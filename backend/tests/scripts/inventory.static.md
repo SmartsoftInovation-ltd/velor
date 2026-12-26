@@ -17,6 +17,7 @@
 | limiters | `middleware/rateLimit.middleware.js` | login (10 failed / 15 min per IP+workspace+account), password reset (5/h), reset submit, register (10/h/IP), change password, platform login/OTP, reports (60/min/user), domain verify |
 | `legacyRoute` | `middleware/legacyRoute.middleware.js` | 410 for single-tenant payment callbacks in strict mode |
 | `resolveWebhookTenant` | `middleware/webhookTenant.middleware.js` | tenant from `:webhookKey`; 404 unknown/cancelled |
+| `resolveSteadfastWebhookTenant` | `middleware/webhookTenant.middleware.js` | same, for the Steadfast hook; an unknown/cancelled key is charged to the IP's `unknownKeyBudget` (429 once used up) |
 | `globalErrorHandeler` | `lib/GlobalErrorHandeler.js` | maps customError, JWT errors, duplicate key, CastError, Mongoose ValidationError, TenancyError; concise shape outside development |
 
 ## BullMQ queues and workers
