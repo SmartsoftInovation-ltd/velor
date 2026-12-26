@@ -8,6 +8,7 @@ export type SteadfastStatus = "in_review" | "pending" | "hold" | "delivered_appr
 // "proccessing" is Steadfast's own spelling; the correct spelling is not recognised
 export type SteadfastReturnStatus = "partial_delivered_return_proccessing" | "partial_delivered_return_rider_assigned"
   | "partial_delivered_return_received" | "cancelled_return_proccessing" | "cancelled_return_rider_assigned" | "cancelled_return_received";
+export type ShipmentProvider = "steadfast" | "pathao";
 export type DeliveryType = "home" | "hub";
 export type CourierErrorCode = "SHIPMENT_EXISTS" | "SHIPMENT_NOT_ELIGIBLE" | "COURIER_VALIDATION_FAILED" | "COURIER_AUTH_FAILED"
   | "COURIER_ACCOUNT_RESTRICTED" | "COURIER_RATE_LIMITED" | "COURIER_SUSPENDED" | "COURIER_UNAVAILABLE" | "COURIER_DISABLED"
@@ -20,7 +21,7 @@ export type ShipmentFlags = { cancelRequested: boolean; providerCancelRequest: P
   returnProgress: SteadfastReturnStatus | null; stale: boolean };
 export type ShipmentError = { code: string; message: string; fields?: Record<string, string | string[]> | null };
 export type Shipment = {
-  id: string; orderId: string; invoice: string; provider: "steadfast"; status: ShipmentStatus; bucket: ShipmentBucket | null;
+  id: string; orderId: string; invoice: string; provider: ShipmentProvider; status: ShipmentStatus; bucket: ShipmentBucket | null;
   providerStatus: string | null; consignmentId: string | null; trackingCode: string | null; trackingUrl: string | null;
   recipient: { name: string; phone: string; address: string }; codAmount: number; codCollected: number | null;
   deliveryCharge: number | null; deliveryType: DeliveryType; flags: ShipmentFlags; serviceAlert: ServiceAlert | null;
@@ -31,9 +32,14 @@ export type Shipment = {
   /** Checked by the single-shipment read (H9) and the returns list (H17); other lists leave it out */
   orderDeleted?: boolean;
 };
-export type CourierCapabilities = { cancel: boolean; sandbox: boolean; bulk: "sync" | "async" | "none"; bulkMax: number;
+export type CourierCapabilities = { cancel: boolean; sandbox: boolean; bulk: "sync" | "async" | "queued" | "none"; bulkMax: number;
   returnRequest: "recall" | "none"; chargeQuote: boolean; balance: boolean; payouts: boolean;
-  webhookAuth: "hmac" | "sharedSecret" | "urlToken" | "signatureUnknown" | "none"; weightUnit: "kg" | "g" | null };
+  webhookAuth: "hmac" | "sharedSecret" | "urlToken" | "signatureUnknown" | "none"; weightUnit: "kg" | "g" | null;
+  statusSource: "poll" | "webhook"; locations: boolean; stores: boolean };
+// Pathao pickup store, destination (city, zone, area) and price quote, as the planned Pathao endpoints return them
+export type PathaoStore = { storeId: number; name: string; address: string | null; active: boolean };
+export type PathaoDestination = { cityId: number; zoneId: number; areaId: number | null };
+export type ChargeQuote = { price: number; codFee: number | null; discount: number | null; finalPrice: number | null };
 export type HealthAlert = { code: "NO_SUCCESS_2H" | "BULK_FAILURE_RATE" | "WEBHOOK_UNSIGNED" | "WEBHOOK_SILENT"; at: string };
 export type CourierHealth = { authStatus: "unknown" | "ok" | "failed" | "restricted"; lastSuccessAt: string | null;
   lastWebhookAt: string | null; lastSignedWebhookAt: string | null; pausedUntil: string | null;

@@ -51,6 +51,15 @@ export const SHIPMENT_STATUS_TONES: Record<ShipmentStatus, Tone> = {
   exception: "attention",
 };
 
+export const PROVIDER_NAMES: Record<Shipment["provider"], string> = { steadfast: "Steadfast", pathao: "Pathao" };
+
+/** The courier's display name; a neutral phrase for an unknown provider */
+export const providerName = (provider?: string | null): string =>
+  has(PROVIDER_NAMES, provider) ? PROVIDER_NAMES[provider as Shipment["provider"]] : "the courier";
+
+/** The unknown_booking text with the provider injected (SHIPMENT_STATUS_LABELS keeps the Steadfast default) */
+export const unknownBookingLabel = (provider?: string | null): string => `Checking with ${providerName(provider)}`;
+
 export const SHIPMENT_BUCKET_LABELS: Record<ShipmentBucket, string> = {
   booked: "Booked",
   in_transit: "In transit",

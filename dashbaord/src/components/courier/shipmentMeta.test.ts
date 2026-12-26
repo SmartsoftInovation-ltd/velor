@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   SHIPMENT_STATUSES, SHIPMENT_STATUS_LABELS, SHIPMENT_STATUS_TONES, SHIPMENT_BUCKET_LABELS, TONE_CLASSES,
   PROVIDER_STATUS_LABELS, RETURN_PROGRESS_LABELS, shipmentStatusMeta, bucketMeta, providerStatusLabel,
-  returnProgressLabel, courierErrorText,
+  returnProgressLabel, courierErrorText, providerName, unknownBookingLabel,
 } from "./shipmentMeta";
 
 describe("shipmentMeta", () => {
@@ -60,5 +60,18 @@ describe("shipmentMeta", () => {
     expect(courierErrorText("COURIER_RATE_LIMITED")).toContain("60 minutes");
     expect(courierErrorText("NOPE", "Fallback")).toBe("Fallback");
     expect(courierErrorText(undefined)).toBe("Something went wrong with the courier. Try again.");
+  });
+
+  it("names the courier provider", () => {
+    expect(providerName("steadfast")).toBe("Steadfast");
+    expect(providerName("pathao")).toBe("Pathao");
+    expect(providerName("other")).toBe("the courier");
+    expect(providerName(null)).toBe("the courier");
+  });
+
+  it("injects the provider into the unknown-booking text", () => {
+    expect(unknownBookingLabel("steadfast")).toBe("Checking with Steadfast");
+    expect(unknownBookingLabel("pathao")).toBe("Checking with Pathao");
+    expect(unknownBookingLabel(undefined)).toBe("Checking with the courier");
   });
 });
