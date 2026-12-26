@@ -9,6 +9,7 @@ const mongoose = require("mongoose");
 const { ORDER_RANK } = require("./courierOrderStatus");
 
 const CREATE_FAILED = "Failed to create Pathao order";
+const MAX_COURIER_STATUS = 50;
 // Same answer as a live Steadfast shipment (final review I4): the order is not booked again
 const pathaoBooked = () => {
   const err = new customError("This order already has a shipment.", 409, "SHIPMENT_EXISTS");
@@ -68,10 +69,17 @@ class PathaoCourier extends BaseCourier {
       const courier = {
         name: "pathao",
         trackingId: String(parcel.consignment_id),
-        status: typeof parcel.order_status === "string" ? parcel.order_status.slice(0, 50) : "pending",
+        status: typeof parcel.order_status === "string" ? parcel.order_status.slice(0, MAX_COURIER_STATUS) : "pending",
         updatedAt: new Date(),
       };
-      await Order.updateOne({ _id: order._id }, { $set: { courier } });
+      try {
+        await Order.updateOne({ _id: order._id }, { $set: { courier } });
+      } catch {
+        // Pathao has a parcel this order does not record: leave the ids for an operator to link
+        // by hand (neither is a secret), and answer the fixed failure
+        console.warn(`[Courier:pathao] booking not stored order=${order._id} consignment=${courier.trackingId}`);
+        throw new customError(CREATE_FAILED, 500);
+      }
 
       // Forward only, and only from a status before "Courier". orderStatus.service has side
       // effects only on moves into or out of "Cancelled" (stock), so a conditional write is the
@@ -225,38 +233,31 @@ class PathaoCourier extends BaseCourier {
       if (!secretEquals(signature, secret)) {
         return res.status(401).json({ error: "Invalid signature" });
       }
-      console.log("Pathao webhook received:", req.body);
       res.setHeader("X-Pathao-Merchant-Webhook-Integration-Secret", secret);
       res.status(202).json({ message: "ok" });
 
       await this.processWebhook(req.body);
-    } catch (err) {
-      console.error("Webhook error:", err.message);
-      return res.status(500).json({ error: "Server error" });
+    } catch {
+      // Fixed text only (close-out review I1): the body carries the customer's name, phone and address
+      console.error("[Courier:pathao] webhook failed");
+      if (!res.headersSent) return res.status(500).json({ error: "Server error" });
     }
+    return undefined;
   }
 
-  // background processor
+  // background processor. Logs fixed strings and ids only: never the body, the order or an error.
   async processWebhook(body) {
     try {
-      const consignmentId = body.consignment_id;
-      const orderStatus = body.order_status;
+      const consignmentId = body?.consignment_id;
+      const orderStatus = body?.order_status;
+      if (!consignmentId || typeof orderStatus !== "string" || !orderStatus) return;
 
-      console.log("Processing webhook:", consignmentId, orderStatus);
-
-      if (consignmentId && orderStatus) {
-        // 2. Update order in DB
-        if (consignmentId && orderStatus) {
-          const updatedOrder = await Order.findOneAndUpdate(
-            { "courier.trackingId": consignmentId },
-            { $set: { "courier.status": orderStatus } },
-            { new: true }
-          );
-          console.log(`✅ Order ${consignmentId} updated to ${updatedOrder}`);
-        }
-      }
-    } catch (err) {
-      console.error("Background webhook processing error:", err);
+      await Order.findOneAndUpdate(
+        { "courier.trackingId": String(consignmentId) },
+        { $set: { "courier.status": orderStatus.slice(0, MAX_COURIER_STATUS), "courier.updatedAt": new Date() } },
+      );
+    } catch {
+      console.error("[Courier:pathao] webhook update failed");
     }
   }
 }

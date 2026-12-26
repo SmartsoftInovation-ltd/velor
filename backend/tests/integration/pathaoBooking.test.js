@@ -1,6 +1,8 @@
 const nock = require("nock");
 const mongoose = require("mongoose");
+const request = require("supertest");
 const { useIntegrationApp } = require("../setup/integration");
+const { eventually } = require("../helpers/wait");
 const { api } = require("../helpers/api");
 const { createUserIn, tokenFor } = require("../helpers/auth");
 const { tenantFactory } = require("../factories");
@@ -239,6 +241,69 @@ describe("Pathao booking never double-books a Steadfast v2 order (final review I
       expect(res.body.message).toBe("Failed to create Pathao order");
       expect(JSON.stringify(res.body)).not.toContain(BODY_CANARY);
       expect(logs()).not.toContain(BODY_CANARY);
+    });
+  });
+  describe("(close-out review I1) the Pathao webhook and the booking log fixed strings only", () => {
+    const PHONE = "01799988877";
+    const ADDRESS = "ADDRESS-CANARY-House 9 Road 4";
+    const BODY_FIELD = "PATHAO-HOOK-BODY-CANARY-55";
+    const ERROR_TEXT = "MONGO-ERROR-CANARY-66";
+    const SECRET = "pathao-hook-secret-1";
+    const logged = () => [console.log, console.error, console.warn, console.info]
+      .flatMap((m) => m.mock?.calls || [])
+      .map((call) => JSON.stringify(call, (k, v) => (v instanceof Error ? `${v.name}:${v.message}` : v)))
+      .join("\n");
+    const hook = (body) => request(ctx.server).post(`/api/v1/hooks/pathao/${tenant.webhookKey}`).set("x-pathao-signature", SECRET).send(body);
+    const booked = async (invoiceId, trackingId) => {
+      const order = await inT(() => Order.create({
+        items: [], totalAmount: 900, finalAmount: 960, paymentMethod: "cod", orderStatus: "Courier", invoiceId,
+        shippingInfo: { fullName: "Canary Name", phone: PHONE, address: ADDRESS },
+        courier: { name: "pathao", trackingId, status: "Pending" },
+      }));
+      return order;
+    };
+
+    beforeEach(async () => {
+      await settings.updateSection(tenant._id, "pathao", { webhookSecret: SECRET });
+      settings.clearSettingsCache();
+      jest.spyOn(console, "warn").mockImplementation(() => {});
+      jest.spyOn(console, "info").mockImplementation(() => {});
+    });
+
+    it("a matching webhook updates the courier status (capped) and logs no body, order document or customer detail", async () => {
+      const order = await booked("INV-H-OK", "PT-H1");
+      const longStatus = `Delivered-${"x".repeat(500)}`;
+      await hook({ consignment_id: "PT-H1", order_status: longStatus, recipient_phone: PHONE, note: BODY_FIELD }).expect(202);
+      await eventually(async () => {
+        const stored = await inT(() => Order.findById(order._id).lean());
+        expect(stored.courier.status.startsWith("Delivered-")).toBe(true);
+      });
+      const stored = await inT(() => Order.findById(order._id).lean());
+      expect(stored.courier.status.length).toBeLessThanOrEqual(50);
+      const text = logged();
+      for (const canary of [PHONE, ADDRESS, BODY_FIELD, "Canary Name"]) expect(text).not.toContain(canary);
+    });
+
+    it("a failing webhook update logs a fixed string, not the error object or the body", async () => {
+      await booked("INV-H-ERR", "PT-H2");
+      jest.spyOn(Order, "findOneAndUpdate").mockRejectedValue(new Error(`${ERROR_TEXT} ${PHONE}`));
+      await hook({ consignment_id: "PT-H2", order_status: "Delivered", recipient_address: ADDRESS, note: BODY_FIELD }).expect(202);
+      await eventually(() => expect(console.error).toHaveBeenCalled());
+      const text = logged();
+      for (const canary of [PHONE, ADDRESS, BODY_FIELD, ERROR_TEXT]) expect(text).not.toContain(canary);
+    });
+
+    it("if storing the booking fails after Pathao accepted, one fixed warning names the order and consignment ids, and the answer is the fixed message", async () => {
+      const order = await newOrder("INV-H-LOST");
+      nock(PATHAO).post(/issue-token/).optionally().reply(200, { access_token: "t", refresh_token: "r", expires_in: 3600 });
+      nock(PATHAO).post("/aladdin/api/v1/orders").reply(200, { code: 200, data: { consignment_id: "PT-LOST", order_status: "Pending" } });
+      jest.spyOn(Order, "updateOne").mockRejectedValue(new Error(`${ERROR_TEXT} ${PHONE}`));
+      const res = await as().post("/courier/pathao-create-order").send({ orderId: order._id.toString() });
+      expect(res.status).toBeGreaterThanOrEqual(500);
+      expect(res.body.message).toBe("Failed to create Pathao order");
+      expect(console.warn).toHaveBeenCalledWith(`[Courier:pathao] booking not stored order=${order._id} consignment=PT-LOST`);
+      const text = logged();
+      for (const canary of [PHONE, ERROR_TEXT]) expect(text).not.toContain(canary);
     });
   });
 });
