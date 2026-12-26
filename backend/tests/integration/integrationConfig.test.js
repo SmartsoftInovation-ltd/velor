@@ -4,6 +4,11 @@ const { setSettingsEnv } = require("../helpers/settings");
 const { runForTenant, runAsPlatform } = require("../../src/tenancy/context");
 const service = require("../../src/settings/settings.service");
 const config = require("../../src/integrations/config");
+const { providerCtx } = require("../../src/service/couriers/shipment.service");
+const { TEST_CREDS } = require("../fixtures/pathao");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+useLogScan();
 
 const T = new mongoose.Types.ObjectId();
 
@@ -189,6 +194,54 @@ describe("integrations/config", () => {
         await expect(inTenant(() => config.getCourierContext("steadfast"))).rejects.toMatchObject({ code: "COURIER_NOT_CONFIGURED", statusCode: 422 });
         await expect(config.getCourierContext("steadfast")).rejects.toMatchObject({ name: "TenancyError" });
         await expect(inTenant(() => config.getCourierContext("dhl"))).rejects.toMatchObject({ code: "COURIER_UNKNOWN_PROVIDER", statusCode: 422 });
+      });
+
+      it("steadfast: courierContextFrom deep-equals the getCourierContext shape", async () => {
+        await service.updateSection(T, "steadfast", SF);
+        const ctx = await inTenant(() => config.getCourierContext("steadfast"));
+        const values = await service.getSettings(T);
+        expect(config.courierContextFrom("steadfast", T, values)).toEqual(ctx);
+        expect(Object.keys(ctx).sort()).toEqual(["baseUrl", "credentials", "options", "provider", "tenantId"]);
+      });
+
+      it("pathao: builds the ctx for a sandbox store", async () => {
+        await service.updateSection(T, "pathao", { enabled: true, environment: "sandbox", storeId: "149001", ...TEST_CREDS });
+        const ctx = await inTenant(() => config.getCourierContext("pathao"));
+        expect(ctx).toEqual({
+          tenantId: T, provider: "pathao", environment: "sandbox",
+          baseUrl: "https://courier-api-sandbox.pathao.com",
+          credentials: { clientId: TEST_CREDS.clientId, clientSecret: TEST_CREDS.clientSecret, username: TEST_CREDS.username, password: TEST_CREDS.password },
+          storeId: "149001",
+          options: { defaultWeightKg: 0.5, defaultItemType: "parcel", defaultDeliverySpeed: "normal", bulkMode: "single" },
+        });
+        expect(JSON.stringify(ctx.options)).not.toContain(TEST_CREDS.clientSecret);
+        expect(JSON.stringify(ctx.options)).not.toContain(TEST_CREDS.password);
+        // No store picked yet (test/stores routes work without one): storeId is null, not ""
+        expect(config.courierContextFrom("pathao", T, { pathao: { environment: "sandbox", storeId: "" } }).storeId).toBeNull();
+      });
+
+      it("pathao: live store carries the live host and its storeId; pure builder matches", async () => {
+        await service.updateSection(T, "pathao", { enabled: true, environment: "live", storeId: "130820", ...TEST_CREDS });
+        const ctx = await inTenant(() => config.getCourierContext("pathao"));
+        expect(ctx).toMatchObject({ environment: "live", baseUrl: "https://api-hermes.pathao.com", storeId: "130820" });
+        expect(config.courierContextFrom("pathao", T, await service.getSettings(T))).toEqual(ctx);
+      });
+
+      it("pathao: unconfigured store is refused with 422 COURIER_NOT_CONFIGURED", async () => {
+        await expect(inTenant(() => config.getCourierContext("pathao"))).rejects.toMatchObject({ code: "COURIER_NOT_CONFIGURED", statusCode: 422 });
+        await service.updateSection(T, "pathao", { enabled: false, environment: "sandbox", storeId: "149001", ...TEST_CREDS });
+        service.clearSettingsCache();
+        await expect(inTenant(() => config.getCourierContext("pathao"))).rejects.toMatchObject({ code: "COURIER_NOT_CONFIGURED", statusCode: 422 });
+      });
+
+      it("courierContextFrom: unknown provider is 422 COURIER_UNKNOWN_PROVIDER", () => {
+        expect(() => config.courierContextFrom("dhl", T, {})).toThrow(expect.objectContaining({ code: "COURIER_UNKNOWN_PROVIDER", statusCode: 422 }));
+      });
+
+      it("providerCtx passes environment and storeId through", () => {
+        const base = { tenantId: T, provider: "pathao", baseUrl: "https://api-hermes.pathao.com", credentials: { clientId: "c" } };
+        const pctx = providerCtx({ ...base, environment: "live", storeId: "130820" }, "s1");
+        expect(pctx).toMatchObject({ tenantId: T, baseUrl: base.baseUrl, credentials: base.credentials, environment: "live", storeId: "130820", shipmentId: "s1" });
       });
 
       it("refuses a bad defaultNote or delivery type", async () => {

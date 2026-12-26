@@ -212,7 +212,7 @@ const eventsFor = (shipment, docs, { actor = null, source = "dashboard", now = (
   }));
 
 /**
- * The ctx for every Steadfast call made for one shipment (booking now, reconcile and retry
+ * The ctx for every courier call made for one shipment (booking now, reconcile and retry
  * later), so each call feeds the store's health and leaves an API log row (F11). A bulk
  * chunk's one request belongs to no single shipment: its log row carries the batch instead.
  */
@@ -220,6 +220,9 @@ const providerCtx = (ctx, shipmentId = null, { batchId = null } = {}) => ({
   tenantId: ctx.tenantId,
   baseUrl: ctx.baseUrl,
   credentials: ctx.credentials,
+  // Pathao needs both; Steadfast ignores them
+  environment: ctx.environment,
+  storeId: ctx.storeId,
   shipmentId: shipmentId == null ? null : String(shipmentId),
   onAccountEvent: integrationState.accountEventHandler(PROVIDER),
   onCall: createCallRecorder({ shipmentId, batchId }),
