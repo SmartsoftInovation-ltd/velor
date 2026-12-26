@@ -1,0 +1,19 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "body": {
+    "message": "Area list fetched.",
+    "type": "success",
+    "code": 200,
+    "data": {
+      "data": [
+        {
+          "area_id": 37,
+          "area_name": " Bonolota",
+          "home_delivery_available": true,
+          "pickup_available": true
+        }
+      ]
+    }
+  }
+}

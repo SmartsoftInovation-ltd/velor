@@ -1,0 +1,17 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "body": {
+    "message": "City successfully fetched.",
+    "type": "success",
+    "code": 200,
+    "data": {
+      "data": [
+        {
+          "city_id": 1,
+          "city_name": "Dhaka"
+        }
+      ]
+    }
+  }
+}
