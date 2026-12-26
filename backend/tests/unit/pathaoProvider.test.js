@@ -219,6 +219,21 @@ describe("book", () => {
     expect(r.codOverride).toBeUndefined();
   });
 
+  it("a digit-string ctx.storeId (as settings store it) is sent as an integer", async () => {
+    mockToken();
+    let sent;
+    nock(TEST_BASE_URL).post(`${P}/orders`, (b) => { sent = b; return true; }).reply(200, fx("create-order").body);
+    const r = await provider.book({ ...CTX, storeId: String(STORE_ID) }, input());
+    expect(r.outcome).toBe("booked");
+    expect(sent.store_id).toBe(STORE_ID);
+    expect(provider.validate(input(), { storeId: "130820" }).ok).toBe(true);
+  });
+
+  it("a non-numeric ctx.storeId is still refused locally", async () => {
+    const r = await provider.book({ ...CTX, storeId: "abc" }, input());
+    expect(r).toMatchObject({ outcome: "rejected", error: { fieldSource: "local", fields: { storeId: expect.any(String) } } });
+  });
+
   it("input.storeId overrides ctx.storeId", async () => {
     mockToken();
     let sent;
@@ -395,6 +410,35 @@ describe("bookMany", () => {
     expect(res["INV-3"]).toEqual(res["INV-1"]);
     expect(res["INV-4"]).toEqual(res["INV-1"]);
     expect(s.calls.sort()).toEqual(["INV-1", "INV-2"]);
+  });
+
+  it("a digit-string ctx.storeId books every item with the integer store id", async () => {
+    const s = stubFactory({ "INV-1": okEnv("C1"), "INV-2": okEnv("C2") });
+    const p = new PathaoProvider({ redis, clientFactory: s.factory });
+    const res = await p.bookMany({ ...CTX, storeId: "130820" }, [input({ invoice: "INV-1" }), input({ invoice: "INV-2" })]);
+    expect(res["INV-1"]).toMatchObject({ outcome: "booked" });
+    expect(res["INV-2"]).toMatchObject({ outcome: "booked" });
+    expect(s.createOrder.mock.calls.map(([payload]) => payload.store_id)).toEqual([STORE_ID, STORE_ID]);
+  });
+
+  it("a restricted account (403 envelope) stops the rest of the batch", async () => {
+    const restricted = { ok: false, httpStatus: 403, data: null, error: { code: "COURIER_ACCOUNT_RESTRICTED", message: "Pathao refused this account", fields: null, retryable: false }, uncertain: false };
+    const s = stubFactory({ "INV-1": restricted, "INV-2": okEnv("C2"), "INV-3": okEnv("C3"), "INV-4": okEnv("C4") });
+    const p = new PathaoProvider({ redis, clientFactory: s.factory });
+    const res = await p.bookMany(CTX, ["INV-1", "INV-2", "INV-3", "INV-4"].map((invoice) => input({ invoice })));
+    expect(res["INV-1"]).toMatchObject({ outcome: "rejected", error: { code: "COURIER_ACCOUNT_RESTRICTED", httpStatus: 403, retryable: false } });
+    expect(res["INV-2"]).toMatchObject({ outcome: "booked" }); // already in flight
+    expect(res["INV-3"]).toEqual(res["INV-1"]);
+    expect(res["INV-4"]).toEqual(res["INV-1"]);
+    expect(s.calls.sort()).toEqual(["INV-1", "INV-2"]);
+  });
+
+  it("an ordinary Pathao rejection does not stop the batch", async () => {
+    const s = stubFactory({ "INV-1": rejectEnv, "INV-2": okEnv("C2"), "INV-3": okEnv("C3") });
+    const p = new PathaoProvider({ redis, clientFactory: s.factory });
+    const res = await p.bookMany(CTX, ["INV-1", "INV-2", "INV-3"].map((invoice) => input({ invoice })));
+    expect(res["INV-3"]).toMatchObject({ outcome: "booked" });
+    expect(s.calls).toHaveLength(3);
   });
 
   it("a rate limit carries retryAt and is retryable", async () => {
@@ -766,10 +810,12 @@ describe("webhooks, status and polling", () => {
       expect(p().nextPollDelay({ createdAt: new Date(now - 1 * H) }, null)).toBe(11 * H);
     });
 
-    it("red webhook health: every 2 h", () => {
-      expect(p().nextPollDelay({ sync: { lastWebhookAt: new Date(now - 1 * H) } }, "red")).toBe(2 * H);
-      expect(p().nextPollDelay({}, { webhook: "red" })).toBe(2 * H);
+    it("red webhook health: every 2 h once stale, but never before the shipment is stale", () => {
+      expect(p().nextPollDelay({ sync: { lastWebhookAt: new Date(now - 1 * H) } }, "red")).toBe(11 * H);
+      expect(p().nextPollDelay({ sync: { lastWebhookAt: new Date(now - 13 * H) } }, "red")).toBe(2 * H);
+      expect(p().nextPollDelay({ createdAt: new Date(now - 20 * H) }, { webhook: "red" })).toBe(2 * H);
       expect(p().nextPollDelay({}, { status: "red" })).toBe(2 * H);
+      expect(p().nextPollDelay({ createdAt: new Date(now - 20 * H) }, { status: "green" })).toBe(6 * H);
     });
 
     it("no usable date: every 6 h", () => {

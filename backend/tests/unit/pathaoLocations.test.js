@@ -102,6 +102,39 @@ describe("list", () => {
     expect(client.cities).toHaveBeenCalledTimes(1);
   });
 
+  it("one tenant's coded failure is not shared: a concurrent caller retries with its own client", async () => {
+    const { customError } = require("../../src/lib/CustomError");
+    const redis = fakeRedis();
+    const loc = createLocations({ redis });
+    const tenantA = stubClient({
+      cities: jest.fn(async () => {
+        await new Promise((r) => setImmediate(r));
+        throw new customError("Pathao refused the login.", 502, "COURIER_AUTH_FAILED");
+      }),
+    });
+    const tenantB = stubClient();
+    const [a, b] = await Promise.allSettled([loc.list("live", "city", null, tenantA), loc.list("live", "city", null, tenantB)]);
+    expect(a).toMatchObject({ status: "rejected", reason: { code: "COURIER_AUTH_FAILED" } });
+    expect(b).toEqual({ status: "fulfilled", value: [{ id: 1, name: "Dhaka" }] });
+    expect(tenantB.cities).toHaveBeenCalledTimes(1);
+    expect(redis.store.has("p:courier:pathao:loc:live:cities")).toBe(true);
+  });
+
+  it("an uncoded failure of the shared fetch is passed to every waiting caller", async () => {
+    const loc = createLocations({ redis: fakeRedis() });
+    const broken = stubClient({
+      cities: jest.fn(async () => {
+        await new Promise((r) => setImmediate(r));
+        throw new TypeError("bug");
+      }),
+    });
+    const other = stubClient();
+    const [a, b] = await Promise.allSettled([loc.list("live", "city", null, broken), loc.list("live", "city", null, other)]);
+    expect(a.status).toBe("rejected");
+    expect(b).toMatchObject({ status: "rejected", reason: expect.any(TypeError) });
+    expect(other.cities).not.toHaveBeenCalled();
+  });
+
   it("waits for another worker's fetch when the lock is held", async () => {
     const redis = fakeRedis();
     const key = "p:courier:pathao:loc:live:cities";

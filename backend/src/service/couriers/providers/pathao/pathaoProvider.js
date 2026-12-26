@@ -29,6 +29,8 @@ const DELIVERY_TYPE = Object.freeze({ normal: 48, on_demand: 12 });
 const ITEM_TYPE = Object.freeze({ document: 1, parcel: 2 });
 // Thrown before Pathao processed anything and true for every later order in a batch.
 const ACCOUNT_CODES = new Set(["COURIER_AUTH_FAILED", "COURIER_RATE_LIMITED", "COURIER_NOT_CONFIGURED"]);
+// A 403 comes back as an envelope (not thrown) but is just as true for every later order.
+const ACCOUNT_RESULT_CODES = new Set(["COURIER_ACCOUNT_RESTRICTED"]);
 const RETRYABLE_CODES = new Set(["COURIER_RATE_LIMITED", "COURIER_UNAVAILABLE"]);
 
 const unavailable = (message) => new customError(message, 502, "COURIER_UNAVAILABLE");
@@ -97,7 +99,8 @@ function thrownResult(err) {
 function prepare(input, ctx) {
   const src = input && typeof input === "object" ? input : {};
   const out = { ...src };
-  if (!positiveInt(src.storeId) && ctx && ctx.storeId != null) out.storeId = ctx.storeId;
+  // Settings keep the store id as a digit string (database-design §2); the mapper wants an integer.
+  if (!positiveInt(src.storeId) && ctx && ctx.storeId != null) out.storeId = positiveIntId(ctx.storeId) ?? ctx.storeId;
   if (src.prepaid === true) out.codAmount = 0;
   return out;
 }
@@ -298,6 +301,8 @@ class PathaoProvider extends CourierProvider {
         }
         try {
           results[key] = await this.book(ctx, input);
+          const r = results[key];
+          if (r.outcome === "rejected" && ACCOUNT_RESULT_CODES.has(r.error && r.error.code)) stopped = r;
         } catch (err) {
           results[key] = thrownResult(err);
           if (ACCOUNT_CODES.has(err && err.code)) stopped = results[key];
@@ -441,16 +446,17 @@ class PathaoProvider extends CourierProvider {
   }
 
   // The webhook is the truth; polling only catches gaps (polling-alternative.md): first poll
-  // once the last webhook (or creation) is older than PATHAO_POLL_STALE_HOURS, then every 6 h,
-  // every 2 h while the tenant's webhook health is red. Stop rules stay with the scheduler.
+  // once the last webhook (or creation) is older than PATHAO_POLL_STALE_HOURS, then every 6 h
+  // (every 2 h while the tenant's webhook health is red). Stop rules stay with the scheduler.
   nextPollDelay(shipment, health) {
-    const red = health === "red" || (health && (health.webhook === "red" || health.status === "red"));
-    if (red) return POLL_EVERY_RED_MS;
+    const red = health === "red" || Boolean(health && (health.webhook === "red" || health.status === "red"));
+    const every = red ? POLL_EVERY_RED_MS : POLL_EVERY_MS;
     const s = shipment || {};
     const last = toTime((s.sync && s.sync.lastWebhookAt) || s.createdAt);
-    if (Number.isNaN(last)) return POLL_EVERY_MS;
+    if (Number.isNaN(last)) return every;
+    // Only stale shipments are polled; red health shortens the interval, not the staleness rule.
     const untilStale = last + staleAfterMs() - this.now();
-    return untilStale > 0 ? untilStale : POLL_EVERY_MS;
+    return untilStale > 0 ? untilStale : every;
   }
 }
 

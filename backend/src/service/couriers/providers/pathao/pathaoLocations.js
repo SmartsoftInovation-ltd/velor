@@ -174,11 +174,20 @@ function createLocations({
     const { list: cached, down } = await readCache(key);
     if (cached) return cached;
 
-    if (!inflight.has(key)) {
-      const flight = load(key, level, id, client, down).finally(() => inflight.delete(key));
-      inflight.set(key, flight);
+    // The single flight is shared across tenants, so only a success is shared: if another
+    // caller's fetch fails with a coded error (e.g. its own COURIER_AUTH_FAILED), this caller
+    // retries with its own client instead of inheriting that tenant's error.
+    if (inflight.has(key)) {
+      try {
+        return await inflight.get(key);
+      } catch (err) {
+        if (!(err && err.code)) throw err;
+        return load(key, level, id, client, down);
+      }
     }
-    return inflight.get(key);
+    const flight = load(key, level, id, client, down).finally(() => inflight.delete(key));
+    inflight.set(key, flight);
+    return flight;
   }
 
   return { list };
