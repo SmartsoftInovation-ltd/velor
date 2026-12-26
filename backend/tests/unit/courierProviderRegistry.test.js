@@ -51,6 +51,31 @@ describe("courier provider registry", () => {
   });
 });
 
+describe("built-in providers", () => {
+  it("getProvider(\"Pathao\") resolves the Pathao provider, once, without Redis", () => {
+    load(({ getProvider, hasProvider, listProviders, CourierProvider }) => {
+      const pathao = getProvider("Pathao");
+      expect(pathao).toBeInstanceOf(CourierProvider);
+      expect(pathao.name).toBe("pathao");
+      expect(pathao.capabilities()).toMatchObject({ bulk: "queued", statusSource: "webhook", locations: true, stores: true });
+      expect(getProvider(" pathao ")).toBe(pathao);
+      expect(hasProvider("PATHAO")).toBe(true);
+      expect(listProviders()).toEqual(expect.arrayContaining(["pathao", "steadfast"]));
+    });
+  });
+
+  it("a custom provider cannot take the pathao name", () => {
+    load(({ registerProvider, CourierProvider }) => {
+      class Imposter extends CourierProvider {
+        get name() {
+          return "Pathao";
+        }
+      }
+      expect(() => registerProvider(new Imposter())).toThrow(/already registered/);
+    });
+  });
+});
+
 describe("CourierProvider defaults", () => {
   it.each([
     ["book", [{}, {}]],

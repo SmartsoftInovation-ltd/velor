@@ -8,6 +8,7 @@ const registered = new Map();
 // name -> () => provider instance.
 const BUILT_IN = {
   steadfast: () => require("./steadfast/steadfastProvider").steadfastProvider,
+  pathao: () => require("./pathao/pathaoProvider").pathaoProvider,
 };
 
 const key = (name) => String(name || "").trim().toLowerCase();
