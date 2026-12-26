@@ -36,6 +36,8 @@ describe("courier routes (/courier)", () => {
   });
 
   beforeEach(async () => {
+    // useIntegrationApp resets process.env before each test, so the override is set here
+    process.env.PATHAO_LIVE_BASE_URL = TENANT_PATHAO;
     tenant = await tenantFactory.create({ slug: "couriershop" });
     owner = await createUserIn(tenant, { owner: true });
   });
@@ -46,7 +48,7 @@ describe("courier routes (/courier)", () => {
   describe("Pathao city / zone / area lookups", () => {
     beforeEach(async () => {
       await settings.updateSection(tenant._id, "pathao", {
-        enabled: true, baseUrl: TENANT_PATHAO, clientId: "client-1", clientSecret: "dummy-secret", username: "u@shop.test", password: "dummy-pass", storeId: "77",
+        enabled: true, environment: "live", clientId: "client-1", clientSecret: "dummy-secret", username: "u@shop.test", password: "dummy-pass", storeId: "77",
       });
       settings.clearSettingsCache();
     });
@@ -54,7 +56,7 @@ describe("courier routes (/courier)", () => {
     // BUG-004: CityZone ignores the store's settings and always calls Pathao's
     // sandbox with credentials written into the source
     it("calls the store's own Pathao account, not the sandbox [BUG-004]", async () => {
-      const tenantCall = nock(TENANT_PATHAO).post(/issue-token/).reply(200, { access_token: "t", refresh_token: "r", expires_in: 3600 })
+      const tenantCall = nock(TENANT_PATHAO).post(/issue-token/, (body) => body.client_id === "client-1").reply(200, { access_token: "t", refresh_token: "r", expires_in: 3600 })
         .get(/city-list/).reply(200, { data: { data: [{ city_id: 1, city_name: "Dhaka" }] } });
       const sandbox = nock(SANDBOX_PATHAO).post(/issue-token/).reply(200, { access_token: "t", expires_in: 3600 }).get(/city-list/).reply(200, {});
       await as().get("/courier/cities").expect(200);

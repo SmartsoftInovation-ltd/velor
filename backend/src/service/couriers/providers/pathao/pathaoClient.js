@@ -261,4 +261,6 @@ function createPathaoClient({
   };
 }
 
-module.exports = { createPathaoClient, issueToken, PATHAO_BASE_URLS, DEFAULT_TIMEOUTS, MAX_TOKEN_TIMEOUT_MS, MAX_BULK_ITEMS };
+const pathaoBaseUrl = baseUrlFor;
+
+module.exports = { createPathaoClient, pathaoBaseUrl, issueToken, PATHAO_BASE_URLS, DEFAULT_TIMEOUTS, MAX_TOKEN_TIMEOUT_MS, MAX_BULK_ITEMS };

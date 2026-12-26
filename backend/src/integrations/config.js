@@ -2,6 +2,7 @@ const Tenant = require("../models/platform/tenant.model");
 const { getTenantId, isPlatform } = require("../tenancy/context");
 const settings = require("../settings/settings.service");
 const { customError } = require("../lib/CustomError");
+const { pathaoBaseUrl } = require("../service/couriers/providers/pathao/pathaoClient");
 
 // Resolves third-party configuration for the current request.
 //
@@ -129,7 +130,7 @@ const getCourierConfig = async (provider) => {
       serviceProvider: "pathao",
       merchantID: s.clientId,
       merchantSecret: s.clientSecret,
-      baseURL: s.baseUrl,
+      baseURL: pathaoBaseUrl(s.environment),
       store_id: s.storeId,
       username: s.username,
       password: s.password,

@@ -118,9 +118,29 @@ describe("integrations/config", () => {
       await expect(inTenant(() => config[getter]())).rejects.toMatchObject({ statusCode: 422, code });
     });
 
+    describe("getCourierConfig('pathao') base URL comes from the environment setting", () => {
+      const creds = { enabled: true, clientId: "cid", clientSecret: "csec", username: "u@x.com", password: "pw", storeId: "77" };
+      afterEach(() => { delete process.env.PATHAO_SANDBOX_BASE_URL; delete process.env.PATHAO_LIVE_BASE_URL; service.clearSettingsCache(); });
+      const urlFor = async () => { service.clearSettingsCache(); return inTenant(() => config.getCourierConfig("pathao")).then((c) => c.baseURL); };
+
+      it("sandbox environment gives the sandbox URL", async () => {
+        await service.updateSection(T, "pathao", { ...creds, environment: "sandbox" });
+        expect(await urlFor()).toBe("https://courier-api-sandbox.pathao.com");
+      });
+      it("a live store with no baseUrl gets the live URL", async () => {
+        await service.updateSection(T, "pathao", { ...creds, environment: "live" });
+        expect(await urlFor()).toBe("https://api-hermes.pathao.com");
+      });
+      it("the platform override wins", async () => {
+        process.env.PATHAO_SANDBOX_BASE_URL = "https://sandbox.override.test/";
+        await service.updateSection(T, "pathao", { ...creds, environment: "sandbox" });
+        expect(await urlFor()).toBe("https://sandbox.override.test");
+      });
+    });
+
     it("getCourierConfig returns a merchant-shaped config per provider", async () => {
       await service.updateSection(T, "pathao", {
-        enabled: true, baseUrl: "https://api-hermes.pathao.com", clientId: "cid", clientSecret: "csec",
+        enabled: true, environment: "live", clientId: "cid", clientSecret: "csec",
         username: "u@x.com", password: "pw", storeId: "77", webhookSecret: "whsec",
       });
       await service.updateSection(T, "steadfast", { enabled: true, baseUrl: "https://portal.packzy.com/api/v1", apiKey: "sfkey", secretKey: "sfsec", webhookToken: "sftok" });

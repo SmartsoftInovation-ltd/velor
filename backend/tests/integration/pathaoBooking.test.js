@@ -34,10 +34,12 @@ describe("Pathao booking never double-books a Steadfast v2 order (final review I
   });
 
   beforeEach(async () => {
+    // useIntegrationApp resets process.env before each test, so the override is set here
+    process.env.PATHAO_LIVE_BASE_URL = PATHAO;
     tenant = await tenantFactory.create({ slug: "pathaoshop" });
     owner = await createUserIn(tenant, { owner: true });
     await settings.updateSection(tenant._id, "pathao", {
-      enabled: true, baseUrl: PATHAO, clientId: "client-1", clientSecret: "dummy-secret", username: "u@shop.test", password: "dummy-pass", storeId: "77",
+      enabled: true, environment: "live", clientId: "client-1", clientSecret: "dummy-secret", username: "u@shop.test", password: "dummy-pass", storeId: "77",
     });
     settings.clearSettingsCache();
     await Shipment.init();
