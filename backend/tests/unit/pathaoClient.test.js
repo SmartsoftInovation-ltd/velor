@@ -12,6 +12,7 @@ const {
   issueToken,
   PATHAO_BASE_URLS,
   DEFAULT_TIMEOUTS,
+  MAX_TOKEN_TIMEOUT_MS,
 } = require("../../src/service/couriers/providers/pathao/pathaoClient");
 
 nock.disableNetConnect();
@@ -311,25 +312,38 @@ describe("headers and success", () => {
     ]);
   });
 
-  it("URL-encodes the consignment id, zone and city ids", async () => {
+  it("accepts word/dash consignment ids and positive integer city and zone ids (numbers or digit strings)", async () => {
     const scope = nock(TEST_BASE_URL)
-      .get(`${P}/orders/DL%201%2F2%3Fx%3D1/info`)
+      .get(`${P}/orders/DL-2024_abc/info`)
       .reply(200, fx("order-info").body)
-      .get(`${P}/cities/a%2Fb/zone-list`)
+      .get(`${P}/orders/123/info`)
+      .reply(200, fx("order-info").body)
+      .get(`${P}/cities/7/zone-list`)
       .reply(200, fx("zones").body)
-      .get(`${P}/zones/c%23d/area-list`)
+      .get(`${P}/zones/298/area-list`)
       .reply(200, fx("areas").body);
     const client = build();
-    expect((await client.orderInfo("DL 1/2?x=1")).ok).toBe(true);
-    expect((await client.zones("a/b")).ok).toBe(true);
-    expect((await client.areas("c#d")).ok).toBe(true);
+    expect((await client.orderInfo("DL-2024_abc")).ok).toBe(true);
+    expect((await client.orderInfo(123)).ok).toBe(true);
+    expect((await client.zones("7")).ok).toBe(true);
+    expect((await client.areas(298)).ok).toBe(true);
     expect(scope.isDone()).toBe(true);
   });
 
-  it("rejects an empty consignment id without calling Pathao", async () => {
-    for (const cid of ["", null, undefined]) {
+  it("rejects an unsafe or empty consignment id before any HTTP call", async () => {
+    const bad = ["", null, undefined, "..", "../stores", "DL1/../../x", "DL 1", "a?b=1", "c#d", "%2e%2e", "DL1\n", {}];
+    for (const cid of bad) {
       const err = await rejection(build().orderInfo(cid));
       expect(err.code).toBe("COURIER_VALIDATION_FAILED");
+    }
+    expect(tokenManager.getAccessToken).not.toHaveBeenCalled();
+  });
+
+  it("rejects a city or zone id that is not a positive integer before any HTTP call", async () => {
+    const bad = [0, -1, 1.5, NaN, Infinity, "", " ", "1.0", "-3", "0x10", "1e3", "..", "a/b", "7/../x", null, undefined, [], {}, Number.MAX_SAFE_INTEGER + 2];
+    for (const id of bad) {
+      expect((await rejection(build().zones(id))).code).toBe("COURIER_VALIDATION_FAILED");
+      expect((await rejection(build().areas(id))).code).toBe("COURIER_VALIDATION_FAILED");
     }
     expect(tokenManager.getAccessToken).not.toHaveBeenCalled();
   });
@@ -439,16 +453,38 @@ describe("issue token", () => {
     expect(err.code).toBe("COURIER_NOT_CONFIGURED");
   });
 
-  it("client.issueToken / refreshToken use the client's environment and credentials", async () => {
-    const a = counted(200, fx("token").body);
-    const b = counted(200, fx("token").body);
-    nock(TEST_BASE_URL).post(`${P}/issue-token`).reply(a.reply).post(`${P}/issue-token`).reply(b.reply);
+  it("the client exposes no token calls: tokens come only from the token manager", () => {
     const client = build();
-    expect((await client.issueToken()).ok).toBe(true);
-    expect((await client.refreshToken("REFRESH-old-999")).ok).toBe(true);
-    expect(a.seen[0].body.grant_type).toBe("password");
+    expect(client.issueToken).toBeUndefined();
+    expect(client.refreshToken).toBeUndefined();
+    for (const [key, value] of Object.entries(client)) {
+      expect(key).not.toMatch(/token/i);
+      if (typeof value === "function") expect(value.toString()).not.toMatch(/issueToken|refresh_token/);
+    }
+  });
+
+  it("refresh grant sends the refresh token", async () => {
+    const b = counted(200, fx("token").body);
+    nock(TEST_BASE_URL).post(`${P}/issue-token`).reply(b.reply);
+    const res = await issueToken({ grant: "refresh_token", environment: "sandbox", credentials: TEST_CREDS, refreshToken: "REFRESH-old-999", shipmentId: "ship1" });
+    expect(res.ok).toBe(true);
     expect(b.seen[0].body).toMatchObject({ grant_type: "refresh_token", refresh_token: "REFRESH-old-999" });
     expect(logs.every((l) => /shipment=ship1$/.test(l[0]))).toBe(true);
+  });
+
+  it("clamps the issue-token timeout to 4500 ms and defaults a bad one to 4000 ms", async () => {
+    const seen = [];
+    jest.spyOn(axios, "request").mockImplementation((cfg) => {
+      seen.push(cfg.timeout);
+      return Promise.resolve({ status: 200, headers: {}, data: fx("token").body });
+    });
+    const cases = [[undefined, 4000], [30, 30], [4500, 4500], [9000, 4500], [Infinity, 4000], [-5, 4000], [0, 4000], [NaN, 4000], ["2000", 4000]];
+    for (const [timeoutMs] of cases) {
+      await issueToken({ grant: "password", environment: "sandbox", credentials: TEST_CREDS, timeoutMs });
+    }
+    expect(seen).toEqual(cases.map(([, want]) => want));
+    expect(MAX_TOKEN_TIMEOUT_MS).toBe(4500);
+    expect(MAX_TOKEN_TIMEOUT_MS).toBeLessThan(5000);
   });
 });
 
@@ -735,6 +771,21 @@ describe("read retries", () => {
       const res = await build({ timeouts: undefined }).cities();
       expect(res.error.code).toBe("COURIER_UNAVAILABLE");
       expect(res.error.providerCode).toBe("ECONNABORTED");
+    } finally {
+      delete process.env.COURIER_HTTP_READ_TIMEOUT_MS;
+    }
+  });
+
+  it.each([["-30"], ["abc"], ["0"], [""], ["  "]])("ignores COURIER_HTTP_READ_TIMEOUT_MS=%j and uses the default", async (value) => {
+    process.env.COURIER_HTTP_READ_TIMEOUT_MS = value;
+    const seen = [];
+    jest.spyOn(axios, "request").mockImplementation((cfg) => {
+      seen.push(cfg.timeout);
+      return Promise.resolve({ status: 200, headers: {}, data: fx("cities").body });
+    });
+    try {
+      expect((await build({ timeouts: undefined }).cities()).ok).toBe(true);
+      expect(seen).toEqual([DEFAULT_TIMEOUTS.read]);
     } finally {
       delete process.env.COURIER_HTTP_READ_TIMEOUT_MS;
     }

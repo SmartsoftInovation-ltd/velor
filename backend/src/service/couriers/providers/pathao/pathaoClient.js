@@ -20,6 +20,11 @@ const PATHAO_BASE_URLS = Object.freeze({
 const BASE_URL_ENV = { live: "PATHAO_LIVE_BASE_URL", sandbox: "PATHAO_SANDBOX_BASE_URL" };
 // The issue-token timeout stays below the token manager's 5 s wait for another worker's token.
 const DEFAULT_TIMEOUTS = Object.freeze({ read: 15000, write: 30000, bulk: 60000, token: 4000 });
+// The token manager waits 5 s for a token; an issue-token call may never take longer than this.
+const MAX_TOKEN_TIMEOUT_MS = 4500;
+// Path ids: a consignment id is word characters and dashes only; city and zone ids are positive
+// integers. Checked before the path is built, so "..", "/" or "?" can never reshape the URL.
+const CONSIGNMENT_ID = /^[\w-]+$/;
 const MAX_READ_ATTEMPTS = 3;
 const MAX_RETRY_DELAY_MS = 10000;
 const MIN_BULK_ITEMS = 1;
@@ -56,13 +61,23 @@ function baseUrlFor(environment) {
   return (filled(override) ? override : PATHAO_BASE_URLS[environment]).replace(/\/+$/, "");
 }
 
-const envTimeout = (name, fallback) => Number(process.env[name]) || fallback;
+const positive = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
+// An unset, negative, zero or non-numeric value falls back to the default.
+const envTimeout = (name, fallback) => {
+  const raw = process.env[name];
+  const n = raw == null || String(raw).trim() === "" ? NaN : Number(raw);
+  return positive(n) ? n : fallback;
+};
+const tokenTimeout = (ms) => Math.min(positive(ms) ? ms : DEFAULT_TIMEOUTS.token, MAX_TOKEN_TIMEOUT_MS);
+const positiveIntId = (v) => {
+  const n = typeof v === "number" ? v : /^\d+$/.test(String(v ?? "")) ? Number(v) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+};
 function defaultTimeouts() {
   return {
     read: envTimeout("COURIER_HTTP_READ_TIMEOUT_MS", DEFAULT_TIMEOUTS.read),
     write: envTimeout("COURIER_HTTP_WRITE_TIMEOUT_MS", DEFAULT_TIMEOUTS.write),
     bulk: envTimeout("COURIER_HTTP_BULK_TIMEOUT_MS", DEFAULT_TIMEOUTS.bulk),
-    token: DEFAULT_TIMEOUTS.token,
   };
 }
 
@@ -90,7 +105,8 @@ async function exchange({ operation, method, url, params, data, headers, timeout
 // The token manager's `issue` dependency: issue({grant, environment, credentials, refreshToken?})
 // → the normalizeResponse "issue_token" envelope. One attempt (the token manager decides what to
 // do next). On failure Pathao's own text is replaced by a fixed one, in case it echoes a value.
-async function issueToken({ grant, environment, credentials, refreshToken, shipmentId = null, timeoutMs = DEFAULT_TIMEOUTS.token } = {}) {
+async function issueToken({ grant, environment, credentials, refreshToken, shipmentId = null, timeoutMs } = {}) {
+  const timeout = tokenTimeout(timeoutMs);
   const c = credentials || {};
   if (!filled(c.clientId) || !filled(c.clientSecret)) throw notConfigured();
   let body;
@@ -112,7 +128,7 @@ async function issueToken({ grant, environment, credentials, refreshToken, shipm
     url,
     data: body,
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    timeout: timeoutMs,
+    timeout,
   });
   logCall({ provider: PROVIDER, operation: "issue_token", httpStatus: env.httpStatus, ms: Date.now() - t0, shipmentId, errorCode: env.error?.code });
   if (env.ok) return { ...env, message: "" };
@@ -203,9 +219,6 @@ function createPathaoClient({
 
   return {
     credHash: hash,
-    issueToken: () => issueToken({ grant: "password", environment, credentials, shipmentId, timeoutMs: limits.token }),
-    refreshToken: (refreshToken) =>
-      issueToken({ grant: "refresh_token", environment, credentials, refreshToken, shipmentId, timeoutMs: limits.token }),
     createOrder: (payload) => write("create_order", "/orders", payload),
     async createOrdersBulk(items) {
       if (!Array.isArray(items) || items.length < MIN_BULK_ITEMS || items.length > MAX_BULK_ITEMS) {
@@ -214,17 +227,27 @@ function createPathaoClient({
       return write("bulk_order", "/orders/bulk", { orders: items }, "bulk");
     },
     async orderInfo(consignmentId) {
-      if (consignmentId == null || String(consignmentId) === "") throw validationError("Consignment id is required");
+      if (consignmentId == null || !CONSIGNMENT_ID.test(String(consignmentId))) {
+        throw validationError("Consignment id must be letters, digits, underscores or dashes");
+      }
       return read("order_info", `/orders/${enc(consignmentId)}/info`);
     },
     listStores: ({ page = 1 } = {}) => read("list_stores", "/stores", { page }),
     createStore: (payload) => write("create_store", "/stores", payload),
     cities: () => read("city_list", "/city-list"),
-    zones: (cityId) => read("zone_list", `/cities/${enc(cityId)}/zone-list`),
-    areas: (zoneId) => read("area_list", `/zones/${enc(zoneId)}/area-list`),
+    async zones(cityId) {
+      const id = positiveIntId(cityId);
+      if (id == null) throw validationError("City id must be a positive integer");
+      return read("zone_list", `/cities/${id}/zone-list`);
+    },
+    async areas(zoneId) {
+      const id = positiveIntId(zoneId);
+      if (id == null) throw validationError("Zone id must be a positive integer");
+      return read("area_list", `/zones/${id}/area-list`);
+    },
     // A quote creates nothing, so it is retried like a read even though it is a POST.
     pricePlan: (payload) => call({ operation: "price_plan", method: "post", path: "/merchant/price-plan", kind: "read", body: payload }),
   };
 }
 
-module.exports = { createPathaoClient, issueToken, PATHAO_BASE_URLS, DEFAULT_TIMEOUTS, MAX_BULK_ITEMS };
+module.exports = { createPathaoClient, issueToken, PATHAO_BASE_URLS, DEFAULT_TIMEOUTS, MAX_TOKEN_TIMEOUT_MS, MAX_BULK_ITEMS };
