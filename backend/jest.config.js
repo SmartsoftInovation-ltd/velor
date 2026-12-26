@@ -44,6 +44,7 @@ module.exports = {
     "./src/service/couriers/providers/pathao/pathaoMapper.js": { lines: 95, branches: 95 },
     "./src/service/couriers/providers/pathao/pathaoStatus.js": { lines: 95, branches: 95 },
     "./src/service/couriers/providers/pathao/pathaoWebhook.js": { lines: 95, branches: 95 },
+    "./src/service/couriers/providers/pathao/pathaoTokenManager.js": { lines: 95, branches: 90 },
     "./src/service/couriers/providers/CourierProvider.js": { lines: 95 },
     "./src/service/couriers/providers/index.js": { lines: 95 },
     "./src/service/couriers/courierLog.js": { lines: 95, branches: 90 },
