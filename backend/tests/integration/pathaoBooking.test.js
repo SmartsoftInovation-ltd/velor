@@ -345,6 +345,71 @@ describe("Pathao booking never double-books a Steadfast v2 order (final review I
       expect(at).not.toBeNull();
     });
 
+    describe("(closeout2 review I1) the create call is bounded and the success write needs our claim", () => {
+      const PathaoCourier = require("../../src/service/couriers/PathaoCourier");
+      const axios = require("axios");
+      afterEach(() => {
+        PathaoCourier.createTimeoutMs = PathaoCourier.PATHAO_CREATE_TIMEOUT_MS;
+      });
+
+      it("the create call carries a 30 s timeout, well under the 120 s claim", async () => {
+        expect(PathaoCourier.PATHAO_CREATE_TIMEOUT_MS).toBe(30000);
+        expect(PathaoCourier.PATHAO_CREATE_TIMEOUT_MS).toBeLessThan(PathaoCourier.PATHAO_CLAIM_TTL_MS / 2);
+        const order = await newOrder("INV-T-CFG");
+        token();
+        nock(PATHAO).post(CREATE).once().reply(200, { code: 200, data: { consignment_id: "PT-CFG", order_status: "Pending" } });
+        const spy = jest.spyOn(axios, "post");
+        await book(order).expect(201);
+        const createCall = spy.mock.calls.find(([url]) => String(url).endsWith(CREATE));
+        expect(createCall[2].timeout).toBe(30000);
+      });
+
+      it("a hanging Pathao call times out, releases the claim with a fixed error, and a retry books once", async () => {
+        PathaoCourier.createTimeoutMs = 150; // stands in for 30 s
+        const order = await newOrder("INV-T-HANG");
+        token();
+        nock(PATHAO).post(CREATE).once().delay(2000).reply(200, { code: 200, data: { consignment_id: "PT-HUNG", order_status: "Pending" } });
+        const res = await book(order);
+        expect(res.status).toBeGreaterThanOrEqual(500);
+        expect(res.body.message).toBe("Failed to create Pathao order");
+        const released = await claimOf(order);
+        expect(released.at).toBeNull();
+        expect(released.id).toBeNull();
+        expect(released.stored.courier?.trackingId ?? null).toBeNull();
+        const text = [console.log, console.error, console.warn].flatMap((m) => m.mock?.calls || []).map((c) => JSON.stringify(c)).join("\n");
+        expect(text).not.toMatch(/timeout of|ECONNABORTED|PT-HUNG/);
+
+        nock.cleanAll();
+        token();
+        PathaoCourier.createTimeoutMs = PathaoCourier.PATHAO_CREATE_TIMEOUT_MS;
+        const retry = nock(PATHAO).post(CREATE).once().reply(200, { code: 200, data: { consignment_id: "PT-AFTER", order_status: "Pending" } });
+        const extra = nock(PATHAO).post(CREATE).reply(200, { code: 200, data: { consignment_id: "PT-EXTRA", order_status: "Pending" } });
+        await book(order).expect(201);
+        expect(retry.isDone()).toBe(true);
+        expect(extra.isDone()).toBe(false);
+        expect((await claimOf(order)).stored.courier.trackingId).toBe("PT-AFTER");
+      });
+
+      it("a success after the claim was taken over does not overwrite the tracking id; one fixed warning names both ids", async () => {
+        const order = await newOrder("INV-T-LOST");
+        token();
+        nock(PATHAO).post(CREATE).once().reply(async () => {
+          // Another request took over and stored its own booking while this one waited
+          await inT(() => Order.updateOne({ _id: order._id }, {
+            $set: { "courier.name": "pathao", "courier.trackingId": "PT-WINNER" },
+            $unset: { "courier.pathaoClaimAt": "", "courier.pathaoClaimId": "" },
+          }));
+          return [200, { code: 200, data: { consignment_id: "PT-LATE", order_status: "Pending" } }];
+        });
+        const res = await book(order);
+        expect(res.status).toBe(409);
+        const { stored } = await claimOf(order);
+        expect(stored.courier.trackingId).toBe("PT-WINNER");
+        expect(stored.orderStatus).toBe("CourierPending");
+        expect(console.warn).toHaveBeenCalledWith(`[Courier:pathao] booking not stored, claim taken over order=${order._id} consignment=PT-LATE`);
+      });
+    });
+
     it("the claim and the booking keep the order's other courier fields", async () => {
       const order = await newOrder("INV-C-KEEP");
       await inT(() => Order.updateOne({ _id: order._id }, { $set: { "courier.lastAutoStatus": "CourierPending" } }));

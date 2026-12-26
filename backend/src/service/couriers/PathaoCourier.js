@@ -24,6 +24,9 @@ const bookingInProgress = () => {
 };
 // A claim older than this is taken to belong to a crashed process and may be replaced
 const PATHAO_CLAIM_TTL_MS = 120 * 1000;
+// The create call gives up long before the claim can expire (closeout2 review I1): a hung call
+// must never outlive its claim, or a retry could book a second parcel
+const PATHAO_CREATE_TIMEOUT_MS = 30 * 1000;
 const CLAIM_FIELDS = { "courier.pathaoClaimAt": "", "courier.pathaoClaimId": "" };
 const hasPathaoTracking = (order) => order?.courier?.name === "pathao" && !!order?.courier?.trackingId;
 
@@ -104,6 +107,7 @@ class PathaoCourier extends BaseCourier {
           amount_to_collect: Number(order.finalAmount) || 0,
         },
         {
+          timeout: PathaoCourier.createTimeoutMs,
           headers: {
             Authorization: `Bearer ${accessToken}`,
             "Content-Type": "application/json",
@@ -126,9 +130,12 @@ class PathaoCourier extends BaseCourier {
         status: typeof parcel.order_status === "string" ? parcel.order_status.slice(0, MAX_COURIER_STATUS) : "pending",
         updatedAt: new Date(),
       };
+      let stored;
       try {
-        await Order.updateOne(
-          { _id: order._id },
+        // Only while this request still holds its claim: a request that took over may already
+        // have stored its own booking, which must not be overwritten
+        stored = await Order.updateOne(
+          { _id: order._id, "courier.pathaoClaimId": claimId },
           {
             $set: {
               "courier.name": courier.name,
@@ -144,6 +151,11 @@ class PathaoCourier extends BaseCourier {
         // by hand (neither is a secret), and answer the fixed failure
         console.warn(`[Courier:pathao] booking not stored order=${order._id} consignment=${courier.trackingId}`);
         throw new customError(CREATE_FAILED, 500);
+      }
+      if (!stored?.matchedCount) {
+        // The claim was taken over: leave the stored booking alone and the ids for an operator
+        console.warn(`[Courier:pathao] booking not stored, claim taken over order=${order._id} consignment=${courier.trackingId}`);
+        throw bookingInProgress();
       }
 
       // Forward only, and only from a status before "Courier". orderStatus.service has side
@@ -327,5 +339,10 @@ class PathaoCourier extends BaseCourier {
     }
   }
 }
+
+// Read at call time so a test can shorten it; production always uses the constant
+PathaoCourier.createTimeoutMs = PATHAO_CREATE_TIMEOUT_MS;
+PathaoCourier.PATHAO_CREATE_TIMEOUT_MS = PATHAO_CREATE_TIMEOUT_MS;
+PathaoCourier.PATHAO_CLAIM_TTL_MS = PATHAO_CLAIM_TTL_MS;
 
 module.exports = PathaoCourier;
