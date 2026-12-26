@@ -1420,7 +1420,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "409": { description: "SHIPMENT_EXISTS: the order already has a live courier shipment; it is not booked again with Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "409": { description: "SHIPMENT_EXISTS: the order already has a live courier shipment, or Pathao already has it (a stored Pathao tracking id); it is not booked again with Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "422": { description: "COURIER_NOT_CONFIGURED: the store has not set up Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/courier/settings/{courier}":
     patch:

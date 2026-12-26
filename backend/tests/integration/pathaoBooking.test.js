@@ -94,9 +94,12 @@ describe("Pathao booking never double-books a Steadfast v2 order (final review I
       await shipFor(order, status);
       const pathao = pathaoAccepts();
       const res = await as().post("/courier/pathao-create-order").send({ orderId: order._id.toString() });
-      expect(res.status).not.toBe(409);
-      // The guard let it through to Pathao
+      // The guard let it through to Pathao, and the booking is stored (BUG-076)
+      expect(res.status).toBe(201);
       expect(pathao.isDone()).toBe(true);
+      const stored = await inT(() => Order.findById(order._id).lean());
+      expect(stored.courier).toMatchObject({ name: "pathao", trackingId: "PT-1" });
+      expect(stored.orderStatus).toBe("Courier");
       nock.cleanAll();
     }
   });
@@ -136,5 +139,106 @@ describe("Pathao booking never double-books a Steadfast v2 order (final review I
     const res = await as().post("/courier/pathao-create-order").send({ orderId: "not-an-id" });
     expect(res.status).not.toBe(409);
     expect(await inT(() => Shipment.countDocuments({ order: new mongoose.Types.ObjectId() }))).toBe(0);
+  });
+
+  describe("[BUG-076] a Pathao booking is stored once Pathao accepts it", () => {
+    const TOKEN_CANARY = "pathao-access-CANARY-7f3a";
+    const BODY_CANARY = "PATHAO-BODY-CANARY-91c2";
+    const logs = () => [console.log, console.error, console.warn]
+      .flatMap((m) => m.mock?.calls || [])
+      .map((call) => JSON.stringify(call, (k, v) => (v instanceof Error ? `${v.name}:${v.message}:${JSON.stringify(v.response?.data ?? null)}` : v)))
+      .join("\n");
+    const token = () => nock(PATHAO).post(/issue-token/).optionally().reply(200, { access_token: TOKEN_CANARY, refresh_token: "r", expires_in: 3600 });
+    const book = (order) => as().post("/courier/pathao-create-order").send({ orderId: order._id.toString() });
+
+    beforeEach(() => {
+      jest.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    it("a successful booking answers 201 and stores the tracking id and orderStatus Courier, with no raw Pathao body", async () => {
+      const order = await newOrder("INV-P-OK");
+      token();
+      const pathao = nock(PATHAO).post("/aladdin/api/v1/orders").reply(200, { code: 200, data: { consignment_id: "PT-OK", order_status: "Pending" } });
+      const res = await book(order).expect(201);
+      expect(pathao.isDone()).toBe(true);
+      expect(res.body.data.courier).toMatchObject({ name: "pathao", trackingId: "PT-OK" });
+      const stored = await inT(() => Order.findById(order._id).lean());
+      expect(stored.orderStatus).toBe("Courier");
+      expect(stored.courier).toMatchObject({ name: "pathao", trackingId: "PT-OK", status: "Pending" });
+      expect(stored.courier.rawResponse ?? null).toBeNull();
+      expect(JSON.stringify(stored)).not.toContain(TOKEN_CANARY);
+      expect(logs()).not.toContain(TOKEN_CANARY);
+    });
+
+    it("an order already past Courier keeps its status", async () => {
+      const order = await newOrder("INV-P-SHIPPED");
+      await inT(() => Order.updateOne({ _id: order._id }, { $set: { orderStatus: "Shipped" } }));
+      token();
+      nock(PATHAO).post("/aladdin/api/v1/orders").reply(200, { code: 200, data: { consignment_id: "PT-SH", order_status: "Pending" } });
+      await book(order).expect(201);
+      const stored = await inT(() => Order.findById(order._id).lean());
+      expect(stored.orderStatus).toBe("Shipped");
+      expect(stored.courier.trackingId).toBe("PT-SH");
+    });
+
+    it("a second booking of the same order answers 409 and Pathao is not called again", async () => {
+      const order = await newOrder("INV-P-TWICE");
+      token();
+      nock(PATHAO).post("/aladdin/api/v1/orders").reply(200, { code: 200, data: { consignment_id: "PT-1ST", order_status: "Pending" } });
+      await book(order).expect(201);
+      const again = nock(PATHAO).post("/aladdin/api/v1/orders").reply(200, { code: 200, data: { consignment_id: "PT-2ND", order_status: "Pending" } });
+      const res = await book(order).expect(409);
+      expect(res.body).toMatchObject({ code: "SHIPMENT_EXISTS", message: "This order already has a shipment." });
+      expect(again.isDone()).toBe(false);
+      const stored = await inT(() => Order.findById(order._id).lean());
+      expect(stored.courier.trackingId).toBe("PT-1ST");
+    });
+
+    it("if the status step fails after Pathao accepted, the tracking id is still stored and a retry is 409", async () => {
+      const order = await newOrder("INV-P-HALF");
+      token();
+      nock(PATHAO).post("/aladdin/api/v1/orders").reply(200, { code: 200, data: { consignment_id: "PT-HALF", order_status: "Pending" } });
+      const real = Order.updateOne.bind(Order);
+      jest.spyOn(Order, "updateOne").mockImplementation((filter, update, ...rest) => {
+        if (update?.$set?.orderStatus) return Promise.reject(new Error(`db down ${BODY_CANARY}`));
+        return real(filter, update, ...rest);
+      });
+      const res = await book(order);
+      expect(res.status).toBeLessThan(500);
+      Order.updateOne.mockRestore();
+      const stored = await inT(() => Order.findById(order._id).lean());
+      expect(stored.courier).toMatchObject({ name: "pathao", trackingId: "PT-HALF" });
+      const again = nock(PATHAO).post("/aladdin/api/v1/orders").reply(200, { code: 200, data: { consignment_id: "PT-X", order_status: "Pending" } });
+      await book(order).expect(409);
+      expect(again.isDone()).toBe(false);
+      expect(logs()).not.toContain(BODY_CANARY);
+    });
+
+    it("a Pathao error answers a fixed message; no token and no Pathao body text in the response or the logs", async () => {
+      const order = await newOrder("INV-P-ERR");
+      token();
+      nock(PATHAO).post("/aladdin/api/v1/orders").reply(422, { message: BODY_CANARY, errors: { recipient_phone: [BODY_CANARY] } });
+      const res = await book(order);
+      expect(res.status).toBeGreaterThanOrEqual(500);
+      expect(res.body.message).toBe("Failed to create Pathao order");
+      const text = JSON.stringify(res.body);
+      expect(text).not.toContain(BODY_CANARY);
+      expect(text).not.toContain(TOKEN_CANARY);
+      expect(logs()).not.toContain(BODY_CANARY);
+      expect(logs()).not.toContain(TOKEN_CANARY);
+      const stored = await inT(() => Order.findById(order._id).lean());
+      expect(stored.orderStatus).toBe("CourierPending");
+      expect(stored.courier?.trackingId ?? null).toBeNull();
+    });
+
+    it("a 200 answer without code 200 is a fixed-message failure too", async () => {
+      const order = await newOrder("INV-P-CODE");
+      token();
+      nock(PATHAO).post("/aladdin/api/v1/orders").reply(200, { code: 400, message: BODY_CANARY });
+      const res = await book(order);
+      expect(res.body.message).toBe("Failed to create Pathao order");
+      expect(JSON.stringify(res.body)).not.toContain(BODY_CANARY);
+      expect(logs()).not.toContain(BODY_CANARY);
+    });
   });
 });

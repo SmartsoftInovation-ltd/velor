@@ -60,11 +60,9 @@ class PathaoAuth {
       });
       return await this.saveTokens(response.data);
     } catch (err) {
-      console.error("❌ Issue token error:", err.response?.data || err.message);
-      throw new customError(
-        "Failed to issue Pathao token: " + (err.response?.data?.message || err.message),
-        500,
-      );
+      // Fixed text only: Pathao's answer and the error object can carry credentials (BUG-076)
+      console.error("[Courier:pathao] token issue failed");
+      throw new customError("Failed to issue Pathao token", 500);
     }
   }
 
@@ -87,11 +85,8 @@ class PathaoAuth {
       console.log("✅ Pathao token refreshed");
       return await this.saveTokens(response.data);
     } catch (err) {
-      console.error("❌ Refresh token error:", err.response?.data || err.message);
-      throw new customError(
-        "Failed to refresh Pathao token: " + (err.response?.data?.message || err.message),
-        500,
-      );
+      console.error("[Courier:pathao] token refresh failed");
+      throw new customError("Failed to refresh Pathao token", 500);
     }
   }
 

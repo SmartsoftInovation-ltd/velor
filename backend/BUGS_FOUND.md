@@ -45,6 +45,7 @@ error code on an edge case).
 | High     | BUG-071 | ~~A signed-in shopper sees cost prices on the catalogue~~ **Fixed**                              | `integration/salesIntegrity.test.js`     |
 | High     | BUG-072 | ~~Supplier payments: not transactional, and delete keeps the due cut~~ **Fixed**                 | `integration/salesIntegrity.test.js`     |
 | High     | BUG-073 | Every Steadfast booking fails after Steadfast accepts it — **fixed for courierV2 stores (Sprint 3 proxy)** (POST /shipments and the proxied legacy /courier/steadfast-* routes); other stores keep the bug until legacy removal in Sprint 6 | `integration/courier.test.js`            |
+| High     | BUG-076 | ~~Every Pathao booking fails after Pathao accepts it~~ **Fixed**                                 | `integration/pathaoBooking.test.js`      |
 | Medium   | BUG-001 | ~~Joi validation errors answer 500 instead of 400~~ **Fixed**                                    | `contract/routeMatrix.test.js`           |
 | Medium   | BUG-002 | ~~Department/section create: `customError` arguments swapped~~ **Fixed**                         | `contract/routeMatrix.test.js`           |
 | Medium   | BUG-004 | ~~Pathao city/zone/area lookups use hard-coded sandbox credentials~~ **Fixed**                   | `integration/courier.test.js`            |
@@ -993,6 +994,27 @@ error code on an edge case).
 - **Fixed:** a non-operational error answers `{ statusCode, message }`, the
   same envelope as every other error. `ENVELOPE_DEVIATIONS` now lists only the
   two employee routes, whose empty body comes from BUG-002.
+
+### ~~BUG-076 — Every Pathao booking fails after Pathao accepts it (High)~~
+
+- **Where:** `src/service/couriers/PathaoCourier.js` `createOrder` set
+  `order.orderStatus = "COURIER_" + order_status`, a value outside the order
+  schema's enum, so `order.save()` failed after Pathao had created the parcel.
+  The catch then ran `console.log(err.response.data)`, which throws a TypeError
+  for a ValidationError (no `response`), and wrapped any other error with its
+  text (which can hold Pathao's answer).
+- **Effect:** the API answered 500, the consignment id was never stored, and a
+  retry booked a second Pathao parcel for the same order. The Steadfast twin is
+  BUG-073.
+- **Tests:** `tests/integration/pathaoBooking.test.js` "[BUG-076]" (Pathao mocked with nock).
+- **Fixed:** once Pathao accepts, `order.courier` (name, trackingId, status; no
+  raw Pathao answer) is stored with `updateOne`, which does not depend on order
+  validation; then `orderStatus` moves to "Courier" only from a status ranked
+  below it (`ORDER_RANK`), with a conditional write, and a failure of that step
+  no longer fails the booking. An order with a stored Pathao tracking id answers
+  409 `SHIPMENT_EXISTS` without calling Pathao. Errors are fixed-message
+  `customError`s and logs are fixed strings (also in `PathaoAuth` token issue
+  and refresh, `getOrderInfo` and the bulk path).
 
 <!-- PHASE2:START -->
 
