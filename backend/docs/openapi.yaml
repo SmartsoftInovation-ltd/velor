@@ -3072,7 +3072,7 @@ paths:
     post:
       operationId: "post__hooks_steadfast_webhookKey_"
       tags: ["hooks"]
-      summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; others keep the Bearer-only handler). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key"
+      summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; a store without courierV2 answers 404). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key"
       security: []
       x-rate-limit: ["steadfastHookLimiter"]
       parameters:
@@ -3087,7 +3087,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
-        "429": { description: "Over the per-key ceiling, unauthenticated requests over the failure budget, or (a key that matches no live store) the caller IP over the unknown-key budget", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "429": { description: "Over the per-key ceiling, unauthenticated requests (or a courierV2-off store's 404s) over the store's failure budget, or (a key that matches no live store) the caller IP over the unknown-key budget", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/invoice/buyreturn-invoice":
     post:
       operationId: "post__invoice_buyreturn_invoice"

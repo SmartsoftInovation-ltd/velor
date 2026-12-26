@@ -63,8 +63,15 @@ async function recordUnauthorized(req, raw, verdict) {
 const handleSteadfast = asynchandeler(async (req, res) => {
   const tenantId = getTenantId();
   const { steadfast } = await settings.getSettings(tenantId);
-  // A store without the rollout flag has no Steadfast shipping: the hook does not exist for it
-  if (!steadfast.courierV2) return res.status(404).json({ status: "error", message: "Not found" });
+  // A store without the rollout flag has no Steadfast shipping: the hook does not exist for it.
+  // The 404 is charged to the store's own failure budget (final re-review N1), never to the
+  // caller IP's: Steadfast sends every store's webhooks from a few shared IPs.
+  if (!steadfast.courierV2) {
+    if (!(await rateLimits.hookFailureBudget(req.params.webhookKey))) {
+      return res.status(429).json({ status: "error", message: "Too many requests" });
+    }
+    return res.status(404).json({ status: "error", message: "Not found" });
+  }
 
   // No raw bytes (an empty POST, or a body parsed upstream): verifyWebhook counts them as empty
   const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);

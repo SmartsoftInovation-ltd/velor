@@ -335,6 +335,26 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
       expect(add).toHaveBeenCalledTimes(2);
     });
 
+    it("N1d. (final re-review, removal branch) a flag-off store's 404s charge its own failure budget, not the IP's: 429 once spent, and a v2 store on the same IP still gets 200", async () => {
+      await awayFromMinuteEdge();
+      process.env.COURIER_WEBHOOK_RATE_PER_MIN = "5";
+      process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "5";
+      const rateLimits = require("../../src/middleware/rateLimit.middleware");
+      const perIp = jest.spyOn(rateLimits, "unknownKeyBudget");
+      const perStore = jest.spyOn(rateLimits, "hookFailureBudget");
+      await settings.updateSection(tenant._id, "steadfast", { courierV2: false });
+      const statuses = [];
+      for (let i = 0; i < 6; i += 1) statuses.push((await signed(delivery, { idempotencyKey: `off-${i}` })).status);
+      expect(statuses).toEqual([404, 404, 404, 404, 404, 429]);
+      const limited = await signed(delivery, { idempotencyKey: "off-x" }).expect(429);
+      expect(limited.body).toEqual({ status: "error", message: "Too many requests" });
+      expect(perIp).not.toHaveBeenCalled();
+      expect(perStore).toHaveBeenCalledWith(tenant.webhookKey);
+      // a courierV2 store on the same IP is not held back
+      await signedTo(other, "other-webhook-token", "v2-after-off").expect(200);
+      expect(add).toHaveBeenCalledTimes(1);
+    });
+
     it("N1b. a cancelled store's key counts as unknown (404, then 429); a live store's key never touches the counter", async () => {
       process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "2";
       const rateLimits = require("../../src/middleware/rateLimit.middleware");
