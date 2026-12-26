@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/store-api";
+import { apiFetchShared } from "@/lib/store-api";
 
 /** One branch, as the dashboard's Outlet Information saves it */
 export type Outlet = {
@@ -22,7 +22,7 @@ export type Outlet = {
 export async function getOutlets(tenantHost: string): Promise<Outlet[]> {
   if (!tenantHost) return [];
   try {
-    const data = await apiFetch<{ outlets: Outlet[] }>(tenantHost, "/shop/outlets");
+    const data = await apiFetchShared<{ outlets: Outlet[] }>(tenantHost, "/shop/outlets");
     return data.outlets;
   } catch {
     return [];

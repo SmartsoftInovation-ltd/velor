@@ -1,5 +1,5 @@
 import { cleanRichText, isBlankRichText } from "@/lib/rich-text";
-import { apiFetch, ApiError } from "@/lib/store-api";
+import { apiFetch, ApiError, apiFetchShared } from "@/lib/store-api";
 import { getStoreProducts, NO_IMAGE, toCatalogProduct, toVariant, type ApiProduct } from "./storefront";
 import { variantLabel } from "./item-snapshot";
 import type { CatalogProduct, ProductDetail, Review } from "./types";
@@ -52,7 +52,7 @@ function buildDetail(p: ApiProduct): ProductDetail {
 export async function getProduct(tenantHost: string, slug: string): Promise<ProductDetail | undefined> {
   if (!tenantHost) return undefined;
   try {
-    const data = await apiFetch<{ product: ApiProduct }>(tenantHost, `/shop/products/${encodeURIComponent(slug)}`);
+    const data = await apiFetchShared<{ product: ApiProduct }>(tenantHost, `/shop/products/${encodeURIComponent(slug)}`);
     return buildDetail(data.product);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return undefined;

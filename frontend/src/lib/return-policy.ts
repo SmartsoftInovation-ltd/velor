@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/store-api";
+import { apiFetchShared } from "@/lib/store-api";
 
 /**
  * The return policy the store wrote in the dashboard (Website Settings →
@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/store-api";
 export async function getReturnPolicy(tenantHost: string): Promise<string> {
   if (!tenantHost) return "";
   try {
-    const { content } = await apiFetch<{ content: string }>(tenantHost, "/shop/return-policy");
+    const { content } = await apiFetchShared<{ content: string }>(tenantHost, "/shop/return-policy");
     return typeof content === "string" ? content.trim() : "";
   } catch {
     return "";
