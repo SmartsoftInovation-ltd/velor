@@ -192,10 +192,16 @@ class PathaoProvider extends CourierProvider {
   shared(name) {
     if (this.injected[name]) return this.injected[name];
     if (!this.cached[name]) {
+      const provider = this;
       const lazyRedis = {
         get: (...a) => this.redis().get(...a),
         set: (...a) => this.redis().set(...a),
         del: (...a) => this.redis().del(...a),
+        // Only when the real client has eval (ioredis does); a fake without it keeps get-then-del.
+        get eval() {
+          const client = provider.redis();
+          return typeof client.eval === "function" ? (...a) => client.eval(...a) : undefined;
+        },
       };
       if (name === "pauseStore") this.cached[name] = createPauseStore({ redis: this.redisClient || undefined, now: this.now });
       if (name === "tokenManager") {

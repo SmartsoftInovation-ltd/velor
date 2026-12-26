@@ -765,4 +765,124 @@ describe("pathaoTokenManager", () => {
       expect(issue).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe("lock release and wait checks (sprint 02)", () => {
+    const RELEASE_LOCK = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end";
+
+    // Adds a Lua-free eval that does what RELEASE_LOCK does, and records every call.
+    const withEval = () => {
+      redis.evalCalls = [];
+      redis.eval = async (script, numKeys, key, owner) => {
+        redis.evalCalls.push([script, numKeys, key, owner]);
+        if (redis.failing) throw new Error("ECONNREFUSED");
+        const e = redis.store.get(key);
+        if (e && e.value === owner) return redis.store.delete(key) ? 1 : 0;
+        return 0;
+      };
+    };
+
+    it("releases the lock with one atomic eval when Redis has eval, never get-then-del", async () => {
+      withEval();
+      issue.mockResolvedValue(okToken(1));
+      await make().getAccessToken(ctx());
+      expect(redis.evalCalls).toHaveLength(1);
+      const [script, numKeys, key, owner] = redis.evalCalls[0];
+      expect(script).toBe(RELEASE_LOCK);
+      expect(numKeys).toBe(1);
+      expect(key).toBe(lockKey());
+      expect(owner).toMatch(/^[0-9a-f]{16}$/);
+      expect(redis.calls.some(([op, k]) => op === "del" && k === lockKey())).toBe(false);
+      expect(redis.store.has(lockKey())).toBe(false);
+    });
+
+    it("eval leaves another worker's lock in place", async () => {
+      withEval();
+      issue.mockImplementation(async () => {
+        redis.store.set(lockKey(), { value: "someone-else", expiresAt: null });
+        return okToken(1);
+      });
+      await make().getAccessToken(ctx());
+      expect(redis.store.get(lockKey()).value).toBe("someone-else");
+    });
+
+    it("an eval that throws warns and never throws", async () => {
+      withEval();
+      redis.eval = async () => { throw new Error("NOSCRIPT"); };
+      issue.mockResolvedValue(okToken(1));
+      await expect(make().getAccessToken(ctx())).resolves.toBe("ACCESS-TOKEN-1");
+      expect(logged.some((args) => String(args[0]).includes("token-cache unavailable"))).toBe(true);
+    });
+
+    const pausedDuringWait = (reason, until) => {
+      redis.store.set(lockKey(), { value: "other-worker", expiresAt: null });
+      let paused = false;
+      return make({
+        sleep: async (ms) => {
+          sleeps.push(ms);
+          if (!paused) {
+            paused = true;
+            await pauseStore.setKeyPause("pathao", pauseScope(ctx()), { reason, until });
+          }
+        },
+      });
+    };
+
+    it("another process's lockout pause during the wait → COURIER_RATE_LIMITED before 5 s", async () => {
+      const until = clock.t + 90000;
+      const err = await pausedDuringWait("lockout", until).getAccessToken(ctx()).catch((e) => e);
+      expect(err).toMatchObject({ code: "COURIER_RATE_LIMITED", statusCode: 503 });
+      expect(err.data).toEqual({ retryAt: new Date(until).toISOString() });
+      expect(sleeps.length).toBeLessThan(50);
+      expect(issue).not.toHaveBeenCalled();
+    });
+
+    it("another process's restricted pause during the wait → COURIER_ACCOUNT_RESTRICTED before 5 s", async () => {
+      const err = await pausedDuringWait("restricted", clock.t + 600000).getAccessToken(ctx()).catch((e) => e);
+      expect(err).toMatchObject({ code: "COURIER_ACCOUNT_RESTRICTED", statusCode: 403 });
+      expect(sleeps.length).toBeLessThan(50);
+      expect(issue).not.toHaveBeenCalled();
+    });
+
+    it("another process's auth pause during the wait → COURIER_AUTH_FAILED before 5 s", async () => {
+      const err = await pausedDuringWait("auth", clock.t + DAY).getAccessToken(ctx()).catch((e) => e);
+      expect(err).toMatchObject({ code: "COURIER_AUTH_FAILED" });
+      expect(sleeps.length).toBeLessThan(50);
+    });
+  });
+
+  describe("peek (sprint 02)", () => {
+    it("returns only expiresAt from the cached entry, never a token", async () => {
+      issue.mockResolvedValue(okToken(1));
+      const tm = make();
+      await tm.getAccessToken(ctx());
+      const result = await tm.peek(ctx());
+      expect(result).toEqual({ expiresAt: clock.t + EXPIRES_IN * 1000 });
+      expect(result).not.toHaveProperty("accessToken");
+      expect(result).not.toHaveProperty("refreshToken");
+      expect(JSON.stringify(result)).not.toMatch(/TOKEN/);
+    });
+
+    it("is null on a cache miss", async () => {
+      await expect(make().peek(ctx())).resolves.toBeNull();
+    });
+
+    it("is null when Redis throws, and does not throw", async () => {
+      issue.mockResolvedValue(okToken(1));
+      const tm = make();
+      await tm.getAccessToken(ctx());
+      redis.failing = true;
+      await expect(tm.peek(ctx())).resolves.toBeNull();
+    });
+
+    it("is null on incomplete credentials or a corrupt entry", async () => {
+      const tm = make();
+      await expect(tm.peek(ctx({ credentials: { clientId: "c" } }))).resolves.toBeNull();
+      await expect(tm.peek({})).resolves.toBeNull();
+      await expect(tm.peek(undefined)).resolves.toBeNull();
+      redis.store.set(tokenKey(), { value: "{not json", expiresAt: null });
+      await expect(tm.peek(ctx())).resolves.toBeNull();
+      redis.store.set(tokenKey(), { value: JSON.stringify({ accessToken: "ACCESS-TOKEN-1" }), expiresAt: null });
+      await expect(tm.peek(ctx())).resolves.toBeNull();
+    });
+  });
 });

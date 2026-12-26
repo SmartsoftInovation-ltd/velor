@@ -23,6 +23,8 @@ const RESTRICTED_PAUSE_MS = 10 * 60 * 1000;
 const DEFAULT_LOCKOUT_SEC = 60;
 const AUTH_FAILURE_STATUSES = new Set([400, 401, 422]);
 const CACHE_WARNING = "[Courier:pathao] token-cache unavailable";
+// Deletes the lock only while it still holds our owner id, in one atomic step.
+const RELEASE_LOCK = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end";
 
 const AUTH_FAILED_MESSAGE =
   "Pathao refused the login. Check the client ID, client secret, login email and password in Courier Settings. " +
@@ -132,7 +134,9 @@ function createTokenManager({
   async function releaseLock(key, owner) {
     try {
       // Only our own lock: if it expired and another worker took it, leave theirs alone.
-      if ((await redis.get(key)) === owner) await redis.del(key);
+      // Real Redis does the check and the delete atomically; get-then-del is for clients without eval.
+      if (typeof redis.eval === "function") await redis.eval(RELEASE_LOCK, 1, key, owner);
+      else if ((await redis.get(key)) === owner) await redis.del(key);
     } catch {
       warnCache();
     }
@@ -142,6 +146,16 @@ function createTokenManager({
     if (!pauseStore) return false;
     const pause = await pauseStore.getKeyPause(PROVIDER, scope);
     return Boolean(pause && pause.reason === "auth");
+  }
+
+  // While waiting on another worker: a pause it set ends the wait with the matching error.
+  async function throwIfPaused(scope) {
+    if (!pauseStore) return;
+    const pause = await pauseStore.getKeyPause(PROVIDER, scope);
+    if (!pause) return;
+    if (pause.reason === "auth") throw authFailed();
+    if (pause.reason === "lockout") throw rateLimited(pause.until);
+    if (pause.reason === "restricted") throw accountRestricted();
   }
 
   async function callIssue(args) {
@@ -229,14 +243,16 @@ function createTokenManager({
     return saved.accessToken;
   }
 
-  // Another worker holds the lock: poll the cache for up to 5 s for the token it saves.
+  // Another worker holds the lock: poll the cache for up to 5 s for the token it saves. A pause
+  // it sets (auth, 429 lockout, 403 restricted) ends the wait at once instead of after 5 s.
   async function waitForOther(scope, key, seen) {
     for (let waited = 0; waited < WAIT_TOTAL_MS; waited += WAIT_STEP_MS) {
       await sleep(WAIT_STEP_MS);
       const { entry } = await readEntry(key);
       if (fresh(entry) || (usable(entry) && entry.accessToken !== (seen && seen.accessToken))) return entry.accessToken;
+      await throwIfPaused(scope);
     }
-    if (await authPaused(scope)) throw authFailed();
+    await throwIfPaused(scope);
     const { entry } = await readEntry(key);
     if (usable(entry)) return entry.accessToken;
     throw unavailable();
@@ -312,7 +328,16 @@ function createTokenManager({
     }
   }
 
-  return { getAccessToken, invalidate, forget };
+  // Token status for the settings screen: only the expiry, never a token. null on incomplete
+  // credentials, a miss, a corrupt entry or a Redis error.
+  async function peek(ctx) {
+    if (!isConfigured(ctx)) return null;
+    const { entry } = await readEntry(tokenKey(ctx.tenantId, credHash(ctx)));
+    if (!entry || !Number.isFinite(entry.expiresAt)) return null;
+    return { expiresAt: entry.expiresAt };
+  }
+
+  return { getAccessToken, invalidate, forget, peek };
 }
 
 module.exports = { credHash, pauseScope, createTokenManager };
