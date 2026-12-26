@@ -334,6 +334,37 @@ describe("pathaoTokenManager", () => {
       expect(issue).toHaveBeenCalledTimes(2);
     });
 
+    it("early refresh 401 then password grant 503 → returns the old token, no pause", async () => {
+      issue.mockResolvedValueOnce(okToken(1)).mockResolvedValueOnce(tokenFailed(401)).mockResolvedValueOnce(unavailable(503));
+      const tm = make();
+      await tm.getAccessToken(ctx());
+      clock.t += 4 * DAY + 1; // < 24 h but > 0 left
+
+      await expect(tm.getAccessToken(ctx())).resolves.toBe("ACCESS-TOKEN-1");
+      expect(issue).toHaveBeenCalledTimes(3);
+      expect(issue.mock.calls[2][0].grant).toBe("password");
+      expect(await pauseStore.getKeyPause("pathao", credHash(ctx()))).toBeNull();
+      expect(cached()).toMatchObject({ accessToken: "ACCESS-TOKEN-1", refreshToken: "REFRESH-TOKEN-1" });
+      expect(redis.store.has(lockKey())).toBe(false);
+    });
+
+    it("early refresh 401 then password grant throws (network) → returns the old token", async () => {
+      issue.mockResolvedValueOnce(okToken(1)).mockResolvedValueOnce(tokenFailed(401)).mockRejectedValueOnce(new Error("ETIMEDOUT"));
+      const tm = make();
+      await tm.getAccessToken(ctx());
+      clock.t += 4 * DAY + 1;
+      await expect(tm.getAccessToken(ctx())).resolves.toBe("ACCESS-TOKEN-1");
+    });
+
+    it("refresh 401 then password grant 503 with an expired token → COURIER_UNAVAILABLE, no pause", async () => {
+      issue.mockResolvedValueOnce(okToken(1)).mockResolvedValueOnce(tokenFailed(401)).mockResolvedValueOnce(unavailable(503));
+      const tm = make();
+      await tm.getAccessToken(ctx());
+      clock.t += 5 * DAY;
+      await expect(tm.getAccessToken(ctx())).rejects.toMatchObject({ code: "COURIER_UNAVAILABLE" });
+      expect(await pauseStore.getKeyPause("pathao", credHash(ctx()))).toBeNull();
+    });
+
     it("refresh 5xx with an expired token → COURIER_UNAVAILABLE, no password grant, no pause", async () => {
       issue.mockResolvedValueOnce(okToken(1)).mockResolvedValueOnce(unavailable(503));
       const tm = make();

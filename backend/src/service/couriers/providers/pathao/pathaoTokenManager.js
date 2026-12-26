@@ -154,20 +154,28 @@ function createTokenManager({
     const passwordGrant = () => callIssue({ grant: "password", ...base });
 
     let r;
-    if (entry && filled(entry.refreshToken)) {
-      r = await callIssue({ grant: "refresh_token", ...base, refreshToken: entry.refreshToken });
-      if (refused(r)) r = await passwordGrant();
-      // Pathao is down during an early refresh: the current token still works.
-      else if (!succeeded(r) && usable(entry)) return entry.accessToken;
-    } else {
-      r = await passwordGrant();
+    try {
+      if (entry && filled(entry.refreshToken)) {
+        r = await callIssue({ grant: "refresh_token", ...base, refreshToken: entry.refreshToken });
+        if (refused(r)) r = await passwordGrant();
+      } else {
+        r = await passwordGrant();
+      }
+    } catch (err) {
+      // Pathao unreachable during an early refresh or re-login: the current token still works.
+      if (usable(entry)) return entry.accessToken;
+      throw err;
     }
 
     if (refused(r)) {
       await pauseCredentials(ctx, hash);
       throw authFailed();
     }
-    if (!succeeded(r)) throw unavailable();
+    // Transient failure (5xx, 200 without a token) on either grant: keep a token that still works.
+    if (!succeeded(r)) {
+      if (usable(entry)) return entry.accessToken;
+      throw unavailable();
+    }
 
     const expiresIn = Number(r.data.expires_in);
     const at = now();
