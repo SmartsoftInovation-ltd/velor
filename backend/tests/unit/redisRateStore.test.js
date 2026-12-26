@@ -183,3 +183,60 @@ describe("hookFailureBudget", () => {
     expect(s.now).toBe(Date.now);
   });
 });
+
+// Final re-review N1: the per-IP budget for Steadfast webhook keys that match no live store
+describe("unknownKeyBudget", () => {
+  const { unknownKeyBudget } = require("../../src/middleware/rateLimit.middleware");
+  const WINDOW = 15 * 60 * 1000;
+  let client;
+
+  beforeAll(async () => {
+    client = testRedis();
+    if (client.status !== "ready") await new Promise((resolve) => client.once("ready", resolve));
+  });
+  beforeEach(() => flushRedis());
+  afterEach(() => {
+    delete process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP;
+    jest.restoreAllMocks();
+  });
+  afterAll(() => closeRedis());
+
+  it("counts per IP and 15-minute window up to the limit (env read per call), with a 15-minute expiry", async () => {
+    process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "3";
+    const now = WINDOW * 1000 + 5;
+    const results = [];
+    for (let i = 0; i < 4; i += 1) results.push(await unknownKeyBudget("10.0.0.1", { now, client }));
+    expect(results).toEqual([true, true, true, false]);
+    const ttl = await client.ttl(`p:courier:hook-unknown:10.0.0.1:${Math.floor(now / WINDOW)}`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(900);
+    // another IP and the next window are separate
+    expect(await unknownKeyBudget("10.0.0.2", { now, client })).toBe(true);
+    expect(await unknownKeyBudget("10.0.0.1", { now: now + WINDOW, client })).toBe(true);
+    delete process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP;
+    expect(await unknownKeyBudget("10.0.0.1", { now, client })).toBe(true); // default 300
+  });
+
+  it("counts and expires in one step: a budget key that lost its TTL gets one back", async () => {
+    const now = WINDOW * 2000;
+    const key = `p:courier:hook-unknown:10.0.0.3:${Math.floor(now / WINDOW)}`;
+    await client.set(key, "4");
+    expect(await unknownKeyBudget("10.0.0.3", { now, client })).toBe(true);
+    expect(await client.get(key)).toBe("5");
+    const ttl = await client.ttl(key);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(900);
+  });
+
+  it("fails open on a Redis error, a Redis that is not ready, or one that never answers, with a fixed warning", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(unknownKeyBudget("ip", { client: { status: "ready", eval: jest.fn().mockRejectedValue(new Error("redis://secret@host")) } })).resolves.toBe(true);
+    const offline = { status: "reconnecting", eval: jest.fn() };
+    await expect(unknownKeyBudget("ip", { client: offline })).resolves.toBe(true);
+    expect(offline.eval).not.toHaveBeenCalled();
+    const t0 = Date.now();
+    await expect(unknownKeyBudget("ip", { client: { status: "ready", eval: jest.fn(() => new Promise(() => {})) } })).resolves.toBe(true);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    for (const call of warn.mock.calls) expect(call).toEqual(["[Courier:webhook] unknown-key budget unavailable"]);
+  });
+});

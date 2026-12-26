@@ -5,6 +5,16 @@ const { customError } = require("../../lib/CustomError");
 const PathaoAuth = require("./PathaoAuth");
 const { apiResponse } = require("../../utils/apiResponse");
 const { secretEquals } = require("../../utils/secretCompare");
+const mongoose = require("mongoose");
+const { ORDER_RANK } = require("./courierOrderStatus");
+
+const CREATE_FAILED = "Failed to create Pathao order";
+// Same answer as a live Steadfast shipment (final review I4): the order is not booked again
+const pathaoBooked = () => {
+  const err = new customError("This order already has a shipment.", 409, "SHIPMENT_EXISTS");
+  err.data = { provider: "pathao" };
+  return err;
+};
 
 class PathaoCourier extends BaseCourier {
   constructor(merchant) {
@@ -14,11 +24,15 @@ class PathaoCourier extends BaseCourier {
     this.authService = new PathaoAuth(merchant);
   }
 
-  // single order creation
+  // single order creation (BUG-076). Once Pathao accepts the parcel the booking is stored before
+  // anything that can fail on order validation, the order status only ever moves forward to
+  // "Courier", and an order Pathao already has is refused (409) instead of booked again.
+  // Nothing from Pathao's answer, the token or an error object is logged or sent back.
   async createOrder(orderId) {
     try {
-      const order = await Order.findById(orderId);
+      const order = mongoose.isValidObjectId(orderId) ? await Order.findById(orderId) : null;
       if (!order) throw new customError("Order not found", 404);
+      if (order.courier?.name === "pathao" && order.courier?.trackingId) throw pathaoBooked();
       const accessToken = await this.authService.getValidToken();
       if (!accessToken) throw new customError("Pathao token not found", 404);
       if (!this.merchant.store_id)
@@ -46,26 +60,38 @@ class PathaoCourier extends BaseCourier {
         }
       );
 
-      if (response.data.code !== 200)
-        throw new customError(
-          "Failed to create Pathao order: " + response.statusText,
-          500
-        );
+      const parcel = response.data?.code === 200 ? response.data.data : null;
+      if (!parcel?.consignment_id) throw new customError(CREATE_FAILED, 502);
 
-      const trackingId = response.data.data.consignment_id;
-      order.courier = {
+      // Pathao has the parcel now: keep its consignment id whatever happens next. updateOne
+      // does not run the order's validators, so nothing else on the order can block it.
+      const courier = {
         name: "pathao",
-        trackingId,
-        status: response.data.data.order_status,
-        rawResponse: response.data,
+        trackingId: String(parcel.consignment_id),
+        status: typeof parcel.order_status === "string" ? parcel.order_status.slice(0, 50) : "pending",
+        updatedAt: new Date(),
       };
-      //  orderStatus: "CourierPending"
-      order.orderStatus = `COURIER_${response.data.data.order_status}`;
-      await order.save();
-      return order;
+      await Order.updateOne({ _id: order._id }, { $set: { courier } });
+
+      // Forward only, and only from a status before "Courier". orderStatus.service has side
+      // effects only on moves into or out of "Cancelled" (stock), so a conditional write is the
+      // whole change here; a Cancelled order (not ranked) is left as it is.
+      const rank = ORDER_RANK.indexOf(order.orderStatus);
+      if (rank !== -1 && rank < ORDER_RANK.indexOf("Courier")) {
+        try {
+          await Order.updateOne({ _id: order._id, orderStatus: order.orderStatus }, { $set: { orderStatus: "Courier" } });
+        } catch {
+          console.error("[Courier:pathao] order status update failed after booking");
+        }
+      }
+      return (await Order.findById(order._id)) || order;
     } catch (err) {
-      console.log(err.response.data);
-      throw new customError("Failed to create Pathao order: " + err, 500);
+      if (err instanceof customError) {
+        if (err.statusCode >= 500) console.error("[Courier:pathao] create failed");
+        throw err;
+      }
+      console.error("[Courier:pathao] create failed");
+      throw new customError(CREATE_FAILED, 500);
     }
   }
 
@@ -145,25 +171,21 @@ class PathaoCourier extends BaseCourier {
             courier: createdOrder.courier,
           });
         } catch (err) {
-          console.error(
-            `❌ Failed to create Pathao order for ${order._id}:`,
-            err.response?.data || err.message
-          );
+          // createOrder only throws fixed-message customErrors: nothing from Pathao is in them
           results.push({
             orderId: order._id,
             success: false,
-            error: err.response?.data || err.message,
+            ...(err.code ? { code: err.code } : {}),
+            error: err instanceof customError ? err.message : CREATE_FAILED,
           });
         }
       }
 
       return results;
     } catch (err) {
-      console.error("Bulk order error:", err.response?.data || err.message);
-      throw new customError(
-        "Failed to process bulk orders: " + err.message,
-        500
-      );
+      if (err instanceof customError) throw err;
+      console.error("[Courier:pathao] bulk create failed");
+      throw new customError("Failed to process bulk orders", 500);
     }
   }
 
@@ -174,7 +196,6 @@ class PathaoCourier extends BaseCourier {
         throw new customError("Consignment ID is required", 400);
 
       const accessToken = await this.authService.getValidToken();
-      console.log("Access Token:", accessToken); // Debug
       if (!accessToken) throw new customError("Pathao token not found", 404);
 
       const response = await axios.get(
@@ -188,14 +209,9 @@ class PathaoCourier extends BaseCourier {
 
       return response.data;
     } catch (err) {
-      console.error(
-        "Pathao getOrderInfo error:",
-        err.response.data || err.message
-      );
-      throw new customError(
-        "Failed to get Pathao order info: " + err.message,
-        500
-      );
+      if (err instanceof customError) throw err;
+      console.error("[Courier:pathao] order info failed");
+      throw new customError("Failed to get Pathao order info", 500);
     }
   }
 

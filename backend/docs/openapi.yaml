@@ -1413,7 +1413,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "409": { description: "SHIPMENT_EXISTS: the order already has a live courier shipment; it is not booked again with Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "409": { description: "SHIPMENT_EXISTS: the order already has a live courier shipment, or Pathao already has it (a stored Pathao tracking id); it is not booked again with Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "422": { description: "COURIER_NOT_CONFIGURED: the store has not set up Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/courier/settings/{courier}":
     patch:
@@ -3074,7 +3074,7 @@ paths:
       tags: ["hooks"]
       summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; others keep the Bearer-only handler). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key"
       security: []
-      x-rate-limit: ["steadfastHookUnknownKeyLimiter", "steadfastHookLimiter"]
+      x-rate-limit: ["steadfastHookLimiter"]
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "webhookKey", in: path, required: true, schema: { type: string } }
@@ -3087,7 +3087,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
-        "429": { description: "Over the per-key ceiling, or unauthenticated requests over the failure budget", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "429": { description: "Over the per-key ceiling, unauthenticated requests over the failure budget, or (a key that matches no live store) the caller IP over the unknown-key budget", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/invoice/buyreturn-invoice":
     post:
       operationId: "post__invoice_buyreturn_invoice"

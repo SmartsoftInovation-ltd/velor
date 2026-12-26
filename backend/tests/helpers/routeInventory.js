@@ -95,7 +95,7 @@ const classify = (route) => {
           ? "guestOrAuth"
           : has(/^optionalAuth$/)
             ? "optional"
-            : has(/^resolveWebhookTenant$/)
+            : has(/^resolve(Steadfast)?WebhookTenant$/)
               ? "webhook"
               : "public";
   const perm = all.find((m) => /^authorize\(/.test(m));

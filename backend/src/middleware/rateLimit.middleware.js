@@ -249,28 +249,6 @@ const steadfastHookLimiter = rateLimit({
   handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
 });
 
-// Unknown keys on the Steadfast hook, per IP (final review I3). The global per-IP limiter skips
-// /hooks/steadfast/ (F11) and the per-store limits need a known store, so without this a random
-// key got unlimited 404s, each one a Tenant lookup. Mounted before the lookup. Only 404s count
-// (an unknown key, or in the removal branch a store with courierV2 off): Steadfast delivers every
-// store's webhooks from a few shared IPs, so its signed deliveries, a known store's 401s (which
-// have that store's failure budget) and the per-store 429s must never use up this budget.
-const steadfastHookUnknownKeyLimiter = rateLimit({
-  store: new RedisRateStore({ prefix: "p:rl:steadfast-hook-ip:" }),
-  windowMs: 15 * 60 * 1000,
-  // Read per request, so an operator's change (and a test's override) applies without a reload
-  limit: () => Number(process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP) || 300,
-  standardHeaders: true,
-  legacyHeaders: false,
-  statusCode: statusCodes.TOO_MANY_REQUESTS,
-  keyGenerator: (req) => `steadfast-hook-ip:${clientIp(req)}`,
-  skipSuccessfulRequests: true,
-  requestWasSuccessful: (req, res) => res.statusCode !== statusCodes.NOT_FOUND,
-  // A Redis outage answers totalHits 0 (fail open), which this check would report as a bug
-  validate: { positiveHits: false },
-  handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
-});
-
 const HOOK_FAIL_TTL_SECONDS = 120;
 let hookBudgetWarnAt = -Infinity;
 // INCR and the expiry in one step (fix M1): a key never stays without a TTL
@@ -299,6 +277,34 @@ const hookFailureBudget = async (webhookKey, { now = Date.now(), client } = {}) 
     if (Date.now() - hookBudgetWarnAt >= 60000) {
       hookBudgetWarnAt = Date.now();
       console.warn("[Courier:webhook] failure budget unavailable");
+    }
+    return true;
+  }
+};
+
+const UNKNOWN_KEY_WINDOW_MS = 15 * 60 * 1000;
+let unknownBudgetWarnAt = -Infinity;
+
+/**
+ * The per-IP budget for Steadfast webhook keys that match no live store (final re-review N1).
+ * Called only after the store lookup found no tenant, or a cancelled one, so a key that resolves
+ * to a live store never touches this counter: Steadfast sends every store's webhooks from a few
+ * shared IPs, and a counter in front of the lookup let unknown keys block valid stores.
+ * Counts per client IP and 15-minute window; resolves true while the count is within
+ * COURIER_WEBHOOK_UNKNOWN_PER_IP (300). Never throws: Redis trouble answers true (fail open),
+ * without waiting on a Redis that is not ready.
+ */
+const unknownKeyBudget = async (ip, { now = Date.now(), client } = {}) => {
+  try {
+    const redis = client || require("../config/redis.config").cache;
+    if (!isReady(redis)) throw new Error("not ready");
+    const key = `p:courier:hook-unknown:${ip}:${Math.floor(now / UNKNOWN_KEY_WINDOW_MS)}`;
+    const count = Number(await withTimeout(redis.eval(HOOK_FAIL_INCREMENT, 1, key, UNKNOWN_KEY_WINDOW_MS / 1000)));
+    return count <= (Number(process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP) || 300);
+  } catch {
+    if (Date.now() - unknownBudgetWarnAt >= 60000) {
+      unknownBudgetWarnAt = Date.now();
+      console.warn("[Courier:webhook] unknown-key budget unavailable");
     }
     return true;
   }
@@ -439,8 +445,9 @@ module.exports = {
   dashboardLimiter,
   courierTestLimiter,
   steadfastHookLimiter,
-  steadfastHookUnknownKeyLimiter,
   hookFailureBudget,
+  unknownKeyBudget,
+  clientIp,
   domainVerifyLimiter,
   platformLoginLimiter,
   platformOtpLimiter,

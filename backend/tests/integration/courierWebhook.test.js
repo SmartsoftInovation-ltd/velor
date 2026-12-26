@@ -308,36 +308,67 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
       expect(add).toHaveBeenCalledTimes(5);
     }, 90000);
 
-    it("I3b. (final review, removal branch) a courierV2-off store's 404s count toward the same per-IP limit", async () => {
-      process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "5";
-      await settings.updateSection(tenant._id, "steadfast", { courierV2: false });
-      const statuses = [];
-      for (let i = 0; i < 8; i += 1) statuses.push((await signed(delivery, { idempotencyKey: `off-${i}` })).status);
-      expect(statuses.slice(0, 5).every((s) => s === 404)).toBe(true);
-      expect(statuses.slice(5).every((s) => s === 429)).toBe(true);
-      expect(add).not.toHaveBeenCalled();
-    });
+    const unknownKey = (key) => request(ctx.server).post(`/api/v1/hooks/steadfast/${key}`).set(webhookHeaders(delivery)).send(delivery);
 
-    it("I3. (final review) unknown keys from one IP hit a per-IP limit: 404s up to it, then 429 without a tenant lookup; signed deliveries are not counted", async () => {
+    it("I3. (final review) unknown keys from one IP hit a per-IP limit: 404s up to it, then 429; signed deliveries and a known store's 401s are not counted", async () => {
       process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "10";
       // Valid stores' deliveries do not use up the IP's budget
       for (let i = 0; i < 15; i += 1) await signedTo(tenant, DEFAULT_TOKEN, `ok-${i}`).expect(200);
       // Nor do a known store's failed checks (they have the per-store failure budget)
       await post(delivery, webhookHeaders(delivery, { token: "not-the-token" })).expect(401);
 
-      const Tenant = require("../../src/models/platform/tenant.model");
-      const lookups = jest.spyOn(Tenant, "findOne");
       const statuses = [];
-      for (let i = 0; i < 15; i += 1) {
-        statuses.push((await request(ctx.server).post(`/api/v1/hooks/steadfast/no-such-key-${i}`).set(webhookHeaders(delivery)).send(delivery)).status);
-      }
+      for (let i = 0; i < 15; i += 1) statuses.push((await unknownKey(`no-such-key-${i}`)).status);
       expect(statuses.slice(0, 10).every((s) => s === 404)).toBe(true);
       expect(statuses.slice(10).every((s) => s === 429)).toBe(true);
-      // The limited requests never reach the tenant lookup
-      expect(lookups).toHaveBeenCalledTimes(10);
-      const limited = await request(ctx.server).post("/api/v1/hooks/steadfast/no-such-key-x").set(webhookHeaders(delivery)).send(delivery).expect(429);
+      const limited = await unknownKey("no-such-key-x").expect(429);
       expect(limited.body).toEqual({ status: "error", message: "Too many requests" });
     }, 60000);
+
+    it("N1. (final re-review) an IP that used up the unknown-key budget still gets 200 for a valid store's signed delivery", async () => {
+      process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "5";
+      const statuses = [];
+      for (let i = 0; i < 6; i += 1) statuses.push((await unknownKey(`gone-${i}`)).status);
+      expect(statuses).toEqual([404, 404, 404, 404, 404, 429]);
+      await signedTo(tenant, DEFAULT_TOKEN, "after-unknown").expect(200);
+      await signedTo(other, "other-webhook-token", "after-unknown-2").expect(200);
+      expect(add).toHaveBeenCalledTimes(2);
+    });
+
+    it("N1b. a cancelled store's key counts as unknown (404, then 429); a live store's key never touches the counter", async () => {
+      process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "2";
+      const rateLimits = require("../../src/middleware/rateLimit.middleware");
+      const budget = jest.spyOn(rateLimits, "unknownKeyBudget");
+      // A known store's 200 and 401 do not call the budget at all
+      await signedTo(tenant, DEFAULT_TOKEN, "live-1").expect(200);
+      await post(delivery, webhookHeaders(delivery, { token: "not-the-token" })).expect(401);
+      expect(budget).not.toHaveBeenCalled();
+
+      const Tenant = require("../../src/models/platform/tenant.model");
+      await Tenant.updateOne({ _id: other._id }, { $set: { status: "cancelled" } });
+      const statuses = [];
+      for (let i = 0; i < 3; i += 1) statuses.push((await signedTo(other, "other-webhook-token", `c-${i}`)).status);
+      expect(statuses).toEqual([404, 404, 429]);
+      expect(budget).toHaveBeenCalledTimes(3);
+      // the live store still delivers from the same IP
+      await signedTo(tenant, DEFAULT_TOKEN, "live-2").expect(200);
+    });
+
+    it("N1c. with Redis not ready the unknown-key budget fails open: unknown keys keep answering 404", async () => {
+      process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "1";
+      const { cache } = require("../../src/config/redis.config");
+      const eval_ = jest.spyOn(cache, "eval");
+      const original = cache.status;
+      const statuses = [];
+      cache.status = "reconnecting";
+      try {
+        for (let i = 0; i < 4; i += 1) statuses.push((await unknownKey(`down-${i}`)).status);
+      } finally {
+        cache.status = original;
+      }
+      expect(statuses).toEqual([404, 404, 404, 404]);
+      expect(eval_).not.toHaveBeenCalled();
+    });
 
     it("T4-2b. (fix I1) 1,250 wrong-Bearer requests in a minute do not use up the ceiling: a signed delivery still gets 200", async () => {
       const bad = webhookHeaders(delivery, { token: "not-the-token" });
