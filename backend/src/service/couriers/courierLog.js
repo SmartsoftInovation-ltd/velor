@@ -1,8 +1,9 @@
 // One place that formats courier log lines and redacts objects, so no courier
 // code ever prints a header or key. Only the formatted string is ever logged.
 
-const SECRET_KEY = /^(api[-_]?key|secret[-_]?key|authorization|x-signature|password|token|webhook[-_]?token|secret)$/i;
-const PHONE_KEYS = new Set(["recipient_phone", "alternative_phone", "phone", "contact_number"]);
+const SECRET_KEY = /^(api[-_]?key|secret[-_]?key|authorization|x-signature|password|token|webhook[-_]?token|secret|client[-_]?secret|access[-_]?token|refresh[-_]?token|x-pathao-signature|x-pathao-merchant-webhook-integration-secret)$/i;
+const PHONE_KEYS = new Set(["recipient_phone", "alternative_phone", "phone", "contact_number",
+  "recipient_secondary_phone", "secondary_contact", "otp_number"]);
 const MAX_DEPTH = 8;
 
 function formatCallLine({ provider, operation, httpStatus, ms, shipmentId, errorCode, attempt }) {

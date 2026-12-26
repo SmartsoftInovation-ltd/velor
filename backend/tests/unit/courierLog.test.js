@@ -49,6 +49,21 @@ describe("courierLog", () => {
     expect(input).toEqual(copy);
   });
 
+  test("redact masks Pathao secrets and secondary phones", () => {
+    const out = redact({
+      client_secret: "cs", password: "pw", access_token: "at", refresh_token: "rt",
+      "x-pathao-signature": "sig", "X-PATHAO-MERCHANT-WEBHOOK-INTEGRATION-SECRET": "wh",
+      client_id: "cid", store_id: 7,
+      body: { recipient_secondary_phone: "01712345678", secondary_contact: "01712345678", otp_number: "01712345678" },
+    });
+    expect(out).toEqual({
+      client_secret: "[redacted]", password: "[redacted]", access_token: "[redacted]", refresh_token: "[redacted]",
+      "x-pathao-signature": "[redacted]", "X-PATHAO-MERCHANT-WEBHOOK-INTEGRATION-SECRET": "[redacted]",
+      client_id: "cid", store_id: 7,
+      body: { recipient_secondary_phone: "01*******78", secondary_contact: "01*******78", otp_number: "01*******78" },
+    });
+  });
+
   test("redact edge cases", () => {
     expect(redact(Buffer.from("a"))).toBe("[object]");
     expect(redact(new Error("x"))).toBe("[object]");
