@@ -16,6 +16,7 @@ const { setSettingsEnv } = require("../helpers/settings");
 const { signPlatformAccessToken } = require("../../src/utils/platformTokens");
 const Tenant = require("../../src/models/platform/tenant.model");
 const service = require("../../src/settings/settings.service");
+const { runSettingsTest } = require("../../src/settings/testers");
 const { TEST_BASE_URL } = require("../fixtures/steadfast");
 const { TEST_CREDS, loadFixture } = require("../fixtures/pathao");
 const { flushRedis, closeRedis, closeAppRedis } = require("../helpers/redis");
@@ -171,6 +172,52 @@ describe("POST /platform/tenants/:id/settings/:section/test", () => {
       const res = await test("couriers/pathao").expect(200);
       expect(res.body.data).toMatchObject({ ok: false, reason: "NO_STORE" });
       expect(res.body.data.error).not.toMatch(/Missing/);
+    });
+
+    // Called directly: the platform route has no account-event listener
+    const run = async (onAccountEvent) =>
+      runSettingsTest("pathao", (await service.getSettings(tenant._id)).pathao, { tenantId: tenant._id, onAccountEvent });
+    const storesReply = (status, body) => nock(SANDBOX).get(/\/stores/).query(true).times(5).reply(status, body);
+
+    it("403 on the stores call: RESTRICTED, and the restricted account event", async () => {
+      await save();
+      tokenOk(SANDBOX);
+      storesReply(403, { message: "forbidden" });
+      const onAccountEvent = jest.fn();
+
+      const result = await run(onAccountEvent);
+      expect(result).toMatchObject({ ok: false, reason: "RESTRICTED" });
+      expect(onAccountEvent).toHaveBeenCalledWith({ type: "restricted" });
+    });
+
+    it("both grants 401: the auth_failed account event", async () => {
+      await save();
+      nock(SANDBOX).post(TOKEN_PATH).times(2).reply(401, { message: "bad" });
+      const onAccountEvent = jest.fn();
+
+      const result = await run(onAccountEvent);
+      expect(result).toMatchObject({ ok: false, reason: "AUTH_FAILED" });
+      expect(onAccountEvent).toHaveBeenCalledWith({ type: "auth_failed" });
+    });
+
+    it("429 from Pathao: RATE_LIMITED", async () => {
+      await save();
+      tokenOk(SANDBOX);
+      storesReply(429, { message: "slow down" });
+
+      const result = await run(jest.fn());
+      expect(result).toMatchObject({ ok: false, reason: "RATE_LIMITED" });
+    });
+
+    it("a store that exists but is not active: STORE_INACTIVE", async () => {
+      await save();
+      tokenOk(SANDBOX);
+      const body = loadFixture("stores").body;
+      body.data.data[0].is_active = 0;
+      nock(SANDBOX).get(/\/stores/).query(true).reply(200, body);
+
+      const result = await run(jest.fn());
+      expect(result).toMatchObject({ ok: false, reason: "STORE_INACTIVE" });
     });
 
     it("a missing password stops before any HTTP", async () => {
