@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/store-api";
+import { apiFetchShared } from "@/lib/store-api";
 
 export type HeroSlide = {
   id: string;
@@ -39,7 +39,7 @@ const toHeroSlide = (banner: ApiBanner): HeroSlide => ({
 export async function getHeroSlides(tenantHost: string): Promise<HeroSlide[]> {
   if (!tenantHost) return [];
   try {
-    const data = await apiFetch<{ banners: ApiBanner[] }>(tenantHost, "/shop/banners");
+    const data = await apiFetchShared<{ banners: ApiBanner[] }>(tenantHost, "/shop/banners");
     return data.banners.map(toHeroSlide);
   } catch {
     return [];

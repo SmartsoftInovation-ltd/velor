@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/store-api";
+import { apiFetch, apiFetchShared } from "@/lib/store-api";
 import { isEmail, isPhone, normalizePhone } from "@/lib/shopper-auth";
 
 /**
@@ -63,7 +63,7 @@ export function isGatewayUrl(url: unknown): url is string {
 export async function getDeliveryOptions(tenantHost: string): Promise<DeliveryOption[]> {
   if (!tenantHost) return [];
   try {
-    return (await apiFetch<{ options: DeliveryOption[] }>(tenantHost, "/shop/delivery-options")).options;
+    return (await apiFetchShared<{ options: DeliveryOption[] }>(tenantHost, "/shop/delivery-options")).options;
   } catch {
     return [];
   }

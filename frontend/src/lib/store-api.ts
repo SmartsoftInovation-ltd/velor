@@ -75,6 +75,54 @@ export async function apiFetch<T>(tenantHost: string, path: string, init: Reques
   return body?.data as T;
 }
 
+/**
+ * How long a store's public data (look, categories, catalogue, banners) is
+ * reused before the API is asked again. Every page render asks for these, so
+ * without it each visitor costs the API several calls, and a crawler walking
+ * the shop's filter links spent the API's rate limit for every shopper at once.
+ */
+const SHARED_TTL_MS = Number(process.env.STORE_CACHE_TTL_MS) || 30_000;
+const SHARED_MAX_ENTRIES = 5_000;
+
+type SharedEntry = { value?: unknown; fresh: number; pending?: Promise<unknown> };
+const shared = new Map<string, SharedEntry>();
+
+/**
+ * apiFetch for public, shopper-independent GETs, reused across requests for a
+ * short while. Keyed by store host and path, so one shop's answer can never
+ * reach another shop's domain. Concurrent asks share one call. An error is
+ * never stored: while the API is failing, the last good answer is served, and
+ * with none the error is thrown as usual.
+ */
+export async function apiFetchShared<T>(tenantHost: string, path: string): Promise<T> {
+  const key = `${tenantHost}\n${path}`;
+  const entry = shared.get(key);
+  if (entry && "value" in entry && entry.fresh > Date.now()) return entry.value as T;
+  if (entry?.pending) return entry.pending as Promise<T>;
+
+  const pending = apiFetch<T>(tenantHost, path).then(
+    (value) => {
+      shared.delete(key);
+      shared.set(key, { value, fresh: Date.now() + SHARED_TTL_MS });
+      if (shared.size > SHARED_MAX_ENTRIES) shared.delete(shared.keys().next().value!);
+      return value;
+    },
+    (error) => {
+      const current = shared.get(key);
+      if (current && "value" in current) {
+        // Stale beats nothing; try again after a short pause, not on every render
+        current.pending = undefined;
+        current.fresh = Date.now() + Math.min(SHARED_TTL_MS, 5_000);
+        return current.value as T;
+      }
+      shared.delete(key);
+      throw error;
+    },
+  );
+  shared.set(key, { ...entry, fresh: entry?.fresh ?? 0, pending });
+  return pending;
+}
+
 /** `id` is the tenant id: the browser keys its cart and wishlist by it */
 export type Store = {
   id: string;
@@ -130,7 +178,7 @@ export type StoreContact = {
 export const getStore = cache(async (tenantHost: string): Promise<Store | null> => {
   if (!tenantHost) return null;
   try {
-    return await apiFetch<Store>(tenantHost, "/shop/store");
+    return await apiFetchShared<Store>(tenantHost, "/shop/store");
   } catch {
     return null;
   }

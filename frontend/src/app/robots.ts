@@ -3,6 +3,15 @@ import { headers } from "next/headers";
 import { requestOrigin } from "@/lib/store-api";
 
 /**
+ * The shop's filter and sort links. Every combination is its own URL, so a
+ * crawler following them never runs out of pages, and each one is a full
+ * server render. They carry noindex already; category pages stay crawlable.
+ */
+const REFINED_SHOP = ["q", "brands", "colors", "sizes", "availability", "minPrice", "maxPrice", "rating", "sort", "view"].map(
+  (param) => `/shop*${param}=`,
+);
+
+/**
  * Per domain, since one build serves every store. Private pages are not blocked
  * here on purpose: they carry noindex, which a crawler can only read if it is
  * allowed to fetch the page.
@@ -10,7 +19,7 @@ import { requestOrigin } from "@/lib/store-api";
 export default async function robots(): Promise<MetadataRoute.Robots> {
   const origin = requestOrigin(await headers());
   return {
-    rules: { userAgent: "*", allow: "/", disallow: "/api/" },
+    rules: { userAgent: "*", allow: "/", disallow: ["/api/", ...REFINED_SHOP] },
     sitemap: origin ? `${origin}/sitemap.xml` : undefined,
   };
 }
