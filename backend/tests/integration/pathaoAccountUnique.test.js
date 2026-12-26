@@ -57,6 +57,16 @@ describe("one Pathao account per store", () => {
     expect((await settings.getSettings(b._id)).pathao).toMatchObject({ enabled: false, clientId: "", clientSecret: null });
   });
 
+  it("a username that differs only in case is the same account: 409", async () => {
+    await save(a, { ...LIVE, username: "Shop@X.com" });
+    const err = await save(b, { ...LIVE, username: "shop@x.com" }).catch((e) => e);
+    expect(err.code).toBe("COURIER_ACCOUNT_IN_USE");
+    expect(await storedHash(b)).toBeUndefined();
+    // the hash uses the lowercased email; credHash itself keeps the username as typed
+    expect(await storedHash(a)).toBe(hashOf("live", TEST_CREDS.clientId, "shop@x.com"));
+    expect(hashOf("live", TEST_CREDS.clientId, "Shop@X.com")).not.toBe(hashOf("live", TEST_CREDS.clientId, "shop@x.com"));
+  });
+
   it("the same credentials on sandbox are saved: the public sandbox account is shared", async () => {
     await save(a, LIVE);
     await save(b, SANDBOX);

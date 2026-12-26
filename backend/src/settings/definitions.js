@@ -22,11 +22,14 @@ const steadfastFingerprint = ({ apiKey }) => {
   return keyFingerprint(apiKey);
 };
 
-// Live only: every store may share Pathao's public sandbox account
+// Live only: every store may share Pathao's public sandbox account. The email is compared without
+// case here only (Shop@X.com and shop@x.com are one account); credHash itself, the token keys and
+// the pause scope keep the username as typed.
 const pathaoFingerprint = ({ environment, clientId, username }) => {
-  if (environment !== "live" || !clientId || !username) return null;
+  const email = typeof username === "string" ? username.trim().toLowerCase() : "";
+  if (environment !== "live" || !clientId || !email) return null;
   const { credHash } = require("../service/couriers/providers/pathao/pathaoTokenManager");
-  return credHash({ environment, credentials: { clientId, username } });
+  return credHash({ environment, credentials: { clientId, username: email } });
 };
 
 const SECTIONS = {
