@@ -78,7 +78,7 @@ describe("migration 024-purge-merchant-secrets", () => {
 
   it("5b. in a tenant with Pathao settings, resolveMerchant still returns the settings config after the purge", async () => {
     await settings.updateSection(A._id, "pathao", {
-      enabled: true, baseUrl: "https://pathao.tenant.example", clientId: "test-pathao-client", clientSecret: "test-pathao-secret",
+      enabled: true, environment: "sandbox", clientId: "test-pathao-client", clientSecret: "test-pathao-secret",
       username: "u@shop.test", password: "test-pathao-pass", storeId: "77",
     });
     settings.clearSettingsCache();
@@ -86,7 +86,7 @@ describe("migration 024-purge-merchant-secrets", () => {
     await migration.up({ tenant: A, now: NOW });
     settings.clearSettingsCache();
     const after = await inT(A, () => resolveMerchant("pathao", pathaoA._id));
-    expect(after).toMatchObject({ serviceProvider: "pathao", merchantID: "test-pathao-client", merchantSecret: "test-pathao-secret", baseURL: "https://pathao.tenant.example" });
+    expect(after).toMatchObject({ serviceProvider: "pathao", merchantID: "test-pathao-client", merchantSecret: "test-pathao-secret", baseURL: "https://courier-api-sandbox.pathao.com" });
     expect(after).toEqual(before);
   });
 
