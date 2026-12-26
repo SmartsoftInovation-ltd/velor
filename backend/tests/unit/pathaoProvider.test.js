@@ -927,3 +927,18 @@ describe("webhooks, status and polling", () => {
     });
   });
 });
+
+describe("rate limiter wiring", () => {
+  it("passes a pathao rate limiter with acquire to the client factory", () => {
+    const factory = jest.fn(() => ({}));
+    new PathaoProvider({ redis: fakeRedis(), clientFactory: factory }).client(CTX);
+    expect(typeof factory.mock.calls[0][0].rateLimiter.acquire).toBe("function");
+  });
+
+  it("uses an injected limiter as given", () => {
+    const rateLimiter = { acquire: jest.fn() };
+    const factory = jest.fn(() => ({}));
+    new PathaoProvider({ redis: fakeRedis(), clientFactory: factory, rateLimiter }).client(CTX);
+    expect(factory.mock.calls[0][0].rateLimiter).toBe(rateLimiter);
+  });
+});

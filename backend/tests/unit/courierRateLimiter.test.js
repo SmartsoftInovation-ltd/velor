@@ -62,4 +62,42 @@ describe("courierRateLimiter (config and fail-open)", () => {
   it("9. rateLimitKey builds the Redis key", () => {
     expect(rateLimitKey("abc")).toBe("p:courier:steadfast:rl:abc");
   });
+
+  describe("per-provider keys and defaults", () => {
+    const savedEnv = { s: process.env.COURIER_STEADFAST_RPM_PER_KEY, p: process.env.COURIER_PATHAO_RPM_PER_KEY };
+    afterEach(() => {
+      for (const [k, v] of [["COURIER_STEADFAST_RPM_PER_KEY", savedEnv.s], ["COURIER_PATHAO_RPM_PER_KEY", savedEnv.p]]) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    });
+
+    it("keys are per provider and steadfast stays the default", () => {
+      expect(rateLimitKey("abc")).toBe("p:courier:steadfast:rl:abc");
+      expect(rateLimitKey("abc", "steadfast")).toBe("p:courier:steadfast:rl:abc");
+      expect(rateLimitKey("abc", "pathao")).toBe("p:courier:pathao:rl:abc");
+    });
+
+    it("pathao defaults to 60 rpm (capacity 1) and reads COURIER_PATHAO_RPM_PER_KEY", () => {
+      const redis = { eval: jest.fn() };
+      delete process.env.COURIER_PATHAO_RPM_PER_KEY;
+      const rl = createRateLimiter({ provider: "pathao", redis });
+      expect(rl.rpm).toBe(60);
+      expect(rl.capacity).toBe(1);
+      process.env.COURIER_PATHAO_RPM_PER_KEY = "120";
+      expect(createRateLimiter({ provider: "pathao", redis }).capacity).toBe(2);
+    });
+
+    it("steadfast default capacity is unchanged (14) and ignores the pathao env", () => {
+      process.env.COURIER_PATHAO_RPM_PER_KEY = "120";
+      delete process.env.COURIER_STEADFAST_RPM_PER_KEY;
+      expect(createRateLimiter({ redis: { eval: jest.fn() } }).capacity).toBe(14);
+    });
+
+    it("a pathao limiter takes tokens from the pathao key", async () => {
+      const redis = { eval: jest.fn().mockResolvedValue(0) };
+      await createRateLimiter({ provider: "pathao", redis }).acquire("abc");
+      expect(redis.eval.mock.calls[0][2]).toBe("p:courier:pathao:rl:abc");
+    });
+  });
 });

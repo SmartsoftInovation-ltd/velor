@@ -1,14 +1,20 @@
 // Contract: `acquire(keyHash)` resolves when a call may be made, or rejects with
 // new customError("Courier rate limit reached locally", 503, "RATE_LIMITED_LOCAL")
 // after waiting at most 2 s. One token bucket per key fingerprint lives in Redis, so
-// every API and worker process shares the same COURIER_STEADFAST_RPM_PER_KEY cap.
+// every API and worker process shares the same per-provider cap (COURIER_STEADFAST_RPM_PER_KEY / COURIER_PATHAO_RPM_PER_KEY).
 const { customError } = require("../../lib/CustomError");
 
 const BUCKET_TTL_MS = 120000;
 const MAX_WAIT_MS = 2000;
 const WARN_EVERY_MS = 60000;
 
-const rateLimitKey = (keyHash) => `p:courier:steadfast:rl:${keyHash}`;
+const rateLimitKey = (keyHash, provider = "steadfast") => `p:courier:${provider}:rl:${keyHash}`;
+
+// Pathao publishes no limit; 60/min matches PTH-005 (about 1 min per 60 parcels).
+const defaultRpm = (provider) =>
+  provider === "pathao"
+    ? Number(process.env.COURIER_PATHAO_RPM_PER_KEY) || 60
+    : Number(process.env.COURIER_STEADFAST_RPM_PER_KEY) || 800;
 
 // One round trip, atomic. Returns 0 when a token was taken, else the ms to wait.
 const TAKE_TOKEN = `
@@ -36,7 +42,8 @@ return math.ceil((1 - tokens) / refillPerMs)
 `;
 
 function createRateLimiter({
-  rpm = Number(process.env.COURIER_STEADFAST_RPM_PER_KEY) || 800,
+  provider = "steadfast",
+  rpm = defaultRpm(provider),
   redis,
   now = () => Date.now(),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -62,7 +69,7 @@ function createRateLimiter({
       let wait;
       try {
         wait = Number(
-          await client().eval(TAKE_TOKEN, 1, rateLimitKey(keyHash), capacity, refillPerMs, now(), BUCKET_TTL_MS),
+          await client().eval(TAKE_TOKEN, 1, rateLimitKey(keyHash, provider), capacity, refillPerMs, now(), BUCKET_TTL_MS),
         );
       } catch {
         warnOutage();

@@ -9,6 +9,7 @@
 const { CourierProvider } = require("../CourierProvider");
 const { customError } = require("../../../../lib/CustomError");
 const { createPauseStore } = require("../../courierPauseStore");
+const { createRateLimiter } = require("../../courierRateLimiter");
 const { createPathaoClient, issueToken } = require("./pathaoClient");
 const { createTokenManager } = require("./pathaoTokenManager");
 const { createLocations } = require("./pathaoLocations");
@@ -166,6 +167,7 @@ class PathaoProvider extends CourierProvider {
     pauseStore = null,
     locations = null,
     issue = issueToken,
+    rateLimiter = null,
   } = {}) {
     super();
     this.clientFactory = clientFactory;
@@ -173,7 +175,7 @@ class PathaoProvider extends CourierProvider {
     this.sleep = sleep;
     this.issue = issue;
     this.redisClient = redis;
-    this.injected = { tokenManager, pauseStore, locations };
+    this.injected = { tokenManager, pauseStore, locations, rateLimiter };
     this.cached = {};
   }
 
@@ -199,6 +201,7 @@ class PathaoProvider extends CourierProvider {
       if (name === "tokenManager") {
         this.cached[name] = createTokenManager({ redis: lazyRedis, issue: this.issue, pauseStore: this.shared("pauseStore"), now: this.now });
       }
+      if (name === "rateLimiter") this.cached[name] = createRateLimiter({ provider: "pathao", redis: this.redisClient || undefined, now: this.now });
       if (name === "locations") this.cached[name] = createLocations({ redis: lazyRedis });
     }
     return this.cached[name];
@@ -213,6 +216,7 @@ class PathaoProvider extends CourierProvider {
       shipmentId: ctx.shipmentId ?? null,
       tokenManager: this.shared("tokenManager"),
       pauseStore: this.shared("pauseStore"),
+      rateLimiter: this.shared("rateLimiter"),
       now: this.now,
     };
     if (this.sleep) opts.sleep = this.sleep;
