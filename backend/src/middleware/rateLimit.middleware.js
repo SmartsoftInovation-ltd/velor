@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const rateLimit = require("express-rate-limit");
 const { MemoryStore, ipKeyGenerator } = rateLimit;
 const { statusCodes } = require("../constant/constant");
@@ -215,8 +216,24 @@ const courierTestLimiter = rateLimit({
 // The store a storefront call is made for. The storefront calls from its own
 // server, so every shopper of every store shares that one IP; the host is only
 // believed when the proxy sets it (see requestTenant.middleware).
+//
+// When STOREFRONT_API_KEY is set, the call must also carry it in
+// `x-storefront-key`: the storefront reaches the API through the public proxy,
+// so anyone can send x-tenant-host, and a made-up host per request would
+// otherwise get a fresh bucket each time. Unset, the host alone is believed, as
+// before, so a deploy that has not set the key on both services keeps working.
+const hasStorefrontKey = (req) => {
+  const expected = process.env.STOREFRONT_API_KEY?.trim();
+  if (!expected) return true;
+  const given = req.headers["x-storefront-key"];
+  if (typeof given !== "string") return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
 const storefrontHost = (req) => {
-  if (!trustsHostHeader()) return "";
+  if (!trustsHostHeader() || !hasStorefrontKey(req)) return "";
   const host = normalizeHost(req.headers["x-tenant-host"]);
   return typeof host === "string" ? host : "";
 };

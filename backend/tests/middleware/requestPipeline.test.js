@@ -264,6 +264,31 @@ describe("rate limiters", () => {
       await asStore(app, "SHOP-A.COM").expect(429);
     });
 
+    describe("with STOREFRONT_API_KEY set", () => {
+      beforeEach(() => {
+        process.env.STOREFRONT_API_KEY = "storefront-secret";
+      });
+      afterEach(() => {
+        delete process.env.STOREFRONT_API_KEY;
+      });
+
+      it("gives the per-store budget only to calls carrying the key", async () => {
+        const app = apiApp();
+        const keyed = (host) => asStore(app, host).set("x-storefront-key", "storefront-secret");
+        for (let i = 0; i < 5; i += 1) await keyed("shop-a.com").expect(200);
+        await keyed("shop-a.com").expect(429);
+        // the IP's own budget is untouched by keyed calls
+        for (let i = 0; i < 3; i += 1) await request(app).get("/x").expect(200);
+      });
+
+      it("counts a forged x-tenant-host per IP, so made-up hosts cannot dodge the limit", async () => {
+        const app = apiApp();
+        for (let i = 0; i < 3; i += 1) await asStore(app, `fake-${i}.com`).expect(200);
+        await asStore(app, "fake-9.com").expect(429);
+        await asStore(app, "fake-10.com").set("x-storefront-key", "wrong").expect(429);
+      });
+    });
+
     it("ignores x-tenant-host while the header is not trusted", async () => {
       process.env.TRUST_TENANT_HOST_HEADER = "false";
       const app = apiApp();

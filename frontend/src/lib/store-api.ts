@@ -60,6 +60,16 @@ function apiUrl(): string {
 }
 
 /**
+ * Proves to the API that a call comes from this server, which earns it the
+ * per-store rate limit instead of one shared by everyone on this server's IP.
+ * Server-only: never sent to or readable by the browser.
+ */
+function storefrontKey(): Record<string, string> {
+  const key = process.env.STOREFRONT_API_KEY?.trim();
+  return key ? { "x-storefront-key": key } : {};
+}
+
+/**
  * Calls the API as the store at `tenantHost`. Never cached across requests:
  * Next's fetch cache is keyed by URL alone, so a cached answer would serve one
  * shop's data on another shop's domain.
@@ -68,7 +78,7 @@ export async function apiFetch<T>(tenantHost: string, path: string, init: Reques
   const res = await fetch(`${apiUrl()}${path}`, {
     ...init,
     cache: "no-store",
-    headers: { ...init.headers, "x-tenant-host": tenantHost },
+    headers: { ...init.headers, "x-tenant-host": tenantHost, ...storefrontKey() },
   });
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(body?.message ?? `API ${res.status}`, res.status);
