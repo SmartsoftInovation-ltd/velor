@@ -9,6 +9,8 @@ module.exports = {
     "^@/(.*)$": "<rootDir>/src/$1",
     // Tests must never read the real backend/.env (production credentials)
     "^dotenv$": "<rootDir>/tests/mocks/dotenv.js",
+    // Each test file takes its nock interceptor down when it ends (see tests/mocks/nock.js)
+    "^nock$": "<rootDir>/tests/mocks/nock.js",
   },
   testTimeout: 30000,
   // All files share one in-memory replica set; unbounded parallelism starves it
