@@ -1,8 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Self-contained server.js + minimal node_modules for the Docker image
-  output: "standalone",
   /* Crawlers on this list get the share tags in <head>. Everyone else gets them
      streamed in later, which a link preview can miss. Next's own list, plus the
      chat apps it leaves out; setting this replaces the list rather than adding. */
