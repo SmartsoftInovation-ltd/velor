@@ -12,7 +12,7 @@ const courierEvents = require("../../courierEvents");
 const { createPauseStore } = require("../../courierPauseStore");
 const { createRateLimiter } = require("../../courierRateLimiter");
 const { createPathaoClient, issueToken } = require("./pathaoClient");
-const { createTokenManager } = require("./pathaoTokenManager");
+const { createTokenManager, credHash } = require("./pathaoTokenManager");
 const { createLocations } = require("./pathaoLocations");
 const mapper = require("./pathaoMapper");
 const { mapStatus } = require("./pathaoStatus");
@@ -258,6 +258,28 @@ class PathaoProvider extends CourierProvider {
       locations: true,
       stores: true,
     };
+  }
+
+  // Settings hooks. credHash throws on incomplete credentials; settings code gets null / a no-op.
+  accountKey(ctx) {
+    try {
+      return credHash(ctx);
+    } catch {
+      return null;
+    }
+  }
+
+  // The old credential's token and pause are no longer valid once settings change.
+  async forgetCredentials(ctx) {
+    const hash = this.accountKey(ctx);
+    if (hash === null) return;
+    await this.shared("tokenManager").forget(ctx.tenantId, hash, ctx);
+  }
+
+  async tokenExpiresAt(ctx) {
+    if (this.accountKey(ctx) === null) return null;
+    const peeked = await this.shared("tokenManager").peek(ctx);
+    return peeked && Number.isFinite(peeked.expiresAt) ? new Date(peeked.expiresAt).toISOString() : null;
   }
 
   // ctx is optional; it supplies the default pickup store.

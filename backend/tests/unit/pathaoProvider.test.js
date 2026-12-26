@@ -992,3 +992,42 @@ describe("auth-failure events", () => {
     expect(publish).not.toHaveBeenCalled();
   });
 });
+
+describe("settings hooks", () => {
+  const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
+  const { pauseScope } = require("../../src/service/couriers/providers/pathao/pathaoTokenManager");
+
+  it("accountKey equals credHash, differs between sandbox and live, null when incomplete", () => {
+    expect(provider.accountKey(CTX)).toBe(credHash(CTX));
+    expect(provider.accountKey({ ...CTX, environment: "live" })).not.toBe(provider.accountKey(CTX));
+    expect(provider.accountKey({ ...CTX, credentials: { ...TEST_CREDS, clientId: "" } })).toBeNull();
+    expect(provider.accountKey({ ...CTX, credentials: { ...TEST_CREDS, username: undefined } })).toBeNull();
+    expect(provider.accountKey({ tenantId: "t" })).toBeNull();
+  });
+
+  it("forgetCredentials deletes the token and the scoped pause", async () => {
+    const tokenKey = `t:${CTX.tenantId}:courier:pathao:token:${credHash(CTX)}`;
+    redis.store.set(tokenKey, JSON.stringify({ accessToken: "x", expiresAt: Date.now() + 1000 }));
+    const pauses = createPauseStore({ redis });
+    await pauses.setKeyPause("pathao", pauseScope(CTX), { reason: "auth", until: Date.now() + 60000 });
+    expect(await pauses.getKeyPause("pathao", pauseScope(CTX))).not.toBeNull();
+    const p = new PathaoProvider({ redis, pauseStore: pauses });
+    await expect(p.forgetCredentials(CTX)).resolves.toBeUndefined();
+    expect(redis.store.has(tokenKey)).toBe(false);
+    expect(await pauses.getKeyPause("pathao", pauseScope(CTX))).toBeNull();
+  });
+
+  it("forgetCredentials is a no-op for incomplete credentials", async () => {
+    const del = jest.spyOn(redis, "del");
+    await expect(provider.forgetCredentials({ tenantId: "t", credentials: {} })).resolves.toBeUndefined();
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it("tokenExpiresAt is null on a miss and an ISO string on a hit", async () => {
+    await expect(provider.tokenExpiresAt(CTX)).resolves.toBeNull();
+    const at = Date.now() + 3600000;
+    redis.store.set(`t:${CTX.tenantId}:courier:pathao:token:${credHash(CTX)}`, JSON.stringify({ accessToken: "x", refreshToken: "y", expiresAt: at }));
+    await expect(provider.tokenExpiresAt(CTX)).resolves.toBe(new Date(at).toISOString());
+    await expect(provider.tokenExpiresAt({ tenantId: "t", credentials: {} })).resolves.toBeNull();
+  });
+});

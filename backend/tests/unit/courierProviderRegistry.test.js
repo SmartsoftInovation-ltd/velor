@@ -64,6 +64,20 @@ describe("built-in providers", () => {
     });
   });
 
+  it("optional settings hooks default to non-throwing values (Steadfast inherits them)", async () => {
+    let sf;
+    let base;
+    load(({ getProvider, CourierProvider }) => {
+      sf = getProvider("steadfast");
+      base = CourierProvider;
+    });
+    expect(base).toBeDefined();
+    const ctx = { tenantId: "t1", credentials: { apiKey: "k", secretKey: "s" } };
+    expect(sf.accountKey(ctx)).toBeNull();
+    await expect(sf.forgetCredentials(ctx)).resolves.toBeUndefined();
+    await expect(sf.tokenExpiresAt(ctx)).resolves.toBeNull();
+  });
+
   it("a custom provider cannot take the pathao name", () => {
     load(({ registerProvider, CourierProvider }) => {
       class Imposter extends CourierProvider {

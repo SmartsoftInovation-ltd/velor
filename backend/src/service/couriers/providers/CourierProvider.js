@@ -95,6 +95,13 @@ class CourierProvider {
   async lookupLocations(ctx, level, parentId) { throw notSupported(this, "lookupLocations"); }
   async quoteCharge(ctx, input) { throw notSupported(this, "quoteCharge"); }
 
+  // Settings hooks, called for every courier so they never throw. accountKey identifies the
+  // credential set (null: the courier has no per-account state to reset); forgetCredentials drops
+  // cached tokens and pauses for it; tokenExpiresAt is the cached token's expiry as ISO text.
+  accountKey(ctx) { return null; } // eslint-disable-line no-unused-vars
+  async forgetCredentials(ctx) {} // eslint-disable-line no-unused-vars
+  async tokenExpiresAt(ctx) { return null; } // eslint-disable-line no-unused-vars
+
   // Headers a webhook reply must carry; none by default.
   webhookResponseHeaders(secrets) { return {}; } // eslint-disable-line no-unused-vars
 
