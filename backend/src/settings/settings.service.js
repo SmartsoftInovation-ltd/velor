@@ -201,22 +201,24 @@ const getFeatures = async (tenantId) => {
   };
 };
 
-// R7: one Steadfast key connects one store. Sections with an internal keyHash keep a one-way
-// fingerprint of apiKey; every writer (seller, platform) goes through updateSection, so it stays right.
+// R7: one courier account connects one store. A section with `unique` (definitions.js) keeps a
+// one-way fingerprint in an internal field; every writer (seller, platform) goes through
+// updateSection, so it stays right.
+const uniqueField = (sectionKey) => sectionOr404(sectionKey).unique.field;
+
 const keyUsedElsewhere = (sectionKey, hash, tenantId) =>
-  runAsPlatform(() => TenantSettings.exists({ [`data.${sectionKey}.keyHash`]: hash, tenantId: { $ne: tenantId } }));
+  runAsPlatform(() => TenantSettings.exists({ [`data.${sectionKey}.${uniqueField(sectionKey)}`]: hash, tenantId: { $ne: tenantId } }));
 
-const keyInUse = () =>
-  new customError("These Steadfast keys are already connected to another store.", statusCodes.CONFLICT, "COURIER_KEY_IN_USE");
+const keyInUse = (definition) => new customError(definition.unique.message, statusCodes.CONFLICT, definition.unique.code);
 
-// `enforce`: API writers refuse a key another store holds; the hash is derived on every write regardless.
-// undefined: apiKey not in the patch; null: cleared; string: the new fingerprint (409 if another store has it)
-const keyHashFor = async (definition, sectionKey, values, tenantId, enforce) => {
-  if (!definition.fields.keyHash || !("apiKey" in values)) return undefined;
-  if (values.apiKey === null || values.apiKey === "") return null;
-  const { keyFingerprint } = require("../service/couriers/courierPauseStore");
-  const hash = keyFingerprint(values.apiKey);
-  if (enforce && (await keyUsedElsewhere(sectionKey, hash, tenantId))) throw keyInUse();
+// `enforce`: API writers refuse an account another store holds; the fingerprint is derived on every
+// write regardless. undefined: no `from` field in the patch; null: cleared (nothing to protect);
+// string: the new fingerprint of the effective values, stored + patch (409 if another store has it).
+const keyHashFor = async (definition, sectionKey, values, effective, tenantId, enforce) => {
+  const { unique } = definition;
+  if (!unique || !unique.from.some((name) => name in values)) return undefined;
+  const hash = unique.fingerprint(effective) ?? null;
+  if (hash !== null && enforce && (await keyUsedElsewhere(sectionKey, hash, tenantId))) throw keyInUse(definition);
   return hash;
 };
 
@@ -270,10 +272,13 @@ const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updat
     changes.push(`${sectionKey}.${name}`);
   }
 
+  // Internal fields are not part of the effective view, so it is final here
+  const effective = resolveSection(definition, next);
+
   // Code-written fields (field.internal): never from a client patch, never listed in `changes`
   let internalChanged = false;
-  const derived = await keyHashFor(definition, sectionKey, values, tenantId, uniqueKey);
-  const internal = derived === undefined ? internalValues : { ...internalValues, keyHash: derived };
+  const derived = await keyHashFor(definition, sectionKey, values, effective, tenantId, uniqueKey);
+  const internal = derived === undefined ? internalValues : { ...internalValues, [definition.unique.field]: derived };
   for (const [name, value] of Object.entries(internal)) {
     if (!definition.fields[name]?.internal) throw new Error(`${sectionKey}.${name} is not an internal field`);
     if (value === null) {
@@ -287,7 +292,6 @@ const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updat
     }
   }
 
-  const effective = resolveSection(definition, next);
   if (definition.isActive(effective)) {
     const missing = missingRequired(definition, effective);
     if (missing.length) {
@@ -310,13 +314,13 @@ const updateSection = async (tenantId, sectionKey, patch, { allowedFields, updat
   // new hash is still there) and refuses. Both may refuse; a retry then succeeds for one.
   if (uniqueKey && typeof derived === "string" && (await keyUsedElsewhere(sectionKey, derived, tenantId))) {
     const restored = await TenantSettings.findOneAndUpdate(
-      { tenantId, [`data.${sectionKey}.keyHash`]: derived },
+      { tenantId, [`data.${sectionKey}.${definition.unique.field}`]: derived },
       { $set: { [`data.${sectionKey}`]: stored, updatedBy }, $inc: { version: 1 } },
       { new: true, lean: true },
     );
     invalidateSettingsCache(tenantId);
     if (restored) await publisher(JSON.stringify({ tenantId: String(tenantId), version: restored.version }));
-    throw keyInUse();
+    throw keyInUse(definition);
   }
 
   invalidateSettingsCache(tenantId);

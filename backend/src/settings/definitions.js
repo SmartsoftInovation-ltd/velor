@@ -7,6 +7,27 @@
 // readOnly: shown in the forms but nobody can change it; the default applies
 // credential: part of the courier account identity (a change resets cached tokens and pauses)
 // hideLast4: a secret masked as { isSet, updatedAt } only, in every view (no last4 hint)
+// internal: written only by code; never read back, patched, masked or described to a client
+//
+// Section option `unique` (R7, generalised): one account connects one store.
+//   { field, from, fingerprint(effective) -> string|null, code, message }
+// `field` is an internal field holding the fingerprint; it is recomputed from the effective values
+// (stored + patch) whenever a `from` field is in the patch. null clears it (nothing to protect).
+// API writers (`uniqueKey: true`) get a 409 `code` / `message` when another store holds it.
+
+// Lazy requires: definitions.js loads before the courier code it points to
+const steadfastFingerprint = ({ apiKey }) => {
+  if (typeof apiKey !== "string" || apiKey === "") return null;
+  const { keyFingerprint } = require("../service/couriers/courierPauseStore");
+  return keyFingerprint(apiKey);
+};
+
+// Live only: every store may share Pathao's public sandbox account
+const pathaoFingerprint = ({ environment, clientId, username }) => {
+  if (environment !== "live" || !clientId || !username) return null;
+  const { credHash } = require("../service/couriers/providers/pathao/pathaoTokenManager");
+  return credHash({ environment, credentials: { clientId, username } });
+};
 
 const SECTIONS = {
   general: {
@@ -87,6 +108,13 @@ const SECTIONS = {
   pathao: {
     path: "couriers/pathao",
     isActive: (s) => s.enabled,
+    unique: {
+      field: "accountHash",
+      from: ["environment", "clientId", "username"],
+      fingerprint: pathaoFingerprint,
+      code: "COURIER_ACCOUNT_IN_USE",
+      message: "This Pathao account is already connected to another store.",
+    },
     fields: {
       // The seller connects their own Pathao account from Courier Settings (Sprint 02).
       // credential: part of the account identity; changing one resets the cached token and pause.
@@ -111,11 +139,20 @@ const SECTIONS = {
       goLiveReturnEvents: { type: "boolean", default: false, ownerEditable: true },
       goLiveTestPressed: { type: "boolean", default: false, ownerEditable: true },
       bulkMode: { type: "enum", values: ["single", "endpoint"], default: "single" }, // platform only
+      // One live account per store: credHash(environment|clientId|username), live only (see `unique`)
+      accountHash: { type: "string", internal: true },
     },
   },
   steadfast: {
     path: "couriers/steadfast",
     isActive: (s) => s.enabled,
+    unique: {
+      field: "keyHash",
+      from: ["apiKey"],
+      fingerprint: steadfastFingerprint,
+      code: "COURIER_KEY_IN_USE",
+      message: "These Steadfast keys are already connected to another store.",
+    },
     fields: {
       // The seller connects their own Steadfast account from Courier Settings;
       // the base URL and webhook token stay with the platform
