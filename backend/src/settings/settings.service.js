@@ -109,6 +109,7 @@ const maskSection = (definition, stored = {}, { ownerView = false } = {}) =>
     visibleFields(definition).map(([name, field]) => {
       if (field.type !== "secret") return [name, isEmpty(stored[name]) && stored[name] !== "" ? field.default : stored[name]];
       const masked = maskSecret(stored[name]);
+      if (field.hideLast4) return [name, { isSet: masked.isSet, updatedAt: masked.updatedAt }];
       return [name, ownerView ? { isSet: masked.isSet } : masked];
     }),
   );

@@ -5,6 +5,8 @@
 // required: field must be set while the section is active (see isActive)
 // ownerEditable: a tenant owner may change it from the dashboard
 // readOnly: shown in the forms but nobody can change it; the default applies
+// credential: part of the courier account identity (a change resets cached tokens and pauses)
+// hideLast4: a secret masked as { isSet, updatedAt } only, in every view (no last4 hint)
 
 const SECTIONS = {
   general: {
@@ -86,14 +88,29 @@ const SECTIONS = {
     path: "couriers/pathao",
     isActive: (s) => s.enabled,
     fields: {
-      enabled: { type: "boolean", default: false },
-      baseUrl: { type: "uri", default: "", required: true },
-      clientId: { type: "string", default: "", required: true },
-      clientSecret: { type: "secret", required: true },
-      username: { type: "string", default: "", required: true },
-      password: { type: "secret", required: true },
-      storeId: { type: "string", default: "", required: true },
-      webhookSecret: { type: "secret" },
+      // The seller connects their own Pathao account from Courier Settings (Sprint 02).
+      // credential: part of the account identity; changing one resets the cached token and pause.
+      enabled: { type: "boolean", default: false, ownerEditable: true },
+      // PTH-012: no free-form URL; the host comes from PATHAO_BASE_URLS by environment
+      environment: { type: "enum", values: ["sandbox", "live"], default: "live", required: true, ownerEditable: true, credential: true },
+      // Legacy only (PathaoCourier / getCourierConfig); no longer required, removed in Task 12
+      baseUrl: { type: "uri", default: "" },
+      clientId: { type: "string", default: "", required: true, ownerEditable: true, credential: true },
+      clientSecret: { type: "secret", required: true, ownerEditable: true, credential: true },
+      username: { type: "email", default: "", required: true, ownerEditable: true, credential: true },
+      // hideLast4: masked as { isSet, updatedAt } only, never a hint of the password
+      password: { type: "secret", required: true, ownerEditable: true, credential: true, hideLast4: true },
+      storeId: { type: "string", pattern: /^\d{1,12}$/, default: "", required: true, ownerEditable: true },
+      webhookSecret: { type: "secret", ownerEditable: true },
+      webhookIntegrationSecret: { type: "secret", pattern: /^\S{36}$/, ownerEditable: true },
+      // Booking defaults
+      defaultWeightKg: { type: "number", min: 0.5, max: 10, default: 0.5, ownerEditable: true },
+      defaultItemType: { type: "enum", values: ["parcel", "document"], default: "parcel", ownerEditable: true },
+      defaultDeliverySpeed: { type: "enum", values: ["normal", "on_demand"], default: "normal", ownerEditable: true },
+      // Go-live checklist ticks the seller declares themselves
+      goLiveReturnEvents: { type: "boolean", default: false, ownerEditable: true },
+      goLiveTestPressed: { type: "boolean", default: false, ownerEditable: true },
+      bulkMode: { type: "enum", values: ["single", "endpoint"], default: "single" }, // platform only
     },
   },
   steadfast: {
@@ -104,8 +121,8 @@ const SECTIONS = {
       // the base URL and webhook token stay with the platform
       enabled: { type: "boolean", default: false, ownerEditable: true },
       baseUrl: { type: "uri", default: "https://portal.packzy.com/api/v1", required: true },
-      apiKey: { type: "secret", required: true, ownerEditable: true },
-      secretKey: { type: "secret", required: true, ownerEditable: true },
+      apiKey: { type: "secret", required: true, ownerEditable: true, credential: true },
+      secretKey: { type: "secret", required: true, ownerEditable: true, credential: true },
       webhookToken: { type: "secret" },
       // W1/S4: the token before the last rotation stays valid for 48 h; both are platform-only (the
       // seller rotates through POST /courier/settings/steadfast/webhook-token, never through PATCH)

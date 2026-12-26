@@ -82,7 +82,7 @@ describe("POST /platform/tenants/:id/settings/:section/test", () => {
   });
 
   it("pathao: issues a token without storing it", async () => {
-    await service.updateSection(tenant._id, "pathao", { enabled: true, baseUrl: "https://pathao.test", clientId: "c", clientSecret: "s", username: "u", password: "p", storeId: "1" });
+    await service.updateSection(tenant._id, "pathao", { enabled: true, baseUrl: "https://pathao.test", clientId: "c", clientSecret: "s", username: "u@shop.test", password: "p", storeId: "1" });
     axios.post.mockResolvedValue({ data: { access_token: "AT", refresh_token: "RT", expires_in: 10 } });
 
     const res = await test("couriers/pathao").expect(200);
