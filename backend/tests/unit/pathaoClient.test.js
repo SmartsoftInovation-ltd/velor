@@ -6,7 +6,7 @@ const nock = require("nock");
 const axios = require("axios");
 const { TEST_BASE_URL, TEST_CREDS, loadFixture } = require("../fixtures/pathao");
 const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
-const { credHash, createTokenManager } = require("../../src/service/couriers/providers/pathao/pathaoTokenManager");
+const { credHash, pauseScope, createTokenManager } = require("../../src/service/couriers/providers/pathao/pathaoTokenManager");
 const {
   createPathaoClient,
   issueToken,
@@ -81,6 +81,7 @@ let logs;
 
 const CTX = { tenantId: "tenant-1", environment: "sandbox", credentials: TEST_CREDS };
 const HASH = credHash(CTX);
+const SCOPE = pauseScope(CTX);
 
 function fakeTokenManager(tokens = [TOKEN, TOKEN_2]) {
   let i = 0;
@@ -576,7 +577,7 @@ describe("pause and rate limit", () => {
     expect(err.data).toEqual({ retryAt: new Date(clock.t + 120000).toISOString() });
     expect(c.seen).toHaveLength(1);
     expect(sleep).not.toHaveBeenCalled();
-    const pause = await pauseStore.getKeyPause("pathao", HASH);
+    const pause = await pauseStore.getKeyPause("pathao", SCOPE);
     expect(pause).toEqual({ reason: "lockout", until: new Date(clock.t + 120000) });
 
     const before = tokenManager.getAccessToken.mock.calls.length;
@@ -595,11 +596,11 @@ describe("pause and rate limit", () => {
   it("429 without Retry-After pauses for 60 s", async () => {
     nock(TEST_BASE_URL).post(`${P}/orders`).reply(429, {});
     await rejection(build().createOrder({}));
-    expect((await pauseStore.getKeyPause("pathao", HASH)).until).toEqual(new Date(clock.t + 60000));
+    expect((await pauseStore.getKeyPause("pathao", SCOPE)).until).toEqual(new Date(clock.t + 60000));
   });
 
   it("an auth pause gives COURIER_AUTH_FAILED before HTTP", async () => {
-    await pauseStore.setKeyPause("pathao", HASH, { reason: "auth", until: clock.t + 3600000 });
+    await pauseStore.setKeyPause("pathao", SCOPE, { reason: "auth", until: clock.t + 3600000 });
     const err = await rejection(build().listStores());
     expect(err.code).toBe("COURIER_AUTH_FAILED");
     expect(tokenManager.getAccessToken).not.toHaveBeenCalled();
@@ -631,6 +632,60 @@ describe("pause and rate limit", () => {
   it("works with the default (no-op) rate limiter", async () => {
     nock(TEST_BASE_URL).get(`${P}/city-list`).reply(200, fx("cities").body);
     expect((await build({ rateLimiter: undefined }).cities()).ok).toBe(true);
+  });
+});
+
+describe("pause scope and issue-token 429/403 (final review)", () => {
+  it("the client checks the same scoped pause as the token manager", async () => {
+    expect(SCOPE).toBe(pauseScope({ tenantId: "anything", environment: "sandbox", credentials: TEST_CREDS }));
+    await pauseStore.setKeyPause("pathao", HASH, { reason: "auth", until: clock.t + 3600000 });
+    nock(TEST_BASE_URL).get(`${P}/city-list`).reply(200, fx("cities").body);
+    // A bare credHash pause (what a wrong password used to set) no longer blocks the owner.
+    expect((await build().cities()).ok).toBe(true);
+  });
+
+  it("a wrong-password tenant pauses only its own credentials, not the owner's", async () => {
+    tokenManager = createTokenManager({ redis, issue: issueToken, pauseStore, now: () => clock.t, sleep });
+    const wrong = { ...TEST_CREDS, password: "PW-wrong-000" };
+    nock(TEST_BASE_URL)
+      .post(`${P}/issue-token`, (b) => b.password === wrong.password)
+      .reply(401, { message: "invalid_credentials" })
+      .post(`${P}/issue-token`, (b) => b.password === TEST_CREDS.password)
+      .reply(200, fx("token").body)
+      .get(`${P}/city-list`)
+      .reply(200, fx("cities").body);
+    const err = await rejection(build({ tenantId: "tenant-other", credentials: wrong }).cities());
+    expect(err.code).toBe("COURIER_AUTH_FAILED");
+    expect((await build().cities()).ok).toBe(true);
+    const again = await rejection(build({ tenantId: "tenant-other", credentials: wrong }).cities());
+    expect(again.code).toBe("COURIER_AUTH_FAILED");
+  });
+
+  it("a restricted pause gives COURIER_ACCOUNT_RESTRICTED before HTTP", async () => {
+    await pauseStore.setKeyPause("pathao", SCOPE, { reason: "restricted", until: clock.t + 600000 });
+    const err = await rejection(build().cities());
+    expect(err).toMatchObject({ code: "COURIER_ACCOUNT_RESTRICTED", statusCode: 403 });
+    expect(tokenManager.getAccessToken).not.toHaveBeenCalled();
+  });
+
+  it("issue-token 429 through the real token manager pauses and refuses later calls before HTTP", async () => {
+    tokenManager = createTokenManager({ redis, issue: issueToken, pauseStore, now: () => clock.t, sleep });
+    const tok = counted(429, { message: "Too Many Attempts." }, { "Retry-After": "30" });
+    nock(TEST_BASE_URL).post(`${P}/issue-token`).times(3).reply(tok.reply);
+    const err = await rejection(build().cities());
+    expect(err).toMatchObject({ code: "COURIER_RATE_LIMITED", data: { retryAt: new Date(clock.t + 30000).toISOString() } });
+    const again = await rejection(build().cities());
+    expect(again.code).toBe("COURIER_RATE_LIMITED");
+    expect(tok.seen).toHaveLength(1);
+  });
+
+  it("issue-token 403 through the real token manager gives COURIER_ACCOUNT_RESTRICTED", async () => {
+    tokenManager = createTokenManager({ redis, issue: issueToken, pauseStore, now: () => clock.t, sleep });
+    const tok = counted(403, { message: "Forbidden" });
+    nock(TEST_BASE_URL).post(`${P}/issue-token`).times(3).reply(tok.reply);
+    expect((await rejection(build().cities())).code).toBe("COURIER_ACCOUNT_RESTRICTED");
+    expect((await rejection(build().cities())).code).toBe("COURIER_ACCOUNT_RESTRICTED");
+    expect(tok.seen).toHaveLength(1);
   });
 });
 

@@ -9,7 +9,7 @@ const { customError } = require("../../../../lib/CustomError");
 const { logCall } = require("../../courierLog");
 const { createPauseStore } = require("../../courierPauseStore");
 const { normalizeResponse, networkFailure } = require("./pathaoResponse");
-const { credHash } = require("./pathaoTokenManager");
+const { credHash, pauseScope } = require("./pathaoTokenManager");
 
 const PROVIDER = "pathao";
 const API_PREFIX = "/aladdin/api/v1";
@@ -44,6 +44,7 @@ const filled = (v) => typeof v === "string" && v !== "";
 const notConfigured = () => new customError("Pathao is not configured for this store", 422, "COURIER_NOT_CONFIGURED");
 const validationError = (message) => new customError(message, 422, "COURIER_VALIDATION_FAILED");
 const authFailed = () => new customError(AUTH_FAILED_MESSAGE, 502, "COURIER_AUTH_FAILED");
+const accountRestricted = () => new customError("Pathao refused this account", 403, "COURIER_ACCOUNT_RESTRICTED");
 
 function rateLimited(until) {
   const err = new customError(RATE_LIMITED_MESSAGE, 503, "COURIER_RATE_LIMITED");
@@ -155,13 +156,17 @@ function createPathaoClient({
 
   const ctx = { tenantId, environment, credentials };
   const hash = credHash(ctx);
+  // Pauses are per credential including the secret (shared helper with the token manager), so a
+  // wrong password typed elsewhere never pauses these credentials. Never logged or thrown.
+  const scope = pauseScope(ctx);
   const store = pauseStore || createPauseStore({ now });
   const limits = { ...defaultTimeouts(), ...(timeouts || {}) };
 
   async function checkPause() {
-    const pause = await store.getKeyPause(PROVIDER, hash);
+    const pause = await store.getKeyPause(PROVIDER, scope);
     if (!pause || !(pause.until.getTime() > now())) return;
     if (pause.reason === "auth") throw authFailed();
+    if (pause.reason === "restricted") throw accountRestricted();
     throw rateLimited(pause.until);
   }
 
@@ -199,7 +204,7 @@ function createPathaoClient({
       if (code === "COURIER_RATE_LIMITED") {
         // normalizeResponse always sets retryAfterSeconds on a 429 (Retry-After, else 60).
         const until = now() + env.error.retryAfterSeconds * 1000;
-        await store.setKeyPause(PROVIDER, hash, { reason: "lockout", until });
+        await store.setKeyPause(PROVIDER, scope, { reason: "lockout", until });
         throw rateLimited(until);
       }
 

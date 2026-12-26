@@ -2,7 +2,8 @@
 // refresh → password fallback once, then COURIER_AUTH_FAILED + pause, single-flight lock.
 // Redis is an in-memory fake; time and sleep are injected, so no real timers run.
 const nock = require("nock");
-const { credHash, createTokenManager } = require("../../src/service/couriers/providers/pathao/pathaoTokenManager");
+const mongoose = require("mongoose");
+const { credHash, pauseScope, createTokenManager } = require("../../src/service/couriers/providers/pathao/pathaoTokenManager");
 const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
 const { useLogScan } = require("../helpers/pathaoLogScan");
 
@@ -290,7 +291,7 @@ describe("pathaoTokenManager", () => {
       for (const s of SECRETS) expect(dump).not.toContain(s);
       expect(issue).toHaveBeenCalledTimes(3);
 
-      const pause = await pauseStore.getKeyPause("pathao", credHash(ctx()));
+      const pause = await pauseStore.getKeyPause("pathao", pauseScope(ctx()));
       expect(pause).toMatchObject({ reason: "auth" });
       expect(onAuthFailed).toHaveBeenCalledWith({ tenantId: "tenant-1", hash: credHash(ctx()) });
       expect(redis.store.has(lockKey())).toBe(false);
@@ -317,13 +318,13 @@ describe("pathaoTokenManager", () => {
     });
 
     it("does not call Pathao while the credentials are paused for auth", async () => {
-      await pauseStore.setKeyPause("pathao", credHash(ctx()), { reason: "auth", until: clock.t + DAY });
+      await pauseStore.setKeyPause("pathao", pauseScope(ctx()), { reason: "auth", until: clock.t + DAY });
       await expect(make().getAccessToken(ctx())).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
       expect(issue).not.toHaveBeenCalled();
     });
 
     it("a rate-limit pause does not stop the token call (the client handles it)", async () => {
-      await pauseStore.setKeyPause("pathao", credHash(ctx()), { reason: "lockout", until: clock.t + 60000 });
+      await pauseStore.setKeyPause("pathao", pauseScope(ctx()), { reason: "lockout", until: clock.t + 60000 });
       issue.mockResolvedValue(okToken(1));
       await expect(make().getAccessToken(ctx())).resolves.toBe("ACCESS-TOKEN-1");
     });
@@ -347,7 +348,7 @@ describe("pathaoTokenManager", () => {
       await expect(tm.getAccessToken(ctx())).resolves.toBe("ACCESS-TOKEN-1");
       expect(issue).toHaveBeenCalledTimes(3);
       expect(issue.mock.calls[2][0].grant).toBe("password");
-      expect(await pauseStore.getKeyPause("pathao", credHash(ctx()))).toBeNull();
+      expect(await pauseStore.getKeyPause("pathao", pauseScope(ctx()))).toBeNull();
       expect(cached()).toMatchObject({ accessToken: "ACCESS-TOKEN-1", refreshToken: "REFRESH-TOKEN-1" });
       expect(redis.store.has(lockKey())).toBe(false);
     });
@@ -366,7 +367,7 @@ describe("pathaoTokenManager", () => {
       await tm.getAccessToken(ctx());
       clock.t += 5 * DAY;
       await expect(tm.getAccessToken(ctx())).rejects.toMatchObject({ code: "COURIER_UNAVAILABLE" });
-      expect(await pauseStore.getKeyPause("pathao", credHash(ctx()))).toBeNull();
+      expect(await pauseStore.getKeyPause("pathao", pauseScope(ctx()))).toBeNull();
     });
 
     it("refresh 5xx with an expired token → COURIER_UNAVAILABLE, no password grant, no pause", async () => {
@@ -377,7 +378,7 @@ describe("pathaoTokenManager", () => {
 
       await expect(tm.getAccessToken(ctx())).rejects.toMatchObject({ code: "COURIER_UNAVAILABLE", statusCode: 502 });
       expect(issue).toHaveBeenCalledTimes(2);
-      expect(await pauseStore.getKeyPause("pathao", credHash(ctx()))).toBeNull();
+      expect(await pauseStore.getKeyPause("pathao", pauseScope(ctx()))).toBeNull();
     });
 
     it("password grant 5xx → COURIER_UNAVAILABLE", async () => {
@@ -388,7 +389,7 @@ describe("pathaoTokenManager", () => {
     it("a 200 without an access token (COURIER_TOKEN_FAILED, NO_TOKEN) is unavailable, not an auth failure", async () => {
       issue.mockResolvedValue({ ok: false, httpStatus: 200, data: null, error: { code: "COURIER_TOKEN_FAILED", message: "x" } });
       await expect(make().getAccessToken(ctx())).rejects.toMatchObject({ code: "COURIER_UNAVAILABLE" });
-      expect(await pauseStore.getKeyPause("pathao", credHash(ctx()))).toBeNull();
+      expect(await pauseStore.getKeyPause("pathao", pauseScope(ctx()))).toBeNull();
     });
 
     it("an ok envelope without an access token is unavailable", async () => {
@@ -518,7 +519,7 @@ describe("pathaoTokenManager", () => {
       redis.store.set(lockKey(), { value: "other-worker", expiresAt: null });
       const tm = make({
         sleep: async () => {
-          await pauseStore.setKeyPause("pathao", credHash(ctx()), { reason: "auth", until: clock.t + DAY });
+          await pauseStore.setKeyPause("pathao", pauseScope(ctx()), { reason: "auth", until: clock.t + DAY });
         },
       });
       await expect(tm.getAccessToken(ctx())).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
@@ -620,6 +621,148 @@ describe("pathaoTokenManager", () => {
       redis.failing = true;
       await expect(make().forget("tenant-1", "abc")).resolves.toBeUndefined();
       await expect(make({ pauseStore: undefined }).forget("tenant-1", "abc")).resolves.toBeUndefined();
+    });
+  });
+  describe("ObjectId tenants (final review)", () => {
+    it("accepts a Mongoose ObjectId tenantId and keys the cache, lock and flight by its hex string", async () => {
+      const oid = new mongoose.Types.ObjectId();
+      const c = ctx({ tenantId: oid });
+      let release;
+      issue.mockImplementation(() => new Promise((r) => { release = () => r(okToken(1)); }));
+      const tm = make();
+      const a = tm.getAccessToken(c);
+      const b = tm.getAccessToken(ctx({ tenantId: new mongoose.Types.ObjectId(oid.toHexString()) }));
+      await new Promise((r) => setImmediate(r));
+      release();
+      await expect(Promise.all([a, b])).resolves.toEqual(["ACCESS-TOKEN-1", "ACCESS-TOKEN-1"]);
+      expect(issue).toHaveBeenCalledTimes(1);
+      expect(redis.store.has(`t:${oid.toHexString()}:courier:pathao:token:${credHash(c)}`)).toBe(true);
+      const lockSets = redis.calls.filter(([op, key]) => op === "set" && key.includes("token-lock"));
+      expect(lockSets.length).toBeGreaterThan(0);
+      for (const [, key] of lockSets) expect(key).toBe(`t:${oid.toHexString()}:courier:pathao:token-lock:${credHash(c)}`);
+    });
+
+    it("still refuses a missing or empty tenantId", async () => {
+      await expect(make().getAccessToken(ctx({ tenantId: null }))).rejects.toMatchObject({ code: "COURIER_NOT_CONFIGURED" });
+      await expect(make().getAccessToken(ctx({ tenantId: "" }))).rejects.toMatchObject({ code: "COURIER_NOT_CONFIGURED" });
+      expect(issue).not.toHaveBeenCalled();
+    });
+
+    it("forget accepts an ObjectId tenantId", async () => {
+      const oid = new mongoose.Types.ObjectId();
+      issue.mockResolvedValue(okToken(1));
+      const tm = make();
+      await tm.getAccessToken(ctx({ tenantId: oid }));
+      await tm.forget(oid, credHash(ctx()));
+      expect(redis.store.has(`t:${oid.toHexString()}:courier:pathao:token:${credHash(ctx())}`)).toBe(false);
+    });
+  });
+
+  describe("pause scope (final review)", () => {
+    const owner = () => ctx({ tenantId: "tenant-owner" });
+    const intruder = () => ctx({ tenantId: "tenant-other", credentials: { ...ctx().credentials, password: "PW-wrong-000" } });
+
+    it("is the credential hash plus a 16-hex digest of secret and password", () => {
+      const scope = pauseScope(ctx());
+      expect(scope).toMatch(/^[0-9a-f]{16}:[0-9a-f]{16}$/);
+      expect(scope.startsWith(`${credHash(ctx())}:`)).toBe(true);
+      expect(pauseScope(ctx())).toBe(scope);
+      expect(pauseScope(intruder())).not.toBe(scope);
+      expect(pauseScope(ctx({ credentials: { ...ctx().credentials, clientSecret: "CS-other" } }))).not.toBe(scope);
+      expect(pauseScope(ctx({ tenantId: "someone-else" }))).toBe(scope);
+    });
+
+    it("a wrong-password attempt does not pause the correct credentials", async () => {
+      issue.mockImplementation(async ({ credentials }) => (credentials.password === "PW-secret-123" ? okToken(1) : tokenFailed(401)));
+      const tm = make();
+      await expect(tm.getAccessToken(intruder())).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
+      expect(await pauseStore.getKeyPause("pathao", pauseScope(intruder()))).toMatchObject({ reason: "auth" });
+      expect(await pauseStore.getKeyPause("pathao", pauseScope(owner()))).toBeNull();
+      expect(await pauseStore.getKeyPause("pathao", credHash(owner()))).toBeNull();
+
+      await expect(tm.getAccessToken(owner())).resolves.toBe("ACCESS-TOKEN-1");
+    });
+
+    it("the same wrong credentials stay paused: no second call to Pathao", async () => {
+      issue.mockResolvedValue(tokenFailed(401));
+      const tm = make();
+      await expect(tm.getAccessToken(intruder())).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
+      await expect(tm.getAccessToken(intruder())).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
+      expect(issue).toHaveBeenCalledTimes(1);
+    });
+
+    it("a password change clears the pause in effect", async () => {
+      issue.mockResolvedValueOnce(tokenFailed(401)).mockResolvedValueOnce(okToken(2));
+      const tm = make();
+      const old = ctx({ credentials: { ...ctx().credentials, password: "PW-wrong-000" } });
+      await expect(tm.getAccessToken(old)).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
+      await expect(tm.getAccessToken(ctx())).resolves.toBe("ACCESS-TOKEN-2");
+      expect(issue).toHaveBeenCalledTimes(2);
+    });
+
+    it("the digest never reaches logs or error data", async () => {
+      const onAuthFailed = jest.fn();
+      issue.mockResolvedValue(tokenFailed(401));
+      const err = await make({ onAuthFailed }).getAccessToken(ctx()).catch((e) => e);
+      const digest = pauseScope(ctx()).split(":")[1];
+      expect(JSON.stringify({ m: err.message, d: err.data, s: err.stack })).not.toContain(digest);
+      expect(JSON.stringify(onAuthFailed.mock.calls)).not.toContain(digest);
+      expect(JSON.stringify(logged)).not.toContain(digest);
+    });
+
+    it("forget clears the scoped pause when given the credentials", async () => {
+      await pauseStore.setKeyPause("pathao", pauseScope(ctx()), { reason: "auth", until: clock.t + DAY });
+      await make().forget("tenant-1", credHash(ctx()), ctx());
+      expect(await pauseStore.getKeyPause("pathao", pauseScope(ctx()))).toBeNull();
+    });
+  });
+
+  describe("issue-token 429 and 403 (final review)", () => {
+    const limited = (retryAfterSeconds) => ({
+      ok: false,
+      httpStatus: 429,
+      data: null,
+      error: { code: "COURIER_RATE_LIMITED", message: "Pathao could not issue a login token", fields: null, retryable: true, retryAfterSeconds },
+      uncertain: false,
+    });
+    const restricted = () => ({
+      ok: false,
+      httpStatus: 403,
+      data: null,
+      error: { code: "COURIER_ACCOUNT_RESTRICTED", message: "Pathao could not issue a login token", fields: null, retryable: false },
+      uncertain: false,
+    });
+
+    it("429 sets a lockout pause from Retry-After and throws COURIER_RATE_LIMITED", async () => {
+      issue.mockResolvedValue(limited(120));
+      const err = await make().getAccessToken(ctx()).catch((e) => e);
+      expect(err).toMatchObject({ code: "COURIER_RATE_LIMITED", statusCode: 503 });
+      expect(err.data).toEqual({ retryAt: new Date(clock.t + 120000).toISOString() });
+      expect(await pauseStore.getKeyPause("pathao", pauseScope(ctx()))).toEqual({ reason: "lockout", until: new Date(clock.t + 120000) });
+    });
+
+    it("429 without a usable Retry-After pauses for 60 s", async () => {
+      issue.mockResolvedValue(limited(undefined));
+      await expect(make().getAccessToken(ctx())).rejects.toMatchObject({ code: "COURIER_RATE_LIMITED" });
+      expect((await pauseStore.getKeyPause("pathao", pauseScope(ctx()))).until).toEqual(new Date(clock.t + 60000));
+    });
+
+    it("403 throws COURIER_ACCOUNT_RESTRICTED with a 10 min pause, never the 30-day auth pause", async () => {
+      const onAuthFailed = jest.fn();
+      issue.mockResolvedValue(restricted());
+      const err = await make({ onAuthFailed }).getAccessToken(ctx()).catch((e) => e);
+      expect(err).toMatchObject({ code: "COURIER_ACCOUNT_RESTRICTED", statusCode: 403 });
+      expect(await pauseStore.getKeyPause("pathao", pauseScope(ctx()))).toEqual({ reason: "restricted", until: new Date(clock.t + 10 * 60000) });
+      expect(onAuthFailed).not.toHaveBeenCalled();
+    });
+
+    it("403 on the refresh grant does not fall back to the password grant", async () => {
+      issue.mockResolvedValueOnce(okToken(1)).mockResolvedValueOnce(restricted());
+      const tm = make();
+      await tm.getAccessToken(ctx());
+      clock.t += 5 * DAY + 1;
+      await expect(tm.getAccessToken(ctx())).rejects.toMatchObject({ code: "COURIER_ACCOUNT_RESTRICTED" });
+      expect(issue).toHaveBeenCalledTimes(2);
     });
   });
 });
