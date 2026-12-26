@@ -41,6 +41,7 @@ module.exports = {
     "./src/service/couriers/providers/steadfast/steadfastClient.js": { lines: 95, branches: 85 },
     "./src/service/couriers/providers/steadfast/steadfastProvider.js": { lines: 95, branches: 85 },
     "./src/service/couriers/providers/pathao/pathaoResponse.js": { lines: 95, branches: 95 },
+    "./src/service/couriers/providers/pathao/pathaoMapper.js": { lines: 95, branches: 95 },
     "./src/service/couriers/providers/CourierProvider.js": { lines: 95 },
     "./src/service/couriers/providers/index.js": { lines: 95 },
     "./src/service/couriers/courierLog.js": { lines: 95, branches: 90 },
