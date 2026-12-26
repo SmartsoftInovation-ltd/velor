@@ -181,6 +181,10 @@ const orderSchema = new mongoose.Schema(
       updatedAt: { type: Date, default: null },
       // The last order status the courier sync set; a different status now means staff changed it
       lastAutoStatus: { type: String, default: null },
+      // Pathao booking claim (BUG-076 follow-up): set while one request is calling Pathao for
+      // this order, so a concurrent request cannot book a second parcel. Expires after 120 s.
+      pathaoClaimAt: { type: Date },
+      pathaoClaimId: { type: String },
     },
     orderType: {
       type: String,

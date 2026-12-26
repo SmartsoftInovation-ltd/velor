@@ -243,6 +243,184 @@ describe("Pathao booking never double-books a Steadfast v2 order (final review I
       expect(logs()).not.toContain(BODY_CANARY);
     });
   });
+  describe("[BUG-076 follow-up] concurrent bookings of one order reach Pathao once (atomic per-order claim)", () => {
+    const CREATE = "/aladdin/api/v1/orders";
+    const book = (order) => as().post("/courier/pathao-create-order").send({ orderId: order._id.toString() });
+    // The token is cached after the first issue; persist so two parallel requests can both get one
+    const token = () => nock(PATHAO).post(/issue-token/).optionally().reply(200, { access_token: "t", refresh_token: "r", expires_in: 3600 }).persist();
+    const claimOf = async (order) => {
+      const stored = await inT(() => Order.findById(order._id).lean());
+      return { at: stored.courier?.pathaoClaimAt ?? null, id: stored.courier?.pathaoClaimId ?? null, stored };
+    };
+
+    beforeEach(() => {
+      jest.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    it("two requests at the same moment: one 201, one 409, and Pathao is called exactly once", async () => {
+      const order = await newOrder("INV-C-RACE");
+      token();
+      // Slow first answer, so the second request is in flight while the first holds the claim
+      const first = nock(PATHAO).post(CREATE).once().delay(300).reply(200, { code: 200, data: { consignment_id: "PT-RACE-1", order_status: "Pending" } });
+      const second = nock(PATHAO).post(CREATE).reply(200, { code: 200, data: { consignment_id: "PT-RACE-2", order_status: "Pending" } });
+
+      const [a, b] = await Promise.all([book(order), book(order)]);
+      expect([a.status, b.status].sort()).toEqual([201, 409]);
+      const refused = a.status === 409 ? a : b;
+      expect(["SHIPMENT_EXISTS", "BOOKING_IN_PROGRESS"]).toContain(refused.body.code);
+      expect(first.isDone()).toBe(true);
+      expect(second.isDone()).toBe(false);
+
+      const { at, id, stored } = await claimOf(order);
+      expect(stored.courier).toMatchObject({ name: "pathao", trackingId: "PT-RACE-1" });
+      expect(at).toBeNull();
+      expect(id).toBeNull();
+    });
+
+    it("while a live claim is held, a booking answers 409 BOOKING_IN_PROGRESS and Pathao is not called", async () => {
+      const order = await newOrder("INV-C-LIVE");
+      await inT(() => Order.updateOne({ _id: order._id }, { $set: { "courier.pathaoClaimAt": new Date(), "courier.pathaoClaimId": "held-claim" } }));
+      token();
+      const pathao = nock(PATHAO).post(CREATE).reply(200, { code: 200, data: { consignment_id: "PT-NO", order_status: "Pending" } });
+      const res = await book(order).expect(409);
+      expect(res.body).toMatchObject({ code: "BOOKING_IN_PROGRESS", message: "A booking for this order is already in progress." });
+      expect(pathao.isDone()).toBe(false);
+      expect((await claimOf(order)).id).toBe("held-claim");
+    });
+
+    it("a Pathao failure releases the claim: a retry right after succeeds and calls Pathao once", async () => {
+      const order = await newOrder("INV-C-RETRY");
+      token();
+      nock(PATHAO).post(CREATE).once().reply(500, { message: "down" });
+      const res = await book(order);
+      expect(res.status).toBeGreaterThanOrEqual(500);
+      expect(res.body.message).toBe("Failed to create Pathao order");
+      const released = await claimOf(order);
+      expect(released.at).toBeNull();
+      expect(released.id).toBeNull();
+
+      const retry = nock(PATHAO).post(CREATE).once().reply(200, { code: 200, data: { consignment_id: "PT-RETRY", order_status: "Pending" } });
+      const extra = nock(PATHAO).post(CREATE).reply(200, { code: 200, data: { consignment_id: "PT-EXTRA", order_status: "Pending" } });
+      await book(order).expect(201);
+      expect(retry.isDone()).toBe(true);
+      expect(extra.isDone()).toBe(false);
+      expect((await claimOf(order)).stored.courier.trackingId).toBe("PT-RETRY");
+    });
+
+    it("a non-200 Pathao code releases the claim too", async () => {
+      const order = await newOrder("INV-C-CODE");
+      token();
+      nock(PATHAO).post(CREATE).once().reply(200, { code: 400, message: "bad" });
+      await book(order);
+      const { at, id } = await claimOf(order);
+      expect(at).toBeNull();
+      expect(id).toBeNull();
+    });
+
+    it("a stale claim (121 s old) does not block a new booking", async () => {
+      const order = await newOrder("INV-C-STALE");
+      await inT(() => Order.updateOne({ _id: order._id }, { $set: { "courier.pathaoClaimAt": new Date(Date.now() - 121 * 1000), "courier.pathaoClaimId": "crashed" } }));
+      token();
+      const pathao = nock(PATHAO).post(CREATE).once().reply(200, { code: 200, data: { consignment_id: "PT-STALE", order_status: "Pending" } });
+      await book(order).expect(201);
+      expect(pathao.isDone()).toBe(true);
+      const { at, id, stored } = await claimOf(order);
+      expect(stored.courier.trackingId).toBe("PT-STALE");
+      expect(at).toBeNull();
+      expect(id).toBeNull();
+    });
+
+    it("an old request whose claim was replaced cannot release the newer claim", async () => {
+      const order = await newOrder("INV-C-OLD");
+      token();
+      // While the old request waits on Pathao, its claim expires and a newer request takes over
+      nock(PATHAO).post(CREATE).once().reply(async () => {
+        await inT(() => Order.updateOne({ _id: order._id }, { $set: { "courier.pathaoClaimAt": new Date(), "courier.pathaoClaimId": "newer-claim" } }));
+        return [500, { message: "down" }];
+      });
+      const res = await book(order);
+      expect(res.status).toBeGreaterThanOrEqual(500);
+      const { at, id } = await claimOf(order);
+      expect(id).toBe("newer-claim");
+      expect(at).not.toBeNull();
+    });
+
+    describe("(closeout2 review I1) the create call is bounded and the success write needs our claim", () => {
+      const PathaoCourier = require("../../src/service/couriers/PathaoCourier");
+      const axios = require("axios");
+      afterEach(() => {
+        PathaoCourier.createTimeoutMs = PathaoCourier.PATHAO_CREATE_TIMEOUT_MS;
+      });
+
+      it("the create call carries a 30 s timeout, well under the 120 s claim", async () => {
+        expect(PathaoCourier.PATHAO_CREATE_TIMEOUT_MS).toBe(30000);
+        expect(PathaoCourier.PATHAO_CREATE_TIMEOUT_MS).toBeLessThan(PathaoCourier.PATHAO_CLAIM_TTL_MS / 2);
+        const order = await newOrder("INV-T-CFG");
+        token();
+        nock(PATHAO).post(CREATE).once().reply(200, { code: 200, data: { consignment_id: "PT-CFG", order_status: "Pending" } });
+        const spy = jest.spyOn(axios, "post");
+        await book(order).expect(201);
+        const createCall = spy.mock.calls.find(([url]) => String(url).endsWith(CREATE));
+        expect(createCall[2].timeout).toBe(30000);
+      });
+
+      it("a hanging Pathao call times out, releases the claim with a fixed error, and a retry books once", async () => {
+        PathaoCourier.createTimeoutMs = 150; // stands in for 30 s
+        const order = await newOrder("INV-T-HANG");
+        token();
+        nock(PATHAO).post(CREATE).once().delay(2000).reply(200, { code: 200, data: { consignment_id: "PT-HUNG", order_status: "Pending" } });
+        const res = await book(order);
+        expect(res.status).toBeGreaterThanOrEqual(500);
+        expect(res.body.message).toBe("Failed to create Pathao order");
+        const released = await claimOf(order);
+        expect(released.at).toBeNull();
+        expect(released.id).toBeNull();
+        expect(released.stored.courier?.trackingId ?? null).toBeNull();
+        const text = [console.log, console.error, console.warn].flatMap((m) => m.mock?.calls || []).map((c) => JSON.stringify(c)).join("\n");
+        expect(text).not.toMatch(/timeout of|ECONNABORTED|PT-HUNG/);
+
+        nock.cleanAll();
+        token();
+        PathaoCourier.createTimeoutMs = PathaoCourier.PATHAO_CREATE_TIMEOUT_MS;
+        const retry = nock(PATHAO).post(CREATE).once().reply(200, { code: 200, data: { consignment_id: "PT-AFTER", order_status: "Pending" } });
+        const extra = nock(PATHAO).post(CREATE).reply(200, { code: 200, data: { consignment_id: "PT-EXTRA", order_status: "Pending" } });
+        await book(order).expect(201);
+        expect(retry.isDone()).toBe(true);
+        expect(extra.isDone()).toBe(false);
+        expect((await claimOf(order)).stored.courier.trackingId).toBe("PT-AFTER");
+      });
+
+      it("a success after the claim was taken over does not overwrite the tracking id; one fixed warning names both ids", async () => {
+        const order = await newOrder("INV-T-LOST");
+        token();
+        nock(PATHAO).post(CREATE).once().reply(async () => {
+          // Another request took over and stored its own booking while this one waited
+          await inT(() => Order.updateOne({ _id: order._id }, {
+            $set: { "courier.name": "pathao", "courier.trackingId": "PT-WINNER" },
+            $unset: { "courier.pathaoClaimAt": "", "courier.pathaoClaimId": "" },
+          }));
+          return [200, { code: 200, data: { consignment_id: "PT-LATE", order_status: "Pending" } }];
+        });
+        const res = await book(order);
+        expect(res.status).toBe(409);
+        const { stored } = await claimOf(order);
+        expect(stored.courier.trackingId).toBe("PT-WINNER");
+        expect(stored.orderStatus).toBe("CourierPending");
+        expect(console.warn).toHaveBeenCalledWith(`[Courier:pathao] booking not stored, claim taken over order=${order._id} consignment=PT-LATE`);
+      });
+    });
+
+    it("the claim and the booking keep the order's other courier fields", async () => {
+      const order = await newOrder("INV-C-KEEP");
+      await inT(() => Order.updateOne({ _id: order._id }, { $set: { "courier.lastAutoStatus": "CourierPending" } }));
+      token();
+      nock(PATHAO).post(CREATE).once().reply(200, { code: 200, data: { consignment_id: "PT-KEEP", order_status: "Pending" } });
+      await book(order).expect(201);
+      const { stored } = await claimOf(order);
+      expect(stored.courier).toMatchObject({ name: "pathao", trackingId: "PT-KEEP", lastAutoStatus: "CourierPending" });
+    });
+  });
+
   describe("(close-out review I1) the Pathao webhook and the booking log fixed strings only", () => {
     const PHONE = "01799988877";
     const ADDRESS = "ADDRESS-CANARY-House 9 Road 4";

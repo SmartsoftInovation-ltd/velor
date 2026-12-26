@@ -222,6 +222,56 @@ describe("rate limiters", () => {
     await request(app).post("/login").send({ phone: "01700000000", ok: true }).expect(200);
   });
 
+  describe("the global API limiter and the storefront", () => {
+    const { createApiLimiter } = require("../../src/middleware/rateLimit.middleware");
+    const saved = {};
+    const env = { RATE_LIMIT_MAX: "3", STOREFRONT_RATE_LIMIT_MAX: "5", TRUST_TENANT_HOST_HEADER: "true" };
+    beforeEach(() => {
+      for (const [key, value] of Object.entries(env)) {
+        saved[key] = process.env[key];
+        process.env[key] = value;
+      }
+    });
+    afterEach(() => {
+      for (const key of Object.keys(env)) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+    });
+
+    const apiApp = () => {
+      const app = express();
+      app.use(createApiLimiter());
+      app.get("/x", (req, res) => res.json({}));
+      return app;
+    };
+    const asStore = (app, host) => request(app).get("/x").set("x-tenant-host", host);
+
+    it("counts storefront calls per store, not against the storefront server's IP", async () => {
+      const app = apiApp();
+      // Every call comes from the one storefront server, as in production
+      for (let i = 0; i < 5; i += 1) await asStore(app, "shop-a.com").expect(200);
+      await asStore(app, "shop-a.com").expect(429);
+      // another store, and a dashboard caller on the same IP, keep their own budgets
+      await asStore(app, "shop-b.com").expect(200);
+      for (let i = 0; i < 3; i += 1) await request(app).get("/x").expect(200);
+      await request(app).get("/x").expect(429);
+    });
+
+    it("treats spellings of one store host as one bucket", async () => {
+      const app = apiApp();
+      for (let i = 0; i < 5; i += 1) await asStore(app, i % 2 ? "Shop-A.com:443" : "shop-a.com").expect(200);
+      await asStore(app, "SHOP-A.COM").expect(429);
+    });
+
+    it("ignores x-tenant-host while the header is not trusted", async () => {
+      process.env.TRUST_TENANT_HOST_HEADER = "false";
+      const app = apiApp();
+      for (let i = 0; i < 3; i += 1) await asStore(app, `shop-${i}.com`).expect(200);
+      await asStore(app, "shop-9.com").expect(429);
+    });
+  });
+
   it("the global API limiter answers 429 after RATE_LIMIT_MAX requests per IP", async () => {
     // A fresh module registry so app.js builds its limiter with a low limit
     await jest.isolateModulesAsync(async () => {

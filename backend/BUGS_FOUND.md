@@ -1015,6 +1015,13 @@ error code on an edge case).
   409 `SHIPMENT_EXISTS` without calling Pathao. Errors are fixed-message
   `customError`s and logs are fixed strings (also in `PathaoAuth` token issue
   and refresh, `getOrderInfo` and the bulk path).
+  Concurrency guard (follow-up): just before the Pathao call, one atomic
+  `findOneAndUpdate` claims the order (`courier.pathaoClaimAt`/`pathaoClaimId`)
+  only if it has no Pathao tracking id and no claim younger than 120 s
+  (`PATHAO_CLAIM_TTL_MS`). A concurrent request answers 409 (`SHIPMENT_EXISTS`,
+  or `BOOKING_IN_PROGRESS` while a claim is live) without calling Pathao. A
+  Pathao failure releases the claim, matched on the claim id; success clears it
+  in the same write that stores the tracking id.
 
 <!-- PHASE2:START -->
 
