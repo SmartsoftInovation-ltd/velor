@@ -581,7 +581,7 @@ const SalesReceiptPrint = () => {
             >
               <div className="flex justify-between gap-2">
                 <span className="text-[10px] font-bold flex-1">
-                  {item.productDescription || "—"}
+                  {i + 1}. {item.productDescription || "—"}
                 </span>
                 <span className="text-[10px] w-6 text-right">
                   {item.quantity ?? 0}
