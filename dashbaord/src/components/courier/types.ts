@@ -37,7 +37,8 @@ export type CourierCapabilities = { cancel: boolean; sandbox: boolean; bulk: "sy
   webhookAuth: "hmac" | "sharedSecret" | "urlToken" | "signatureUnknown" | "none"; weightUnit: "kg" | "g" | null;
   statusSource: "poll" | "webhook"; locations: boolean; stores: boolean };
 // Pathao pickup store, destination (city, zone, area) and price quote, as the planned Pathao endpoints return them
-export type PathaoStore = { storeId: number; name: string; address: string | null; active: boolean };
+export type PathaoStore = { storeId: number; name: string | null; address: string | null; active: boolean;
+  cityId: number | null; zoneId: number | null; isDefault: boolean; isDefaultReturn: boolean };
 export type PathaoDestination = { cityId: number; zoneId: number; areaId: number | null };
 export type ChargeQuote = { price: number; codFee: number | null; discount: number | null; finalPrice: number | null };
 export type HealthAlert = { code: "NO_SUCCESS_2H" | "BULK_FAILURE_RATE" | "WEBHOOK_UNSIGNED" | "WEBHOOK_SILENT"; at: string };
@@ -69,12 +70,19 @@ export type CourierSettingsView = { schema: SectionSchema; values: SectionValues
   webhookUrl: string | null;
   /** Masked: whether a token is set and its last four characters ("" when none); never the token */
   webhookToken: { isSet: boolean; last4: string; updatedAt: string | null } };
+export type PathaoTestResult =
+  | { ok: true; detail: { tokenIssued: boolean; storeFound: boolean; storeActive: boolean; storeCount: number } }
+  | { ok: false; error: string;
+      reason?: "AUTH_FAILED" | "RESTRICTED" | "RATE_LIMITED" | "NO_STORE" | "STORE_MISSING" | "STORE_INACTIVE" | "UNREACHABLE" | "NOT_CONFIGURED";
+      retryAt?: string };
+/** tokenExpiresAt: when the cached access token expires; null with no token. Never the token. */
+export type PathaoSettingsView = CourierSettingsView & { health: CourierHealth & { tokenExpiresAt: string | null } };
 /** P1: one store's courier health as the Platform Console reads it */
 export type PlatformCourierHealth = { health: CourierHealth;
   webhook: { lastWebhookAt: string | null; lastSignedWebhookAt: string | null; rejected24h: number };
   counts: { active: number; attention: number; unknownBooking: number }; lastPollAt: string | null; courierV2: boolean; enabled: boolean };
 export type ShipmentUpdatedEvent = { shipmentId: string; orderId: string; status: ShipmentStatus; providerStatus: string | null; trackingCode: string | null };
-export type IntegrationStatusEvent = { provider: "steadfast" }
+export type IntegrationStatusEvent = { provider: "steadfast" | "pathao" }
   & Pick<CourierHealth, "authStatus" | "pausedUntil" | "pauseReason" | "providerSuspended"> & Partial<Pick<CourierHealth, "alerts">>;
 export type BookResult = { shipment: Shipment; httpStatus: 200 | 201 | 202; message: string };
 
