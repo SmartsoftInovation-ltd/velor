@@ -48,7 +48,7 @@ describe("Shipment and ShipmentEvent models", () => {
     expect(find({ bookedAt: -1 })).toBeDefined();
     expect(find({ "sync.finalAt": -1 })).toBeDefined();
     // the plugin adds its own {tenantId: 1} index on top of the fourteen declared ones
-    expect(indexes).toHaveLength(15);
+    expect(indexes).toHaveLength(17); // +2 Pathao indexes
     indexes.forEach(([fields, options]) => {
       // the sweeper index is the one cross-tenant read: it leads with nextAt on purpose
       if (fields["reconcile.nextAt"]) {

@@ -32,6 +32,7 @@ const MIGRATIONS = [
   // 024 (legacy courier field removal) is opt-in and never listed here (Task 12)
   require("./025-repair-legacy-shipments"),
   require("./026-pathao-settings-v2"),
+  require("./027-pathao-shipment-indexes"),
 ];
 
 // Never run by default. Applied only by `--only <name>`; irreversible ones also need confirmation.

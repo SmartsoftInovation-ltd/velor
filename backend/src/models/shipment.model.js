@@ -13,7 +13,7 @@ const FINAL_STATUSES = ["delivered", "partially_delivered", "cancelled"];
 const shipmentSchema = new mongoose.Schema(
   {
     order: { type: ObjectId, ref: "Order", required: true },
-    provider: { type: String, enum: ["steadfast"], required: true },
+    provider: { type: String, enum: ["steadfast", "pathao"], required: true },
     invoice: { type: String, required: true, maxlength: 100 },
     // 1, 2... a rebook after a Steadfast-side cancel uses invoice-R<attempt-1>
     attempt: { type: Number, required: true, default: 1, min: 1 },
@@ -98,7 +98,18 @@ const shipmentSchema = new mongoose.Schema(
       default: null,
     },
     returnProgress: {
-      type: new mongoose.Schema({ providerStatus: String, at: Date }, { _id: false }),
+      type: new mongoose.Schema(
+        {
+          providerStatus: String,
+          at: Date,
+          // Pathao return detail
+          stage: { type: String, enum: ["created", "in_transit", "received", "processing"] },
+          returnConsignmentId: String,
+          returnType: String,
+          reason: String,
+        },
+        { _id: false },
+      ),
       default: null,
     },
     serviceAlert: {
@@ -163,6 +174,48 @@ const shipmentSchema = new mongoose.Schema(
       default: () => ({}),
     },
     createdBy: { type: ObjectId, ref: "User", default: null },
+
+    // Pathao fields; absent on a Steadfast shipment
+    storeId: { type: String, default: null },
+    destination: {
+      type: new mongoose.Schema(
+        {
+          cityId: { type: Number, default: null },
+          zoneId: { type: Number, default: null },
+          areaId: { type: Number, default: null },
+          cityName: { type: String, default: null },
+          zoneName: { type: String, default: null },
+          areaName: { type: String, default: null },
+          source: { type: String, enum: ["staff", "history", "auto", "pathao"] },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    weightKg: { type: Number, default: null },
+    itemType: { type: String, enum: ["parcel", "document"], default: undefined },
+    deliverySpeed: { type: String, enum: ["normal", "on_demand"], default: undefined },
+    itemQuantity: { type: Number, min: 1, default: null },
+    quote: {
+      type: new mongoose.Schema(
+        { finalPrice: Number, codPercentage: Number, planId: Number, at: Date },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    payment: {
+      type: new mongoose.Schema({ invoiceId: String, paidAt: Date }, { _id: false }),
+      default: undefined,
+    },
+    flags: {
+      type: new mongoose.Schema(
+        { deliveryFailed: Boolean, exchange: Boolean, awaitsReturn: Boolean },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    awaitingWebhookUntil: { type: Date, default: null },
+    statusRank: { type: Number, default: null },
   },
   { timestamps: true },
 );
@@ -190,6 +243,13 @@ shipmentSchema.index(
   { partialFilterExpression: { status: { $in: ["booking", "unknown_booking"] } } },
 );
 shipmentSchema.index({ batch: 1 });
+// Pathao: match order.created by merchant_order_id + store_id, only while the booking is open
+shipmentSchema.index(
+  { provider: 1, storeId: 1, invoice: 1, status: 1 },
+  { partialFilterExpression: { status: { $in: ["booking", "unknown_booking"] } } },
+);
+// Pathao: the deadline job for items still awaiting their webhook
+shipmentSchema.index({ awaitingWebhookUntil: 1 }, { partialFilterExpression: { awaitingWebhookUntil: { $type: "date" } } });
 shipmentSchema.index(
   { "providerCancelRequest.verifyStatus": 1 },
   { partialFilterExpression: { "providerCancelRequest.externalId": { $type: "string" } } },
