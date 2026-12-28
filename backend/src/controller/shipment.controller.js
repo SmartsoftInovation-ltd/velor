@@ -12,7 +12,6 @@ const shipmentService = require("../service/couriers/shipment.service");
 const bulkBooking = require("../service/couriers/bulkBooking.service");
 const { publicErrorCode, notEligible } = require("../service/couriers/courierErrors");
 const { toShipmentDto, toEventDto, isRefreshable } = require("../service/couriers/shipmentDto");
-const { getProvider } = require("../service/couriers/providers");
 const shipmentSync = require("../service/couriers/shipmentSync.service");
 const shipmentQuery = require("../service/couriers/shipmentQuery.service");
 const courierReturn = require("../service/couriers/courierReturn.service");
@@ -21,7 +20,7 @@ const { createPauseStore } = require("../service/couriers/courierPauseStore");
 const { getTenantId } = require("../tenancy/context");
 
 const can = (req) => (moduleName, action) => hasPermission(req.user, moduleName, action);
-const dto = (req, shipment, extra = {}) => toShipmentDto(shipment, { provider: getProvider("steadfast"), can: can(req), ...extra });
+const dto = (req, shipment, extra = {}) => toShipmentDto(shipment, { can: can(req), ...extra });
 const actorOf = (req) => ({ id: req.user._id, name: req.user.name });
 const iso = (d) => (d ? new Date(d).toISOString() : null);
 
@@ -150,7 +149,7 @@ exports.getOne = asynchandeler(async (req, res) => {
   const shipment = await shipmentService.getShipment(req.params.id);
   // R16: an order removed after its parcel was delivered leaves the shipment behind
   const orderDeleted = !(await Order.exists({ _id: shipment.order }));
-  return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment", toShipmentDto(shipment, { provider: getProvider("steadfast"), can: can(req), orderDeleted }));
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment", toShipmentDto(shipment, { can: can(req), orderDeleted }));
 });
 
 // @desc  H10: the stored timeline, oldest first (no Steadfast call)

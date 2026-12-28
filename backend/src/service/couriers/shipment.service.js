@@ -279,7 +279,7 @@ const markUnknown = (shipment, error, opts) => markState("unknown", shipment, er
  * orderStatus and the raw provider response are never written (Rulings, Q3).
  */
 const finalizeBooked = async (shipment, result, { actor = null, source = "dashboard", now = () => new Date() } = {}) => {
-  const provider = getProvider(PROVIDER);
+  const provider = getProvider(shipment.provider);
   const { doc, changed } = await inTransaction(async (session) => {
     const at = now();
     const mapped = provider.mapStatus(result.providerStatus);
