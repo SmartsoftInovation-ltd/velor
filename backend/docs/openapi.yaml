@@ -1305,6 +1305,53 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/courier-locations/{provider}/cities":
+    get:
+      operationId: "get__courier_locations_provider_cities"
+      tags: ["courierLocations"]
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "provider", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier-locations/{provider}/cities/{cityId}/zones":
+    get:
+      operationId: "get__courier_locations_provider_cities_cityId_zones"
+      tags: ["courierLocations"]
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "provider", in: path, required: true, schema: { type: string } }
+        - { name: "cityId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier-locations/{provider}/zones/{zoneId}/areas":
+    get:
+      operationId: "get__courier_locations_provider_zones_zoneId_areas"
+      tags: ["courierLocations"]
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "provider", in: path, required: true, schema: { type: string } }
+        - { name: "zoneId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/courier-return/create-courier-return":
     post:
       operationId: "post__courier_return_create_courier_return"

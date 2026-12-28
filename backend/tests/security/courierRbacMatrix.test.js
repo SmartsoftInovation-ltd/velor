@@ -42,6 +42,9 @@ const EXPECTED = {
   "GET /api/v1/courier-finance/steadfast/payouts": [D, "view"],
   "GET /api/v1/courier-finance/steadfast/payouts/:paymentId": [D, "view"],
   "GET /api/v1/courier-finance/cod-report": [D, "view"],
+  "GET /api/v1/courier-locations/:provider/cities": [D, "view"],
+  "GET /api/v1/courier-locations/:provider/cities/:cityId/zones": [D, "view"],
+  "GET /api/v1/courier-locations/:provider/zones/:zoneId/areas": [D, "view"],
   // H1-H19
   "GET /api/v1/shipments/ready": [D, "view"],
   "POST /api/v1/shipments/preview": [D, "add"],

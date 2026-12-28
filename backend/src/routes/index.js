@@ -79,6 +79,7 @@ _.use("/newsletter-subscribers", require("./api/newsletterSubscriber.api"));
 _.use("/discount-banner", require("./api/discountbanner.api"));
 _.use("/courier-return", require("./api/courierReturn.api"));
 _.use("/courier-finance", require("./api/courierFinance.api"));
+_.use("/courier-locations", require("./api/courierLocations.api"));
 _.use("/employee", require("./api/employee.api"));
 _.use("/supplier", require("./api/supplier.api"));
 _.use("/customer", require("./api/customer.api"));
