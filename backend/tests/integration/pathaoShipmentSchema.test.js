@@ -83,7 +83,7 @@ describe("Shipment schema for Pathao", () => {
   ])("rejects a bad %s", async (path, over) => {
     const err = await new Shipment(base(over)).validate().then(() => null, (e) => e);
     expect(err).not.toBeNull();
-    expect(err.errors[path] || err.errors[Object.keys(err.errors)[0]]).toBeDefined();
+    expect(err.errors[path]).toBeDefined();
   });
 
   describe("migration 027-pathao-shipment-indexes", () => {
