@@ -95,13 +95,13 @@ describe("Courier store list (/courier/settings/:courier/stores)", () => {
 
   it("Steadfast has no stores: 422 ACTION_NOT_SUPPORTED, an unknown courier 404", async () => {
     const res = await stores(owner, "pathaostores", "steadfast").expect(422);
-    expect(res.body.code || res.body.errorCode || JSON.stringify(res.body)).toContain("ACTION_NOT_SUPPORTED");
+    expect(res.body.code).toBe("ACTION_NOT_SUPPORTED");
     await stores(owner, "pathaostores", "nope").expect(404);
   });
 
   it("without saved credentials: 422 COURIER_NOT_CONFIGURED naming the four fields", async () => {
     const res = await stores().expect(422);
-    expect(JSON.stringify(res.body)).toContain("COURIER_NOT_CONFIGURED");
+    expect(res.body.code).toBe("COURIER_NOT_CONFIGURED");
     expect(res.body.message).toBe("Save the Pathao client ID, client secret, login email and password first.");
   });
 
