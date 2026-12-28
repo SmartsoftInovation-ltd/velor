@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import GoLiveChecklist from "./GoLiveChecklist";
@@ -10,7 +10,56 @@ const setup = (o: Record<string, unknown> = {}, state = none) => {
   return onToggle;
 };
 
+const stubMedia = (matches: boolean) => {
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches, media: q, addEventListener: () => {}, removeEventListener: () => {},
+  }));
+};
+
 describe("GoLiveChecklist", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("wide: no summary or collapsible, all items visible, heading present", () => {
+    stubMedia(true);
+    const { container } = render(<GoLiveChecklist state={none} canEdit onToggle={vi.fn()} />);
+    expect(container.querySelector("summary")).toBeNull();
+    expect(container.querySelector("details")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Go live" })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getByText("Callback URL set")).toBeVisible();
+  });
+
+  it("narrow: heading sits outside the summary", () => {
+    stubMedia(false);
+    const { container } = render(<GoLiveChecklist state={none} canEdit onToggle={vi.fn()} />);
+    expect(container.querySelector("summary")).not.toBeNull();
+    expect(container.querySelector("summary h3")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Go live" })).toBeInTheDocument();
+  });
+
+  it("a parent refetch wins over the local override", async () => {
+    const onToggle = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<GoLiveChecklist state={none} canEdit onToggle={onToggle} />);
+    const box = () => screen.getByRole("checkbox", { name: "3 return events ticked in Pathao" });
+    await userEvent.setup().click(box());
+    await waitFor(() => expect(onToggle).toHaveBeenCalled());
+    rerender(<GoLiveChecklist state={{ ...none, returnEventsTicked: true }} canEdit onToggle={onToggle} />);
+    expect(box()).toBeChecked();
+    rerender(<GoLiveChecklist state={none} canEdit onToggle={onToggle} />);
+    expect(box()).not.toBeChecked();
+  });
+
+  it("shows a Saving cue in a live region while a tick is in flight", async () => {
+    let done!: () => void;
+    const onToggle = vi.fn(() => new Promise<void>((r) => { done = r; }));
+    render(<GoLiveChecklist state={none} canEdit onToggle={onToggle} />);
+    expect(screen.queryByText("Saving…")).toBeNull();
+    await userEvent.setup().click(screen.getByRole("checkbox", { name: "TEST pressed for every event" }));
+    expect(screen.getByText("Saving…").closest("[aria-live]")).not.toBeNull();
+    done();
+    await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
+  });
+
   it("ticking item 3 calls onToggle", async () => {
     const onToggle = setup();
     await userEvent.setup().click(screen.getByRole("checkbox", { name: "3 return events ticked in Pathao" }));

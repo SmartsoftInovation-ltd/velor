@@ -10,6 +10,8 @@ type Props = {
   secretsSet: { secret: boolean; integration: boolean };
 };
 
+const URL_LABEL = "mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300";
+
 const SecretRow = ({ label, isSet }: { label: string; isSet: boolean }) => (
   <li className="flex items-center gap-2 text-gray-800 dark:text-white/90">
     {isSet ? <FiCheck aria-hidden className="size-4 shrink-0 text-gray-500" /> : <FiMinus aria-hidden className="size-4 shrink-0 text-gray-400" />}
@@ -31,7 +33,11 @@ const WebhookPanel = ({ url, lastWebhookAt, secretsSet }: Props) => {
 
       <div className="space-y-5 px-6 py-6">
         <div>
-          <label htmlFor={`${id}-url`} className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Callback URL</label>
+          {url ? (
+            <label htmlFor={`${id}-url`} className={URL_LABEL}>Callback URL</label>
+          ) : (
+            <p id={`${id}-url-label`} className={URL_LABEL}>Callback URL</p>
+          )}
           {url ? (
             <div className="flex items-center gap-2">
               <input
@@ -50,7 +56,7 @@ const WebhookPanel = ({ url, lastWebhookAt, secretsSet }: Props) => {
               </button>
             </div>
           ) : (
-            <p id={`${id}-url`} className="text-sm text-gray-500 dark:text-gray-400">Not available yet. Contact support if this stays empty.</p>
+            <p aria-labelledby={`${id}-url-label`} className="text-sm text-gray-500 dark:text-gray-400">Not available yet. Contact support if this stays empty.</p>
           )}
           <p role="status" aria-live="polite" className="mt-1 min-h-4 text-xs font-medium text-accent-700 dark:text-accent-400">{note}</p>
         </div>
