@@ -11,7 +11,7 @@ const { invalidateTenantCache } = require("../../src/tenancy/tenantResolver");
 const { computeReturnAmounts } = require("../../src/controller/salesReturn.controller");
 
 // The sale-side rules profit depends on (.claude/rules/profit-calculation.md):
-// one discount per invoice, and each line keeping the cost it was sold at.
+// one discount level per invoice, and each line keeping the cost it was sold at.
 describe("sale discount and cost rules", () => {
   let app;
   let shop;
@@ -119,10 +119,17 @@ describe("sale discount and cost rules", () => {
       await create(sale({ ...rest, ...(searchItem && { searchItem: searchItem.map(line) }) }), 201);
     });
 
+    // Less taka goes with either: only the two percentages exclude each other
     it.each([
-      ["item discount + invoice discount", { searchItem: [{ discount: 10, discountType: "percent" }], discountPercent: 5 }],
       ["item discount + less taka", { searchItem: [{ discount: 100, discountType: "amount" }], lessTaka: 50 }],
       ["invoice discount + less taka", { discountPercent: 5, lessTaka: 50 }],
+    ])("saves a sale with %s", async (_name, { searchItem, ...rest }) => {
+      await create(sale({ ...rest, ...(searchItem && { searchItem: searchItem.map(line) }) }), 201);
+    });
+
+    it.each([
+      ["item discount + invoice discount", { searchItem: [{ discount: 10, discountType: "percent" }], discountPercent: 5 }],
+      ["amount item discount + invoice discount", { searchItem: [{ discount: 100, discountType: "amount" }], discountPercent: 5 }],
     ])("rejects %s", async (_name, { searchItem, ...rest }) => {
       const res = await create(sale({ ...rest, ...(searchItem && { searchItem: searchItem.map(line) }) }), 400);
       expect(res.body.message).toMatch(/only one discount/i);
@@ -131,10 +138,11 @@ describe("sale discount and cost rules", () => {
       expect(saved).toBe(0);
     });
 
-    it("rejects an edit that adds a second discount to a saved sale", async () => {
+    it("rejects an edit that adds an item discount to a sale with an invoice discount", async () => {
       const res = await create(sale({ discountPercent: 5 }), 201);
 
-      const rejected = await update(res.body.data._id, { lessTaka: 50 }, 400);
+      await update(res.body.data._id, { lessTaka: 50 }, 200);
+      const rejected = await update(res.body.data._id, { searchItem: [line({ discount: 10, discountType: "percent" })] }, 400);
       expect(rejected.body.message).toMatch(/only one discount/i);
     });
   });

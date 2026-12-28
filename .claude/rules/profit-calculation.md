@@ -17,20 +17,33 @@ PROFIT   = netSales − refunds − buyPrice
 
 A period's profit (dashboard box, report totals row) is the sum of the per-invoice profits. Profit is rounded to 2 decimals per invoice.
 
-## Discount: one level per invoice
+## Discount levels per invoice
 
-An invoice carries **one** discount, never a stack:
+A sale line's discount is one of two kinds, stamped on the line as `searchItem.discountSource`:
 
-1. The product or variant has its own discount → it lands on the sale line, and nothing else can be added.
-2. No catalogue discount → the seller may type a discount on the sale line; then no invoice-level discount.
-3. No line discount at all → the seller may give an invoice discount: `discountPercent` **or** `lessTaka`, not both.
+- **catalogue**: the line's product or variant has its own discount (active and in date; the variant's for a variant line, else the product's) and the line's `discount` + `discountType` equal it exactly ("tk" ↔ "amount", "percentance" ↔ "percent").
+- **seller**: any other line discount above 0, typed by the seller (including a catalogue discount the request raised or changed).
 
-The rule is enforced where the sale is written, not in the formula:
+The rules:
 
-- API: `enforceSingleDiscount` in `backend/src/controller/sales.controller.js` rejects a create or edit that carries more than one level (400, "Only one discount is allowed").
-- Forms: `CreateRetailSalesForm.tsx` and `CreateWholeSalesForm.tsx` lock the other fields, and clear the invoice discount and less-taka the moment a discounted item is in the cart (a customer's `regularDiscountPercent` would otherwise stay behind the locked field).
+1. A catalogue line on the sale → nothing else may be added at invoice level: `discountPercent` and `lessTaka` must both be 0. Other lines may still carry a seller discount.
+2. No catalogue line → a seller line discount and `discountPercent` exclude each other. `lessTaka` may be combined with either.
+3. The seller's `discountLimit` caps what the seller gives:
+   ```
+   gross     = Σ salesRate × quantity of the sale lines (catalogue lines included)
+   seller    = Σ the seller lines' own discount in taka
+   invoice   = Σ lineNet × discountPercent / 100
+   effective = (seller + invoice + lessTaka) / gross × 100   (rounded to 2 dp)
+   ```
+   Catalogue discounts never count. The limit is `max(user.discountLimit, customer regularDiscountPercent)`; `discountLimit` 0 means no limit. Over it → 403.
 
-The formula still subtracts all three fields, so it stays correct for whichever one is set, and for sales saved before the rule was enforced.
+The rules are enforced where the sale is written, not in the formula:
+
+- `discountSource` is stamped server-side by `stampDiscountSource` in `backend/src/utils/saleCost.util.js`, never taken from the request. A line already on the sale with the same discount keeps its first stamp through later edits, so a sale stays editable after the catalogue discount changes; lines saved before the field existed are decided from the current catalogue.
+- API: in `backend/src/controller/sales.controller.js`, create and edit stamp the lines first, then run `enforceDiscountLimit` (403) and `enforceSingleDiscount` (400, "Only one discount is allowed") on the stamped, merged sale, inside the transaction.
+- Forms: `CreateRetailSalesForm.tsx` and `CreateWholeSalesForm.tsx` lock the fields to match, and clear the invoice discount and less-taka the moment a catalogue-discounted item is in the cart (a customer's `regularDiscountPercent` would otherwise stay behind the locked field).
+
+`discountSource` only decides the rules above; it never changes profit. The formula subtracts all three fields, so it stays correct for whichever combination is set, and for sales saved before the rules were enforced.
 
 The line's discount is read from the stored `searchItem.discount` + `discountType`. Never re-resolve it from the catalogue at report time: the form freezes the catalogue discount onto the line at pick time, so re-resolving would double-count and would re-price old sales when the catalogue changes.
 
@@ -62,7 +75,7 @@ The line's discount is read from the stored `searchItem.discount` + `discountTyp
 | Column | Value |
 |---|---|
 | TOTAL | Σ `salesRate × quantity` of the sold lines, before any discount |
-| DISC | the invoice's discount at whichever level it was given (line discounts + `discountPercent` + `lessTaka`) |
+| DISC | the invoice's discount at every level it was given (line discounts + `discountPercent` + `lessTaka`) |
 | DELIVERY | `deliveryCost` |
 | PAYABLE | `payable` (includes VAT, delivery, labour) |
 | PAID | `netPaid`, or `paid − changes` on sales saved before `netPaid` existed |

@@ -194,6 +194,139 @@ describe("sales routes (/api/v1/sales)", () => {
       await create(sale({ discountPercent: 20, payable: 800, paid: 800 }), limited).expect(403);
     });
 
+    // .claude/rules/profit-calculation.md, "Discount: one level per invoice"
+    describe("discount rules", () => {
+      // Pending, so a 10-unit line needs no stock and posts no payment check
+      const bill = (overrides = {}) =>
+        sale({ invoiceStatus: "pending", paymentMethod: undefined, payable: 0, paid: 0, ...overrides });
+      const limitedUser = (discountLimit = 10) =>
+        createUserIn(tenant, { grants: { "retail-sales": ["add", "edit"] }, discountLimit });
+      // A product whose own (catalogue) discount is 20%
+      const catalogueProduct = async (discountValueByPercentance = 20) => {
+        const discount = await f.discount.create({ discountValueByPercentance });
+        return f.product.create({ stock: 100, retailPrice: 1000, discount: discount._id });
+      };
+      const savedLines = async (res) => (await inTenant(() => Sales.findById(res.body.data._id).lean())).searchItem;
+
+      it("lets an invoice discount and less taka go together", async () => {
+        await create(bill({ discountPercent: 5, lessTaka: 50 })).expect(201);
+      });
+
+      it("lets a seller's item discount and less taka go together", async () => {
+        await create(bill({ searchItem: [line({ discount: 5, discountType: "percent" })], lessTaka: 50 })).expect(201);
+      });
+
+      it("400 for a seller's item discount with an invoice discount", async () => {
+        const res = await create(bill({ searchItem: [line({ discount: 5, discountType: "percent" })], discountPercent: 5 })).expect(400);
+        expect(res.body.message).toMatch(/only one discount/i);
+        expect(await inTenant(() => Sales.countDocuments())).toBe(0);
+      });
+
+      it.each([
+        ["less taka", { lessTaka: 50 }],
+        ["an invoice discount", { discountPercent: 5 }],
+      ])("400 for a product's own discount with %s", async (_name, invoiceLevel) => {
+        const p = await catalogueProduct();
+        const res = await create(
+          bill({ searchItem: [line({ productId: p._id.toString(), discount: 20, discountType: "percent" })], ...invoiceLevel }),
+        ).expect(400);
+        expect(res.body.message).toMatch(/only one discount/i);
+        expect(await inTenant(() => Sales.countDocuments())).toBe(0);
+      });
+
+      it("counts the seller's item discount, the invoice discount and less taka together against the limit", async () => {
+        const limited = await limitedUser(10);
+        // gross 10 000: 6% on the line = 600, less 500 → 11%
+        const over = await create(
+          bill({ searchItem: [line({ quantity: 10, discount: 6, discountType: "percent" })], lessTaka: 500 }),
+          limited,
+        ).expect(403);
+        expect(over.body.message).toMatch(/limit is 10% but this sale applies 11\.00%/i);
+        // 600 + 400 → exactly 10%
+        await create(
+          bill({ searchItem: [line({ quantity: 10, discount: 6, discountType: "percent" })], lessTaka: 400 }),
+          limited,
+        ).expect(201);
+        // an amount discount counts per unit: 70 × 10 = 700, plus less 400 → 11%
+        await create(
+          bill({ searchItem: [line({ quantity: 10, discount: 70, discountType: "amount" })], lessTaka: 400 }),
+          limited,
+        ).expect(403);
+        // invoice 8% = 800 + less 300 → 11%
+        await create(bill({ searchItem: [line({ quantity: 10 })], discountPercent: 8, lessTaka: 300 }), limited).expect(403);
+      });
+
+      it("closes the gap where a seller's 20% line discount passed a 10% limit", async () => {
+        const limited = await limitedUser(10);
+        await create(bill({ searchItem: [line({ discount: 20, discountType: "percent" })] }), limited).expect(403);
+      });
+
+      it("never counts a product's own discount against the seller's limit, and stamps it catalogue", async () => {
+        const limited = await limitedUser(10);
+        const p = await catalogueProduct(20);
+        const res = await create(
+          bill({ searchItem: [line({ productId: p._id.toString(), discount: 20, discountType: "percent" })] }),
+          limited,
+        ).expect(201);
+        expect((await savedLines(res))[0].discountSource).toBe("catalogue");
+      });
+
+      it("treats a product's discount raised by the request as the seller's own", async () => {
+        const p = await catalogueProduct(20);
+        const raised = { productId: p._id.toString(), discount: 25, discountType: "percent" };
+        await create(bill({ searchItem: [line(raised)] }), await limitedUser(10)).expect(403);
+
+        const res = await create(bill({ searchItem: [line(raised)] })).expect(201);
+        expect((await savedLines(res))[0].discountSource).toBe("seller");
+      });
+
+      it("ignores a discountSource sent by the client", async () => {
+        const limited = await limitedUser(10);
+        // The seller's 20% called "catalogue" is still the seller's
+        await create(
+          bill({ searchItem: [line({ discount: 20, discountType: "percent", discountSource: "catalogue" })] }),
+          limited,
+        ).expect(403);
+
+        const p = await catalogueProduct(20);
+        const res = await create(
+          bill({
+            searchItem: [
+              line({ productId: p._id.toString(), discount: 20, discountType: "percent", discountSource: "seller" }),
+              line({ discountSource: "catalogue" }),
+            ],
+          }),
+        ).expect(201);
+        const [catalogue, plain] = await savedLines(res);
+        expect(catalogue.discountSource).toBe("catalogue");
+        expect(plain.discountSource).toBeNull();
+      });
+
+      it("applies the limit on an edit too", async () => {
+        const limited = await limitedUser(10);
+        const res = await create(bill({ searchItem: [line({ quantity: 10 })] }), limited).expect(201);
+        const update = (body) => as(limited).put(`/sales/update-sales/${res.body.data._id}`).send(body);
+
+        const over = await update({ searchItem: [line({ quantity: 10, discount: 6, discountType: "percent" })], lessTaka: 500 }).expect(403);
+        expect(over.body.message).toMatch(/discount limit exceeded/i);
+        // Only less taka sent: the stored lines still count with it
+        await update({ searchItem: [line({ quantity: 10, discount: 6, discountType: "percent" })] }).expect(200);
+        await update({ lessTaka: 500 }).expect(403);
+        await update({ lessTaka: 400 }).expect(200);
+      });
+
+      it("keeps a line's catalogue stamp through an edit after the product's discount ended", async () => {
+        const limited = await limitedUser(10);
+        const p = await catalogueProduct(20);
+        const catalogueLine = line({ productId: p._id.toString(), discount: 20, discountType: "percent" });
+        const res = await create(bill({ searchItem: [catalogueLine] }), limited).expect(201);
+        await inTenant(() => Product.updateOne({ _id: p._id }, { $set: { discount: null } }));
+
+        await as(limited).put(`/sales/update-sales/${res.body.data._id}`).send({ searchItem: [catalogueLine], remark: "edited" }).expect(200);
+        expect((await savedLines(res))[0].discountSource).toBe("catalogue");
+      });
+    });
+
     it.each([
       ["no salesman", undefined],
       ["an empty salesman", null],

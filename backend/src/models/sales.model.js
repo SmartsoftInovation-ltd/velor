@@ -59,6 +59,12 @@ const searchItemSchema = new mongoose.Schema(
     // variant's or product's purchasePrice. Absent on sales saved before this
     // field existed; profit then falls back to the catalogue's current price.
     purchasePrice: { type: Number, min: 0 },
+
+    // Whose `discount` this is: "catalogue" when it is the product's or
+    // variant's own, "seller" when the seller typed it, null with no discount.
+    // Stamped server-side (stampDiscountSource), never taken from the request;
+    // only a seller discount counts against the seller's discount limit.
+    discountSource: { type: String, enum: ["catalogue", "seller", null], default: null },
   },
   { _id: false },
 );
