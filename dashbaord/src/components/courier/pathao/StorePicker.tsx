@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { pathaoApi } from "../pathaoApi";
 import { courierErrorOf } from "../api";
@@ -21,13 +21,21 @@ const StorePicker = ({ value, onChange, disabled }: Props) => {
     retry: false,
   });
 
+  // A refetch from the error state puts the query back to pending and clears `error`; keep the
+  // last error until stores arrive, so the Try again button (and its focus) stays put
+  const lastError = useRef<unknown>(null);
+  if (error) lastError.current = error;
+  else if (data) lastError.current = null;
+  const failed = isError || (isFetching && !data && lastError.current !== null);
+  const failure = error ?? lastError.current;
+
   const stores = data?.stores ?? [];
-  const notConfigured = isError && courierErrorOf(error).code === "COURIER_NOT_CONFIGURED";
-  const empty = !isPending && !isError && stores.length === 0;
+  const notConfigured = failed && courierErrorOf(failure).code === "COURIER_NOT_CONFIGURED";
+  const empty = !isPending && !failed && stores.length === 0;
 
   let note: string | null = null;
   if (notConfigured) note = "Save your Pathao login first, then pick a store.";
-  else if (isError) note = "Could not load your Pathao stores.";
+  else if (failed) note = "Could not load your Pathao stores.";
   else if (empty) note = "No stores on this Pathao account yet.";
 
   return (
@@ -38,9 +46,9 @@ const StorePicker = ({ value, onChange, disabled }: Props) => {
       <select
         id={id}
         value={value}
-        aria-busy={isPending}
+        aria-busy={isPending || (isFetching && !data)}
         aria-describedby={noteId}
-        disabled={disabled || isPending || isError || empty}
+        disabled={disabled || isPending || failed || empty}
         onChange={(e) => onChange(e.target.value)}
         className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
       >
@@ -51,24 +59,24 @@ const StorePicker = ({ value, onChange, disabled }: Props) => {
           </option>
         ))}
       </select>
-      <div id={noteId} aria-live="polite" className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
-        {note ? (
-          <span className={isError && !notConfigured ? "text-error-700 dark:text-error-400" : undefined}>
+      <div id={noteId} aria-live="polite" className="mt-1.5 space-y-1 text-sm text-gray-500 dark:text-gray-400">
+        {note && (
+          <p className={failed && !notConfigured ? "text-error-700 dark:text-error-400" : undefined}>
             {note}
-            {isError && !notConfigured && (
+            {failed && !notConfigured && (
               <button
                 type="button"
-                onClick={() => refetch()}
-                disabled={isFetching}
-                className="ml-2 rounded font-medium text-brand-600 underline underline-offset-2 hover:text-brand-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-400"
+                // aria-disabled, not disabled: a disabled button drops focus to the page
+                onClick={() => { if (!isFetching) refetch(); }}
+                aria-disabled={isFetching || undefined}
+                className="ml-2 rounded font-medium text-brand-600 underline underline-offset-2 hover:text-brand-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 aria-disabled:cursor-wait aria-disabled:opacity-60 dark:text-brand-400"
               >
                 Try again
               </button>
             )}
-          </span>
-        ) : (
-          "New stores need about an hour of Pathao approval."
+          </p>
         )}
+        <p>New stores need about an hour of Pathao approval.</p>
       </div>
     </div>
   );

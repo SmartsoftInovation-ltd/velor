@@ -67,6 +67,28 @@ describe("StorePicker", () => {
     await waitFor(() => expect(screen.getByRole("option", { name: "Store — Addr" })).toBeInTheDocument());
   });
 
+  it("Try again keeps focus while refetching, shows busy, and ignores repeat presses", async () => {
+    fail(500);
+    setup();
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    get.mockReset();
+    get.mockImplementation(() => new Promise(() => {}));
+    await userEvent.click(retry);
+    expect(retry).not.toBeDisabled();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    expect(retry).toHaveFocus();
+    expect(screen.getByLabelText("Pickup store")).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(retry);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the approval help visible next to an error", async () => {
+    fail(500);
+    setup();
+    await screen.findByText("Could not load your Pathao stores.");
+    expect(screen.getByText("New stores need about an hour of Pathao approval.")).toBeInTheDocument();
+  });
+
   it("shows the empty state", async () => {
     ok([]);
     setup();
