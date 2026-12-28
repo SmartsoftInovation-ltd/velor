@@ -2,6 +2,7 @@
 // (response bodies, headers, audit rows, logs) and stay inside the caller's own store (keys, settings,
 // x-tenant). Every Pathao host is mocked (nock); nothing reaches the network.
 const nock = require("nock");
+const request = require("supertest");
 const { useIntegrationApp } = require("../setup/integration");
 const { api } = require("../helpers/api");
 const { createUserIn, tokenFor } = require("../helpers/auth");
@@ -21,6 +22,9 @@ useLogScan();
 const HOST = "https://pathao.security.example";
 const SAVE = { enabled: true, environment: "sandbox", storeId: "130820", ...TEST_CREDS, webhookSecret: TEST_WEBHOOK.secret, webhookIntegrationSecret: TEST_WEBHOOK.integration };
 const TOKEN = loadFixture("token").body;
+const TEST_STATUS = 200;
+const STORES_STATUS = 502;
+const UNKNOWN_STATUS = 404;
 const SECRETS = [TEST_CREDS.clientSecret, TEST_CREDS.password, TEST_WEBHOOK.secret, TEST_WEBHOOK.integration, TOKEN.access_token, TOKEN.refresh_token];
 
 describe("Pathao settings, stores and locations: no secret leaks, no store crosses", () => {
@@ -92,17 +96,28 @@ describe("Pathao settings, stores and locations: no secret leaks, no store cross
       expectClean(await asA().get("/courier/settings/pathao/stores").expect(422));
       expectClean(await asA().get("/courier-locations/pathao/cities").expect(422));
       await asA().patch("/courier/settings/pathao").send(SAVE).expect(200);
-      nock(HOST).post(/issue-token/).reply(401, { message: "Unauthorized", type: "error", code: 401 });
-      expectClean(await asA().post("/courier/settings/pathao/test"));
-      nock(HOST).post(/issue-token/).reply(401, { message: `bad ${TEST_CREDS.password} ${TEST_CREDS.clientSecret}`, type: "error", code: 401 });
-      expectClean(await asA().get("/courier/settings/pathao/stores"));
-      expectClean(await asA().get("/courier/settings/nope/stores"));
+      const first = nock(HOST).post(/issue-token/).reply(401, { message: "Unauthorized", type: "error", code: 401 });
+      const testRes = await asA().post("/courier/settings/pathao/test");
+      expect(testRes.status).toBe(TEST_STATUS);
+      expect(first.isDone()).toBe(true);
+      expectClean(testRes);
+      // the 401 paused these credentials: a save that changes the secret and back clears the pause so
+      // the second login really reaches upstream and its echoing reply is consumed
+      await asA().patch("/courier/settings/pathao").send({ clientSecret: "csecret-changed-2222" }).expect(200);
+      await asA().patch("/courier/settings/pathao").send({ clientSecret: TEST_CREDS.clientSecret }).expect(200);
+      const second = nock(HOST).post(/issue-token/).reply(401, { message: `bad ${TEST_CREDS.password} ${TEST_CREDS.clientSecret}`, type: "error", code: 401 });
+      const storesRes = await asA().get("/courier/settings/pathao/stores");
+      expect(storesRes.status).toBe(STORES_STATUS);
+      expect(second.isDone()).toBe(true);
+      expectClean(storesRes);
+      const unknown = await asA().get("/courier/settings/nope/stores");
+      expect(unknown.status).toBe(UNKNOWN_STATUS);
+      expectClean(unknown);
     });
 
     it("the platform tenant settings read, the save and the connection test", async () => {
       const headers = await platformAuth();
       const base = `/api/v1/platform/tenants/${A._id}/settings`;
-      const { default: request } = { default: require("supertest") };
       const send = (method, url, body) => {
         let req = request(ctx.server)[method](url).set(headers);
         if (body) req = req.send(body);
@@ -110,8 +125,13 @@ describe("Pathao settings, stores and locations: no secret leaks, no store cross
       };
       expectClean(await send("patch", `${base}/couriers/pathao`, SAVE).expect(200));
       expectClean(await send("get", base).expect(200));
-      mockUpstream();
-      expectClean(await send("post", `${base}/couriers/pathao/test`));
+      const probe = nock(HOST).post(/issue-token/).reply(200, { ...TOKEN });
+      const probeStores = nock(HOST).get(/\/stores/).reply(200, loadFixture("stores").body);
+      const res = await send("post", `${base}/couriers/pathao/test`);
+      expect(res.status).toBe(200);
+      expect(probe.isDone()).toBe(true);
+      expect(probeStores.isDone()).toBe(true);
+      expectClean(res);
     });
   });
 
@@ -156,6 +176,51 @@ describe("Pathao settings, stores and locations: no secret leaks, no store cross
       expect(res.body.code).toBe("COURIER_NOT_CONFIGURED");
       expect(await cache.keys(`t:${B._id}:courier:pathao:stores:*`)).toHaveLength(0);
       expect(JSON.stringify(res.body)).not.toContain("Test Store");
+    });
+
+    it("B with the same credentials but another upstream reply gets B's own stores, A's cache untouched", async () => {
+      const otherStores = JSON.parse(JSON.stringify(loadFixture("stores").body));
+      otherStores.data.data[0].store_name = "Tenant B Store";
+      nock(HOST).post(/issue-token/).optionally().times(5).reply(200, { ...TOKEN });
+      const storesA = nock(HOST).get(/\/stores/).reply(200, loadFixture("stores").body);
+      await asA().patch("/courier/settings/pathao").send(SAVE).expect(200);
+      await asB().patch("/courier/settings/pathao").send(SAVE).expect(200);
+      const a = await asA().get("/courier/settings/pathao/stores").expect(200);
+      expect(storesA.isDone()).toBe(true);
+      expect(JSON.stringify(a.body)).toContain("Test Store");
+      const keysA = await cache.keys(`t:${A._id}:courier:pathao:stores:*`);
+      expect(keysA).toHaveLength(1);
+      const cachedA = await cache.get(keysA[0]);
+      const storesB = nock(HOST).get(/\/stores/).reply(200, otherStores);
+      const b = await asB().get("/courier/settings/pathao/stores").expect(200);
+      expect(storesB.isDone()).toBe(true);
+      expect(JSON.stringify(b.body)).toContain("Tenant B Store");
+      expect(JSON.stringify(b.body)).not.toContain("Test Store");
+      const keysB = await cache.keys(`t:${B._id}:courier:pathao:stores:*`);
+      expect(keysB).toHaveLength(1);
+      expect(keysB[0]).not.toBe(keysA[0]);
+      expect(await cache.keys(`t:${A._id}:courier:pathao:stores:*`)).toEqual(keysA);
+      expect(await cache.get(keysA[0])).toBe(cachedA);
+      expect(cachedA).not.toContain("Tenant B Store");
+    });
+
+    it("B with A's sandbox credentials never sends A's cached token: it issues its own", async () => {
+      await asA().patch("/courier/settings/pathao").send(SAVE).expect(200);
+      await asB().patch("/courier/settings/pathao").send(SAVE).expect(200);
+      await cache.set(tokenKey(A), JSON.stringify({ accessToken: "a-only-token-fixture", expiresAt: Date.now() + 3600000 }), "PX", 3600000);
+      const seen = [];
+      const issued = nock(HOST).post(/issue-token/).reply(200, { ...TOKEN });
+      nock(HOST).get(/\/stores/).reply(function () {
+        seen.push(this.req.headers.authorization);
+        return [200, loadFixture("stores").body];
+      });
+      await asB().get("/courier/settings/pathao/stores").expect(200);
+      expect(issued.isDone()).toBe(true);
+      expect(seen).toEqual([`Bearer ${TOKEN.access_token}`]);
+      expect(seen.join()).not.toContain("a-only-token-fixture");
+      expect(await cache.exists(tokenKey(B))).toBe(1);
+      expect(await cache.exists(tokenKey(A))).toBe(1);
+      expect(JSON.parse(await cache.get(tokenKey(A))).accessToken).toBe("a-only-token-fixture");
     });
 
     it("every key a request writes sits under its own tenant's t:<id>: prefix, the shared location cache or the per-account rate-limit hash", async () => {
