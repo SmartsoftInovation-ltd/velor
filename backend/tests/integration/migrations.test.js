@@ -163,7 +163,7 @@ describe("Velor migration", () => {
       expect(s.cloudinary).toMatchObject({ enabled: true, cloudName: "velor-cloud", apiSecret: "velor-cloud-secret" });
       expect(s.steadfast).toMatchObject({ enabled: true, apiKey: "sf-api-key", secretKey: "sf-secret-key", webhookToken: "velor-steadfast-webhook" });
       // Pathao needs the merchant login, which legacy data does not have: imported but left disabled
-      expect(s.pathao).toMatchObject({ enabled: false, clientId: "pathao-client", clientSecret: "pathao-secret", storeId: "148890", webhookSecret: "velor-pathao-webhook" });
+      expect(s.pathao).toMatchObject({ enabled: false, environment: "live", clientId: "pathao-client", clientSecret: "pathao-secret", storeId: "148890", webhookSecret: "velor-pathao-webhook" });
     });
 
     it("stamps Velor's tenantId on every legacy document", async () => {

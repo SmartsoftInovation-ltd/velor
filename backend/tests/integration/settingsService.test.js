@@ -182,7 +182,6 @@ describe("settings.service", () => {
       expect(pathao).toMatchObject({
         enabled: false,
         environment: "live",
-        baseUrl: "",
         clientId: "",
         clientSecret: null,
         username: "",
@@ -208,7 +207,7 @@ describe("settings.service", () => {
       ]);
       const credential = Object.keys(fields).filter((name) => fields[name].credential).sort();
       expect(credential).toEqual(["clientId", "clientSecret", "environment", "password", "username"]);
-      expect(fields.baseUrl.required).toBeFalsy();
+      expect(fields).not.toHaveProperty("baseUrl");
       expect(fields.password.hideLast4).toBe(true);
       expect(service.SECTIONS.steadfast.fields.apiKey.credential).toBe(true);
       expect(service.SECTIONS.steadfast.fields.secretKey.credential).toBe(true);
@@ -231,6 +230,22 @@ describe("settings.service", () => {
       const saved = await service.updateSection(T, "pathao", { password: "pw-test-1111" });
       expect(saved.section.password).not.toHaveProperty("last4");
       expect(JSON.stringify([platform, owner, saved])).not.toContain(TEST_CREDS.password);
+    });
+
+    it("refuses a baseUrl patch (PTH-012) and the schema no longer lists it", async () => {
+      await expect(service.updateSection(T, "pathao", { baseUrl: "https://x.example" })).rejects.toMatchObject({ statusCode: 400 });
+      const { describeSections } = require("../../src/settings/schema");
+      expect(describeSections(["pathao"])[0].fields.map((f) => f.name)).not.toContain("baseUrl");
+    });
+
+    it("keeps a raw stored baseUrl through an unrelated patch", async () => {
+      await service.updateSection(T, "pathao", { storeId: "1" });
+      await TenantSettings.updateOne({ tenantId: T }, { $set: { "data.pathao.baseUrl": "https://legacy.example" } });
+      service.invalidateSettingsCache(T);
+      await service.updateSection(T, "pathao", { storeId: "2" });
+      const raw = await TenantSettings.findOne({ tenantId: T }).lean();
+      expect(raw.data.pathao.baseUrl).toBe("https://legacy.example");
+      expect(raw.data.pathao.storeId).toBe("2");
     });
 
     it("accepts a 36-character integration secret and refuses 35", async () => {

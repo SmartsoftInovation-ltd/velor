@@ -124,8 +124,6 @@ const SECTIONS = {
       enabled: { type: "boolean", default: false, ownerEditable: true },
       // PTH-012: no free-form URL; the host comes from PATHAO_BASE_URLS by environment
       environment: { type: "enum", values: ["sandbox", "live"], default: "live", required: true, ownerEditable: true, credential: true },
-      // Legacy only (PathaoCourier / getCourierConfig); no longer required, removed in Task 12
-      baseUrl: { type: "uri", default: "" },
       clientId: { type: "string", default: "", required: true, ownerEditable: true, credential: true },
       clientSecret: { type: "secret", required: true, ownerEditable: true, credential: true },
       username: { type: "email", default: "", required: true, ownerEditable: true, credential: true },
