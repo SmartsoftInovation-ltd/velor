@@ -341,6 +341,32 @@ describe("useCourierSocket", () => {
     expect(view.health).toMatchObject({ authStatus: "failed", lastSuccessAt: "t", alerts });
   });
 
+  it("a pathao event patches the Pathao view only and keeps tokenExpiresAt", () => {
+    renderHook(() => useCourierSocket(true), { wrapper });
+    const base = { authStatus: "ok", lastSuccessAt: "t", pausedUntil: null, pauseReason: null, providerSuspended: null, alerts: [], tokenExpiresAt: "2026-12-30T00:00:00.000Z" };
+    const sf = { authStatus: "ok", lastSuccessAt: "t", pausedUntil: null, pauseReason: null, providerSuspended: null, alerts: [] };
+    const evt = { provider: "pathao", authStatus: "failed", pausedUntil: null, pauseReason: "auth", providerSuspended: null };
+    // Empty Pathao cache: nothing is created
+    handler("courier:integration-status")(evt);
+    expect(client.getQueryData(ck.pathaoSettings())).toBeUndefined();
+    client.setQueryData(ck.pathaoSettings(), { connected: true, values: { a: 1 }, health: base });
+    client.setQueryData(ck.health(), sf);
+    client.setQueryData(ck.settings(), { connected: true, health: sf });
+    handler("courier:integration-status")(evt);
+    const view = client.getQueryData(ck.pathaoSettings()) as { health: typeof base; values: unknown };
+    expect(view.health).toMatchObject({ authStatus: "failed", pauseReason: "auth", lastSuccessAt: "t", tokenExpiresAt: base.tokenExpiresAt });
+    expect(view.values).toEqual({ a: 1 });
+    expect(client.getQueryData(ck.health())).toBe(sf);
+    expect((client.getQueryData(ck.settings()) as CourierSettingsView).health).toBe(sf);
+  });
+
+  it("an event with no provider is treated as steadfast", () => {
+    renderHook(() => useCourierSocket(true), { wrapper });
+    client.setQueryData(ck.health(), { authStatus: "ok", pausedUntil: null, pauseReason: null, providerSuspended: null, alerts: [] });
+    handler("courier:integration-status")({ authStatus: "failed", pausedUntil: null, pauseReason: "auth", providerSuspended: null });
+    expect((client.getQueryData(ck.health()) as { authStatus: string }).authStatus).toBe("failed");
+  });
+
   it("an event without alerts keeps the cached alerts", () => {
     renderHook(() => useCourierSocket(true), { wrapper });
     const kept = [{ code: "WEBHOOK_SILENT", at: "t" }];

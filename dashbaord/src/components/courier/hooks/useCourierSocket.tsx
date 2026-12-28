@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { initSocket } from "../../../socket/socket";
 import { useAuth } from "../../../context/AuthContext";
 import { ck } from "../queryKeys";
-import type { BatchCounts, BatchProgressEvent, BatchView, CourierHealth, CourierSettingsView, IntegrationStatusEvent, ShipmentUpdatedEvent } from "../types";
+import type { BatchCounts, BatchProgressEvent, BatchView, CourierHealth, CourierSettingsView, IntegrationStatusEvent, PathaoSettingsView, ShipmentUpdatedEvent } from "../types";
 
 const SHIPMENT_UPDATED = "courier:shipment-updated";
 const BATCH_PROGRESS = "courier:batch-progress";
@@ -47,6 +47,12 @@ export function useCourierSocket(enabled: boolean): void {
       const { authStatus, pausedUntil, pauseReason, providerSuspended, alerts } = e;
       // An event that carries no alerts leaves the cached ones alone
       const patch = { authStatus, pausedUntil, pauseReason, providerSuspended, ...(alerts && { alerts }) };
+      // Each courier has its own caches. Pathao's view also carries tokenExpiresAt, which the event does not:
+      // spreading the old health keeps it. An empty cache stays empty.
+      if (e.provider === "pathao") {
+        queryClient.setQueryData<PathaoSettingsView>(ck.pathaoSettings(), (old) => old && { ...old, health: { ...old.health, ...patch } });
+        return;
+      }
       queryClient.setQueryData<CourierHealth>(ck.health(), (old) => old && { ...old, ...patch });
       queryClient.setQueryData<CourierSettingsView>(ck.settings(), (old) => old && { ...old, health: { ...old.health, ...patch } });
     };
