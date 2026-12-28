@@ -1,0 +1,77 @@
+import { useId } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { pathaoApi } from "../pathaoApi";
+import { courierErrorOf } from "../api";
+import { ck } from "../queryKeys";
+import type { PathaoStore } from "../types";
+
+type Props = { value: string; onChange: (storeId: string) => void; disabled?: boolean };
+
+const optionText = (s: PathaoStore) => {
+  const label = [s.name, s.address].filter(Boolean).join(" — ") || `Store ${s.storeId}`;
+  return s.active ? label : `${label} (awaiting approval)`;
+};
+
+const StorePicker = ({ value, onChange, disabled }: Props) => {
+  const id = useId();
+  const noteId = `${id}-note`;
+  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
+    queryKey: ck.pathaoStores(),
+    queryFn: pathaoApi.stores,
+    retry: false,
+  });
+
+  const stores = data?.stores ?? [];
+  const notConfigured = isError && courierErrorOf(error).code === "COURIER_NOT_CONFIGURED";
+  const empty = !isPending && !isError && stores.length === 0;
+
+  let note: string | null = null;
+  if (notConfigured) note = "Save your Pathao login first, then pick a store.";
+  else if (isError) note = "Could not load your Pathao stores.";
+  else if (empty) note = "No stores on this Pathao account yet.";
+
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+        Pickup store
+      </label>
+      <select
+        id={id}
+        value={value}
+        aria-busy={isPending}
+        aria-describedby={noteId}
+        disabled={disabled || isPending || isError || empty}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+      >
+        <option value="">{isPending ? "Loading stores…" : "Select a store"}</option>
+        {stores.map((s) => (
+          <option key={s.storeId} value={String(s.storeId)} disabled={!s.active}>
+            {optionText(s)}
+          </option>
+        ))}
+      </select>
+      <div id={noteId} aria-live="polite" className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
+        {note ? (
+          <span className={isError && !notConfigured ? "text-error-700 dark:text-error-400" : undefined}>
+            {note}
+            {isError && !notConfigured && (
+              <button
+                type="button"
+                onClick={() => refetch()}
+                disabled={isFetching}
+                className="ml-2 rounded font-medium text-brand-600 underline underline-offset-2 hover:text-brand-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-400"
+              >
+                Try again
+              </button>
+            )}
+          </span>
+        ) : (
+          "New stores need about an hour of Pathao approval."
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default StorePicker;
