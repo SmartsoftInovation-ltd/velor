@@ -213,6 +213,7 @@ const routeSpecs = (S) => {
     "PATCH /api/v1/courier/settings/:courier": { body: { defaultNote: "Call before delivery" } },
     "GET /api/v1/courier/settings/:courier": {},
     "POST /api/v1/courier/settings/:courier/test": {},
+    "GET /api/v1/courier/settings/:courier/stores": {},
     "POST /api/v1/courier/settings/:courier/webhook-token": {},
     "GET /api/v1/courier/settings/:courier/logs": {},
     "GET /api/v1/courier-finance/steadfast/balance": {},

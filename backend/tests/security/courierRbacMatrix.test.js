@@ -34,6 +34,7 @@ const EXPECTED = {
   "GET /api/v1/courier/settings/:courier": [M, "view"],
   "PATCH /api/v1/courier/settings/:courier": [M, "edit"],
   "POST /api/v1/courier/settings/:courier/test": [M, "edit"],
+  "GET /api/v1/courier/settings/:courier/stores": [M, "view"],
   "POST /api/v1/courier/settings/:courier/webhook-token": [M, "edit"],
   "GET /api/v1/courier/settings/:courier/logs": [M, "view"],
   // F1-F4: money, read with courier-delivery

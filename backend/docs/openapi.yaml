@@ -1478,6 +1478,21 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/courier/settings/{courier}/stores":
+    get:
+      operationId: "get__courier_settings_courier_stores"
+      tags: ["courier"]
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-merchant:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "courier", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/courier/settings/{courier}/test":
     post:
       operationId: "post__courier_settings_courier_test"

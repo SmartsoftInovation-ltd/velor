@@ -73,6 +73,12 @@ _.route("/settings/:courier/test").post(
   courierTestLimiter,
   courierSettingsController.testCourierSettings,
 );
+// The pickup stores of the seller's courier account (store picker)
+_.route("/settings/:courier/stores").get(
+  authGuard,
+  authorize("courier-merchant", "view"),
+  courierSettingsController.listCourierStores,
+);
 // Makes a new webhook token and shows it once (the old one stays valid for 48 h)
 _.route("/settings/:courier/webhook-token").post(
   authGuard,

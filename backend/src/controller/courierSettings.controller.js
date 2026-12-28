@@ -18,6 +18,7 @@ const { getProvider } = require("../service/couriers/providers");
 const { listLogs: readLogs } = require("../service/couriers/courierLogs.service");
 const { isOwner } = require("../tenancy/rbac");
 const { courierContextFrom } = require("../integrations/config");
+const courierStores = require("../service/couriers/courierStores.service");
 
 // A seller connects their own courier account from Courier Settings. Only the
 // fields marked ownerEditable are theirs (Steadfast: on/off, API key, secret
@@ -197,4 +198,20 @@ exports.listLogs = asynchandeler(async (req, res) => {
   sectionOr404(req.params.courier);
   const data = await readLogs({ ...req.query, provider: req.params.courier }, { canSeeBody: isOwner(req.user) });
   return apiResponse.sendSuccess(res, statusCodes.OK, "Integration logs", data);
+});
+
+// @desc  The pickup stores of the seller's courier account, for the store picker. Works while the
+//        courier is switched off, so a store can be chosen before enabling.
+exports.listCourierStores = asynchandeler(async (req, res) => {
+  const courier = sectionOr404(req.params.courier);
+  const provider = getProvider(courier);
+  if (!provider.capabilities().stores) {
+    throw new customError(`Stores are not supported by ${courier}`, 422, "ACTION_NOT_SUPPORTED");
+  }
+  const tenantId = getTenantId();
+  const ctx = courierContextFrom(courier, tenantId, await settings.getSettings(tenantId));
+  if (provider.accountKey(ctx) === null) {
+    throw new customError("Save the Pathao client ID, client secret, login email and password first.", 422, "COURIER_NOT_CONFIGURED");
+  }
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Courier stores", await courierStores.listStores(provider, ctx));
 });
