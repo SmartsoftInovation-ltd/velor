@@ -57,12 +57,10 @@ const viewOf = async (courier, req) => {
   const health = integrationState.toHealth(await integrationState.getState(courier), {
     providerSuspended: suspension?.message ?? null,
   });
-  // A courier that works with a cached access token (stores: true) reports when it expires; null
-  // while the credentials are incomplete. Never the token.
-  if (capabilities.stores) {
-    const current = await settings.getSettings(tenantId);
-    health.tokenExpiresAt = await provider.tokenExpiresAt(courierContextFrom(courier, tenantId, current));
-  }
+  // When the cached access token expires (ISO text); null for a courier with no token or while the
+  // credentials are incomplete. Never the token.
+  const current = await settings.getSettings(tenantId);
+  health.tokenExpiresAt = await provider.tokenExpiresAt(courierContextFrom(courier, tenantId, current));
   return {
     schema: schemaFor(courier),
     values,
@@ -99,7 +97,12 @@ exports.saveCourierSettings = asynchandeler(async (req, res) => {
   const credentialFields = Object.entries(SECTIONS[courier].fields).filter(([, f]) => f.credential).map(([name]) => name);
   if (credentialFields.some((name) => result.changes.includes(`${courier}.${name}`))) {
     await integrationState.resetForNewKeys(courier);
-    await getProvider(courier).forgetCredentials(courierContextFrom(courier, tenantId, before));
+    // The keys are already saved: a failed clean-up must not turn the save into a 500 or skip the audit.
+    try {
+      await getProvider(courier).forgetCredentials(courierContextFrom(courier, tenantId, before));
+    } catch {
+      console.error(`[Courier:${courier}] forget credentials ERR`);
+    }
   }
 
   if (result.changes.length) {
@@ -140,7 +143,7 @@ exports.testCourierSettings = asynchandeler(async (req, res) => {
   const result = await runSettingsTest(courier, values, { tenantId: getTenantId(), onAccountEvent: integrationState.accountEventHandler(courier) });
   if (result.ok) {
     await integrationState.recordSuccess(courier);
-    await stampKeyHash(courier, values.apiKey);
+    if (courier === "steadfast") await stampKeyHash(courier, values.apiKey);
   }
   return apiResponse.sendSuccess(res, statusCodes.OK, result.ok ? "Connection OK" : "Connection failed", result);
 });
@@ -188,7 +191,7 @@ exports.rotateWebhookToken = asynchandeler(async (req, res) => {
   });
 });
 
-// @desc  S5: redacted Steadfast calls (type=api) or webhook deliveries (type=webhook), newest first.
+// @desc  S5: redacted courier calls (type=api) or webhook deliveries (type=webhook), newest first.
 //        Webhook bodies are masked, and shown only to the owner role (F26: includes superadmin).
 exports.listLogs = asynchandeler(async (req, res) => {
   sectionOr404(req.params.courier);

@@ -11,6 +11,7 @@ const Order = require("../../src/models/order.model");
 const { auditQueue } = require("../../src/queues/audit.queue");
 const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
 const { steadfastProvider } = require("../../src/service/couriers/providers/steadfast/steadfastProvider");
+const { useLogScan } = require("../helpers/pathaoLogScan");
 
 const STEADFAST = "https://portal.packzy.com";
 
@@ -18,6 +19,7 @@ const STEADFAST = "https://portal.packzy.com";
 // API key and secret key saved as typed, never sent back, tested against
 // Steadfast's balance call. Nothing reaches the network (nock).
 describe("courier settings (/courier/settings/:courier)", () => {
+  useLogScan();
   const ctx = useIntegrationApp();
   let tenant;
   let owner;
@@ -150,6 +152,7 @@ describe("courier settings (/courier/settings/:courier)", () => {
       pauseReason: null,
       providerSuspended: null,
       alerts: [],
+      tokenExpiresAt: null,
     };
     const save = () => as().patch("/courier/settings/steadfast").send(KEYS).expect(200);
     const view = async (user = owner, slug = "couriershop") => (await as(user, slug).get("/courier/settings/steadfast").expect(200)).body.data;
@@ -174,6 +177,25 @@ describe("courier settings (/courier/settings/:courier)", () => {
       expect(data.editable).toEqual(SELLER_FIELDS);
       expect(data.connected).toBe(false);
       expect(data.schema.fields.map((f) => f.name)).toEqual(SELLER_FIELDS);
+    });
+
+    it("a failing credential forget (pause clear) still saves: 200, audit written, no secret logged", async () => {
+      const spy = jest.spyOn(steadfastProvider, "forgetCredentials").mockRejectedValue(new Error(`clearKeyPause down ${KEYS.apiKey}`));
+      const warn = jest.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        await save();
+        expect(spy).toHaveBeenCalled();
+        expect(warn.mock.calls.flat().join(" ")).toContain("[Courier:steadfast] forget credentials ERR");
+        expect(warn.mock.calls.flat().join(" ")).not.toContain(KEYS.apiKey);
+        await eventually(async () => {
+          const jobs = (await auditQueue.getJobs(["waiting", "delayed", "active", "completed", "failed"]))
+            .filter((j) => j.data.entity?.type === "courier-settings");
+          expect(jobs).toHaveLength(1);
+        });
+      } finally {
+        spy.mockRestore();
+        warn.mockRestore();
+      }
     });
 
     it("a balance reply without current_balance still tests ok, with a null balance", async () => {
