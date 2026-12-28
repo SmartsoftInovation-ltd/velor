@@ -84,10 +84,11 @@ const webhookItem = (row, canSeeBody) => ({
  * Keyset page (_id, newest first) of one store's call or webhook log. Runs inside a tenant
  * context. canSeeBody: only the owner role and platform operators; others get body null.
  */
-async function listLogs({ type = "api", ok, from, to, shipmentId, cursor, limit = 50 } = {}, { canSeeBody = false } = {}) {
+async function listLogs({ provider, type = "api", ok, from, to, shipmentId, cursor, limit = 50 } = {}, { canSeeBody = false } = {}) {
   const isApi = type === "api";
   const Model = isApi ? CourierApiLog : CourierWebhookEvent;
   const clauses = [];
+  if (provider) clauses.push({ provider });
   if (ok !== undefined) clauses.push(isApi ? { ok } : { authOk: ok });
   const dates = range(from, to);
   if (dates) clauses.push({ [isApi ? "createdAt" : "receivedAt"]: dates });

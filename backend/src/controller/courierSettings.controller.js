@@ -17,12 +17,13 @@ const { PREVIOUS_TOKEN_GRACE_MS } = require("../service/couriers/providers/stead
 const { getProvider } = require("../service/couriers/providers");
 const { listLogs: readLogs } = require("../service/couriers/courierLogs.service");
 const { isOwner } = require("../tenancy/rbac");
+const { courierContextFrom } = require("../integrations/config");
 
 // A seller connects their own courier account from Courier Settings. Only the
 // fields marked ownerEditable are theirs (Steadfast: on/off, API key, secret
 // key); the base URL and the webhook token stay with the platform. Every other
 // store setting is still platform-only (see sellerSettingsRemoved.test.js).
-const COURIERS = ["steadfast"];
+const COURIERS = ["steadfast", "pathao"];
 
 const sectionOr404 = (courier) => {
   if (!COURIERS.includes(courier)) throw new customError("Unknown courier", statusCodes.NOT_FOUND);
@@ -51,14 +52,23 @@ const viewOf = async (courier, req) => {
   const allowed = ownerFields(courier);
   const values = Object.fromEntries(Object.entries(masked[courier]).filter(([name]) => allowed.includes(name)));
   const suspension = await createPauseStore().getProviderSuspension(courier);
+  const provider = getProvider(courier);
+  const capabilities = provider.capabilities();
+  const health = integrationState.toHealth(await integrationState.getState(courier), {
+    providerSuspended: suspension?.message ?? null,
+  });
+  // A courier that works with a cached access token (stores: true) reports when it expires; null
+  // while the credentials are incomplete. Never the token.
+  if (capabilities.stores) {
+    const current = await settings.getSettings(tenantId);
+    health.tokenExpiresAt = await provider.tokenExpiresAt(courierContextFrom(courier, tenantId, current));
+  }
   return {
     schema: schemaFor(courier),
     values,
     connected: Boolean(features.couriers?.[courier]),
-    health: integrationState.toHealth(await integrationState.getState(courier), {
-      providerSuspended: suspension?.message ?? null,
-    }),
-    capabilities: getProvider(courier).capabilities(),
+    health,
+    capabilities,
     editable: allowed,
     // The URL to paste into Steadfast, and whether a token is set (never the token itself)
     webhookUrl: tenant ? settings.getWebhookUrls(tenant, `${req.protocol}://${req.get("host")}`)[courier] ?? null : null,
@@ -75,15 +85,21 @@ exports.getCourierSettings = asynchandeler(async (req, res) => {
 // @desc  Save the store's courier keys. Secrets are never sent back.
 exports.saveCourierSettings = asynchandeler(async (req, res) => {
   const courier = sectionOr404(req.params.courier);
-  const result = await settings.updateSection(getTenantId(), courier, req.body, {
+  const tenantId = getTenantId();
+  // The values the old credentials were saved under: their token and pause are cleared below
+  settings.invalidateSettingsCache(tenantId);
+  const before = await settings.getSettings(tenantId);
+  const result = await settings.updateSection(tenantId, courier, req.body, {
     allowedFields: ownerFields(courier),
     updatedBy: req.user?._id || null,
     uniqueKey: true,
   });
 
   // The old failure belonged to the old keys
-  if (["apiKey", "secretKey"].some((name) => result.changes.includes(`${courier}.${name}`))) {
+  const credentialFields = Object.entries(SECTIONS[courier].fields).filter(([, f]) => f.credential).map(([name]) => name);
+  if (credentialFields.some((name) => result.changes.includes(`${courier}.${name}`))) {
     await integrationState.resetForNewKeys(courier);
+    await getProvider(courier).forgetCredentials(courierContextFrom(courier, tenantId, before));
   }
 
   if (result.changes.length) {
@@ -132,6 +148,9 @@ exports.testCourierSettings = asynchandeler(async (req, res) => {
 // @desc  Make a new webhook token. It is shown once, in this answer; the old one keeps working for 48 h.
 exports.rotateWebhookToken = asynchandeler(async (req, res) => {
   const courier = sectionOr404(req.params.courier);
+  if (!SECTIONS[courier].fields.webhookToken) {
+    throw new customError(`Webhook tokens are not supported by ${courier}`, 422, "ACTION_NOT_SUPPORTED");
+  }
   const tenantId = getTenantId();
   const current = (await settings.getSettings(tenantId))[courier];
   const previous = current.webhookToken || null;
@@ -173,6 +192,6 @@ exports.rotateWebhookToken = asynchandeler(async (req, res) => {
 //        Webhook bodies are masked, and shown only to the owner role (F26: includes superadmin).
 exports.listLogs = asynchandeler(async (req, res) => {
   sectionOr404(req.params.courier);
-  const data = await readLogs(req.query, { canSeeBody: isOwner(req.user) });
+  const data = await readLogs({ ...req.query, provider: req.params.courier }, { canSeeBody: isOwner(req.user) });
   return apiResponse.sendSuccess(res, statusCodes.OK, "Integration logs", data);
 });
