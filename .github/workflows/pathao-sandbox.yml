@@ -1,0 +1,38 @@
+name: pathao sandbox contract
+
+# Nightly check that Pathao's sandbox still answers the way our fixtures say. Creates one sandbox
+# parcel per run. Without the PATHAO_SANDBOX_* secrets every test is skipped.
+on:
+  schedule:
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    env:
+      NODE_ENV: test
+      REDIS_TEST_URL: redis://127.0.0.1:6379
+      PATHAO_SANDBOX_CLIENT_ID: ${{ secrets.PATHAO_SANDBOX_CLIENT_ID }}
+      PATHAO_SANDBOX_CLIENT_SECRET: ${{ secrets.PATHAO_SANDBOX_CLIENT_SECRET }}
+      PATHAO_SANDBOX_USERNAME: ${{ secrets.PATHAO_SANDBOX_USERNAME }}
+      PATHAO_SANDBOX_PASSWORD: ${{ secrets.PATHAO_SANDBOX_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run test:contract:pathao
