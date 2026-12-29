@@ -100,8 +100,14 @@ export const emptyVariantForm = (): VariantFormState => ({
   colorInput: "",
 });
 
-/** Reset: back to a single empty block. */
+/** After a finished save: back to a single empty block. */
 export const resetVariantForms = (): VariantFormState[] => [emptyVariantForm()];
+
+/** Reset: empties the first block and leaves the others untouched. */
+export const resetFirstVariant = (forms: VariantFormState[]): VariantFormState[] => [
+  emptyVariantForm(),
+  ...forms.slice(1),
+];
 
 /**
  * The next block after Add New Variant: everything copied

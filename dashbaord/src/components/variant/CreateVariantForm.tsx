@@ -23,6 +23,7 @@ import {
   buildDuplicateVariant,
   clashErrors,
   formHasData,
+  resetFirstVariant,
   resetVariantForms,
   sectionsWithErrors,
   type VariantFormData,
@@ -638,8 +639,8 @@ const CreateVariantForm = ({
   // Bumped on every failed submit: sections holding an error open on it, and
   // the page scrolls to the first error once they have
   const [submitAttempt, setSubmitAttempt] = useState(0);
-  // Part of each block's key: bumping it remounts the blocks, so Reset and
-  // a finished save also fold the sections back to their defaults
+  // Part of the first block's key: bumping it remounts that block, so Reset and
+  // a finished save also fold its sections back to their defaults
   const [blockKey, setBlockKey] = useState(0);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const formRootRef = useRef<HTMLDivElement>(null);
@@ -654,15 +655,15 @@ const CreateVariantForm = ({
     return () => window.clearTimeout(t);
   }, [submitAttempt]);
 
+  // Clears the first block only; the added variants keep what was typed
   const performReset = () => {
     setShowResetConfirm(false);
-    setVariantForms(resetVariantForms());
+    setVariantForms(resetFirstVariant);
     setBlockKey((k) => k + 1);
-    setSubmitAttempt(0);
   };
 
   const requestReset = () => {
-    if (variantForms.length > 1 || variantForms.some(formHasData)) {
+    if (formHasData(variantForms[0])) {
       setShowResetConfirm(true);
     } else {
       performReset();
@@ -880,7 +881,7 @@ const CreateVariantForm = ({
 
     return (
     <div
-      key={`${blockKey}-${formIndex}`}
+      key={formIndex === 0 ? `first-${blockKey}` : formIndex}
       className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-100 dark:border-gray-800">
@@ -1455,9 +1456,7 @@ const CreateVariantForm = ({
 
   return (
     <div ref={formRootRef} className="space-y-6">
-      {variantForms.map((formData, index) =>
-        renderVariantForm(formData, index)
-      )}
+      {renderVariantForm(variantForms[0], 0)}
       <style>{`.ql-editor { min-height: 200px; }`}</style>
 
       {!isUpdate && (
@@ -1481,6 +1480,16 @@ const CreateVariantForm = ({
           </button>
         </div>
       )}
+
+      {variantForms.length > 1 && (
+        <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-4 dark:border-gray-800">
+          <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">Created Variant List</h2>
+          <span aria-live="polite" className="shrink-0 text-sm font-semibold text-accent-600 dark:text-accent-400">
+            Total Variants: {variantForms.length}
+          </span>
+        </div>
+      )}
+      {variantForms.slice(1).map((formData, index) => renderVariantForm(formData, index + 1))}
       <MobileActionBar>
       <div className="flex flex-wrap gap-3">
         <Button
@@ -1525,11 +1534,11 @@ const CreateVariantForm = ({
             <FaUndoAlt className="size-6 text-error-500" />
           </div>
           <h2 className="text-lg font-bold text-gray-900 dark:text-white text-center mb-2">
-            Clear all variants?
+            Clear the first variant?
           </h2>
           <p className="text-sm text-gray-500 dark:text-gray-400 text-center leading-relaxed">
-            Everything typed and every image picked on{" "}
-            {variantForms.length > 1 ? `these ${variantForms.length} variants` : "this variant"} will be removed. This cannot be undone.
+            Everything typed and every image picked on the first variant will be removed.
+            {variantForms.length > 1 && " The other variants stay as they are."} This cannot be undone.
           </p>
           <div className="flex gap-3 mt-7">
             <Button onClick={() => setShowResetConfirm(false)} variant="outline" className="flex-1 rounded-xl py-2.5 text-sm">Cancel</Button>

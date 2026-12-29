@@ -34,26 +34,24 @@ const nameInputs = () => screen.getAllByPlaceholderText("e.g. Blue Cotton Shirt 
 const variantNames = () => nameInputs().filter((_, i) => i % 2 === 0);
 
 describe("Create Variant Reset", () => {
-  it("asks first, then returns to one empty form", () => {
+  it("asks first, then clears only the first variant", () => {
     renderForm();
     fireEvent.change(variantNames()[0], { target: { value: "Red Shirt" } });
     fireEvent.click(screen.getByRole("button", { name: "Add New Variant" }));
     expect(screen.getByText("Variant #2")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^reset$/i }));
-    const dialog = screen.getByText("Clear all variants?").closest("div")!.parentElement!;
+    const dialog = screen.getByText("Clear the first variant?").closest("div")!.parentElement!;
     fireEvent.click(within(dialog).getByRole("button", { name: "Yes, Reset" }));
 
-    expect(screen.queryByText("Variant #2")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Create New Variant")).toHaveLength(1);
-    expect(variantNames()).toHaveLength(1);
-    expect(variantNames()[0].value).toBe("");
+    expect(screen.getByText("Variant #2")).toBeInTheDocument();
+    expect(variantNames().map((i) => i.value)).toEqual(["", "Red Shirt"]);
   });
 
   it("resets straight away when nothing was entered", () => {
     renderForm();
     fireEvent.click(screen.getByRole("button", { name: /^reset$/i }));
-    expect(screen.queryByText("Clear all variants?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Clear the first variant?")).not.toBeInTheDocument();
     expect(screen.getAllByText("Create New Variant")).toHaveLength(1);
   });
 });
@@ -85,6 +83,25 @@ describe("Add New Variant", () => {
     expect(barcodes().map((i) => i.value)).toEqual(["8801234567890", "", ""]);
     expect(post).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /duplicate/i })).not.toBeInTheDocument();
+  });
+
+  it("opens one box per click below the single button row and shows the count", () => {
+    renderForm();
+    expect(screen.queryByText(/Total Variants/)).not.toBeInTheDocument();
+    addVariant();
+    addVariant();
+    expect(screen.getByText("Total Variants: 3")).toBeInTheDocument();
+    // getByRole throws if a second pair of buttons ever appears
+    const add = screen.getByRole("button", { name: "Add New Variant" });
+    screen.getByRole("button", { name: /^reset$/i });
+    const follows = (a: HTMLElement, b: HTMLElement) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByText("Create New Variant"), add)).toBe(true);
+    expect(follows(add, screen.getByText("Variant #2"))).toBe(true);
+    expect(follows(screen.getByText("Variant #2"), screen.getByText("Variant #3"))).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove variant 3" }));
+    expect(screen.getByText("Total Variants: 2")).toBeInTheDocument();
   });
 
   it("points at a copied name that was not changed, instead of sending it", async () => {
