@@ -11,7 +11,7 @@ import type { CourierError } from "../api";
 import { ck } from "../queryKeys";
 import { QUIET_BUTTON } from "../courierUi";
 import { useFocusTrap } from "../useFocusTrap";
-import { courierErrorText } from "../shipmentMeta";
+import { courierErrorText, providerName, unknownBookingLabel } from "../shipmentMeta";
 import type { BatchStatus, BatchView } from "../types";
 import { downloadCsv, failuresCsv } from "./bulkCsv";
 
@@ -222,7 +222,7 @@ function Progress({ batchId, titleId }: { batchId: string; titleId: string }) {
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-3">
             <p className="text-sm text-gray-600 dark:text-gray-300">
-              {summary ?? (b.status === "queued" ? "Waiting to start" : "Booking with Steadfast")}
+              {summary ?? (b.status === "queued" ? "Waiting to start" : `Booking with ${providerName(b.provider ?? "steadfast")}`)}
             </p>
             <p className="font-mono text-sm tabular-nums text-gray-900 dark:text-white/90" aria-hidden="true">
               {done} / {b.total}
@@ -289,7 +289,7 @@ function Progress({ batchId, titleId }: { batchId: string; titleId: string }) {
             {b.checking.map((c) => (
               <li key={c.orderId} className="flex items-center justify-between gap-3 text-sm">
                 <span className="font-mono text-gray-900 dark:text-white/90">{c.invoice ?? "No invoice"}</span>
-                <span className="text-gray-500 dark:text-gray-400">Checking with Steadfast</span>
+                <span className="text-gray-500 dark:text-gray-400">{unknownBookingLabel(b.provider ?? "steadfast")}</span>
               </li>
             ))}
           </ul>
@@ -341,7 +341,7 @@ function Progress({ batchId, titleId }: { batchId: string; titleId: string }) {
   return (
     <div ref={rootRef} className="space-y-5 p-5 sm:p-6">
       <h2 id={titleId} ref={titleRef} tabIndex={-1} className="pr-12 text-lg font-semibold text-gray-900 focus:outline-none dark:text-white/90">
-        {b ? `Booking ${b.total} orders with Steadfast` : "Bulk booking"}
+        {b ? `Booking ${b.total} orders with ${providerName(b.provider ?? "steadfast")}` : "Bulk booking"}
       </h2>
       {body}
       <p data-testid="bulk-live" aria-live="polite" className="sr-only">{announcement}</p>

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -11,7 +11,14 @@ import type { ReadyOrder } from "../../courier/types";
 
 vi.mock("../../courier/api", async (importActual) => {
   const actual = await importActual<typeof import("../../courier/api")>();
-  return { ...actual, courierApi: { ready: vi.fn(), bulk: vi.fn(), settings: vi.fn(() => new Promise(() => {})) } };
+  return {
+    ...actual,
+    courierApi: {
+      ready: vi.fn(), bulk: vi.fn(), settings: vi.fn(() => new Promise(() => {})),
+      // One courier (no answer) unless a case connects two
+      couriers: vi.fn(() => Promise.reject(new Error("none"))), courierStores: vi.fn(() => new Promise(() => {})),
+    },
+  };
 });
 
 const perms = vi.hoisted(() => ({ add: true }));
@@ -481,5 +488,39 @@ describe("Ready to Ship bulk selection", () => {
     expect(region.className).toContain("fixed");
     expect(within(region).getByRole("button", { name: "Book 2 with Steadfast" })).toBeInTheDocument();
     expect(within(region).getByRole("button", { name: "Clear" })).toBeInTheDocument();
+  });
+});
+
+describe("Ready to Ship bulk with Pathao", () => {
+  const caps = { cancel: false, sandbox: false, bulk: "queued", bulkMax: 200, returnRequest: "none", chargeQuote: true, balance: false,
+    payouts: false, webhookAuth: "sharedSecret", weightUnit: "kg", statusSource: "webhook", locations: true, stores: true, invoiceLookup: false } as const;
+  beforeEach(() => {
+    localStorage.clear();
+    api.couriers.mockResolvedValue([
+      { provider: "steadfast", label: "Steadfast", capabilities: { ...caps, bulk: "async", bulkMax: 500, locations: false, stores: false, invoiceLookup: true }, environment: null, isDefault: true, defaults: null },
+      { provider: "pathao", label: "Pathao", capabilities: caps, environment: "live", isDefault: false,
+        defaults: { storeId: "130820", weightKg: 0.5, itemType: "parcel", deliverySpeed: "normal" } },
+    ]);
+  });
+  afterEach(() => {
+    api.couriers.mockReset();
+    api.couriers.mockImplementation(() => Promise.reject(new Error("none")));
+  });
+
+  it("books the selection with Pathao and its store-wide options, capped at Pathao's bulkMax", async () => {
+    api.ready.mockResolvedValue(page([eligible, row({ orderId: "o5", invoiceId: "INV-5" })]));
+    api.bulk.mockResolvedValue({ batchId: "b-p", total: 2, accepted: 2, skipped: [], round: 0 });
+    setup();
+    fireEvent.click(await screen.findByRole("radio", { name: /Pathao/ }));
+    await waitFor(() => expect(api.ready.mock.lastCall![0]).toEqual(expect.objectContaining({ provider: "pathao" })));
+    await screen.findByText("INV-1");
+    fireEvent.click(box("INV-1"));
+    fireEvent.click(box("INV-5"));
+    expect(within(bar()!).getByText(/max 200/)).toBeInTheDocument();
+    fireEvent.click(within(bar()!).getByRole("button", { name: "Book 2 with Pathao" }));
+    const dialog = screen.getByRole("dialog", { name: "Book 2 orders with Pathao" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(api.bulk).toHaveBeenCalledWith(["o1", "o5"], "pathao",
+      { storeId: "130820", weightKg: 0.5, itemType: "parcel", deliverySpeed: "normal" }));
   });
 });

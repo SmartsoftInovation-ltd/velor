@@ -1,8 +1,14 @@
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Modal } from "../../ui/modal";
 import { takaRounded } from "../money";
+import { courierApi } from "../api";
+import { ck } from "../queryKeys";
 import { useFocusTrap } from "../useFocusTrap";
-import type { ReadyOrder } from "../types";
+import StorePicker from "../pathao/StorePicker";
+import WeightInput from "../pathao/WeightInput";
+import { Choice, ITEM_TYPES, SPEEDS } from "../pathao/PathaoBookingFields";
+import { pathaoErrors } from "../pathao/pathaoBookingForm";
+import type { BulkOptions, ConnectedCourier, PathaoDeliverySpeed, PathaoItemType, ReadyOrder } from "../types";
 
 /** Why a bulk start was refused, as shown in the confirm */
 export type BulkProblem = {
@@ -15,8 +21,11 @@ export type BulkProblem = {
 
 type Props = {
   rows: ReadyOrder[];
+  /** The courier the batch books with; absent (one courier, list not loaded) reads as Steadfast */
+  courier?: ConnectedCourier | null;
   onCancel: () => void;
-  onStart: () => void;
+  /** options: the store-wide choices for every order, only for a courier with stores */
+  onStart: (options?: BulkOptions) => void;
   starting: boolean;
   problem?: BulkProblem | null;
 };
@@ -27,9 +36,43 @@ const SECONDARY = "shine inline-flex h-10 items-center justify-center rounded bg
 const noop = () => {};
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+// Pathao books one parcel at a time, about 60 a minute (R-P11)
+export const oneByOneText = (n: number) => {
+  const minutes = Math.max(1, Math.ceil(n / 60));
+  return `One by one at about 60 a minute: ${plural(n, "order takes", "orders take")} about ${plural(minutes, "minute", "minutes")}.`;
+};
+
+type Options = { storeId: string; weightKg: string; itemType: PathaoItemType; deliverySpeed: PathaoDeliverySpeed };
+
 /** Last look before a bulk booking starts: what is in it, the COD at stake, and Start */
-export default function BulkConfirmModal({ rows, onCancel, onStart, starting, problem = null }: Props) {
+export default function BulkConfirmModal({ rows, courier = null, onCancel, onStart, starting, problem = null }: Props) {
   const titleId = useId();
+  const fieldId = useId();
+  const label = courier?.label ?? "Steadfast";
+  const withStores = Boolean(courier?.capabilities.stores);
+  const defaults = courier?.defaults ?? null;
+  const [options, setOptions] = useState<Options>(() => ({
+    storeId: defaults?.storeId ?? "",
+    weightKg: String(defaults?.weightKg ?? 0.5),
+    itemType: defaults?.itemType ?? "parcel",
+    deliverySpeed: defaults?.deliverySpeed ?? "normal",
+  }));
+  const set = (patch: Partial<Options>) => setOptions((prev) => ({ ...prev, ...patch }));
+  // The same weight rules as one booking; the store may stay empty (the server uses the saved one)
+  const weightError = withStores
+    ? pathaoErrors({ ...options, storeId: options.storeId || "-", itemQuantity: "1", destination: null }).weightKg ?? null
+    : null;
+  const weightText = typeof weightError === "string" ? weightError : Array.isArray(weightError) ? weightError[0] ?? null : null;
+
+  const start = () => {
+    if (!withStores) return onStart();
+    onStart({
+      ...(options.storeId && { storeId: options.storeId }),
+      weightKg: Number(options.weightKg),
+      itemType: options.itemType,
+      deliverySpeed: options.deliverySpeed,
+    });
+  };
   const rootRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   useFocusTrap(rootRef);
@@ -54,7 +97,7 @@ export default function BulkConfirmModal({ rows, onCancel, onStart, starting, pr
     <Modal isOpen onClose={starting ? noop : onCancel} showCloseButton={!starting} ariaLabelledBy={titleId} className="max-w-lg">
       <div ref={rootRef} className="space-y-5 p-5 sm:p-6">
         <h2 id={titleId} ref={titleRef} tabIndex={-1} className="pr-12 text-lg font-semibold text-gray-900 focus:outline-none dark:text-white/90">
-          Book {plural(rows.length, "order", "orders")} with Steadfast
+          Book {plural(rows.length, "order", "orders")} with {label}
         </h2>
 
         <dl className="divide-y divide-gray-100 rounded-lg border border-gray-100 text-sm dark:divide-white/[0.05] dark:border-white/[0.05]">
@@ -70,9 +113,33 @@ export default function BulkConfirmModal({ rows, onCancel, onStart, starting, pr
           </div>
         </dl>
 
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          We'll book them in groups. You can close this window; booking continues.
-        </p>
+        {withStores && courier ? (
+          <div className="space-y-4">
+            <StorePicker
+              value={options.storeId}
+              onChange={(storeId) => set({ storeId })}
+              disabled={starting}
+              queryKey={ck.courierStores(courier.provider)}
+              queryFn={() => courierApi.courierStores(courier.provider)}
+            />
+            <WeightInput id={`${fieldId}-weight`} value={options.weightKg} onChange={(weightKg) => set({ weightKg })} error={weightText} disabled={starting} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Choice name={`${fieldId}-type`} legend="Item type" options={ITEM_TYPES} value={options.itemType}
+                onChange={(itemType) => set({ itemType })} disabled={starting} />
+              <Choice name={`${fieldId}-speed`} legend="Delivery speed" options={SPEEDS} value={options.deliverySpeed}
+                onChange={(deliverySpeed) => set({ deliverySpeed })} disabled={starting} />
+            </div>
+            <div className="space-y-1 text-sm text-gray-600 dark:text-gray-300">
+              <p>{`Orders without a zone use ${label}'s address matching.`}</p>
+              <p>{oneByOneText(rows.length)}</p>
+              <p>You can close this window; booking continues.</p>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            We'll book them in groups. You can close this window; booking continues.
+          </p>
+        )}
 
         {problem ? (
           <div role="alert" className="space-y-2 rounded-lg bg-error-50 px-3 py-2.5 text-sm text-error-700 dark:bg-error-500/15 dark:text-error-400">
@@ -93,7 +160,7 @@ export default function BulkConfirmModal({ rows, onCancel, onStart, starting, pr
 
         <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end dark:border-white/[0.05]">
           <button type="button" className={SECONDARY} onClick={onCancel} disabled={starting}>Cancel</button>
-          <button type="button" className={PRIMARY} onClick={onStart} disabled={starting} aria-busy={starting || undefined}>
+          <button type="button" className={PRIMARY} onClick={start} disabled={starting || Boolean(weightText)} aria-busy={starting || undefined}>
             {starting ? "Starting…" : "Start"}
           </button>
         </div>

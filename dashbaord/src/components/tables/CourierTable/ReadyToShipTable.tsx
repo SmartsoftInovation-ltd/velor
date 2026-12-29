@@ -23,7 +23,7 @@ import { useCouriers } from "../../courier/hooks/useCouriers";
 import { courierApi, courierErrorOf } from "../../courier/api";
 import { ck } from "../../courier/queryKeys";
 import { BOOKABLE_STATUSES, courierErrorText } from "../../courier/shipmentMeta";
-import type { ReadyOrder, ReadyQuery } from "../../courier/types";
+import type { BulkOptions, ReadyOrder, ReadyQuery } from "../../courier/types";
 import OrderDateFilter from "../OrderTable/OrderDateFilter";
 import OrderStickerModal from "../OrderTable/OrderStickerModal";
 import { dateRangeParams, type DateRange } from "../OrderTable/orderDates";
@@ -64,9 +64,10 @@ type Booking = { orderId: string; invoiceId: string | null; retryShipmentId: str
 
 const invoiceOf = (row: ReadyOrder) => row.invoiceId || `Order ${row.orderId.slice(-6)}`;
 
-// Bulk booking (H4): at most 500 orders a batch; Book rows ride as new bookings, Retry rows as retries
-const MAX_BULK = 500;
-const CAP_TEXT = "Only the first 500 can be booked at once";
+// Bulk booking (H4): at most the courier's bulkMax a batch (500 for Steadfast); Book rows ride as new bookings,
+// Retry rows as retries
+const DEFAULT_MAX_BULK = 500;
+const capText = (max: number) => `Only the first ${max} can be booked at once`;
 const isSelectable = (row: ReadyOrder) => row.eligible || Boolean(row.retryShipmentId);
 const CHECKBOX = "size-4 shrink-0 cursor-pointer rounded border-gray-300 accent-accent-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600";
 
@@ -216,15 +217,16 @@ const RowCheckbox = ({ row, checked, onToggle, reasonId, stale }: {
   );
 };
 
-const SelectAll = ({ selected, selectable, onToggle, label, stale }: {
+const SelectAll = ({ selected, selectable, onToggle, label, stale, max }: {
   stale: boolean;
+  max: number;
   selected: number;
   selectable: number;
   onToggle: () => void;
   label?: string;
 }) => {
   const ref = useRef<HTMLInputElement | null>(null);
-  const full = selected > 0 && selected >= Math.min(selectable, MAX_BULK);
+  const full = selected > 0 && selected >= Math.min(selectable, max);
   const partial = selected > 0 && !full;
   useEffect(() => {
     if (ref.current) ref.current.indeterminate = partial;
@@ -303,6 +305,9 @@ export default function ReadyToShipTable() {
   const { couriers, defaultProvider } = useCouriers();
   const [chosenProvider, setChosenProvider] = useState<string | null>(null);
   const provider = couriers.length > 1 ? chosenProvider ?? defaultProvider : null;
+  // The courier a bulk batch goes to: the chosen one, or the only one connected
+  const courier = couriers.find((c) => c.provider === provider) ?? (couriers.length === 1 ? couriers[0] : null);
+  const MAX_BULK = courier?.capabilities.bulkMax ?? DEFAULT_MAX_BULK;
 
   const query: ReadyQuery = useMemo(() => ({
     ...(urlQ && { q: urlQ }),
@@ -362,7 +367,7 @@ export default function ReadyToShipTable() {
     if (selectedRows.length === 0 && !starting && !problem) setConfirming(false);
   }, [selectedRows.length, starting, problem]);
 
-  const capToast = () => toast(CAP_TEXT, { id: "bulk-cap" });
+  const capToast = () => toast(capText(MAX_BULK), { id: "bulk-cap" });
   const toggleRow = (row: ReadyOrder) => {
     if (!isSelectable(row) || isPlaceholderData) return;
     if (!selected.has(row.orderId) && selectedRows.length >= MAX_BULK) {
@@ -393,7 +398,7 @@ export default function ReadyToShipTable() {
     setProblem(null);
     setConfirming(true);
   };
-  const startBulk = async () => {
+  const startBulk = async (options?: BulkOptions) => {
     // a double click lands before React re-renders the disabled Start button
     if (startLock.current) return;
     const batch = selectedRows.slice(0, MAX_BULK);
@@ -403,7 +408,10 @@ export default function ReadyToShipTable() {
     setStarting(true);
     setProblem(null);
     try {
-      const result = await courierApi.bulk(batch.map((r) => r.orderId));
+      const ids = batch.map((r) => r.orderId);
+      // Named only when there is a choice or store-wide options; otherwise the server books its default as before
+      const target = provider ?? (options ? courier?.provider ?? null : null);
+      const result = target || options ? await courierApi.bulk(ids, target, options) : await courierApi.bulk(ids);
       setConfirming(false);
       // Only the orders that were queued leave the selection; the ones H4 skipped stay selected
       const skippedIds = new Set(result.skipped.map((s) => s.orderId));
@@ -574,7 +582,7 @@ export default function ReadyToShipTable() {
       ) : isMobile ? (
         <div aria-busy={isPlaceholderData || undefined} className={`${selectedRows.length > 0 ? "space-y-3 pb-24" : "space-y-3"} ${isPlaceholderData ? "opacity-60" : ""}`}>
         {canBook && rows.length > 0 ? (
-          <SelectAll selected={selectedRows.length} selectable={selectableRows.length} onToggle={toggleAll} label="Select all loaded" stale={isPlaceholderData} />
+          <SelectAll selected={selectedRows.length} selectable={selectableRows.length} onToggle={toggleAll} label="Select all loaded" stale={isPlaceholderData} max={MAX_BULK} />
         ) : null}
         <MobileCardList
           items={rows}
@@ -623,7 +631,7 @@ export default function ReadyToShipTable() {
                       className={`${HEAD} ${NUMERIC.has(column) || column === "Action" ? "!text-right" : ""}`}>
                       {column === "Invoice" && canBook ? (
                         <span className="flex items-center gap-3">
-                          <SelectAll selected={selectedRows.length} selectable={selectableRows.length} onToggle={toggleAll} stale={isPlaceholderData} />
+                          <SelectAll selected={selectedRows.length} selectable={selectableRows.length} onToggle={toggleAll} stale={isPlaceholderData} max={MAX_BULK} />
                           {column}
                         </span>
                       ) : column}
@@ -683,12 +691,13 @@ export default function ReadyToShipTable() {
       ) : null}
 
       {canBook ? (
-        <BulkBookBar count={selectedRows.length} max={MAX_BULK} onClear={clearSelection} onBook={openConfirm} busy={starting} />
+        <BulkBookBar count={selectedRows.length} max={MAX_BULK} onClear={clearSelection} onBook={openConfirm} busy={starting} label={courier?.label} />
       ) : null}
 
       {confirming && (selectedRows.length > 0 || sentRows.current.length > 0) ? (
         <BulkConfirmModal
           rows={selectedRows.length > 0 ? selectedRows : sentRows.current}
+          courier={courier}
           onCancel={() => setConfirming(false)}
           onStart={startBulk}
           starting={starting}

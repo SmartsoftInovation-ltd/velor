@@ -417,4 +417,14 @@ describe("BulkProgressModal", () => {
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("progressbar")).toBeInTheDocument();
   });
+
+  it("names Pathao for a Pathao batch, its checking items included", async () => {
+    api.batch.mockResolvedValue(batch({
+      provider: "pathao", counts: { booked: 78, failed: 3, skipped: 0, pending: 34, checking: 1 },
+      checking: [{ orderId: "o-9", invoice: "INV-9", shipmentId: "s-9" }],
+    }));
+    setup();
+    expect(await screen.findByRole("heading", { name: "Booking 117 orders with Pathao" })).toBeInTheDocument();
+    expect(screen.getByText("Checking with Pathao")).toBeInTheDocument();
+  });
 });

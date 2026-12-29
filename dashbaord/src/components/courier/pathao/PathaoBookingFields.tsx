@@ -18,11 +18,11 @@ type Props = {
   disabled?: boolean;
 };
 
-const ITEM_TYPES: { value: PathaoItemType; label: string }[] = [
+export const ITEM_TYPES: { value: PathaoItemType; label: string }[] = [
   { value: "parcel", label: "Parcel" },
   { value: "document", label: "Document" },
 ];
-const SPEEDS: { value: PathaoDeliverySpeed; label: string }[] = [
+export const SPEEDS: { value: PathaoDeliverySpeed; label: string }[] = [
   { value: "normal", label: "Normal (48 h)" },
   { value: "on_demand", label: "On demand (12 h)" },
 ];
@@ -49,7 +49,7 @@ export const quoteInputOf = (provider: string, form: PathaoForm, codAmount: numb
   };
 };
 
-function Choice<T extends string>({ name, legend, options, value, onChange, disabled, error }: {
+export function Choice<T extends string>({ name, legend, options, value, onChange, disabled, error }: {
   name: string; legend: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void;
   disabled?: boolean; error?: string | null;
 }) {
