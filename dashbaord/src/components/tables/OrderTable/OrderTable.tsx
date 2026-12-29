@@ -446,7 +446,7 @@ export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChan
       ) : (
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
           <div className="max-w-full overflow-x-auto">
-            <Table className={`w-full table-fixed ${courierV2 ? "min-w-[1460px]" : "min-w-[1320px]"}`}>
+            <Table className={`min-w-full w-full table-fixed ${courierV2 ? "min-w-[1460px]" : "min-w-[1320px]"}`}>
               <colgroup>
                 {columns.map((column) => (
                   <col key={column} style={COLUMN_WIDTHS[column] ? { width: COLUMN_WIDTHS[column] } : undefined} />

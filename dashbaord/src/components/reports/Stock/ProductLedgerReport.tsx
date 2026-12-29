@@ -257,7 +257,7 @@ const ProductLedgerReport = () => {
         <div className="flex flex-wrap items-center justify-between gap-y-2 border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-950 print:hidden">
           <button
             onClick={() => navigate(-1)}
-            className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/[0.05]"
+            className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold max-md:min-h-10 text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/[0.05]"
           >
             <MdChevronLeft className="size-4" /> Back
           </button>
@@ -267,7 +267,7 @@ const ProductLedgerReport = () => {
                 <button
                   key={opt.value}
                   onClick={() => setPageFormat(opt.value)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors max-md:inline-flex max-md:min-h-10 max-md:items-center ${
                     opt.value === pageFormat
                       ? "bg-gray-900 text-white dark:bg-gray-700"
                       : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
@@ -279,26 +279,26 @@ const ProductLedgerReport = () => {
             </div>
             <button
               onClick={() => setPreviewOpen(true)}
-              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
+              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold max-md:min-h-10 text-white shadow-sm transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
             >
               <TbBook2 className="size-4" /> Preview
             </button>
             <button
               onClick={handleDownloadPdf}
               disabled={pdfBusy}
-              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gray-800 dark:hover:bg-gray-700"
+              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold max-md:min-h-10 text-white shadow-sm transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gray-800 dark:hover:bg-gray-700"
             >
               <LuFileDown className="size-4" /> {pdfBusy ? "Generating..." : "PDF"}
             </button>
             <button
               onClick={handlePrint}
-              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
+              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold max-md:min-h-10 text-white shadow-sm transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
             >
               <IoIosPrint className="size-4" /> Print
             </button>
             <button
               onClick={() => setDrawerOpen((v) => !v)}
-              className="flex items-center gap-1.5 rounded-full bg-brand-500 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-600"
+              className="flex items-center gap-1.5 rounded-full bg-brand-500 px-4 py-2 text-xs font-semibold max-md:min-h-10 text-white shadow-sm transition-colors hover:bg-brand-600"
             >
               <MdOutlineFilterAlt className="size-4" />
               Filters
@@ -565,20 +565,20 @@ const ProductLedgerReport = () => {
             <div onClick={(e) => e.stopPropagation()} className="mb-3 flex shrink-0 items-center gap-2">
               <button
                 onClick={handlePrint}
-                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-gray-800 shadow-lg hover:bg-gray-100"
+                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold max-md:min-h-10 text-gray-800 shadow-lg hover:bg-gray-100"
               >
                 <IoIosPrint className="size-4" /> Print
               </button>
               <button
                 onClick={handleDownloadPdf}
                 disabled={pdfBusy}
-                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-gray-800 shadow-lg hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold max-md:min-h-10 text-gray-800 shadow-lg hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <LuFileDown className="size-4" /> {pdfBusy ? "Generating..." : "PDF"}
               </button>
               <button
                 onClick={() => setPreviewOpen(false)}
-                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-gray-800 shadow-lg hover:bg-gray-100"
+                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold max-md:min-h-10 text-gray-800 shadow-lg hover:bg-gray-100"
               >
                 <MdClose className="size-4" /> Close
               </button>

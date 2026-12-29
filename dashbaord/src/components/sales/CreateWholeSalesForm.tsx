@@ -1386,7 +1386,7 @@ export default function CreateWholeSalesForm({
                     </div>
 
                     {/* Table */}
-                    <div className="@container flex-1 min-h-[55vh] lg:min-h-0 overflow-auto bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm">
+                    <div className="@container flex-1 min-h-[200px] md:min-h-[55vh] lg:min-h-0 overflow-auto bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm">
                         <table className={`w-full min-w-[980px] lg:min-w-0 border-collapse text-xs bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white ${tableProducts.length === 0 ? "h-full" : ""}`}>
                             <thead className="sticky top-0 z-20 bg-accent-600">
                                 <tr className="bg-accent-600 text-white">

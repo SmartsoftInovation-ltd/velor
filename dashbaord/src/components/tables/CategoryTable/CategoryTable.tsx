@@ -339,7 +339,7 @@ export default function CategoryTable({
           className="no-scrollbar max-w-full overflow-auto max-h-[650px]"
           style={{ minHeight: "500px" }}
         >
-          <Table className="w-full min-w-[1250px]">
+          <Table className="min-w-full w-full min-w-[1250px]">
             <TableHeader className="sticky top-0 z-30 bg-gray-50/95 dark:bg-gray-800/95 border-b border-gray-200 dark:border-white/[0.05] backdrop-blur-md">
               <TableRow
                 className="grid"
