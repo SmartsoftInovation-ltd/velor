@@ -166,7 +166,7 @@ const CustomerPaymentReceiveEdit = () => {
       <div className="space-y-6 mt-10">
         <ComponentCard
           title={
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-3">
               <h2 className="text-md font-medium">
                 Edit Payment —{" "}
                 <span className="text-accent-500">{payment.customer?.fullName}</span>
@@ -261,7 +261,7 @@ const CustomerPaymentReceiveEdit = () => {
             <Button
               onClick={handleSubmit}
               disabled={isLoading}
-                className="!bg-accent-500 hover:!bg-accent-600 !text-white font-semibold px-6 py-2 rounded"
+                className="w-full sm:w-auto !bg-accent-500 hover:!bg-accent-600 !text-white font-semibold px-6 py-2 rounded"
             >
               {isLoading ? (
                 <span className="flex items-center justify-center gap-2">

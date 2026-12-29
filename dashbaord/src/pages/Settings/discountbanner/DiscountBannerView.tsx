@@ -109,7 +109,7 @@ const DiscountBannerView = () => {
 
       <div className="space-y-6">
         {/* Header actions */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => navigate("/discount-banner-list")}
             className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-accent-500 dark:hover:text-accent-400 transition-colors"

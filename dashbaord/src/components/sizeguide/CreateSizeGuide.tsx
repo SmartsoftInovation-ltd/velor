@@ -79,11 +79,11 @@ const MOCK_BRANDS = [
 // Helper Component for Form Section Layouts
 const SectionCard = ({ icon, title, children, className = "" }: any) => (
   <div className={`bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm overflow-hidden ${className}`}>
-    <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
+    <div className="flex items-center gap-3 px-4 sm:px-6 py-4 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
       <div className="flex items-center justify-center size-8 rounded-xl bg-brand-50 dark:bg-brand-500/10 text-brand-500">{icon}</div>
       <h3 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-wider">{title}</h3>
     </div>
-    <div className="p-6">{children}</div>
+    <div className="p-4 sm:p-6">{children}</div>
   </div>
 );
 
@@ -500,7 +500,7 @@ const CreateSizeGuide = () => {
                                 type="button" 
                                 onClick={() => removeColumn(idx)}
                                 disabled={formData.columns.length <= 1}
-                                className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition-opacity p-0.5 rounded disabled:opacity-0 disabled:pointer-events-none"
+                                className="opacity-0 max-md:opacity-100 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition-opacity p-0.5 rounded disabled:opacity-0 disabled:pointer-events-none"
                                 title="Delete Attribute Column"
                               >
                                 <FaTrashAlt className="size-2.5" />
@@ -584,7 +584,7 @@ const CreateSizeGuide = () => {
                 <p className="text-[11px] text-gray-400 dark:text-gray-500 leading-relaxed">
                   These sizing cards visualize exactly how each size configuration maps in real-time. They adapt automatically as you change column labels or update measurement numbers above!
                 </p>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 pt-1">
                   {formData.rows.map((row, rIdx) => (
                     <div 
                       key={rIdx} 

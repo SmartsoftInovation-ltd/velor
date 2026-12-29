@@ -49,9 +49,9 @@ const StatCard = ({
 }: {
   label: string; value: React.ReactNode; sub?: string; accent: string;
 }) => (
-  <div className={`rounded-2xl border p-5 flex flex-col gap-2 ${accent}`}>
+  <div className={`min-w-0 break-words rounded-2xl border p-4 sm:p-5 flex flex-col gap-2 ${accent}`}>
     <span className="text-xs font-semibold uppercase tracking-widest opacity-60">{label}</span>
-    <div className="text-2xl font-bold">{value}</div>
+    <div className="text-xl sm:text-2xl font-bold">{value}</div>
     {sub && <span className="text-xs opacity-50">{sub}</span>}
   </div>
 );
@@ -59,9 +59,9 @@ const StatCard = ({
 // ---------- Field cell ----------
 
 const Field = ({ label, value, span = 1 }: { label: string; value: React.ReactNode; span?: number }) => (
-  <div className={`flex flex-col gap-1 ${span === 2 ? "col-span-2" : ""}`}>
+  <div className={`min-w-0 flex flex-col gap-1 ${span === 2 ? "col-span-2" : ""}`}>
     <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{label}</span>
-    <div className="text-sm font-medium text-gray-800 dark:text-gray-200">{value}</div>
+    <div className="text-sm font-medium text-gray-800 dark:text-gray-200 break-all">{value}</div>
   </div>
 );
 
@@ -155,7 +155,7 @@ const StockAdjustView = () => {
 
       <div className="space-y-6 w-full">
         {/* Header bar */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => navigate("/stock-adjustment-list")}
             className="shine flex items-center gap-2 h-10 px-4 rounded-xl border border-accent-100 bg-accent-50 hover:bg-accent-100 text-accent-600 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400 text-sm font-semibold transition-all active:scale-95"
@@ -226,7 +226,7 @@ const StockAdjustView = () => {
             icon={<FaBoxOpen size={14} />}
           >
             {/* Thumbnail */}
-            <div className="flex items-start gap-5 mb-6">
+            <div className="flex items-start gap-4 sm:gap-5 mb-6">
               <div className="shrink-0 size-24 rounded-2xl border border-gray-100 dark:border-white/[0.08] overflow-hidden bg-gray-50 dark:bg-white/[0.03] flex items-center justify-center">
                 {thumbUrl ? (
                   <img src={thumbUrl} alt={name} className="size-full object-cover" />
@@ -234,7 +234,7 @@ const StockAdjustView = () => {
                   <FaImage size={28} className="text-gray-300 dark:text-gray-600" />
                 )}
               </div>
-              <div className="flex flex-col gap-2 pt-1">
+              <div className="min-w-0 flex flex-col gap-2 pt-1">
                 <span className={`inline-flex items-center px-3 py-1 rounded-lg text-xs font-bold w-fit ${
                   isVariant
                     ? "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400 border border-violet-100 dark:border-violet-500/20"
@@ -242,7 +242,7 @@ const StockAdjustView = () => {
                 }`}>
                   {isVariant ? "Multiple Variant" : "Single Variant"}
                 </span>
-                <p className="text-base font-semibold text-gray-800 dark:text-gray-200">{name}</p>
+                <p className="text-base font-semibold text-gray-800 dark:text-gray-200 break-words">{name}</p>
                 {isVariant && (
                   <p className="text-sm text-gray-500 dark:text-gray-400">{varName}</p>
                 )}

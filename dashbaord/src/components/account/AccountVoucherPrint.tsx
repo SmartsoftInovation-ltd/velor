@@ -159,12 +159,12 @@ const AccountVoucherPrint = ({ kind }: { kind: VoucherKind }) => {
       {v && (
         <>
           {/* What happened, and for how much */}
-          <section className="flex items-end justify-between gap-6 pt-6 pb-5">
+          <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6 print:flex-row print:items-end print:justify-between print:gap-6 pt-6 pb-5">
             <div className="min-w-0">
-              <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em]">{v.headline}</h1>
+              <h1 className="break-words text-[26px] font-semibold leading-tight tracking-[-0.01em]">{v.headline}</h1>
               {v.subline && <p className="mt-1 text-[13px] text-gray-500">{v.subline}</p>}
             </div>
-            <div className="shrink-0 text-right">
+            <div className="shrink-0 sm:text-right print:text-right">
               <p className="mb-1 text-[12px] text-gray-500">Amount</p>
               <Amount value={v.amount} tone={v.tone} />
             </div>
@@ -175,7 +175,7 @@ const AccountVoucherPrint = ({ kind }: { kind: VoucherKind }) => {
             <span className="font-medium">{takaInWords(v.amount)}</span>
           </p>
 
-          <div className="grid grid-cols-2 gap-x-10 gap-y-7">
+          <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-x-10 gap-y-7">
             <Section title="Details">
               <dl>
                 {v.lines.map((l) => (

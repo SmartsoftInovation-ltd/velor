@@ -600,7 +600,7 @@ const SizeWiseStockList = () => {
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page === 1 || isLoading}
-              className="size-8 flex items-center justify-center rounded-lg border border-gray-200 dark:border-white/8 bg-white dark:bg-white/3 text-gray-500 hover:bg-accent-50 hover:text-accent-500 disabled:opacity-40 transition-colors"
+              className="size-8 max-md:size-10 flex items-center justify-center rounded-lg border border-gray-200 dark:border-white/8 bg-white dark:bg-white/3 text-gray-500 hover:bg-accent-50 hover:text-accent-500 disabled:opacity-40 transition-colors"
             >
               <FaChevronLeft size={10} />
             </button>
@@ -608,7 +608,7 @@ const SizeWiseStockList = () => {
             <button
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page === totalPages || isLoading}
-              className="size-8 flex items-center justify-center rounded-lg border border-gray-200 dark:border-white/8 bg-white dark:bg-white/3 text-gray-500 hover:bg-accent-50 hover:text-accent-500 disabled:opacity-40 transition-colors"
+              className="size-8 max-md:size-10 flex items-center justify-center rounded-lg border border-gray-200 dark:border-white/8 bg-white dark:bg-white/3 text-gray-500 hover:bg-accent-50 hover:text-accent-500 disabled:opacity-40 transition-colors"
             >
               <FaChevronRight size={10} />
             </button>

@@ -1827,7 +1827,7 @@ export default function CreateRetailSalesForm({
           <div className="flex gap-2 mt-2.5">
             <button
               onClick={() => setPaymentType("single")}
-              className={`flex-1 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
+              className={`flex-1 min-h-10 lg:min-h-0 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
                 paymentType === "single"
                   ? "bg-accent-700 text-white shadow-sm"
                   : "bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 hover:bg-gray-200"
@@ -1841,7 +1841,7 @@ export default function CreateRetailSalesForm({
                 setTempMultiplePayments(multiplePayments);
                 setShowMultiplePayModal(true);
               }}
-              className={`flex-1 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
+              className={`flex-1 min-h-10 lg:min-h-0 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
                 paymentType === "multiple"
                   ? "bg-accent-700 text-white shadow-sm"
                   : "bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 hover:bg-gray-200"
@@ -1890,7 +1890,7 @@ export default function CreateRetailSalesForm({
                   setTempMultiplePayments(multiplePayments);
                   setShowMultiplePayModal(true);
                 }}
-                  className="w-full text-xs font-bold py-2 rounded-md shine text-accent-600 bg-accent-50 hover:bg-accent-100 dark:bg-accent-500/15 dark:text-accent-400 transition-colors cursor-pointer"
+                  className="w-full min-h-10 lg:min-h-0 text-xs font-bold py-2 rounded-md shine text-accent-600 bg-accent-50 hover:bg-accent-100 dark:bg-accent-500/15 dark:text-accent-400 transition-colors cursor-pointer"
               >
                 {multiplePayments.length} Payment(s) — Click to Edit
               </button>
@@ -1914,7 +1914,7 @@ export default function CreateRetailSalesForm({
                         ? "Saving..."
                         : undefined
               }
-                className="shine flex-1 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
+                className="shine flex-1 min-h-10 lg:min-h-0 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               {isSaving
                 ? isEdit
@@ -1938,7 +1938,7 @@ export default function CreateRetailSalesForm({
                         ? "Saving..."
                         : undefined
               }
-                className="shine flex-1 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
+                className="shine flex-1 min-h-10 lg:min-h-0 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               {isSaving
                 ? isEdit
@@ -2074,7 +2074,7 @@ export default function CreateRetailSalesForm({
               { amount: "", paymentTo: "", remark: "" },
             ])
           }
-            className="w-full mt-3 text-xs font-bold py-2 rounded-md shine text-accent-600 bg-accent-50 hover:bg-accent-100 dark:bg-accent-500/15 dark:text-accent-400 transition-colors cursor-pointer"
+            className="w-full min-h-10 lg:min-h-0 mt-3 text-xs font-bold py-2 rounded-md shine text-accent-600 bg-accent-50 hover:bg-accent-100 dark:bg-accent-500/15 dark:text-accent-400 transition-colors cursor-pointer"
         >
           + Add More Payment
         </button>
@@ -2122,7 +2122,7 @@ export default function CreateRetailSalesForm({
               setMultiplePayments(tempMultiplePayments);
               setShowMultiplePayModal(false);
             }}
-              className="shine flex-1 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2 rounded-md transition-all cursor-pointer"
+              className="shine flex-1 min-h-10 lg:min-h-0 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2 rounded-md transition-all cursor-pointer"
           >
             Confirm
           </button>
@@ -2131,7 +2131,7 @@ export default function CreateRetailSalesForm({
               setShowMultiplePayModal(false);
               setMultiPayError("");
             }}
-              className="shine flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-bold py-2 rounded-md transition-all cursor-pointer"
+              className="shine flex-1 min-h-10 lg:min-h-0 bg-gray-100 hover:bg-gray-200 text-gray-700 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-bold py-2 rounded-md transition-all cursor-pointer"
           >
             Cancel
           </button>

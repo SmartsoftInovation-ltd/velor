@@ -60,7 +60,7 @@ const DateField = ({ label, value, min, max, onChange }: FieldProps) => {
 
   return (
     <label
-      className={`group flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 transition focus-within:ring-3 focus-within:ring-accent-500/20 ${
+      className={`group flex h-9 max-md:h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 transition focus-within:ring-3 focus-within:ring-accent-500/20 ${
         active
           ? "bg-accent-50 text-accent-700 dark:bg-accent-500/15 dark:text-accent-400"
           : "bg-gray-100 text-gray-500 hover:text-gray-800 dark:bg-white/5 dark:text-gray-400 dark:hover:text-white"
@@ -73,7 +73,7 @@ const DateField = ({ label, value, min, max, onChange }: FieldProps) => {
         readOnly
         placeholder={label}
         aria-label={`${label} date`}
-        className={`cursor-pointer bg-transparent text-base md:text-xs font-semibold outline-none placeholder:text-current ${active ? "w-[84px]" : "w-9"}`}
+        className={`cursor-pointer bg-transparent text-base md:text-xs font-semibold outline-none placeholder:text-current ${active ? "w-[104px] md:w-[84px]" : "w-9 max-md:w-11"}`}
       />
     </label>
   );
@@ -82,7 +82,7 @@ const DateField = ({ label, value, min, max, onChange }: FieldProps) => {
 /** From and To as two separate fields. With neither set, everything shows. */
 export default function OrderDateFilter({ value, onChange }: { value: DateRange; onChange: (value: DateRange) => void }) {
   return (
-    <div className="inline-flex items-center gap-1.5">
+    <div className="inline-flex flex-wrap items-center gap-1.5">
       <DateField label="From" value={value.from} max={value.to} onChange={(from) => onChange({ ...value, from })} />
       <DateField label="To" value={value.to} min={value.from} onChange={(to) => onChange({ ...value, to })} />
       {value.from || value.to ? (
@@ -91,7 +91,7 @@ export default function OrderDateFilter({ value, onChange }: { value: DateRange;
           onClick={() => onChange(NO_DATES)}
           aria-label="Clear dates"
           title="Clear dates"
-          className="flex size-9 items-center justify-center rounded-lg bg-gray-100 text-gray-500 transition hover:bg-gray-200 hover:text-gray-900 dark:bg-white/5 dark:text-gray-400 dark:hover:bg-white/10"
+          className="flex size-9 max-md:size-10 items-center justify-center rounded-lg bg-gray-100 text-gray-500 transition hover:bg-gray-200 hover:text-gray-900 dark:bg-white/5 dark:text-gray-400 dark:hover:bg-white/10"
         >
           <FaTimes className="size-3" />
         </button>

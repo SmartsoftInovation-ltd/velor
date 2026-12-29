@@ -139,7 +139,7 @@ const CustomerPaymentReceiveInvoicePrint = () => {
           className="w-full bg-white dark:bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden print:shadow-none print:border-0 print:rounded-none"
         >
           {/* Header */}
-          <div className="flex items-start justify-between px-8 py-6 print:py-3 border-b border-gray-200 bg-gray-50">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between print:flex-row print:items-start print:justify-between px-4 sm:px-8 print:px-8 py-6 print:py-3 border-b border-gray-200 bg-gray-50">
             <div className="flex items-center gap-4">
               {storeInfo?.image?.url && (
                 <img
@@ -166,7 +166,7 @@ const CustomerPaymentReceiveInvoicePrint = () => {
                 </p>
               </div>
             </div>
-            <div className="text-right">
+            <div className="sm:text-right print:text-right">
               <h2 className="text-base font-bold text-gray-800 tracking-wide">
                 CUSTOMER PAYMENT RECEIPT
               </h2>
@@ -196,9 +196,9 @@ const CustomerPaymentReceiveInvoicePrint = () => {
             </div>
           </div>
 
-          <div className="px-8 py-6 print:py-3">
+          <div className="px-4 sm:px-8 print:px-8 py-6 print:py-3">
             {/* Customer / Payment method */}
-            <div className="grid grid-cols-2 gap-4 mb-6 print:mb-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 mb-6 print:mb-3">
               <div className="border border-gray-200 rounded-xl p-4 print:p-2 bg-gray-50">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1">
                   Customer

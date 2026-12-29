@@ -135,7 +135,7 @@ const InfoCard = ({
   label: string;
   value: React.ReactNode;
 }) => (
-  <div className="bg-gray-50 dark:bg-gray-800/50 rounded-xl p-4 border border-gray-100 dark:border-gray-700">
+  <div className="min-w-0 break-words bg-gray-50 dark:bg-gray-800/50 rounded-xl p-4 border border-gray-100 dark:border-gray-700">
     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
       {label}
     </p>
@@ -297,8 +297,8 @@ const SalesView = () => {
 
       <div className="space-y-6">
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-gray-900 px-6 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-gray-900 px-4 sm:px-6 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm">
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               onClick={() => navigate(-1)}
               variant="outline"
@@ -331,7 +331,7 @@ const SalesView = () => {
             </Button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={() => navigate(`/sales-receipt-print/${enc}`)}
               variant="outline"
@@ -364,7 +364,7 @@ const SalesView = () => {
 
         {/* Sale info */}
         <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
             <div>
               <h2 className="text-lg font-black text-gray-800 dark:text-white tracking-tight">
                 Invoice #{sale.invoiceNumber}

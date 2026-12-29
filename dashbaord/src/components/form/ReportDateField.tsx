@@ -68,7 +68,7 @@ const ReportDateField = ({ label, value, min, max, placeholder = "Select date", 
       {label && (
         <label className="mb-1 block text-[11px] font-medium text-gray-500 dark:text-gray-400">{label}</label>
       )}
-      <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white py-1 pl-2.5 pr-1 focus-within:border-brand-400 dark:border-gray-700 dark:bg-gray-800">
+      <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white py-1 max-md:min-h-10 pl-2.5 pr-1 focus-within:border-brand-400 dark:border-gray-700 dark:bg-gray-800">
         <input
           ref={inputRef}
           type="text"
@@ -80,7 +80,7 @@ const ReportDateField = ({ label, value, min, max, placeholder = "Select date", 
         <button
           type="button"
           onClick={() => fpRef.current?.open()}
-          className="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-500 text-white hover:bg-brand-600"
+          className="flex size-6 max-md:size-8 shrink-0 items-center justify-center rounded-md bg-brand-500 text-white hover:bg-brand-600"
           tabIndex={-1}
           aria-label={label ? `Pick ${label.toLowerCase()} date` : "Pick date"}
         >

@@ -159,7 +159,7 @@ const EmployeeInvoicePrint = () => {
 
       <div className="px-6">
         {/* Toolbar — hidden on print */}
-        <div className="mb-4 flex items-center justify-between print:hidden">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <Button
             onClick={() => navigate(-1)}
             variant="outline"

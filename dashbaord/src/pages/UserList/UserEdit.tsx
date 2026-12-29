@@ -187,7 +187,7 @@ const UserEdit = () => {
       <div className="space-y-6">
         <ComponentCard
           title={
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-3">
               <h2 className="text-lg font-semibold">Edit User</h2>
               <button
                 onClick={() => navigate("/userlist")}

@@ -462,7 +462,7 @@ const CustomerInvoiceProfitReport = () => {
 
             <div className="flex items-center gap-4 border-b border-gray-200 pb-4 dark:border-gray-800 print:hidden">
               {header?.logo ? (
-                <span className="flex size-24 shrink-0 items-center justify-center rounded-full border border-gray-100 p-3 dark:border-gray-700">
+                <span className="flex size-16 shrink-0 items-center justify-center rounded-full border border-gray-100 p-2 sm:size-24 sm:p-3 dark:border-gray-700">
                   <img
                     src={header.logo}
                     alt={header.storeName}
@@ -470,7 +470,7 @@ const CustomerInvoiceProfitReport = () => {
                   />
                 </span>
               ) : (
-                <span className="flex size-20 shrink-0 items-center justify-center rounded-full border border-gray-100 bg-brand-500 text-white dark:border-gray-700">
+                <span className="flex size-14 shrink-0 items-center justify-center rounded-full border border-gray-100 bg-brand-500 text-white sm:size-20 dark:border-gray-700">
                   <TbReceipt2 className="size-7" />
                 </span>
               )}
@@ -522,7 +522,7 @@ const CustomerInvoiceProfitReport = () => {
                 ] as { label: string; value: number; isProfit?: boolean; isCount?: boolean }[]).map((s) => (
                   <div key={s.label} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-center dark:border-gray-700 dark:bg-gray-800">
                     <p className="text-xs text-gray-500 dark:text-gray-400">{s.label}</p>
-                    <p className={`mt-0.5 text-base font-bold ${s.isProfit ? profitTone(s.value) : "text-gray-800 dark:text-gray-100"}`}>
+                    <p className={`mt-0.5 text-base font-bold [overflow-wrap:anywhere] ${s.isProfit ? profitTone(s.value) : "text-gray-800 dark:text-gray-100"}`}>
                       {s.isCount ? s.value : `৳${money(s.value)}`}
                     </p>
                   </div>
@@ -866,7 +866,7 @@ const CustomerInvoiceProfitReport = () => {
             <MdOutlineFilterAlt className="size-4" />
             Report Settings
           </div>
-          <button onClick={() => setDrawerOpen(false)} className="text-white/70 hover:text-white">
+          <button onClick={() => setDrawerOpen(false)} aria-label="Close report settings" className="-m-2.5 p-2.5 text-white/70 hover:text-white">
             <MdClose className="size-5" />
           </button>
         </div>

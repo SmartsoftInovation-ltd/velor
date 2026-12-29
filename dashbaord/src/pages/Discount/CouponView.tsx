@@ -119,7 +119,7 @@ const CouponView = () => {
               <h2 className="text-md font-medium text-gray-800 dark:text-white/90">
                 Coupon Details
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Tooltip text="Go back">
                   <Button
                     onClick={() => navigate(-1)}

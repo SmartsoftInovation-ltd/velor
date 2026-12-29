@@ -86,7 +86,7 @@ export default function SmsStatusPanel() {
   return (
     <div className="space-y-6">
       {/* ---- Header ---- */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-gray-800 dark:text-white/90">
             SMS Campaign Status
@@ -99,7 +99,7 @@ export default function SmsStatusPanel() {
           onClick={() => refetch()}
           disabled={isFetching}
           title="Refresh"
-          className="size-9 flex items-center justify-center rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 disabled:opacity-50"
+          className="size-10 sm:size-9 shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 disabled:opacity-50"
         >
           <FaSync className={`text-sm ${isFetching ? "animate-spin" : ""}`} />
         </button>
@@ -107,7 +107,7 @@ export default function SmsStatusPanel() {
 
       {/* ---- Stat Cards ---- */}
       {isLoading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
@@ -124,7 +124,7 @@ export default function SmsStatusPanel() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
               label="Total Campaigns"
               value={stats.totalCampaigns}
@@ -202,7 +202,7 @@ export default function SmsStatusPanel() {
                   }}
                 />
               </div>
-              <div className="flex items-center gap-5 mt-3 text-xs text-gray-500 dark:text-gray-400">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3 text-xs text-gray-500 dark:text-gray-400">
                 <span className="flex items-center gap-1.5">
                   <span className="size-2.5 rounded-full bg-emerald-500" />
                   Delivered ({stats.totalSent.toLocaleString()})

@@ -60,7 +60,7 @@ const CustomerView = () => {
 
       <div className="mt-6 space-y-4">
         {/* Top action bar */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => navigate("/customer-list")}
             className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"

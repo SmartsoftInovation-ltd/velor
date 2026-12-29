@@ -645,11 +645,11 @@ const SizeColorWiseStockList = () => {
           <p className="text-xs text-gray-400 dark:text-gray-500">
             Page {page} of {totalPages} · {total} total records
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page === 1 || isLoading}
-              className="size-8 flex items-center justify-center rounded-lg border border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.03] text-gray-500 hover:text-accent-500 transition-colors disabled:opacity-40"
+              className="size-8 max-md:size-10 flex items-center justify-center rounded-lg border border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.03] text-gray-500 hover:text-accent-500 transition-colors disabled:opacity-40"
             >
               <FaChevronLeft size={11} />
             </button>
@@ -661,7 +661,7 @@ const SizeColorWiseStockList = () => {
                   key={p}
                   onClick={() => setPage(p)}
                   disabled={isLoading}
-                  className={`size-8 flex items-center justify-center rounded-lg text-xs font-medium transition-colors disabled:opacity-40 ${
+                  className={`size-8 max-md:size-10 flex items-center justify-center rounded-lg text-xs font-medium transition-colors disabled:opacity-40 ${
                     p === page
                       ? "bg-accent-500 text-white"
                       : "border border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.03] text-gray-600 dark:text-gray-400 hover:bg-gray-50"
@@ -674,7 +674,7 @@ const SizeColorWiseStockList = () => {
             <button
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page === totalPages || isLoading}
-              className="size-8 flex items-center justify-center rounded-lg border border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.03] text-gray-500 hover:text-accent-500 transition-colors disabled:opacity-40"
+              className="size-8 max-md:size-10 flex items-center justify-center rounded-lg border border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.03] text-gray-500 hover:text-accent-500 transition-colors disabled:opacity-40"
             >
               <FaChevronRight size={11} />
             </button>

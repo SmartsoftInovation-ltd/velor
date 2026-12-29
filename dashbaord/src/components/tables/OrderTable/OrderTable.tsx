@@ -392,7 +392,7 @@ export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChan
             size="sm"
             variant="outline"
             aria-label="Refresh orders"
-            className="size-9 p-0 rounded-md !border-accent-100 !bg-accent-50 hover:!bg-accent-100 !text-accent-600 dark:!border-accent-500/20 dark:!bg-accent-500/15 dark:!text-accent-400 transition-all active:scale-90"
+            className="size-9 max-md:size-10 p-0 rounded-md !border-accent-100 !bg-accent-50 hover:!bg-accent-100 !text-accent-600 dark:!border-accent-500/20 dark:!bg-accent-500/15 dark:!text-accent-400 transition-all active:scale-90"
           >
             <FaSync className={`size-3.5 ${isFetching ? "animate-spin" : ""}`} />
           </Button>

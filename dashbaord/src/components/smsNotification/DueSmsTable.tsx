@@ -455,7 +455,7 @@ export default function DueSmsTable() {
                 type="button"
                 onClick={closeView}
                 aria-label="Close"
-                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                className="flex size-10 sm:size-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
               >
                 <FaTimes className="size-3" />
               </button>
@@ -547,7 +547,7 @@ export default function DueSmsTable() {
               type="button"
               onClick={closeSingle}
               aria-label="Close"
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+              className="flex size-10 sm:size-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
             >
               <FaTimes className="size-3" />
             </button>
@@ -641,7 +641,7 @@ export default function DueSmsTable() {
               type="button"
               onClick={closeBulk}
               aria-label="Close"
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+              className="flex size-10 sm:size-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
             >
               <FaTimes className="size-3" />
             </button>

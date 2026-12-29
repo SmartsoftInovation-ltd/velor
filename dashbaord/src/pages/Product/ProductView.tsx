@@ -161,7 +161,7 @@ const ProductView = () => {
                   Product Details
                 </h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Tooltip text="Go back">
                   <Button
                     onClick={() => navigate(-1)}

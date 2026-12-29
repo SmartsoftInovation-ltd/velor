@@ -73,7 +73,7 @@ const TimeField = ({
           id={panelId}
           role="dialog"
           aria-label={`${label} time`}
-          className={`absolute z-50 mt-2 w-76 ${align === "right" ? "right-0" : "left-0"} rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900`}
+          className={`absolute z-50 mt-2 w-76 max-w-[calc(100vw-2rem)] ${align === "right" ? "right-0" : "left-0"} rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900`}
         >
           <div className="mb-3 flex items-center justify-between">
             <p className="text-lg font-semibold tabular-nums text-gray-900 dark:text-white/90">{shown}</p>

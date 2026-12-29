@@ -6,7 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 const Field = ({ label, value }: { label: string; value?: string | null }) => (
   <div>
     <p className="mb-2 text-xs leading-normal text-gray-500 dark:text-gray-400">{label}</p>
-    <p className="text-sm font-medium text-gray-800 dark:text-white/90">{value || "—"}</p>
+    <p className="break-words text-sm font-medium text-gray-800 dark:text-white/90">{value || "—"}</p>
   </div>
 );
 

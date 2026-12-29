@@ -241,7 +241,7 @@ export default function SmsCampaignTable({ defaultFilter = "", showFilters = tru
           <button
             onClick={() => refetch()}
             disabled={isFetching}
-            className="size-9 flex items-center justify-center rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 disabled:opacity-50"
+            className="size-10 sm:size-9 flex items-center justify-center rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 disabled:opacity-50"
             title="Refresh"
           >
             <FaSync className={`text-sm ${isFetching ? "animate-spin" : ""}`} />

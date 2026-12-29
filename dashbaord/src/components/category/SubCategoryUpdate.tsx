@@ -123,7 +123,7 @@ const SubCategoryUpdate = () => {
       <div className="w-full space-y-6">
         <ComponentCard
           title={
-            <div className="flex justify-between items-center w-full">
+            <div className="flex flex-wrap justify-between items-center gap-3 w-full">
               <div className="flex items-center gap-3">
                 <Tooltip text="Go Back">
                   <Button

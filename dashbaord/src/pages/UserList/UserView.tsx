@@ -64,7 +64,7 @@ const UserView = () => {
 
       <div className="max-w-3xl mx-auto space-y-5 mt-6">
         {/* Top action bar */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => navigate("/userlist")}
             className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-brand-500 transition-colors font-medium"

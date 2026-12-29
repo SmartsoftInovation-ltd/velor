@@ -110,7 +110,7 @@ const EmployeeAdvancePaymentTable = () => {
 
   return (
     <div>
-      <div className="w-175">
+      <div className="w-full md:w-175 md:max-w-full">
         <Input 
           placeholder="Search by Employee ID" 
           className="mb-5" 

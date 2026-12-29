@@ -351,7 +351,7 @@ export default function NeedsAttentionTable() {
     <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-400">
       <span>{getApiErrorMessage(error, "Could not load the shipments that need attention.")}</span>
       <button type="button" onClick={() => refetch()}
-        className="h-9 rounded bg-white px-3 text-xs font-semibold text-error-700 ring-1 ring-inset ring-error-200 transition-colors hover:bg-error-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-error-500/30 dark:bg-transparent dark:text-error-400 dark:ring-error-500/30">
+        className="h-9 max-md:h-10 rounded bg-white px-3 text-xs font-semibold text-error-700 ring-1 ring-inset ring-error-200 transition-colors hover:bg-error-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-error-500/30 dark:bg-transparent dark:text-error-400 dark:ring-error-500/30">
         Try again
       </button>
     </div>
@@ -429,7 +429,7 @@ export default function NeedsAttentionTable() {
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-700 dark:border-error-500/20 dark:bg-error-500/10 dark:text-error-400">
           <span>{getApiErrorMessage(error, isFetchNextPageError ? "Could not load more." : "Could not refresh the list.")}</span>
           <button type="button" onClick={() => (isFetchNextPageError ? fetchNextPage() : refetch())}
-            className="h-9 rounded bg-white px-3 text-xs font-semibold text-error-700 ring-1 ring-inset ring-error-200 transition-colors hover:bg-error-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-error-500/30 dark:bg-transparent dark:text-error-400 dark:ring-error-500/30">
+            className="h-9 max-md:h-10 rounded bg-white px-3 text-xs font-semibold text-error-700 ring-1 ring-inset ring-error-200 transition-colors hover:bg-error-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-error-500/30 dark:bg-transparent dark:text-error-400 dark:ring-error-500/30">
             Try again
           </button>
         </div>

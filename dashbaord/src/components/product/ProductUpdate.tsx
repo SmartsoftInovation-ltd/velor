@@ -93,11 +93,11 @@ const RequiredAsterisk = () => <span className="text-red-500 ml-0.5 font-bold">*
 
 const SectionCard = ({ icon, title, children, className = "" }: any) => (
   <div className={`bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm overflow-hidden ${className}`}>
-    <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
+    <div className="flex items-center gap-3 px-4 sm:px-6 py-4 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
       <div className="flex items-center justify-center size-8 rounded-xl bg-brand-50 dark:bg-brand-500/10 text-brand-500">{icon}</div>
       <h3 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-wider">{title}</h3>
     </div>
-    <div className="p-6">{children}</div>
+    <div className="p-4 sm:p-6">{children}</div>
   </div>
 );
 
@@ -615,7 +615,7 @@ const UpdateProductForm = () => {
                 <div className="md:col-span-2">
                   <Label>Tags (Comma separated)</Label>
                   <div className="flex gap-2 mt-1.5">
-                    <input type="text" value={tagInput} onChange={(e)=>setTagInput(e.target.value)} className="flex-1 h-11 px-4 rounded-xl border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-white outline-none focus:border-brand-500 dark:focus:border-brand-400 transition-all dark:placeholder:text-white/60" placeholder="e.g. electronics, mobile, sale" />
+                    <input type="text" value={tagInput} onChange={(e)=>setTagInput(e.target.value)} className="flex-1 min-w-0 h-11 px-4 rounded-xl border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-white outline-none focus:border-brand-500 dark:focus:border-brand-400 transition-all dark:placeholder:text-white/60" placeholder="e.g. electronics, mobile, sale" />
                     <button type="button" onClick={applyTags} className="bg-brand-500 text-white px-6 rounded-xl font-bold uppercase text-[10px] hover:bg-brand-600 transition-colors shadow-lg shadow-brand-500/20">Apply Tags</button>
                   </div>
                   <div className="flex flex-wrap gap-2 mt-3">
@@ -631,7 +631,7 @@ const UpdateProductForm = () => {
                 <div className="md:col-span-2">
                   <Label>Meta Keywords (Comma separated)</Label>
                   <div className="flex gap-2 mt-1.5">
-                    <input type="text" value={metaKeywordInput} onChange={(e)=>setMetaKeywordInput(e.target.value)} className="flex-1 h-11 px-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white outline-none focus:border-brand-500 dark:focus:border-brand-400 transition-all dark:placeholder:text-white/60" placeholder="e.g. phones, mobile, electronics" />
+                    <input type="text" value={metaKeywordInput} onChange={(e)=>setMetaKeywordInput(e.target.value)} className="flex-1 min-w-0 h-11 px-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white outline-none focus:border-brand-500 dark:focus:border-brand-400 transition-all dark:placeholder:text-white/60" placeholder="e.g. phones, mobile, electronics" />
                     <button type="button" onClick={applyMetaKeywords} className="bg-brand-500 text-white px-6 rounded-xl font-bold uppercase text-[10px] hover:bg-brand-600 transition-colors shadow-lg shadow-brand-500/20">Apply</button>
                   </div>
                   <div className="flex flex-wrap gap-2 mt-3 min-h-[30px]">
@@ -656,7 +656,7 @@ const UpdateProductForm = () => {
             <SectionCard 
               icon={<FaCloudUploadAlt />} 
               title={
-                <div className="flex justify-between items-center w-full ml-5 pr-4">
+                <div className="flex flex-wrap justify-between items-center gap-2 w-full ml-5 pr-4">
                   <span>Gallery{!isMultiple && <RequiredAsterisk />}</span>
                   {selectedImages.length > 0 && (
                     <Button 

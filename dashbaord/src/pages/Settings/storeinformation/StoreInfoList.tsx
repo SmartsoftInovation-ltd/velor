@@ -142,13 +142,13 @@ const StoreInfoList = () => {
       <div className="space-y-6">
         <ComponentCard
           title={
-            <div className="flex justify-end">
+            <div className="flex justify-end [&>*]:w-full sm:[&>*]:w-auto">
               <Input
                 type="text"
                 placeholder="Search by name, phone, email..."
                 value={search}
                 onChange={handleSearchChange}
-                className="!w-64"
+                className="!w-full sm:!w-64"
               />
             </div>
           }

@@ -156,7 +156,7 @@ const EmployeeView = () => {
 
       <div className="w-full space-y-5 pb-10">
         {/* Action bar */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={() => navigate("/employee-list")}
             className="shine flex items-center gap-2 h-10 px-4 rounded-xl border border-accent-100 bg-accent-50 hover:bg-accent-100 text-accent-600 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400 text-sm font-semibold transition-all active:scale-95"
@@ -315,7 +315,7 @@ const EmployeeView = () => {
                             <span className="text-[10px] text-gray-400 font-medium text-center px-1">Uploading…</span>
                           </div>
                         ) : null}
-                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <Field label="Certificate" value={cert.title} />
                           <Field label="Institute" value={cert.institute} />
                           <Field label="Year" value={cert.year} />

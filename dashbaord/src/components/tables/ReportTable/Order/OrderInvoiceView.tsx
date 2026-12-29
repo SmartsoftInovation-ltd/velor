@@ -373,7 +373,7 @@ const OrderInvoiceView = () => {
             </button>
           </div>
           <div className="no-scrollbar min-h-0 w-full flex-1 overflow-y-auto px-4" onClick={(e) => e.stopPropagation()}>
-            <div className="mx-auto w-full max-w-[297mm] bg-white p-[10mm] text-black shadow-lg" ref={previewElRef} />
+            <div className="mx-auto w-full max-w-[297mm] bg-white p-4 sm:p-[10mm] text-black shadow-lg" ref={previewElRef} />
           </div>
         </div>
       )}

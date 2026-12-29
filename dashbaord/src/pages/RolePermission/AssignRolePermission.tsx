@@ -246,7 +246,7 @@ interface GroupHeaderProps {
 const GroupHeader = ({ group, allChecked, someChecked, onToggleAll }: GroupHeaderProps) => {
   const Icon = group.icon;
   return (
-    <div className="flex items-center gap-3 mb-4">
+    <div className="flex flex-wrap items-center gap-3 mb-4">
       <div className={`size-9 rounded-xl bg-gradient-to-br ${group.color} flex items-center justify-center text-white text-sm shadow-sm shrink-0`}>
         <Icon />
       </div>
@@ -498,7 +498,7 @@ const AssignRolePermission = () => {
         {/* ── Module Permissions ── */}
         <div className="rounded-2xl border border-gray-200 dark:border-white/[0.05] bg-white dark:bg-white/[0.02] shadow-theme-sm overflow-hidden">
           {/* Panel header */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-6 py-4 border-b border-gray-100 dark:border-white/[0.05] bg-gray-50/50 dark:bg-white/[0.01]">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 sm:px-6 py-4 border-b border-gray-100 dark:border-white/[0.05] bg-gray-50/50 dark:bg-white/[0.01]">
             <div className="flex items-center gap-2.5 flex-1">
               <div className="size-9 rounded-xl bg-gradient-to-br from-accent-400 to-accent-600 flex items-center justify-center shadow-sm shadow-accent-500/30">
                 <FaShieldAlt className="size-4 text-white" />
@@ -555,7 +555,7 @@ const AssignRolePermission = () => {
           </div>
 
           {/* Groups */}
-          <div className="p-6 space-y-8">
+          <div className="p-4 sm:p-6 space-y-8">
             {filteredGroups.length === 0 ? (
               <div className="py-16 text-center text-sm text-gray-400">No modules matching &quot;{moduleSearch}&quot;</div>
             ) : (

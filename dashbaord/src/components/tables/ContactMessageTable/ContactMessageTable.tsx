@@ -155,7 +155,7 @@ const ContactMessageTable = () => {
             key={value || "all"}
             type="button"
             onClick={() => { setStatus(value); setPage(1); }}
-            className={`shine rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+            className={`shine rounded-full px-4 py-1.5 text-sm font-medium transition-colors max-md:min-h-10 ${
               status === value
                 ? "bg-accent-500 text-white"
                 : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10"
@@ -197,7 +197,20 @@ const ContactMessageTable = () => {
             </div>
           )}
         />
-      ) : !loading && items.length > 0 ? (
+      ) : null}
+      {!loading && items.length > 0 && isMobile && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-gray-400">
+          <span>{total} message{total !== 1 ? "s" : ""}</span>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="min-h-10 rounded px-3 py-1 hover:bg-gray-100 disabled:opacity-40 dark:hover:bg-white/5">Prev</button>
+              <span>Page {page} of {totalPages}</span>
+              <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="min-h-10 rounded px-3 py-1 hover:bg-gray-100 disabled:opacity-40 dark:hover:bg-white/5">Next</button>
+            </div>
+          )}
+        </div>
+      )}
+      {!loading && items.length > 0 && !isMobile ? (
         <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
           <table className="w-full min-w-[900px]" style={{ tableLayout: "fixed", borderCollapse: "collapse" }}>
             <colgroup>
@@ -253,14 +266,14 @@ const ContactMessageTable = () => {
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setOpen(null)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="contact-message-title" className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl dark:bg-gray-800" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-labelledby="contact-message-title" className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl dark:bg-gray-800" onClick={(e) => e.stopPropagation()}>
             <h3 id="contact-message-title" className="text-lg font-semibold text-gray-800 dark:text-white">{open.subject || "No subject"}</h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               {open.name} · <a href={`mailto:${open.email}`} className="text-accent-600 hover:underline dark:text-accent-400">{open.email}</a>
             </p>
             <p className="text-xs text-gray-400">{formatDate(open.createdAt)} {formatTime(open.createdAt)}</p>
             <p className="mt-4 max-h-80 overflow-y-auto whitespace-pre-wrap break-words text-sm text-gray-700 dark:text-gray-200">{open.message}</p>
-            <div className="mt-6 flex justify-end gap-3">
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
               <button type="button" onClick={() => setOpen(null)} className="shine rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700">Close</button>
               <a href={`mailto:${open.email}?subject=${encodeURIComponent(`Re: ${open.subject || "Your message"}`)}`} className="shine rounded-md bg-accent-500 px-4 py-2 text-sm font-semibold text-white hover:bg-accent-600">Reply by email</a>
             </div>

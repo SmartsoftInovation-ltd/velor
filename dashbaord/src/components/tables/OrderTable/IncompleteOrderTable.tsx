@@ -260,14 +260,14 @@ export default function IncompleteOrderTable() {
           className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-4 text-base md:text-sm text-gray-800 outline-none focus:border-accent-500 focus:ring-3 focus:ring-accent-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
         />
       </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <OrderDateFilter value={dates} onChange={setDates} />
           <Button
             onClick={() => refetch()}
             size="sm"
             variant="outline"
             aria-label="Refresh incomplete orders"
-            className="size-9 p-0 rounded-md !border-accent-100 !bg-accent-50 hover:!bg-accent-100 !text-accent-600 dark:!border-accent-500/20 dark:!bg-accent-500/15 dark:!text-accent-400 transition-all active:scale-90"
+            className="size-9 max-md:size-10 p-0 rounded-md !border-accent-100 !bg-accent-50 hover:!bg-accent-100 !text-accent-600 dark:!border-accent-500/20 dark:!bg-accent-500/15 dark:!text-accent-400 transition-all active:scale-90"
           >
             <FaSync className={`size-3.5 ${isFetching ? "animate-spin" : ""}`} />
           </Button>

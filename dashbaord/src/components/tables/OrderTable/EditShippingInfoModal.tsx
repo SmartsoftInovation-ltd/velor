@@ -74,7 +74,7 @@ export default function EditShippingInfoModal({
   return (
     <Modal isOpen={isOpen} onClose={() => !saving && onClose()} className="max-w-xl p-6">
       <form onSubmit={submit}>
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
+        <h2 className="pr-12 text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
         <div className="grid grid-cols-1 gap-4 py-5 md:grid-cols-2">
           {fields.map(({ key, label, type, wide, required, max }) => (
             <div key={key} className={wide ? "md:col-span-2" : ""}>

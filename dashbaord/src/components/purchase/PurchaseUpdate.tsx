@@ -415,7 +415,7 @@ const UpdatePurchase: React.FC = () => {
       <div className="space-y-6">
         <ComponentCard
           title={
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-3">
               <h2 className="text-md font-medium">Update Purchase</h2>
               <Link to="/purchase-list">
                 <Button className="!bg-accent-500 hover:!bg-accent-600 !text-white font-semibold px-4 py-2 rounded">
@@ -511,8 +511,8 @@ const UpdatePurchase: React.FC = () => {
                         onClick={() => selectProduct(item)}
                         className="p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
                       >
-                        <div className="flex justify-between items-center">
-                          <div>
+                        <div className="flex justify-between items-center gap-3">
+                          <div className="min-w-0 break-words">
                             <div className="font-medium">
                               {item._type === "variant"
                                 ? item.variantName

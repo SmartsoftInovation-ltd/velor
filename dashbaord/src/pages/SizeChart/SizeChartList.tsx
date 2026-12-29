@@ -13,7 +13,7 @@ import { usePermission } from "../../hooks/usePermission";
 const gridCols = "110px 2fr 130px 1.5fr 70px 70px 110px 120px 220px";
 
 const SizeChartSkeleton = () => (
-  <div className="w-full animate-pulse">
+  <div className="w-full animate-pulse overflow-hidden">
     {/* toolbar */}
     <div className="flex items-center justify-between mb-5">
       <div className="h-4 w-32 bg-gray-200 dark:bg-gray-700 rounded-lg" />

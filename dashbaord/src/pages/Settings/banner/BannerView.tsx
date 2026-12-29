@@ -96,7 +96,7 @@ const BannerView = () => {
       <PageMeta title={`${banner.title} | Banner`} description={banner.description} />
       <PageBreadcrumb pageTitle="View Banner" />
 
-      <div className="mb-5 flex items-center justify-between gap-3">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => navigate("/banner-list")}

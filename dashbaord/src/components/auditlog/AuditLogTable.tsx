@@ -138,7 +138,7 @@ const ACTION_META: Record<string, { icon: IconType; tone: string }> = {
 };
 
 const inputClass =
-  "h-10 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200";
+  "h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200";
 
 function formatValue(value: unknown): string {
   if (value === undefined) return "—";
@@ -164,7 +164,7 @@ function DiffView({ log }: { log: AuditLogEntry }) {
               key={change.field}
               className="border-t border-gray-100 dark:border-gray-800"
             >
-              <td className="py-1.5 pr-4 font-mono text-gray-600 dark:text-gray-300">
+              <td className="py-1.5 pr-4 break-all font-mono text-gray-600 dark:text-gray-300">
                 {change.field}
               </td>
               <td className="py-1.5 pr-4 break-all">
@@ -241,7 +241,7 @@ const AuditLogTable = () => {
     <div className="space-y-4">
       {/* Filters */}
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 dark:border-white/5 bg-white dark:bg-white/[0.03] p-3">
-        <div className="flex flex-col gap-1">
+        <div className="flex w-full flex-col gap-1 sm:w-auto">
           <label className="text-xs font-medium text-gray-500 dark:text-gray-400">
             Entity
           </label>
@@ -256,10 +256,10 @@ const AuditLogTable = () => {
             placeholder="All Entities"
             size="md"
             placement="bottom"
-            className="w-60"
+            className="w-full sm:w-60"
           />
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex w-full flex-col gap-1 sm:w-auto">
           <label className="text-xs font-medium text-gray-500 dark:text-gray-400">
             Action
           </label>
@@ -275,10 +275,10 @@ const AuditLogTable = () => {
             placeholder="All Actions"
             size="md"
             placement="bottom"
-            className="w-60"
+            className="w-full sm:w-60"
           />
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-none">
           <label className="text-xs font-medium text-gray-500 dark:text-gray-400">
             From
           </label>
@@ -291,7 +291,7 @@ const AuditLogTable = () => {
             className={inputClass}
           />
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-none">
           <label className="text-xs font-medium text-gray-500 dark:text-gray-400">
             To
           </label>

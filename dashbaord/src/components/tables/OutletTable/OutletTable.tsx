@@ -129,13 +129,13 @@ const OutletInfoTable = () => {
 
   return (
     <div className="w-full space-y-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Input
           type="text"
           placeholder="Search by location, manager, email, address…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="!w-72"
+          className="!w-full sm:!w-72"
         />
       </div>
 

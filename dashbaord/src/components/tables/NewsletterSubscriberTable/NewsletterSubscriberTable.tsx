@@ -106,9 +106,9 @@ const NewsletterSubscriberTable = () => {
 
   const pager = totalPages > 1 && (
     <div className="flex items-center gap-2">
-      <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded px-2 py-1 hover:bg-gray-100 disabled:opacity-40 dark:hover:bg-white/5">Prev</button>
+      <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded px-2 py-1 hover:bg-gray-100 disabled:opacity-40 max-md:min-h-10 max-md:px-3 dark:hover:bg-white/5">Prev</button>
       <span>Page {page} of {totalPages}</span>
-      <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="rounded px-2 py-1 hover:bg-gray-100 disabled:opacity-40 dark:hover:bg-white/5">Next</button>
+      <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="rounded px-2 py-1 hover:bg-gray-100 disabled:opacity-40 max-md:min-h-10 max-md:px-3 dark:hover:bg-white/5">Next</button>
     </div>
   );
 
@@ -168,7 +168,7 @@ const NewsletterSubscriberTable = () => {
               </div>
             )}
           />
-          <div className="flex items-center justify-between px-1 text-xs text-gray-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-gray-400">
             <span>{total} subscriber{total !== 1 ? "s" : ""}</span>
             {pager}
           </div>
