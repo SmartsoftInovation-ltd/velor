@@ -63,7 +63,8 @@ async function runCourierNightly({
           await enqueue.payouts({ slot, tenantId });
           // The least recently fetched first (never fetched sorts first), so the cap rotates
           // through every parcel instead of taking the same ones each night
-          const moving = await Shipment.find({ active: true, status: { $in: ["in_transit", "on_hold"] } })
+          // Steadfast's tracking only: another courier's parcels are not read here (Task 14)
+          const moving = await Shipment.find({ provider: PROVIDER, active: true, status: { $in: ["in_transit", "on_hold"] } })
             .sort({ "sync.trackingFetchedAt": 1, _id: 1 })
             .limit(TRACKING_LIMIT)
             .select("_id tenantId")

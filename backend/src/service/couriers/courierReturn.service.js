@@ -40,6 +40,11 @@ const RECEIVE_MESSAGE = "This parcel can't be received.";
 const CANCEL_MESSAGE = "This parcel can't be cancel-requested.";
 const RECALL_MESSAGE = "This parcel can't be recalled.";
 
+// Steadfast only (pinned this sprint): another courier's shipment is refused before anything is
+// claimed or asked (Task 14). A shipment with no provider is an old Steadfast one.
+const otherCourier = (shipment) => Boolean(shipment?.provider) && shipment.provider !== PROVIDER;
+const notSupported = (what) => new customError(`${what} is not supported for this courier.`, 422, "ACTION_NOT_SUPPORTED");
+
 const actorOf = (actor) => (actor ? { userId: actor.id ?? null, name: actor.name ?? null } : null);
 const notFound = () => new customError("Shipment not found", 404);
 
@@ -61,6 +66,7 @@ const addEvent = async (shipment, doc) => {
 const requestCancel = async (id, { actor, reason = "", now = () => new Date() } = {}) => {
   const current = await Shipment.findById(id).lean();
   if (!current) throw notFound();
+  if (otherCourier(current)) throw notSupported("A cancel request");
   const refuse = (s) => {
     if (s.status !== "booked") return notEligible([NOT_CANCELLABLE], CANCEL_MESSAGE);
     if (s.cancelRequest) return notEligible([ALREADY_REQUESTED], CANCEL_MESSAGE);
@@ -115,6 +121,7 @@ const releaseClaim = (shipmentId, at) =>
 const requestRecall = async (id, { actor, reason = "", now = () => new Date() } = {}) => {
   const current = await Shipment.findById(id).lean();
   if (!current) throw notFound();
+  if (otherCourier(current)) throw notSupported("A return request");
   if (!current.active || !isRecallable(current)) throw notEligible([NOT_RECALLABLE], RECALL_MESSAGE);
 
   // A paused or failed store is told so before anything is claimed
@@ -220,7 +227,8 @@ const stageOf = (s) => {
  */
 const listReturns = async ({ tab = "to-receive", from, to, cursor, limit = 25 } = {}) => {
   const range = dateRangeMatch({ from, to });
-  const scoped = (match) => (range ? { $and: [match, { createdAt: range }] } : match);
+  // Steadfast's returns only, like the rest of this module (Task 14)
+  const scoped = (match) => ({ $and: [{ provider: PROVIDER }, match, ...(range ? [{ createdAt: range }] : [])] });
   const clauses = [scoped(TAB_MATCH[tab]), ...(cursor ? [{ _id: { $lt: new mongoose.Types.ObjectId(String(cursor)) } }] : [])];
   const [rows, ...totals] = await Promise.all([
     Shipment.find({ $and: clauses }).sort({ _id: -1 }).limit(limit + 1).populate("createdBy", "name").lean(),

@@ -45,11 +45,14 @@ const CANCELLED_SHARE = 0.25;
 // The two lookups as plain filter / sort / limit, so the load test explains exactly these
 const DUE_SORT = { "sync.nextPollAt": 1 };
 const cancelledDueQuery = (now, limit) => ({
-  filter: { status: "cancelled", "sync.nextPollAt": { $lte: now } },
+  // Only Steadfast is polled here; another courier's shipments are left to its own paths (Task 14)
+  filter: { provider: PROVIDER, status: "cancelled", "sync.nextPollAt": { $lte: now } },
   sort: DUE_SORT,
   limit: Math.ceil(limit * CANCELLED_SHARE),
 });
-const activeDueQuery = (now, room) => ({ filter: { active: true, "sync.nextPollAt": { $lte: now } }, sort: DUE_SORT, limit: room });
+const activeDueQuery = (now, room) => ({
+  filter: { provider: PROVIDER, active: true, "sync.nextPollAt": { $lte: now } }, sort: DUE_SORT, limit: room,
+});
 
 const dueShipments = async (now, limit) => {
   const c = cancelledDueQuery(now, limit);

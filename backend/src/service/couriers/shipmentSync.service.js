@@ -17,6 +17,19 @@ const PROVIDER = "steadfast";
 const REFRESH_WINDOW_MS = 60000;
 const DUPLICATE_KEY = 11000;
 
+// This module reads Steadfast only (pinned this sprint): another courier's shipment is never
+// polled, refreshed or tracked here (Task 14). A shipment with no provider is an old Steadfast one.
+const otherCourier = (shipment) => Boolean(shipment?.provider) && shipment.provider !== PROVIDER;
+const notSupportedFor = (shipment) => {
+  let label = shipment.provider;
+  try {
+    label = getProvider(shipment.provider).label;
+  } catch {
+    // an unknown provider keeps its stored name
+  }
+  return new customError(`Refreshing a ${label} parcel is not supported yet.`, 422, "ACTION_NOT_SUPPORTED");
+};
+
 const refreshKey = (tenantId, shipmentId) => `p:courier:refresh:${tenantId}:${shipmentId}`;
 const checkKey = (tenantId, shipmentId) => `p:courier:check:${tenantId}:${shipmentId}`;
 
@@ -279,6 +292,7 @@ const claimPoll = (id, at) =>
 const refreshShipment = async (id, { actor = null, now = () => new Date() } = {}) => {
   const shipment = await Shipment.findById(id).lean();
   if (!shipment) throw new customError("Shipment not found", 404);
+  if (otherCourier(shipment)) throw notSupportedFor(shipment);
   if (!isRefreshable(shipment)) {
     throw notEligible([{ code: "NOT_REFRESHABLE", message: "Only a booked parcel can be refreshed." }]);
   }
@@ -349,6 +363,8 @@ const syncShipment = async (id, { source = "poll", now = () => new Date(), webho
 
   const shipment = await Shipment.findById(id).lean();
   if (!shipment) return { result: "skipped", shipment: null };
+  // Another courier's shipment: nothing is read and nothing about it is changed
+  if (otherCourier(shipment)) return { result: "skipped", shipment };
   if (!shipment.consignmentId || UNPOLLED_STATUSES.includes(shipment.status)) {
     await setPoll(null);
     return { result: "skipped", shipment };
@@ -427,7 +443,7 @@ const syncShipment = async (id, { source = "poll", now = () => new Date(), webho
  */
 const refreshTracking = async (id, { now = () => new Date() } = {}) => {
   const shipment = await Shipment.findById(id).lean();
-  if (!shipment || !isRefreshable(shipment)) return { result: "skipped", eventsAdded: 0 };
+  if (!shipment || otherCourier(shipment) || !isRefreshable(shipment)) return { result: "skipped", eventsAdded: 0 };
   let ctx;
   let provider;
   try {
