@@ -14,7 +14,9 @@ export type CourierErrorCode = "SHIPMENT_EXISTS" | "SHIPMENT_NOT_ELIGIBLE" | "CO
   | "COURIER_ACCOUNT_RESTRICTED" | "COURIER_RATE_LIMITED" | "COURIER_SUSPENDED" | "COURIER_UNAVAILABLE" | "COURIER_DISABLED"
   | "COURIER_NOT_CONFIGURED" | "RECALL_NOT_ALLOWED" | "ACTION_NOT_SUPPORTED" | "REFRESH_TOO_SOON" | "RATE_LIMITED_LOCAL";
 export type ServiceAlert = { code: string | null; message: string };
-export type ShipmentActions = { canRefresh: boolean; canRetry: boolean; canCancelRequest: boolean; canRecall: boolean; canReceive: boolean };
+export type ShipmentActions = { canRefresh: boolean; canRetry: boolean; canCancelRequest: boolean; canRecall: boolean; canReceive: boolean;
+  /** Pathao Sprint 3: "Check again" and the found-it / book-again choice on an unconfirmed booking (absent on older answers) */
+  canCheck?: boolean; canResolve?: boolean };
 export type ProviderCancelRequest = { reason: string | null; note: string | null; verifyStatus: string | null; requestedAt: string | null };
 export type ShipmentFlags = { cancelRequested: boolean; providerCancelRequest: ProviderCancelRequest | null;
   returnStatus: "pending" | "approved" | "processing" | "completed" | "cancelled" | null;
@@ -35,12 +37,35 @@ export type Shipment = {
 export type CourierCapabilities = { cancel: boolean; sandbox: boolean; bulk: "sync" | "async" | "queued" | "none"; bulkMax: number;
   returnRequest: "recall" | "none"; chargeQuote: boolean; balance: boolean; payouts: boolean;
   webhookAuth: "hmac" | "sharedSecret" | "urlToken" | "signatureUnknown" | "none"; weightUnit: "kg" | "g" | null;
-  statusSource: "poll" | "webhook"; locations: boolean; stores: boolean };
+  statusSource: "poll" | "webhook"; locations: boolean; stores: boolean; invoiceLookup: boolean };
 // Pathao pickup store, destination (city, zone, area) and price quote, as the planned Pathao endpoints return them
 export type PathaoStore = { storeId: number; name: string | null; address: string | null; active: boolean;
   cityId: number | null; zoneId: number | null; isDefault: boolean; isDefaultReturn: boolean };
-export type PathaoDestination = { cityId: number; zoneId: number; areaId: number | null };
-export type ChargeQuote = { price: number; codFee: number | null; discount: number | null; finalPrice: number | null };
+/** source: who picked it — staff in the form, the customer's last parcel (history) or the city matched from the address (auto) */
+export type DestinationSource = "staff" | "history" | "auto";
+export type PathaoDestination = { cityId: number; zoneId: number | null; areaId: number | null;
+  cityName: string | null; zoneName: string | null; areaName: string | null; source: DestinationSource };
+/** One city, zone or area from GET /courier-locations/:provider/...; the two flags come on areas only */
+export type CourierLocation = { id: number; name: string; homeDelivery?: boolean; pickup?: boolean };
+export type LocationLevel = "city" | "zone" | "area";
+export type PathaoItemType = "parcel" | "document";
+export type PathaoDeliverySpeed = "normal" | "on_demand";
+/** POST /shipments/quote (PH1). cityId/zoneId are checked by the server, so a missing one comes back as a 422 */
+export type QuoteInput = { provider: string; storeId?: string; itemType: PathaoItemType; deliverySpeed: PathaoDeliverySpeed;
+  weightKg: number; cityId: number; zoneId: number; codAmount?: number };
+/** codFeeEstimate = codAmount × codPercentage, computed on every call (codAmount is not part of the cache key) */
+export type ChargeQuote = { finalPrice: number | null; price: number | null; discount: number | null; promoDiscount: number | null;
+  additionalCharge: number | null; codPercentage: number | null; codEnabled: boolean; planId: number | null;
+  codFeeEstimate: number | null; cachedAt: string };
+/** GET /shipments/couriers: the couriers this store can book with. defaults only for couriers with capabilities.stores */
+export type ConnectedCourier = { provider: string; label: string; capabilities: CourierCapabilities; environment: string | null;
+  isDefault: boolean;
+  defaults: { storeId: string | null; weightKg: number; itemType: PathaoItemType; deliverySpeed: PathaoDeliverySpeed } | null };
+/** The preview's booking block for a courier with stores (Pathao): what will be sent unless staff change it */
+export type PathaoBookingDefaults = { storeId: string | null; weightKg: number; itemType: PathaoItemType;
+  deliverySpeed: PathaoDeliverySpeed; itemQuantity: number; destination: PathaoDestination | null };
+/** Store-wide choices for every order of a Pathao bulk batch */
+export type BulkOptions = { storeId?: string; weightKg?: number; itemType?: PathaoItemType; deliverySpeed?: PathaoDeliverySpeed };
 export type HealthAlert = { code: "NO_SUCCESS_2H" | "BULK_FAILURE_RATE" | "WEBHOOK_UNSIGNED" | "WEBHOOK_SILENT"; at: string };
 export type CourierHealth = { authStatus: "unknown" | "ok" | "failed" | "restricted"; lastSuccessAt: string | null;
   lastWebhookAt: string | null; lastSignedWebhookAt: string | null; pausedUntil: string | null;
@@ -55,13 +80,20 @@ export type ReadyOrder = { orderId: string; invoiceId: string | null; orderStatu
   recipient: { name: string | null; phone: string | null; address: string | null }; codAmount: number | null; itemsCount: number;
   createdAt: string | null; eligible: boolean; reasons: EligibilityReason[]; fields: FieldErrors; retryShipmentId: string | null };
 export type ReadyQuery = { q?: string; from?: string; to?: string; status?: "Confirmed" | "Packaging" | "CourierPending";
-  payment?: "cod" | "paid"; sort?: "newest" | "oldest"; limit?: number; cursor?: string };
+  payment?: "cod" | "paid"; sort?: "newest" | "oldest"; limit?: number; cursor?: string; provider?: string };
 export type Paged<T> = { items: T[]; nextCursor: string | null };
-export type BookOverrides = { codAmount?: number; codReason?: string; note?: string; deliveryType?: DeliveryType; address?: string; phone?: string };
+export type BookOverrides = { codAmount?: number; codReason?: string; note?: string; deliveryType?: DeliveryType; address?: string; phone?: string;
+  /** Pathao only */
+  storeId?: string; weightKg?: number; itemType?: PathaoItemType; deliverySpeed?: PathaoDeliverySpeed; itemQuantity?: number;
+  destination?: PathaoDestination };
 export type BookingPreview = { eligible: boolean; reasons: EligibilityReason[]; invoice: string | null; codAmount: number | null;
   codOriginal: number | null; payload: Record<string, unknown> | null; fields: FieldErrors; warnings: string[];
   /** The failed booking to retry, when RETRY_EXISTING blocks the order */
-  retryShipmentId?: string | null };
+  retryShipmentId?: string | null;
+  /** Pathao Sprint 3: the courier this preview is for (absent on answers from before it) */
+  provider?: string; label?: string; capabilities?: CourierCapabilities;
+  /** Only for a courier with capabilities.stores */
+  booking?: PathaoBookingDefaults };
 export type CourierTestResult = { ok: true; detail: { current_balance: number | null } }
   | { ok: false; error: string; reason?: "AUTH_FAILED" | "RESTRICTED" | "RATE_LIMITED" | "UNREACHABLE"; retryAt?: string };
 export type CourierSettingsView = { schema: SectionSchema; values: SectionValues; connected: boolean; health: CourierHealth;
@@ -93,7 +125,9 @@ export type BulkStart = { batchId: string; total: number; accepted: number; skip
 export type BatchFailure = { orderId: string; invoice: string | null; shipmentId: string | null; code: string | null; message: string | null };
 export type BatchView = { id: string; status: BatchStatus; total: number; round: number; counts: BatchCounts; failed: BatchFailure[];
   skipped: { orderId: string; code: string | null }[]; checking: { orderId: string; invoice: string | null; shipmentId: string | null }[];
-  startedAt: string | null; finishedAt: string | null; createdAt: string };
+  startedAt: string | null; finishedAt: string | null; createdAt: string;
+  /** The courier the batch books with (absent on batches from before Pathao) */
+  provider?: string };
 export type ShipmentQuery = { status?: string; q?: string; from?: string; to?: string; batch?: string; cursor?: string; limit?: number };
 export type AttentionReason = "failed" | "stalled" | "unknown" | "exception" | "provider-cancel-request" | "stale";
 export type ShipmentCounts = { all: number; byStatus: Record<ShipmentStatus, number>; attention: number;

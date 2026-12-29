@@ -1,5 +1,5 @@
 import type {
-  AttentionQuery, CodReportQuery, LogsQuery, OverviewQuery, PayoutsQuery, ReadyQuery, ReturnsQuery, ShipmentQuery,
+  AttentionQuery, CodReportQuery, LocationLevel, LogsQuery, OverviewQuery, PayoutsQuery, QuoteInput, ReadyQuery, ReturnsQuery, ShipmentQuery,
 } from "./types";
 
 // Every courier cache key lives under ["courier"], so one prefix clears them all.
@@ -34,4 +34,10 @@ export const ck = {
   codReportAll: () => [...ck.all, "cod-report"] as const,
   logs: (q: LogsQuery) => [...ck.all, "logs", q] as const,
   logsAll: () => [...ck.all, "logs"] as const,
+  // Pathao Sprint 3 booking
+  couriers: () => [...ck.all, "couriers"] as const,
+  courierStores: (provider: string) => [...ck.all, "couriers", provider, "stores"] as const,
+  locations: (provider: string, level: LocationLevel, parentId: number | null = null) =>
+    [...ck.all, "locations", provider, level, parentId] as const,
+  quote: (input: QuoteInput) => [...ck.all, "quote", input] as const,
 };

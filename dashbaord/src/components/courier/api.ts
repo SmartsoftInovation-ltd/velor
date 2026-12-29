@@ -1,10 +1,11 @@
 import axiosSecure from "../../hooks/useAxiosSecure";
 import { getApiErrorMessage } from "../../utils/apiError";
 import type {
-  ApiLog, AttentionItem, AttentionQuery, BatchView, BookOverrides, BookResult, BookingPreview, BulkStart, CancelResult, CheckResult,
-  CodReport, CodReportQuery, CourierHealth, CourierSettingsView, CourierTestResult, EventsView, LogsQuery, Overview, OverviewQuery, Paged,
-  Payout, PayoutDetail, PayoutsQuery, ReadyOrder, ReadyQuery, ReceiveLine, RecallResult, RefreshResult, ReturnsQuery, ReturnsView, Shipment,
-  ShipmentCounts, ShipmentQuery, WebhookLog,
+  ApiLog, AttentionItem, AttentionQuery, BatchView, BookOverrides, BookResult, BookingPreview, BulkOptions, BulkStart, CancelResult,
+  ChargeQuote, CheckResult, CodReport, CodReportQuery, ConnectedCourier, CourierHealth, CourierLocation, CourierSettingsView,
+  CourierTestResult, EventsView, LocationLevel, LogsQuery, Overview, OverviewQuery, Paged, PathaoStore, Payout, PayoutDetail, PayoutsQuery,
+  QuoteInput, ReadyOrder, ReadyQuery, ReceiveLine, RecallResult, RefreshResult, ReturnsQuery, ReturnsView, Shipment, ShipmentCounts,
+  ShipmentQuery, WebhookLog,
 } from "./types";
 
 const SETTINGS = "/courier/settings/steadfast";
@@ -22,6 +23,20 @@ const toBookResult = (res: { status: number; data: { message: string; data: Ship
   message: res.data.message,
 });
 
+// The three location routes (PL1-PL3); parentId is the city for zones and the zone for areas
+const locationPath = (provider: string, level: LocationLevel, parentId?: number | null): string => {
+  const base = `/courier-locations/${encodeURIComponent(provider)}`;
+  if (level === "zone") return `${base}/cities/${parentId}/zones`;
+  if (level === "area") return `${base}/zones/${parentId}/areas`;
+  return `${base}/cities`;
+};
+
+// `provider` goes into a body only when given, so an old caller keeps booking the server's default courier
+const withProvider = <T extends object>(body: T, provider?: string | null): T | (T & { provider: string }) =>
+  provider ? { ...body, provider } : body;
+
+export type ResolveBody = { found: true; consignmentId: string } | { found: false };
+
 const toCheckResult = (res: { status: number; data: { message: string; data: { result?: string; shipment?: Shipment } } }): CheckResult => ({
   // a 202 ("already being checked") carries no result: another run owns the outcome
   result: res.data.data.result ?? "checking",
@@ -36,18 +51,19 @@ export const courierApi = {
   test: async () => unwrap<CourierTestResult>(await axiosSecure.post(`${SETTINGS}/test`)),
   ready: async (q: ReadyQuery) => unwrap<Paged<ReadyOrder>>(await axiosSecure.get("/shipments/ready", { params: q })),
   // shipmentId: preview the retry of that failed shipment instead of a new booking
-  preview: async (orderId: string, overrides?: BookOverrides, shipmentId?: string | null) =>
+  preview: async (orderId: string, overrides?: BookOverrides, shipmentId?: string | null, provider?: string | null) =>
     unwrap<BookingPreview>(await axiosSecure.post(
       "/shipments/preview",
-      shipmentId ? { orderId, shipmentId, overrides } : { orderId, overrides },
+      withProvider(shipmentId ? { orderId, shipmentId, overrides } : { orderId, overrides }, provider),
     )),
-  book: async (orderId: string, overrides?: BookOverrides) =>
-    toBookResult(await axiosSecure.post("/shipments", { orderId, overrides })),
+  book: async (orderId: string, overrides?: BookOverrides, provider?: string | null) =>
+    toBookResult(await axiosSecure.post("/shipments", withProvider({ orderId, overrides }, provider))),
   retry: async (shipmentId: string, overrides?: BookOverrides) =>
     toBookResult(await axiosSecure.post(`/shipments/${shipmentId}/retry`, { overrides })),
   byOrder: async (orderId: string) => unwrap<{ items: Shipment[] }>(await axiosSecure.get(`/shipments/by-order/${orderId}`)),
   shipment: async (id: string) => unwrap<Shipment>(await axiosSecure.get(`/shipments/${id}`)),
-  bulk: async (orderIds: string[]) => unwrap<BulkStart>(await axiosSecure.post("/shipments/bulk", { orderIds })),
+  bulk: async (orderIds: string[], provider?: string | null, options?: BulkOptions) =>
+    unwrap<BulkStart>(await axiosSecure.post("/shipments/bulk", withProvider(options ? { orderIds, options } : { orderIds }, provider))),
   batch: async (id: string) => unwrap<BatchView>(await axiosSecure.get(`/shipments/batches/${id}`)),
   retryFailed: async (id: string) => unwrap<BulkStart>(await axiosSecure.post(`/shipments/batches/${id}/retry-failed`)),
   shipments: async (q: ShipmentQuery) => unwrap<Paged<Shipment>>(await axiosSecure.get("/shipments", { params: q })),
@@ -57,6 +73,16 @@ export const courierApi = {
   events: async (id: string) => unwrap<EventsView>(await axiosSecure.get(`/shipments/${id}/events`)),
   refresh: async (id: string) => unwrap<RefreshResult>(await axiosSecure.post(`/shipments/${id}/refresh`)),
   check: async (id: string) => toCheckResult(await axiosSecure.post(`/shipments/${id}/check`)),
+
+  // Pathao Sprint 3. Booking staff (courier-delivery) read the couriers and their stores here, not in settings.
+  couriers: async () => unwrap<{ items: ConnectedCourier[] }>(await axiosSecure.get("/shipments/couriers")).items,
+  courierStores: async (provider: string) =>
+    unwrap<{ stores: PathaoStore[]; cachedAt: string }>(await axiosSecure.get(`/shipments/couriers/${encodeURIComponent(provider)}/stores`)),
+  locations: async (provider: string, level: LocationLevel, parentId?: number | null) =>
+    unwrap<{ items: CourierLocation[] }>(await axiosSecure.get(locationPath(provider, level, parentId))).items,
+  quote: async (input: QuoteInput) => unwrap<ChargeQuote>(await axiosSecure.post("/shipments/quote", input)),
+  // An unconfirmed booking: found in the courier's portal, or not there and booked again (201/202/422 like retry)
+  resolve: async (id: string, body: ResolveBody) => toBookResult(await axiosSecure.post(`/shipments/${id}/resolve`, body)),
 
   // Sprint 5. Health is readable by booking staff (courier-delivery:view), unlike settings.
   health: async () => unwrap<{ health: CourierHealth }>(await axiosSecure.get("/shipments/health")).health,
