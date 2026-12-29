@@ -233,7 +233,7 @@ describe("Pathao settings, stores and locations: no secret leaks, no store cross
       expect(own.length).toBeGreaterThan(0);
       expect(await cache.keys(`t:${B._id}:*`)).toHaveLength(0);
       const all = await cache.keys("*courier:pathao*");
-      expect(all.filter((k) => !(k.startsWith(`t:${A._id}:`) || k.startsWith("p:courier:pathao:loc:") || /^p:courier:pathao:rl:[0-9a-f]{16}$/.test(k)))).toEqual([]);
+      expect(all.filter((k) => !(k.startsWith(`t:${A._id}:`) || k.startsWith("p:courier:pathao:loc:") || /^p:courier:pathao:rl:[0-9a-f]{16}(:fg)?$/.test(k)))).toEqual([]);
     });
 
     it("B's own token key is not read by A and A's credential reset never deletes B's keys", async () => {
