@@ -50,11 +50,17 @@ const COD_MESSAGES = {
 
 // Every reason that stops a booking, in a fixed order; empty means eligible.
 // returnReceived: a courier return of this order was received into stock (final review I4).
-const eligibilityReasons = (order, { bookable, activeShipment = null, failedShipment = null, returnReceived = false }) => {
+// provider: the courier this booking would use. A failed shipment asks for a retry only on its
+// own courier; booking the order with the other courier makes a new shipment (D8). Without a
+// provider every failed shipment asks for a retry, as before.
+const eligibilityReasons = (order, {
+  bookable, activeShipment = null, failedShipment = null, returnReceived = false, provider = null,
+}) => {
   const reasons = [];
+  const retryHere = failedShipment && (provider == null || failedShipment.provider === provider);
   if (activeShipment) {
     reasons.push({ code: "ALREADY_SHIPPED", message: "This order already has an active shipment." });
-  } else if (failedShipment) {
+  } else if (retryHere) {
     reasons.push({ code: "RETRY_EXISTING", message: "This order has a failed booking. Retry it instead." });
   }
   if (returnReceived) {
@@ -75,8 +81,10 @@ const eligibilityReasons = (order, { bookable, activeShipment = null, failedShip
   return reasons;
 };
 
-// Call only for an eligible order: the computed COD is assumed valid.
-const buildBookingInput = (order, options = {}, overrides = {}, { attempt = 1 } = {}) => {
+// Call only for an eligible order: the computed COD is assumed valid. capabilities: the chosen
+// provider's; they decide which courier-specific fields the input carries (Pathao: store, weight,
+// item type, speed, quantity, destination). A courier ignores the keys its mapper does not read.
+const buildBookingInput = (order, options = {}, overrides = {}, { attempt = 1, capabilities = {} } = {}) => {
   const ship = order.shippingInfo || {};
   const computed = codFor(order).codAmount;
   const hasCodOverride = overrides.codAmount !== undefined && overrides.codAmount !== null;
@@ -100,15 +108,32 @@ const buildBookingInput = (order, options = {}, overrides = {}, { attempt = 1 } 
     totalLot: totalLotOf(order),
     deliveryType: overrides.deliveryType ?? options.defaultDeliveryType ?? "home",
     exchange: false,
+    // A paid order collects nothing at the door; the district helps a short address
+    prepaid: order.paymentStatus === "success",
+    district: ship.city || null,
   };
+  const caps = capabilities || {};
+  // null lets the provider fall back to the store saved in Courier Settings
+  if (caps.stores) input.storeId = overrides.storeId ?? null;
+  if (caps.weightUnit === "kg") input.weightKg = overrides.weightKg ?? options.defaultWeightKg ?? 0.5;
+  if (caps.locations) {
+    input.destination = overrides.destination ?? null;
+    input.itemType = overrides.itemType ?? options.defaultItemType ?? "parcel";
+    input.deliverySpeed = overrides.deliverySpeed ?? options.defaultDeliverySpeed ?? "normal";
+    input.itemQuantity = overrides.itemQuantity ?? totalLotOf(order) ?? 1;
+  }
   return { input, codOriginal: hasCodOverride ? computed : null };
 };
 
 // What the Shipment stores "as sent" for Steadfast; the body lives with the provider (snapshot()).
 const { snapshotFromPayload } = require("./providers/steadfast/steadfastProvider");
 
+const SNAPSHOT_COURIER_FIELDS = ["storeId", "destination", "weightKg", "itemType", "deliverySpeed", "itemQuantity"];
+
 // Re-sends exactly the stored parcel: the note is already composed, so no default note is added again.
+// The courier-specific fields (Pathao) are copied only when the document has them.
 const inputFromSnapshot = (shipment) => ({
+  ...Object.fromEntries(SNAPSHOT_COURIER_FIELDS.filter((k) => shipment[k] != null).map((k) => [k, shipment[k]])),
   invoice: shipment.invoice,
   recipient: {
     name: shipment.recipient?.name,

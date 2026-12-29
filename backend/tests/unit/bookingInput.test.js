@@ -205,4 +205,74 @@ describe("bookingInput", () => {
     expect(snapshot).toMatchObject({ note: null, itemDescription: null, totalLot: null, deliveryType: "home" });
     expect(toCreateOrderPayload(inputFromSnapshot({ invoice: payload.invoice, ...snapshot })).payload).toEqual(payload);
   });
+
+  describe("7. Pathao fields from capabilities (Sprint 3 Task 5)", () => {
+    const PATHAO_CAPS = { stores: true, weightUnit: "kg", locations: true };
+    const STEADFAST_CAPS = { stores: false, weightUnit: null, locations: false };
+    const PATHAO_KEYS = ["storeId", "weightKg", "itemType", "deliverySpeed", "itemQuantity", "destination"];
+
+    it("Pathao caps + store defaults fill weight, type, speed, quantity and a null destination", () => {
+      const order = { ...fixtureOrder(), items: [{ name: "A", quantity: 2 }, { name: "B", quantity: 3 }] };
+      const { input } = buildBookingInput(order, { ...defaults, defaultWeightKg: 1.5 }, {}, { capabilities: PATHAO_CAPS });
+      expect(input).toMatchObject({
+        storeId: null, weightKg: 1.5, itemType: "parcel", deliverySpeed: "normal", itemQuantity: 5, destination: null,
+      });
+    });
+
+    it("without store defaults: 0.5 kg, parcel, normal; no items means quantity 1", () => {
+      const { input } = buildBookingInput({ ...fixtureOrder(), items: [] }, {}, {}, { capabilities: PATHAO_CAPS });
+      expect(input).toMatchObject({ weightKg: 0.5, itemType: "parcel", deliverySpeed: "normal", itemQuantity: 1 });
+    });
+
+    it("the store's own item type and speed defaults apply", () => {
+      const { input } = buildBookingInput(fixtureOrder(), { defaultItemType: "document", defaultDeliverySpeed: "on_demand" }, {}, { capabilities: PATHAO_CAPS });
+      expect(input).toMatchObject({ itemType: "document", deliverySpeed: "on_demand" });
+    });
+
+    it("overrides win over every default", () => {
+      const destination = { cityId: 1, zoneId: 298, areaId: null, cityName: "Dhaka", zoneName: null, areaName: null, source: "staff" };
+      const { input } = buildBookingInput(fixtureOrder(), { ...defaults, defaultWeightKg: 1.5 }, {
+        storeId: "99", weightKg: 2, itemType: "document", deliverySpeed: "on_demand", itemQuantity: 7, destination,
+      }, { capabilities: PATHAO_CAPS });
+      expect(input).toMatchObject({ storeId: "99", weightKg: 2, itemType: "document", deliverySpeed: "on_demand", itemQuantity: 7, destination });
+    });
+
+    it("Steadfast caps (or none) add no Pathao keys, only prepaid and district", () => {
+      for (const caps of [STEADFAST_CAPS, undefined]) {
+        const opts = caps ? { capabilities: caps } : {};
+        const { input } = buildBookingInput(fixtureOrder(), defaults, {}, opts);
+        for (const k of PATHAO_KEYS) expect(input).not.toHaveProperty(k);
+        expect(input.prepaid).toBe(false);
+        expect(input.district).toBeNull();
+        expect(toCreateOrderPayload(input).payload).toEqual(loadFixture("create_order.request").body);
+      }
+    });
+
+    it("a paid order is prepaid; the district is the shipping city", () => {
+      const order = { ...fixtureOrder(), paymentMethod: "sslcommerz", paymentStatus: "success" };
+      order.shippingInfo = { ...order.shippingInfo, city: "Dhaka" };
+      const { input } = buildBookingInput(order, defaults, {}, { capabilities: PATHAO_CAPS });
+      expect(input.prepaid).toBe(true);
+      expect(input.district).toBe("Dhaka");
+    });
+
+    it("inputFromSnapshot round-trips the six Pathao fields; a Steadfast document has none", () => {
+      const pathao = {
+        invoice: "INV-1", recipient: { name: "Rahim", phone: "01712345678", address: "House 1, Dhaka" }, codAmount: 100,
+        storeId: "130820", weightKg: 1.5, itemType: "document", deliverySpeed: "on_demand", itemQuantity: 3,
+        destination: { cityId: 1, zoneId: 298, areaId: 5, cityName: "Dhaka", zoneName: "Z", areaName: "A", source: "staff" },
+      };
+      const again = inputFromSnapshot(pathao);
+      for (const k of PATHAO_KEYS) expect(again[k]).toEqual(pathao[k]);
+
+      const steadfast = inputFromSnapshot({ invoice: "INV-2", recipient: {}, codAmount: 1, storeId: null, weightKg: null, itemQuantity: null });
+      for (const k of PATHAO_KEYS) expect(steadfast).not.toHaveProperty(k);
+    });
+
+    it("a failed shipment asks for a retry only on the same provider (D8)", () => {
+      const failedShipment = { _id: "f", provider: "steadfast" };
+      expect(eligibilityReasons(fixtureOrder(), { bookable, failedShipment, provider: "pathao" })).toEqual([]);
+      expect(codes(eligibilityReasons(fixtureOrder(), { bookable, failedShipment, provider: "steadfast" }))).toEqual(["RETRY_EXISTING"]);
+    });
+  });
 });
