@@ -70,8 +70,8 @@ describe("platform tenants API", () => {
       expect(reserved.body.message).toMatch(/reserved/);
 
       await createTenant({ name: "Pizza", slug: "pizzashop" }).expect(201);
-      const duplicate = await createTenant({ name: "Pizza 2", slug: "pizzashop" }).expect(400);
-      expect(duplicate.body.message).toMatch(/already exists/);
+      const duplicate = await createTenant({ name: "Pizza 2", slug: "pizzashop" }).expect(409);
+      expect(duplicate.body.message).toMatch(/already in use/);
     });
 
     it("rejects fields that must not be client-controlled", async () => {
@@ -149,9 +149,10 @@ describe("platform tenants API", () => {
         .send({ name: "Pizza Shop BD", plan: "standard", limits: { maxStaff: 3 } })
         .expect(200);
 
-      expect(res.body.data).toMatchObject({ name: "Pizza Shop BD", limits: { maxStaff: 3 } });
+      // A new name gives a new workspace slug; the old one is kept as a former slug
+      expect(res.body.data).toMatchObject({ name: "Pizza Shop BD", slug: "pizza-shop-bd", formerSlugs: ["pizzashop"], limits: { maxStaff: 3 } });
       const audit = await PlatformAuditLog.findOne({ action: "TENANT_UPDATED" });
-      expect(audit.changes.sort()).toEqual(["limits.maxStaff", "name"]);
+      expect(audit.changes.sort()).toEqual(["limits.maxStaff", "name", "slug"]);
     });
 
     it("does not allow changing slug, status or webhookKey, or an empty body", async () => {
