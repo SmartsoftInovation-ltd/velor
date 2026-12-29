@@ -8,7 +8,7 @@ const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const {
   bookOneSchema, previewSchema, quoteSchema, retrySchema, resolveSchema, idParamSchema, providerParamSchema, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, listQuerySchema, countsQuerySchema, attentionQuerySchema,
-  cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema, overviewQuerySchema,
+  cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema, overviewQuerySchema, healthQuerySchema,
 } = require("../../validation/shipment.validation");
 
 // Chain (Global Constraints): authGuard, authorize, validate, requireCourierV2, controller.
@@ -71,6 +71,7 @@ _.route("/overview").get(
 _.route("/health").get(
   authGuard,
   authorize("courier-delivery", "view"),
+  validate(healthQuerySchema, "query"),
   requireCourierV2,
   shipmentController.health,
 );

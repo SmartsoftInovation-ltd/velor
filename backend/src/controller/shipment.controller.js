@@ -246,17 +246,20 @@ exports.overview = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, statusCodes.OK, "Shipment overview", data);
 });
 
-// @desc  The integration health for the dashboard banner. courier-delivery:view, so booking staff
-// without courier-merchant:view can read it. Our own state and the pause store only: no Steadfast call.
+// @desc  The integration health for the dashboard banner, for ?provider= (Steadfast when left out).
+// courier-delivery:view, so booking staff without courier-merchant:view can read it. Our own state
+// and the pause store only: no courier call. An unknown courier is 422 COURIER_UNKNOWN_PROVIDER.
 exports.health = asynchandeler(async (req, res) => {
+  const provider = req.query.provider ?? "steadfast";
+  getProvider(provider); // 422 for a courier the registry does not know
   let providerSuspended = null;
   try {
-    providerSuspended = (await createPauseStore().getProviderSuspension("steadfast"))?.message ?? null;
+    providerSuspended = (await createPauseStore().getProviderSuspension(provider))?.message ?? null;
   } catch {
     console.warn("[Courier:health] suspension read failed");
   }
-  const health = integrationState.toHealth(await integrationState.getState("steadfast"), { providerSuspended });
-  return apiResponse.sendSuccess(res, statusCodes.OK, "Courier health", { health });
+  const health = integrationState.toHealth(await integrationState.getState(provider), { providerSuspended });
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Courier health", { provider, health });
 });
 
 // @desc  The couriers this store can book with (label, capabilities, booking defaults; never a credential)

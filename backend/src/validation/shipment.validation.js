@@ -156,6 +156,8 @@ const overviewQuerySchema = joi.object({ from: joi.date().iso().required(), to: 
     return span > MAX_OVERVIEW_MS ? h.error("any.invalid", { reason: "The range can be at most 366 days" }) : v;
   })
   .messages({ "any.invalid": "Invalid date range" });
+// The health banner: one courier's health; Steadfast when left out (an unknown courier is 422)
+const healthQuerySchema = joi.object({ provider: providerName.default("steadfast") });
 const attentionQuerySchema = joi.object({
   reason: joi.string().valid(...ATTENTION_REASONS),
   cursor: objectId,
@@ -173,5 +175,5 @@ const legacyBulkSchema = joi.object({
 module.exports = {
   bookOneSchema, previewSchema, quoteSchema, retrySchema, resolveSchema, idParamSchema, providerParamSchema, providerName, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema, listQuerySchema, countsQuerySchema,
-  overviewQuerySchema, attentionQuerySchema, cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
+  overviewQuerySchema, attentionQuerySchema, healthQuerySchema, cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
 };

@@ -273,7 +273,8 @@ const OVERRIDES = {
   "GET /shipments/overview": { tag: "shipments", summary: "The store's own shipment analytics for a range of at most 366 days: status counts, success rate, average hours to deliver, COD summary (with unreconciled), a Dhaka-day series, attention total and the newest deliveries (no Steadfast call)", responseSchemas: { "200": COD_OVERVIEW }, query: [
     '{ name: "from", in: query, required: true, schema: { type: string, format: date-time } }',
     '{ name: "to", in: query, required: true, schema: { type: string, format: date-time } }'] },
-  "GET /shipments/health": { tag: "shipments", summary: "The integration health (auth status, pause, provider suspension, alerts) for the dashboard banner; readable with courier-delivery:view (no Steadfast call)" },
+  "GET /shipments/health": { tag: "shipments", summary: "The integration health (auth status, pause, provider suspension, alerts) for the dashboard banner, for one courier (data.provider echoes it); readable with courier-delivery:view (no courier call). 422 COURIER_UNKNOWN_PROVIDER for an unknown courier", extraResponses: ["422"], query: [
+    '{ name: "provider", in: query, required: false, schema: { type: string, enum: [steadfast, pathao], default: steadfast } }'] },
   // Pathao Sprint 3: the courier for a booking and the booking-staff reads
   "GET /shipments/couriers": { tag: "shipments", summary: "The couriers this store can book with: provider, label, capabilities, environment, isDefault and (couriers with pickup stores) the booking defaults; never a credential (no courier call)" },
   "GET /shipments/couriers/{provider}/stores": { tag: "shipments", summary: "A courier's pickup stores for the Book modal, read with courier-delivery:add; same list and 10-minute cache as GET /courier/settings/{courier}/stores. 422 ACTION_NOT_SUPPORTED for a courier without stores, 422 COURIER_NOT_CONFIGURED when it is not enabled", extraResponses: ["422", "502"] },

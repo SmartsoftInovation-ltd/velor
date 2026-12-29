@@ -3097,6 +3097,7 @@ paths:
       operationId: "post__hooks_pathao_webhookKey_"
       tags: ["hooks"]
       security: []
+      x-rate-limit: ["pathaoHookLimiter"]
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "webhookKey", in: path, required: true, schema: { type: string } }
@@ -3108,6 +3109,7 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   "/hooks/sslcommerz/{webhookKey}/cancel":
     post:
       operationId: "post__hooks_sslcommerz_webhookKey_cancel"
@@ -7010,17 +7012,19 @@ paths:
     get:
       operationId: "get__shipments_health"
       tags: ["shipments"]
-      summary: "The integration health (auth status, pause, provider suspension, alerts) for the dashboard banner; readable with courier-delivery:view (no Steadfast call)"
+      summary: "The integration health (auth status, pause, provider suspension, alerts) for the dashboard banner, for one courier (data.provider echoes it); readable with courier-delivery:view (no courier call). 422 COURIER_UNKNOWN_PROVIDER for an unknown courier"
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:view"
       parameters:
         - $ref: "#/components/parameters/Tenant"
+        - { name: "provider", in: query, required: false, schema: { type: string, enum: [steadfast, pathao], default: steadfast } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   "/shipments/overview":
     get:
       operationId: "get__shipments_overview"
