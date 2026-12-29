@@ -133,6 +133,10 @@ class CourierProvider {
   // Milliseconds until the next status poll; null means "use the scheduler default".
   nextPollDelay(shipment, health) { return null; } // eslint-disable-line no-unused-vars
 
+  // Whether a webhook courier heard about this shipment recently enough that a safety-net poll
+  // has nothing to catch. A polled courier is never "fresh": its poll is the status source.
+  isStatusFresh(shipment) { return false; } // eslint-disable-line no-unused-vars
+
   // Webhooks are deferred, so these are synchronous and unsupported by default.
   verifyWebhook(headers, rawBody, secrets) { throw notSupported(this, "verifyWebhook"); }
   parseWebhook(headers, body) { throw notSupported(this, "parseWebhook"); }

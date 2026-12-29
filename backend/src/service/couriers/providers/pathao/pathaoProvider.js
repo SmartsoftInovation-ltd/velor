@@ -15,7 +15,7 @@ const { createPathaoClient, issueToken } = require("./pathaoClient");
 const { createTokenManager, credHash } = require("./pathaoTokenManager");
 const { createLocations, matchCity } = require("./pathaoLocations");
 const mapper = require("./pathaoMapper");
-const { mapStatus } = require("./pathaoStatus");
+const { mapStatus, mapEvent } = require("./pathaoStatus");
 const webhook = require("./pathaoWebhook");
 
 // Our batch cap (backend-design §1.4); Pathao's own bulk endpoint is not used (bulk: "queued").
@@ -333,7 +333,10 @@ class PathaoProvider extends CourierProvider {
     return mapper.validate(prepare(input, ctx));
   }
 
+  // A stored providerStatus is a webhook event name ("order.delivered") or an order-info slug
+  // ("Pending"); slugs never start with "order.", so each goes to its own table.
   mapStatus(providerStatus) {
+    if (typeof providerStatus === "string" && providerStatus.trim().startsWith("order.")) return mapEvent(providerStatus);
     return mapStatus(providerStatus);
   }
 
@@ -623,6 +626,13 @@ class PathaoProvider extends CourierProvider {
   // The webhook is the truth; polling only catches gaps (polling-alternative.md): first poll
   // once the last webhook (or creation) is older than PATHAO_POLL_STALE_HOURS, then every 6 h
   // (every 2 h while the tenant's webhook health is red). Stop rules stay with the scheduler.
+  // True while the shipment heard from its webhook within PATHAO_POLL_STALE_HOURS: the safety-net
+  // poll then has nothing to catch and does not call Pathao.
+  isStatusFresh(shipment) {
+    const last = toTime(shipment && shipment.sync && shipment.sync.lastWebhookAt);
+    return !Number.isNaN(last) && this.now() - last < staleAfterMs();
+  }
+
   nextPollDelay(shipment, health) {
     const red = health === "red" || Boolean(health && (health.webhook === "red" || health.status === "red"));
     const every = red ? POLL_EVERY_RED_MS : POLL_EVERY_MS;
