@@ -88,6 +88,10 @@ function startAuditWorker(options = {}) {
     console.log("🚀 Audit worker is ready and listening for jobs...");
   });
 
+  // Without a listener, a Redis "Connection is closed" during close() or a
+  // network drop is an unhandled 'error' event and takes the process down.
+  worker.on("error", (err) => console.error("🔥 Audit Worker error:", err?.message));
+
   return worker;
 }
 
