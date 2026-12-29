@@ -6,33 +6,36 @@ import Button from "../../components/ui/button/Button";
 import CreateWholeSalesForm from "../../components/sales/CreateWholeSalesForm";
 
 const CreateWholeSales = () => {
+  // The trail and the list button live in a header card at the top of the
+  // form's main column, so the summary column can start level with it.
+  const header = (
+    <PageBreadcrumb
+      pageTitle="Create Whole Sales"
+      className=""
+      hideTitle
+      actions={
+        <Link to="/sales-history" className="w-full sm:w-auto">
+          <Button className="!bg-accent-500 hover:!bg-accent-600 !text-white font-semibold px-4 py-2 rounded w-full sm:w-auto">
+            Sales History List
+          </Button>
+        </Link>
+      }
+    />
+  );
+
   return (
     <>
       <PageMeta
         title="Baig Ecommerce Admin Dashboard"
         description="This is React.js Ecommerce Dashboard page for Baig Digital"
       />
-      {/* Header row is just the trail and the list button — the page heading is
-          dropped so the form gets that vertical space. */}
-      <PageBreadcrumb
-        pageTitle="Create Whole Sales"
-        className="hidden sm:flex mb-3"
-        hideTitle
-        actions={
-          <Link to="/sales-history" className="w-full sm:w-auto">
-            <Button className="!bg-accent-500 hover:!bg-accent-600 !text-white font-semibold px-4 py-2 rounded w-full sm:w-auto">
-              Sales History List
-            </Button>
-          </Link>
-        }
-      />
-      <div className="flex h-auto lg:h-[calc(100vh-9.6rem)] lg:min-h-[520px] flex-col">
+      <div className="flex h-auto lg:h-[calc(100vh-6.5rem)] lg:min-h-[520px] flex-col">
         <ComponentCard
           className="flex flex-1 min-h-0 flex-col"
           bodyClassName="!p-0"
           fillBody
         >
-          <CreateWholeSalesForm />
+          <CreateWholeSalesForm header={header} />
         </ComponentCard>
       </div>
     </>

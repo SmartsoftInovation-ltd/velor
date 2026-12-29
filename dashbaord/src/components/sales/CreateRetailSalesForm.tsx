@@ -98,21 +98,31 @@ const inputCls =
   "border border-gray-300 dark:border-gray-600 rounded-md text-xs h-7 px-2 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none w-full box-border transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20";
 const readonlyInputCls =
   "border border-gray-200 dark:border-gray-700 rounded-md text-xs h-7 px-2 bg-gray-50 dark:bg-gray-700 outline-none w-full box-border text-gray-700 dark:text-gray-200 font-semibold";
+// Summary-column row heights, matched to the client's reference POS: the two
+// money totals get a taller 55px row, everything else a 43px row. The input
+// fills the row (the parent selector beats the inputs' own h-7).
+const rightRowHeight = {
+  md: "h-[43px] [&>input]:text-sm",
+  lg: "h-[55px] [&>input]:text-lg [&>input]:font-bold",
+} as const;
+const rightRowCls = "flex items-stretch gap-2 mb-1 flex-shrink-0 [&>input]:h-full";
+const rightLabelCls =
+  "text-[11px] font-bold uppercase w-28 flex-shrink-0 tracking-wide flex items-center";
 function RightRow({
   label,
   children,
   emphasis,
+  size = "md",
 }: {
   label: string;
   children: React.ReactNode;
   emphasis?: boolean;
+  size?: keyof typeof rightRowHeight;
 }) {
   return (
-    <div
-      className={`flex items-center gap-2 mb-1.5 ${emphasis ? "py-0.5" : ""}`}
-    >
+    <div className={`${rightRowCls} ${rightRowHeight[size]}`}>
       <span
-        className={`text-[11px] font-bold uppercase w-28 flex-shrink-0 tracking-wide ${emphasis ? "text-accent-700" : "text-gray-500 dark:text-gray-400"}`}
+        className={`${rightLabelCls} ${emphasis ? "text-accent-700" : "text-gray-500 dark:text-gray-400"}`}
       >
         {label}
       </span>
@@ -159,12 +169,16 @@ export default function CreateRetailSalesForm({
   editSale,
   onUpdated,
   orderMode = false,
+  header,
 }: {
   editSale?: EditSale;
   onUpdated?: () => void;
   // Sale-order mode: the sale is saved as a pending order (stock is not
   // deducted server-side until it's completed) and marked as a retailsaleorder.
   orderMode?: boolean;
+  // Page header (breadcrumb + list button). It sits at the top of the main
+  // column, so the summary column runs the full height beside it.
+  header?: React.ReactNode;
 } = {}) {
   const isEdit = !!editSale;
   // Only sale orders carry a delivery date (editing one too)
@@ -1059,6 +1073,13 @@ export default function CreateRetailSalesForm({
       <div className="flex flex-col lg:flex-row gap-3 lg:gap-0 h-auto lg:h-full min-h-0 flex-1 text-gray-800 dark:text-gray-100 bg-transparent lg:bg-gray-100 dark:bg-transparent dark:lg:bg-gray-900 rounded-xl overflow-visible lg:overflow-hidden lg:border lg:border-gray-200 dark:lg:border-gray-700">
         {/* ── Main Left Area ── */}
         <div className="flex flex-col flex-1 gap-3 lg:gap-2 min-w-0 min-h-0 bg-transparent lg:bg-gray-100 dark:lg:bg-gray-900">
+          {/* Header card: hidden on phones (as the old full-width row was),
+              first in the stack on tablets, top of the main column at lg+. */}
+          {header && (
+            <div className="hidden sm:block flex-shrink-0 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm px-3 py-2 lg:mx-2.5 lg:mt-2.5 lg:rounded-lg lg:px-2.5 lg:py-1.5 lg:shadow-none">
+              {header}
+            </div>
+          )}
           {/* ── Customer Info Card (mobile) ── */}
           <div className="flex flex-col gap-2 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white shadow-sm p-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:dark:bg-transparent lg:shadow-none lg:p-2.5 lg:pb-0">
           {/* Date + Customer Dropdown */}
@@ -1643,7 +1664,7 @@ export default function CreateRetailSalesForm({
 
         {/* ── Right Panel ── */}
         <div className="w-full lg:w-64 rounded-2xl lg:rounded-none border border-gray-200 dark:border-gray-700 lg:border-0 lg:border-t-0 lg:border-l shadow-sm lg:shadow-[-1px_0_3px_rgba(0,0,0,0.03)] bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white p-3 lg:p-2.5 flex flex-col gap-0 flex-shrink-0 min-h-0 overflow-y-visible lg:overflow-y-auto">
-          <RightRow label="TOTAL">
+          <RightRow label="TOTAL" size="lg">
             <input
               value={total.toFixed(2)}
               readOnly
@@ -1651,8 +1672,8 @@ export default function CreateRetailSalesForm({
             />
           </RightRow>
 
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="text-[11px] font-bold uppercase w-28 flex-shrink-0 tracking-wide text-gray-500 dark:text-gray-400 whitespace-nowrap flex items-center gap-1">
+          <div className={`${rightRowCls} ${rightRowHeight.md}`}>
+            <span className={`${rightLabelCls} gap-1 whitespace-nowrap text-gray-500 dark:text-gray-400`}>
               DISCOUNT %
               <span className="text-[9px] font-semibold normal-case text-accent-600 dark:text-accent-400">
                 (max {allowedDiscount}%)
@@ -1742,8 +1763,8 @@ export default function CreateRetailSalesForm({
             />
           </RightRow>
 
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase w-28 flex-shrink-0 tracking-wide flex items-center gap-1">
+          <div className={`${rightRowCls} ${rightRowHeight.md}`}>
+            <span className={`${rightLabelCls} gap-1 text-gray-500 dark:text-gray-400`}>
               CAA Taka
               <input
                 type="checkbox"
@@ -1761,22 +1782,24 @@ export default function CreateRetailSalesForm({
 
           <hr className="border-gray-200 dark:border-gray-700 my-2" />
 
-          <RightRow label="PAYABLE" emphasis>
+          <RightRow label="PAYABLE" emphasis size="lg">
             <input
               value={payable.toFixed(2)}
               readOnly
-              className={`${readonlyInputCls} flex-1 !bg-accent-50 dark:bg-accent-500/15 !text-accent-800 !border-accent-200 text-base md:text-sm text-right`}
+              className={`${readonlyInputCls} flex-1 !bg-accent-50 dark:bg-accent-500/15 !text-accent-800 !border-accent-200 text-right`}
             />
           </RightRow>
 
-          <RightRow label="PAID">
-            <input
-              type="number"
-              value={paid}
-              onChange={(e) => setPaid(e.target.value)}
-              className={`${inputCls} flex-1 text-right font-semibold`}
-            />
-          </RightRow>
+          {/* PAID is the one field the cashier types on every sale, so it gets
+              the full column width and a large centred figure with no label. */}
+          <input
+            type="number"
+            aria-label="Paid"
+            placeholder="PAID 00.00"
+            value={paid}
+            onChange={(e) => setPaid(e.target.value)}
+            className={`${inputCls} !h-[65px] mb-1 flex-shrink-0 text-center !text-[25px] font-bold placeholder:text-gray-400 dark:placeholder:text-gray-500`}
+          />
 
           <RightRow label="CHANGE">
             <input
@@ -1808,7 +1831,7 @@ export default function CreateRetailSalesForm({
             <input
               value={balance.toFixed(2)}
               readOnly
-              className={`${readonlyInputCls} flex-1 text-base md:text-sm text-right ${
+              className={`${readonlyInputCls} flex-1 text-right ${
                 isDueLimitExceeded
                   ? "!bg-red-600 !text-white !border-red-700"
                   : "!bg-gray-800 dark:bg-gray-200 !text-white !border-gray-800"
@@ -1827,7 +1850,7 @@ export default function CreateRetailSalesForm({
           <div className="flex gap-2 mt-2.5">
             <button
               onClick={() => setPaymentType("single")}
-              className={`flex-1 min-h-10 lg:min-h-0 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
+              className={`flex-1 min-h-12 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
                 paymentType === "single"
                   ? "bg-accent-700 text-white shadow-sm"
                   : "bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 hover:bg-gray-200"
@@ -1841,7 +1864,7 @@ export default function CreateRetailSalesForm({
                 setTempMultiplePayments(multiplePayments);
                 setShowMultiplePayModal(true);
               }}
-              className={`flex-1 min-h-10 lg:min-h-0 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
+              className={`flex-1 min-h-12 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
                 paymentType === "multiple"
                   ? "bg-accent-700 text-white shadow-sm"
                   : "bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 hover:bg-gray-200"
@@ -1867,6 +1890,7 @@ export default function CreateRetailSalesForm({
                 </span>
               </div>
               <AccountSelect
+                className="[&>button]:!h-[43px] [&>button]:!text-sm"
                 accounts={accountList}
                 value={singlePayment.paymentTo}
                 onChange={(val) =>
@@ -1890,7 +1914,7 @@ export default function CreateRetailSalesForm({
                   setTempMultiplePayments(multiplePayments);
                   setShowMultiplePayModal(true);
                 }}
-                  className="w-full min-h-10 lg:min-h-0 text-xs font-bold py-2 rounded-md shine text-accent-600 bg-accent-50 hover:bg-accent-100 dark:bg-accent-500/15 dark:text-accent-400 transition-colors cursor-pointer"
+                  className="w-full min-h-[43px] text-xs font-bold py-2 rounded-md shine text-accent-600 bg-accent-50 hover:bg-accent-100 dark:bg-accent-500/15 dark:text-accent-400 transition-colors cursor-pointer"
               >
                 {multiplePayments.length} Payment(s) — Click to Edit
               </button>
@@ -1914,7 +1938,7 @@ export default function CreateRetailSalesForm({
                         ? "Saving..."
                         : undefined
               }
-                className="shine flex-1 min-h-10 lg:min-h-0 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
+                className="shine flex-1 min-h-12 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               {isSaving
                 ? isEdit
@@ -1938,7 +1962,7 @@ export default function CreateRetailSalesForm({
                         ? "Saving..."
                         : undefined
               }
-                className="shine flex-1 min-h-10 lg:min-h-0 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
+                className="shine flex-1 min-h-12 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               {isSaving
                 ? isEdit

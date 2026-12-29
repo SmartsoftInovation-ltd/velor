@@ -5,8 +5,8 @@ import CreateRetailSalesForm from "./CreateRetailSalesForm";
 // it — but saved as a pending order. In pending status the backend skips the
 // stock deduction, so an order can be placed even when stock is short; the
 // stock is committed later when the order is marked complete.
-const CreateRetailSaleOrderForm = () => {
-  return <CreateRetailSalesForm orderMode />;
+const CreateRetailSaleOrderForm = ({ header }: { header?: React.ReactNode } = {}) => {
+  return <CreateRetailSalesForm orderMode header={header} />;
 };
 
 export default CreateRetailSaleOrderForm;
