@@ -443,7 +443,9 @@ const codOverrideFor = (codOriginal, overrides, actor) =>
   (codOriginal != null ? { original: codOriginal, reason: overrides.codReason.trim(), by: actor?.id ?? null } : null);
 
 // The kill switches for every create_order this service sends (booking, retry, reconcile).
-const bookingSwitchedOff = (ctx) => process.env.COURIER_STEADFAST_ENABLED === "false" || !ctx.options.bookingEnabled;
+// COURIER_<PROVIDER>_ENABLED=false stops that courier only.
+const bookingSwitchedOff = (ctx) =>
+  process.env[`COURIER_${ctx.provider.toUpperCase()}_ENABLED`] === "false" || ctx.options.bookingEnabled === false;
 
 // Kill switches, then the store's health: a stop here leaves every Shipment untouched.
 const assertCanBook = async (ctx) => {

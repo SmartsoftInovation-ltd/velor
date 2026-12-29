@@ -171,21 +171,30 @@ const COURIER_CONTEXT_BUILDERS = {
       autoUpdateOrderStatus: s.autoUpdateOrderStatus === true,
     },
   }),
-  // PTH-012: the host comes from the environment, never from a stored URL
-  pathao: (tenantId, s) => ({
-    tenantId,
-    provider: "pathao",
-    environment: s.environment,
-    baseUrl: pathaoBaseUrl(s.environment),
-    credentials: { clientId: s.clientId, clientSecret: s.clientSecret, username: s.username, password: s.password },
-    storeId: s.storeId || null,
-    options: {
-      defaultWeightKg: s.defaultWeightKg,
-      defaultItemType: s.defaultItemType,
-      defaultDeliverySpeed: s.defaultDeliverySpeed,
-      bulkMode: s.bulkMode,
-    },
-  }),
+  // PTH-012: the host comes from the environment, never from a stored URL. The store-wide
+  // booking options live in the steadfast section (D3); Pathao's kill switch is the env var.
+  pathao: (tenantId, s, all = {}) => {
+    const store = all.steadfast ?? {};
+    return {
+      tenantId,
+      provider: "pathao",
+      environment: s.environment,
+      baseUrl: pathaoBaseUrl(s.environment),
+      credentials: { clientId: s.clientId, clientSecret: s.clientSecret, username: s.username, password: s.password },
+      storeId: s.storeId || null,
+      options: {
+        defaultWeightKg: s.defaultWeightKg,
+        defaultItemType: s.defaultItemType,
+        defaultDeliverySpeed: s.defaultDeliverySpeed,
+        bulkMode: s.bulkMode,
+        bookingEnabled: process.env.COURIER_PATHAO_ENABLED !== "false",
+        courierV2: store.courierV2 === true,
+        defaultNote: store.defaultNote || null,
+        bookableFrom: store.bookableFrom || "confirmed",
+        autoUpdateOrderStatus: store.autoUpdateOrderStatus === true,
+      },
+    };
+  },
 };
 
 const unknownCourier = (provider) =>
@@ -193,7 +202,8 @@ const unknownCourier = (provider) =>
 
 const courierContextFrom = (provider, tenantId, values) => {
   if (!Object.hasOwn(COURIER_CONTEXT_BUILDERS, provider)) throw unknownCourier(provider);
-  return COURIER_CONTEXT_BUILDERS[provider](tenantId, values[provider] || {});
+  // Builders get the whole values as a third argument for store-wide options.
+  return COURIER_CONTEXT_BUILDERS[provider](tenantId, values[provider] || {}, values);
 };
 
 // Unlike getCourierConfig it has no null fallback: booking always needs a store, so a

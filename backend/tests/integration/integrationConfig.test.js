@@ -4,7 +4,7 @@ const { setSettingsEnv } = require("../helpers/settings");
 const { runForTenant, runAsPlatform } = require("../../src/tenancy/context");
 const service = require("../../src/settings/settings.service");
 const config = require("../../src/integrations/config");
-const { providerCtx } = require("../../src/service/couriers/shipment.service");
+const { providerCtx, assertCanBook } = require("../../src/service/couriers/shipment.service");
 const { TEST_CREDS } = require("../fixtures/pathao");
 const { useLogScan } = require("../helpers/pathaoLogScan");
 
@@ -212,7 +212,11 @@ describe("integrations/config", () => {
           baseUrl: "https://courier-api-sandbox.pathao.com",
           credentials: { clientId: TEST_CREDS.clientId, clientSecret: TEST_CREDS.clientSecret, username: TEST_CREDS.username, password: TEST_CREDS.password },
           storeId: "149001",
-          options: { defaultWeightKg: 0.5, defaultItemType: "parcel", defaultDeliverySpeed: "normal", bulkMode: "single" },
+          options: {
+            defaultWeightKg: 0.5, defaultItemType: "parcel", defaultDeliverySpeed: "normal", bulkMode: "single",
+            // store-wide booking options, read from the steadfast section (D3)
+            bookingEnabled: true, courierV2: false, defaultNote: null, bookableFrom: "confirmed", autoUpdateOrderStatus: false,
+          },
         });
         expect(JSON.stringify(ctx.options)).not.toContain(TEST_CREDS.clientSecret);
         expect(JSON.stringify(ctx.options)).not.toContain(TEST_CREDS.password);
@@ -232,6 +236,53 @@ describe("integrations/config", () => {
         await service.updateSection(T, "pathao", { enabled: false, environment: "sandbox", storeId: "149001", ...TEST_CREDS });
         service.clearSettingsCache();
         await expect(inTenant(() => config.getCourierContext("pathao"))).rejects.toMatchObject({ code: "COURIER_NOT_CONFIGURED", statusCode: 422 });
+      });
+
+      it("pathao: carries the store's bookableFrom, defaultNote, courierV2 and autoUpdateOrderStatus from the steadfast section", async () => {
+        await service.updateSection(T, "steadfast", { courierV2: true, defaultNote: "Fragile", bookableFrom: "packaging", autoUpdateOrderStatus: true }, { allowReadOnly: true });
+        await service.updateSection(T, "pathao", { enabled: true, environment: "sandbox", storeId: "149001", ...TEST_CREDS });
+        const ctx = await inTenant(() => config.getCourierContext("pathao"));
+        expect(ctx.options).toMatchObject({ bookableFrom: "packaging", defaultNote: "Fragile", courierV2: true, autoUpdateOrderStatus: true, bookingEnabled: true });
+        expect(JSON.stringify(ctx.options)).not.toContain(TEST_CREDS.clientSecret);
+      });
+
+      it("pathao: no steadfast section → bookableFrom confirmed, defaultNote null, flags off", () => {
+        const ctx = config.courierContextFrom("pathao", T, { pathao: { environment: "sandbox", storeId: "1" } });
+        expect(ctx.options).toMatchObject({ bookableFrom: "confirmed", defaultNote: null, courierV2: false, autoUpdateOrderStatus: false, bookingEnabled: true });
+        const odd = config.courierContextFrom("pathao", T, { pathao: { environment: "live" }, steadfast: { courierV2: "yes", autoUpdateOrderStatus: 1, defaultNote: "" } });
+        expect(odd.options).toMatchObject({ courierV2: false, autoUpdateOrderStatus: false, defaultNote: null });
+      });
+
+      it("pathao: COURIER_PATHAO_ENABLED=false → bookingEnabled false", () => {
+        process.env.COURIER_PATHAO_ENABLED = "false";
+        expect(config.courierContextFrom("pathao", T, { pathao: { environment: "live" } }).options.bookingEnabled).toBe(false);
+        process.env.COURIER_PATHAO_ENABLED = "true";
+        expect(config.courierContextFrom("pathao", T, { pathao: { environment: "live" } }).options.bookingEnabled).toBe(true);
+      });
+
+      it("steadfast ctx keeps its previous shape (no Pathao keys)", () => {
+        const values = { steadfast: { ...SF, courierV2: true, bookingEnabled: false, defaultNote: "N", defaultDeliveryType: "hub", bookableFrom: "packaging", autoUpdateOrderStatus: true } };
+        expect(config.courierContextFrom("steadfast", T, values)).toEqual({
+          tenantId: T, provider: "steadfast", baseUrl: SF.baseUrl,
+          credentials: { apiKey: "sfkey", secretKey: "sfsec" },
+          options: { courierV2: true, bookingEnabled: false, defaultNote: "N", defaultDeliveryType: "hub", bookableFrom: "packaging", autoUpdateOrderStatus: true },
+        });
+      });
+
+      it("COURIER_STEADFAST_ENABLED=false switches Steadfast off and not Pathao; COURIER_PATHAO_ENABLED=false only Pathao", async () => {
+        const sf = config.courierContextFrom("steadfast", T, { steadfast: SF });
+        const pathao = () => config.courierContextFrom("pathao", T, { pathao: { environment: "sandbox" } });
+        process.env.COURIER_STEADFAST_ENABLED = "false";
+        await expect(inTenant(() => assertCanBook(sf))).rejects.toMatchObject({ code: "COURIER_DISABLED", statusCode: 503 });
+        await expect(inTenant(() => assertCanBook(pathao()))).resolves.toBeUndefined();
+        delete process.env.COURIER_STEADFAST_ENABLED;
+        process.env.COURIER_PATHAO_ENABLED = "false";
+        await expect(inTenant(() => assertCanBook(pathao()))).rejects.toMatchObject({ code: "COURIER_DISABLED" });
+        await expect(inTenant(() => assertCanBook(sf))).resolves.toBeUndefined();
+        // the env switch alone is enough, even with a ctx built before it was set
+        const built = (() => { delete process.env.COURIER_PATHAO_ENABLED; return pathao(); })();
+        process.env.COURIER_PATHAO_ENABLED = "false";
+        await expect(inTenant(() => assertCanBook(built))).rejects.toMatchObject({ code: "COURIER_DISABLED" });
       });
 
       it("courierContextFrom: unknown provider is 422 COURIER_UNKNOWN_PROVIDER", () => {
