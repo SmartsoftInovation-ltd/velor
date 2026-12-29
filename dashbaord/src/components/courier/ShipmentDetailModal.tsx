@@ -35,6 +35,12 @@ const SOFT = "shine inline-flex h-9 items-center gap-2 rounded border border-acc
 
 const RECALL_HELP = "Delivered parcels can't be recalled. Handle the customer's return as usual and record the stock here when it arrives.";
 
+// Service alerts that need staff to act, shown as a banner with the server's own instruction as the message
+const SERVICE_ALERT_TITLES: Record<string, (courier: string) => string> = {
+  PATHAO_EXTRA_CONSIGNMENT: (courier) => `${courier} has a second parcel for this order`,
+  COURIER_NOT_FOUND: (courier) => `${courier} can't find this parcel`,
+};
+
 const DELIVERY_LABELS: Record<Shipment["deliveryType"], string> = { home: "Home delivery", hub: "Hub pick-up" };
 
 /** Seconds left until `until`; ticks once a second and stops by itself */
@@ -243,6 +249,9 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
     const progress = returnProgressOf(s);
     const progressText = returnProgressText(progress);
     const fees = feesOf(s);
+    // A Steadfast payout or a Pathao payment invoice
+    const paymentRef = s.payout?.reference ?? null;
+    const paidAt = s.payout?.paidAt ?? null;
     // The parcel is back: stock-in is the next step, so it leaves the menu for a button of its own
     const receiveNow = s.actions.canReceive && returnStage === "to-receive";
     const busy = refresh.isPending || check.isPending;
@@ -340,7 +349,9 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
           <Alert variant={s.status === "failed" ? "error" : "warning"} title={s.status === "failed" ? "Booking failed" : "Booking needs a check"} message={s.error.message} />
         ) : null}
         {!settled ? <p className="text-sm text-gray-600 dark:text-gray-300">{`Checking with ${courier}. This finishes by itself.`}</p> : null}
-        {s.serviceAlert?.message ? (
+        {s.serviceAlert?.message && s.serviceAlert.code && SERVICE_ALERT_TITLES[s.serviceAlert.code] ? (
+          <Alert variant="warning" title={SERVICE_ALERT_TITLES[s.serviceAlert.code](courier)} message={s.serviceAlert.message} />
+        ) : s.serviceAlert?.message ? (
           <p className="text-sm text-warning-700 dark:text-warning-400">{courier} says: {s.serviceAlert.message}</p>
         ) : null}
         {pills.length ? (
@@ -423,11 +434,9 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
             {fees.quoted !== null ? <span className="text-gray-500 dark:text-gray-400">{` (quoted ${takaRounded(fees.quoted)})`}</span> : null}
             {fees.difference !== null ? <FeeGap difference={fees.difference} /> : null}
           </Info>
-          {fees.cod !== null ? <Info label="COD fee">{takaRounded(fees.cod)}</Info> : null}
-          {s.payment?.invoiceId ? (
-            <Info label="Payment invoice"><span className="font-mono">{s.payment.invoiceId}</span></Info>
-          ) : null}
-          {s.payment?.invoiceId && s.payment.paidAt ? <Info label="Paid out"><DateTimeStamp iso={s.payment.paidAt} /></Info> : null}
+          {fees.cod !== null ? <Info label="COD fee">{`~${takaRounded(fees.cod)}`}</Info> : null}
+          {paymentRef ? <Info label={s.provider === "steadfast" ? "Payout" : "Payment invoice"}><span className="font-mono">{paymentRef}</span></Info> : null}
+          {paymentRef && paidAt ? <Info label="Paid out"><DateTimeStamp iso={paidAt} /></Info> : null}
           {returnStage ? (
             <Info label="Return">
               {RETURN_STAGE_LABELS[returnStage]}

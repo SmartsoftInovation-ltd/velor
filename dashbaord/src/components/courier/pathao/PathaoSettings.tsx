@@ -321,8 +321,6 @@ const PathaoSettings = () => {
           url={data.webhookUrl}
           // Only a webhook that passed the secret check counts as received
           lastWebhookAt={health.lastSignedWebhookAt}
-          lastWebhookEvent={health.lastWebhookEvent}
-          rejected24h={health.rejected24h}
           lastWebhookError={health.lastWebhookError}
           secretsSet={{ secret: isSet(values.webhookSecret), integration: isSet(values.webhookIntegrationSecret) }}
         />

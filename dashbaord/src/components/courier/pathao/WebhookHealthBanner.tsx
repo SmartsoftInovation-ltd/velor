@@ -2,16 +2,15 @@ import { Link } from "react-router";
 import moment from "moment";
 import type { CourierHealth, WebhookHealthError } from "../types";
 
-export type WebhookNotice = { kind: "rejected" | "silent" | "never"; text: string; detail: string | null };
+export type WebhookNotice = { kind: "rejected" | "failed" | "silent" | "never"; text: string; detail: string | null };
 
 type Health = Pick<CourierHealth, "lastWebhookAt" | "lastSignedWebhookAt" | "alerts"> & Partial<CourierHealth>;
 
 const TONE = "border-warning-500 bg-warning-50 text-warning-800 dark:border-warning-500/30 dark:bg-warning-500/15 dark:text-warning-300";
 
-/** The last rejected delivery as one line; the server may send an object or plain text */
-export const webhookErrorText = (e: WebhookHealthError | string | null | undefined): string | null => {
+/** The last webhook that could not be processed, as one line */
+export const webhookErrorText = (e: WebhookHealthError | null | undefined): string | null => {
   if (!e) return null;
-  if (typeof e === "string") return e.trim() || null;
   return (typeof e.message === "string" && e.message.trim()) || (typeof e.code === "string" && e.code) || null;
 };
 
@@ -21,24 +20,30 @@ const ago = (iso: string | null | undefined): string | null => {
 };
 
 /**
- * What is wrong with the courier's webhooks, first match wins:
- * rejected deliveries (signature or secret failures), then silence by the server's verdict, then (only where
- * `includeNever`, the settings page) none received at all. The server decides silence: a quiet store with
- * nothing in transit gets no webhooks, so the client never guesses it from lastWebhookAt alone.
+ * What is wrong with the courier's webhooks, first match wins: unsigned deliveries (WEBHOOK_UNSIGNED: the secrets
+ * do not match), the last webhook not processed (lastWebhookError, cleared by the next good one), silence
+ * (WEBHOOK_SILENT), then (only where `includeNever`, the settings page) none received at all. The server decides
+ * silence: a quiet store with nothing in transit gets no webhooks, so the client never guesses it from lastWebhookAt.
  */
 export const webhookNoticeOf = (h: Health, courier: string, { includeNever = false } = {}): WebhookNotice | null => {
   const alerts = h.alerts ?? [];
-  const rejected = typeof h.rejected24h === "number" && h.rejected24h > 0 ? h.rejected24h : 0;
   const lastError = webhookErrorText(h.lastWebhookError);
-  if (rejected || alerts.some((a) => a.code === "WEBHOOK_UNSIGNED")) {
-    const count = rejected ? ` (${rejected} in the last 24 h)` : "";
+  if (alerts.some((a) => a.code === "WEBHOOK_UNSIGNED")) {
     return {
       kind: "rejected",
-      text: `${courier} webhooks are being rejected${count}, so updates are missing. Check that the webhook secrets match ${courier}.`,
-      detail: lastError,
+      text: `${courier} webhooks are being rejected, so updates are missing. Check that the webhook secrets match ${courier}.`,
+      detail: null,
     };
   }
-  if (h.webhookHealthy === false || alerts.some((a) => a.code === "WEBHOOK_SILENT")) {
+  if (lastError) {
+    const at = ago(h.lastWebhookError?.at);
+    return {
+      kind: "failed",
+      text: `The last ${courier} update could not be processed, so a parcel may show an old status.`,
+      detail: at ? `${lastError} (${at})` : lastError,
+    };
+  }
+  if (alerts.some((a) => a.code === "WEBHOOK_SILENT")) {
     const last = ago(h.lastWebhookAt);
     return {
       kind: "silent",

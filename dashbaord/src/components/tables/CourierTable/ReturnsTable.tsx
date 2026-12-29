@@ -31,7 +31,7 @@ const TABS: { key: ReturnsTab; label: string; empty: { title: string; hint: stri
   { key: "received", label: "Received", empty: { title: "Nothing received yet", hint: "Returns you have added to stock appear here." } },
 ];
 
-const TYPE_LABELS: Record<ReturnItem["type"], string> = { recall: "Recall", cancelled: "Cancelled parcel", partial: "Partly delivered" };
+const TYPE_LABELS: Record<ReturnItem["type"], string> = { recall: "Recall", cancelled: "Cancelled parcel", partial: "Partly delivered", exchange: "Exchange" };
 const STAGE_TONES: Record<string, Tone> = { requested: "neutral", "coming-back": "info", "to-receive": "warning", received: "success" };
 
 // Row actions (action-buttons skill): 4 px radius; white with a border for plain ones, one soft tone for Receive

@@ -137,9 +137,8 @@ export const PATHAO_STATUS_LABELS: Record<string, string> = {
   Pending: "With Pathao",
 };
 
-/** The shared return stages, as Pathao reports them */
+/** The shared return stages */
 export const RETURN_PROGRESS_STAGE_LABELS: Record<ReturnProgressStage, string> = {
-  created: "Return ID created",
   processing: "Return processing",
   in_transit: "Return in transit",
   received: "Returned to you: confirm stock-in",
@@ -150,6 +149,13 @@ export const RETURN_TYPE_LABELS: Record<string, string> = {
   "paid-return": "Paid return",
   exchange: "Exchange",
   "partial-delivery": "Partial delivery",
+};
+
+/** The courier's own return steps (returnProgress.providerStage), finer than the shared stages */
+export const PROVIDER_RETURN_STEP_LABELS: Record<string, string> = {
+  ...RETURN_PROGRESS_STAGE_LABELS,
+  created: "Return ID created",
+  rider_assigned: "Return rider assigned",
 };
 
 /** Where staff finish a cancel or answer a Steadfast cancel request (the backend sends the same pair after a cancel request) */
@@ -166,13 +172,15 @@ export const RETURN_STAGE_LABELS: Record<ReturnStage, string> = {
 
 /**
  * The shipment's return progress in one provider-neutral shape, or null when nothing is on its way back.
- * Reads the top-level `returnProgress` (Pathao Sprint 4) and `flags.returnProgress`, which is a Steadfast word on
- * older answers and may be the object on newer ones; the top level wins field by field.
+ * Reads the top-level `returnProgress` (Pathao Sprint 4) and `flags.returnProgress` (a word, the only source on
+ * older answers); the top level wins field by field.
  */
 export const returnProgressOf = (s: Pick<Shipment, "flags"> & { returnProgress?: ReturnProgress | null }): ReturnProgress | null => {
   const raw = s.flags?.returnProgress;
-  const fromFlags: ReturnProgress | null =
-    typeof raw === "string" ? (raw ? { providerStatus: raw } : null) : raw && typeof raw === "object" ? raw : null;
+  // The flag is the courier's word, or (Pathao, with no word) one of the shared stages
+  const fromFlags: ReturnProgress | null = typeof raw === "string" && raw
+    ? (has(RETURN_PROGRESS_STAGE_LABELS, raw) ? { stage: raw as ReturnProgressStage } : { providerStatus: raw })
+    : null;
   const top = s.returnProgress && typeof s.returnProgress === "object" ? s.returnProgress : null;
   if (!fromFlags && !top) return null;
   const merged: ReturnProgress = { ...fromFlags };
@@ -190,6 +198,8 @@ const progressReceived = (p: ReturnProgress): boolean =>
 export const returnProgressText = (p: ReturnProgress | null): string | null => {
   if (!p) return null;
   if (has(RETURN_PROGRESS_LABELS, p.providerStatus)) return RETURN_PROGRESS_LABELS[p.providerStatus as SteadfastReturnStatus];
+  // The courier's own step is finer than the shared one (Pathao "created" folds into "processing")
+  if (has(PROVIDER_RETURN_STEP_LABELS, p.providerStage)) return PROVIDER_RETURN_STEP_LABELS[p.providerStage as string];
   if (has(RETURN_PROGRESS_STAGE_LABELS, p.stage)) return RETURN_PROGRESS_STAGE_LABELS[p.stage as ReturnProgressStage];
   return p.returnConsignmentId ? "Return under way" : null;
 };
@@ -285,12 +295,19 @@ export type FeesView = { quoted: number | null; delivery: number | null; cod: nu
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-/** Quoted vs actual: `fees` when the server sends it, the older `deliveryCharge` for the actual charge otherwise */
-export const feesOf = (s: Pick<Shipment, "deliveryCharge"> & { fees?: Shipment["fees"] }): FeesView => {
+/**
+ * Quoted vs actual: `fees` when the server sends it, the older `deliveryCharge` for the actual charge otherwise.
+ * The COD fee is an estimate: the quote's percentage of what was collected (or of the COD asked before delivery).
+ */
+export const feesOf = (
+  s: Pick<Shipment, "deliveryCharge" | "codAmount" | "codCollected"> & { fees?: Shipment["fees"] },
+): FeesView => {
   const quoted = num(s.fees?.quoted);
-  const delivery = num(s.fees?.delivery) ?? num(s.deliveryCharge);
-  const cod = num(s.fees?.cod);
-  const gap = quoted !== null && delivery !== null ? delivery - quoted : null;
+  const delivery = num(s.fees?.actual) ?? num(s.deliveryCharge);
+  const percentage = num(s.fees?.codPercentage);
+  const base = num(s.codCollected) ?? num(s.codAmount);
+  const cod = percentage !== null && percentage > 0 && base !== null ? Math.round(base * percentage * 100) / 100 : null;
+  const gap = num(s.fees?.difference) ?? (quoted !== null && delivery !== null ? delivery - quoted : null);
   return { quoted, delivery, cod, difference: gap !== null && Math.abs(gap) >= 1 ? gap : null };
 };
 

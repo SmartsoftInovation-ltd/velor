@@ -22,12 +22,20 @@ const sourceChip = (e: ShipmentEvent): string => {
   return e.source;
 };
 
+// A courier update reads "Pathao: Delivery failed — <reason>"; the reason gets a line of its own
+const REASON_SOURCES = ["webhook", "poll", "tracking"];
+const splitReason = (e: ShipmentEvent): { text: string | null; reason: string | null } => {
+  if (!e.text || !REASON_SOURCES.includes(e.source)) return { text: e.text, reason: null };
+  const at = e.text.indexOf(" — ");
+  if (at < 0) return { text: e.text, reason: null };
+  const reason = e.text.slice(at + 3).trim();
+  return reason ? { text: e.text.slice(0, at).trim() || null, reason } : { text: e.text, reason: null };
+};
+
 const Row = ({ event }: { event: ShipmentEvent }) => {
   const status = event.status ? shipmentStatusMeta(event.status) : null;
   const provider = event.providerStatus ? providerStatusLabel(event.providerStatus) : null;
-  // The courier's reason (Pathao webhooks); left out when the text already says it
-  const reason = typeof event.reason === "string" && event.reason.trim() && !event.text?.includes(event.reason.trim())
-    ? event.reason.trim() : null;
+  const { text, reason } = splitReason(event);
   return (
     <li className="relative flex gap-3 py-3 pl-5 before:absolute before:left-[5px] before:top-0 before:h-full before:w-px before:bg-gray-200 first:before:top-4 last:before:h-4 dark:before:bg-white/10">
       <span
@@ -42,13 +50,14 @@ const Row = ({ event }: { event: ShipmentEvent }) => {
             {provider ? <span className="text-xs text-gray-500 dark:text-gray-400">{provider}</span> : null}
           </p>
         ) : null}
-        {event.text ? <p className="text-sm text-gray-700 dark:text-gray-300">{event.text}</p> : null}
+        {text ? <p className="text-sm text-gray-700 dark:text-gray-300">{text}</p> : null}
         {reason ? (
           <p className="text-sm text-gray-700 dark:text-gray-300">
             <span className="text-gray-500 dark:text-gray-400">Reason: </span>
             {reason}
           </p>
         ) : null}
+
         <p className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
           <span className="rounded bg-gray-100 px-1.5 py-0.5 font-medium text-gray-600 dark:bg-white/5 dark:text-gray-400">
             {sourceChip(event)}
