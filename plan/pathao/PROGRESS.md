@@ -14,3 +14,14 @@ Notes:
 - Code state checked at commit `ba14495`: provider contract, registry, Steadfast provider, courier log/pause/rate-limiter, seller courier settings and dashboard shipment types are **built**; Shipment models, courier queue/worker, polling and `/shipments` routes are **not built yet** (Steadfast sprints 2–5). Pathao Sprint 1 is independent of them; Sprints 2–5 follow them.
 - Claims checked by hand against the code: token log `PathaoCourier.js:177`; webhook reads `order_status` `:227`; `COURIER_` status `:63` vs enum `order.model.js:147-157`; token key `pathaoTokenStore.js:31`; sandbox literals `PathaoAuth.js:40-42`; `COURIERS = ["steadfast"]` `courierSettings.controller.js:16`.
 - The Steadfast plan's internal contracts proposed `/courier-settings/...`; the built code uses `/courier/settings/:courier`. This plan follows the built path.
+
+## Implementation progress
+
+| Sprint | Status | Notes |
+|---|---|---|
+| P0 hotfix | ✅ Done | `6b9a6dc`, `e079fcf` (token/body logs, sandbox literals) |
+| P1 pure provider | ✅ Done | client, token manager, mapper, status, webhook parser, fixtures |
+| P2 settings, stores, locations | ✅ Done 2026-12-29 | Tasks 1–25 on developement; Task 26 gate green for every Pathao check (unit 3×872, integration+security+contract 3025, dashboard tsc + 417 vitest). Full suite: only pre-existing failures and load timeouts that pass alone |
+| P3 booking and bulk | ⏳ In progress | Plan: [12-development/sprint-03-tasks.md](12-development/sprint-03-tasks.md) (27 tasks) |
+| P4 webhook, sync, returns, money | ⬜ Not started | |
+| P5 hardening, pilot, retirement | ⬜ Not started | Legacy removal depends on Steadfast S6 (branch `sprint-06-legacy-removal`, not merged) |
