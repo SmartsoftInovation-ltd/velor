@@ -20,7 +20,7 @@ const {
   INTERNAL_ERROR_CODES, shipmentExists, notEligible, validationFailed, courierDisabled, withShipment, withData,
 } = require("./courierErrors");
 const {
-  bookableStatuses, eligibilityReasons, buildBookingInput, invoiceFor, inputFromSnapshot,
+  bookableStatuses, eligibilityReasons, buildBookingInput, invoiceFor, inputFromSnapshot, uncertainFailureMatch,
 } = require("./bookingInput");
 const { computeCodAmount } = require("./providers/steadfast/steadfastMapper");
 const { resolveProvider } = require("./courierChoice");
@@ -143,13 +143,17 @@ const loadContext = async (providerName = PROVIDER) => {
 // the chosen courier is retried in place (D8: another courier's failure books a new shipment).
 // returnReceived: a courier return of this order already put its units back on the shelf, so
 // sending it again would ship goods the stock still counts (final review I4).
+// uncertainShipment: another courier's failed booking that may still be a parcel there (M1).
 const findBookingState = async (orderId, { provider = null } = {}) => {
-  const [activeShipment, failedShipment, returnRow] = await Promise.all([
+  const [activeShipment, failedShipment, uncertainShipment, returnRow] = await Promise.all([
     Shipment.findOne({ order: orderId, active: true }).lean(),
     Shipment.findOne({ order: orderId, status: "failed", ...(provider ? { provider } : {}) }).sort({ createdAt: -1 }).lean(),
+    provider
+      ? Shipment.findOne({ order: orderId, status: "failed", provider: { $ne: provider }, ...uncertainFailureMatch() }).lean()
+      : null,
     CourierReturn.exists({ orderId }),
   ]);
-  return { activeShipment, failedShipment, returnReceived: Boolean(returnRow) };
+  return { activeShipment, failedShipment, uncertainShipment, returnReceived: Boolean(returnRow) };
 };
 
 // Orders (of the given ids) with a received courier return; one query for a list or a batch
@@ -177,6 +181,7 @@ const prepareBooking = async (orderId, overrides = {}, { attempt, ignoreFailed =
     bookable: bookableStatuses(ctx.options.bookableFrom),
     activeShipment: state.activeShipment,
     failedShipment: ignoreFailed ? null : state.failedShipment,
+    uncertainShipment: state.uncertainShipment,
     returnReceived: state.returnReceived,
     provider: provider.name,
   });
@@ -978,8 +983,9 @@ const reconcileClaimed = async (claimed, { provider, ctx, now }) => {
   // would invite a second shipment, so that case stalls above instead (Rulings, data-flow §5).
   if (found.found !== true && SETTLEABLE.includes(shipment.status) && shipment.reconcile.tries >= reconcileMaxTries()) {
     const tries = shipment.reconcile.tries;
+    // Uncertain, not refused: only this courier may retry it (M1)
     shipment = await markFailed(shipment, {
-      code: "COURIER_UNAVAILABLE",
+      code: "COURIER_UNCONFIRMED",
       message: `${provider.label} could not confirm this booking after ${tries} checks`,
     }, opts);
     result = "failed";
@@ -1271,12 +1277,33 @@ const listReady = async ({ cursor, limit = 25, q, from, to, status, payment, sor
         as: "failed",
       },
     },
+    {
+      $lookup: {
+        from: Shipment.collection.collectionName,
+        let: { oid: "$_id" },
+        // Another courier's booking that could not be confirmed (M1)
+        pipeline: [
+          {
+            $match: {
+              tenantId: getTenantId(),
+              status: "failed",
+              provider: { $ne: provider.name },
+              ...uncertainFailureMatch(),
+              $expr: { $eq: ["$order", "$$oid"] },
+            },
+          },
+          { $limit: 1 },
+          { $project: { _id: 1, status: 1, provider: 1 } },
+        ],
+        as: "uncertain",
+      },
+    },
     { $project: { active: 0 } },
   ]);
   const page = rows.slice(0, limit);
   const nextCursor = rows.length > limit ? String(page[page.length - 1]._id) : null;
   const returned = await ordersWithReturns(page.map((o) => o._id));
-  const items = page.map(({ failed, ...order }) => {
+  const items = page.map(({ failed, uncertain, ...order }) => {
     const failedShipment = failed[0] ?? null;
     const cod = computeCodAmount({
       paymentMethod: order.paymentMethod,
@@ -1285,7 +1312,12 @@ const listReady = async ({ cursor, limit = 25, q, from, to, status, payment, sor
       paidAmount: 0,
     });
     const reasons = eligibilityReasons(order, {
-      bookable, activeShipment: null, failedShipment, returnReceived: returned.has(String(order._id)), provider: provider.name,
+      bookable,
+      activeShipment: null,
+      failedShipment,
+      uncertainShipment: uncertain?.[0] ?? null,
+      returnReceived: returned.has(String(order._id)),
+      provider: provider.name,
     });
     let fields = {};
     if (reasons.length === 0) {

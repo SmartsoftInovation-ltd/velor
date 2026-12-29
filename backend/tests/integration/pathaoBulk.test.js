@@ -252,6 +252,23 @@ describe("Pathao bulk books one by one (Task 13)", () => {
     expect(batch).toMatchObject({ provider: "steadfast", options: null, chunkSize: 100 });
   });
 
+  // Review M1: the bulk pre-check refuses an order another courier could not confirm
+  it("pre-check: an unconfirmed Steadfast failure skips the order (UNCONFIRMED_ELSEWHERE); a definite one does not", async () => {
+    const orders = await inT(() => makeOrders(2));
+    const failedOn = (order, error) => inT(() => Shipment.create({
+      order: order._id, provider: "steadfast", invoice: order.invoiceId, status: "failed", active: false, error,
+      recipient: { name: "X", phone: "01712345678", address: "House 1" }, codAmount: 0,
+    }));
+    await failedOn(orders[0], { code: "COURIER_UNCONFIRMED", message: "Steadfast could not confirm this booking", at: new Date() });
+    await failedOn(orders[1], { code: "COURIER_AUTH_FAILED", message: "bad key", at: new Date() });
+    const res = await start(orders).expect(202);
+    expect(res.body.data.skipped).toEqual([
+      expect.objectContaining({ orderId: String(orders[0]._id), reason: "UNCONFIRMED_ELSEWHERE" }),
+    ]);
+    const batch = await loadBatch(res.body.data.batchId);
+    expect(batch.items.map((i) => String(i.order))).toEqual([String(orders[1]._id)]);
+  });
+
   // Review H1: one chunk of a Pathao batch at a time; the limiter never fails an unsent item
   it("queues only the first chunk; each chunk queues the next when it ends (failure path too)", async () => {
     const { bulkChunkJobId } = require("../../src/queues/courier.queue");

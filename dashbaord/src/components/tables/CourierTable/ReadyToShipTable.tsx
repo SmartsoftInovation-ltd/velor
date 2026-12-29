@@ -81,6 +81,7 @@ const SKIP_TEXT: Record<string, string> = {
   INVALID_AMOUNT: "The order's amount is not a valid COD amount.",
   INVALID_FIELDS: "Fix the shipping details on the order first.",
   RETURN_RECEIVED: "A return of this order was already received into stock. Create a new order to send it again.",
+  UNCONFIRMED_ELSEWHERE: "Another courier could not confirm an earlier booking of this order. Check it with that courier first.",
 };
 
 const NOTHING_BOOKED = "Nothing was booked. Your selection is kept.";

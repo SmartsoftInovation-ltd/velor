@@ -48,20 +48,55 @@ const COD_MESSAGES = {
   INVALID_AMOUNT: "The order's amount is not a valid COD amount.",
 };
 
+// Review M1: a failed booking whose failure was UNCERTAIN (the courier never said yes or no, and
+// checking could not confirm it) may still be a parcel with that courier. Only its own courier
+// may retry it; no other courier may book the order. A definite refusal (validation, account
+// stop, never sent, refused before acceptance) frees the order for the other courier.
+const UNCERTAIN_FAILURE_CODES = Object.freeze(["COURIER_UNCONFIRMED"]);
+// Saved before COURIER_UNCONFIRMED existed: reconcile's exhaustion wrote COURIER_UNAVAILABLE
+const LEGACY_UNCONFIRMED = /could not confirm/i;
+// Required lazily: the providers load this module
+const labelOf = (name) => {
+  try {
+    return require("./providers").getProvider(name).label;
+  } catch {
+    return name;
+  }
+};
+const isUncertainFailure = (s) => Boolean(s && s.status === "failed" && s.error && (
+  UNCERTAIN_FAILURE_CODES.includes(s.error.code)
+  || (s.error.code === "COURIER_UNAVAILABLE" && LEGACY_UNCONFIRMED.test(s.error.message ?? ""))
+));
+// The same rule as a Mongo filter (status "failed" is the caller's)
+const uncertainFailureMatch = () => ({
+  $or: [
+    { "error.code": { $in: [...UNCERTAIN_FAILURE_CODES] } },
+    { "error.code": "COURIER_UNAVAILABLE", "error.message": LEGACY_UNCONFIRMED },
+  ],
+});
+
 // Every reason that stops a booking, in a fixed order; empty means eligible.
 // returnReceived: a courier return of this order was received into stock (final review I4).
 // provider: the courier this booking would use. A failed shipment asks for a retry only on its
 // own courier; booking the order with the other courier makes a new shipment (D8). Without a
 // provider every failed shipment asks for a retry, as before.
+// uncertainShipment: a failed booking of ANOTHER courier whose failure was uncertain (M1).
 const eligibilityReasons = (order, {
-  bookable, activeShipment = null, failedShipment = null, returnReceived = false, provider = null,
+  bookable, activeShipment = null, failedShipment = null, uncertainShipment = null, returnReceived = false, provider = null,
 }) => {
   const reasons = [];
   const retryHere = failedShipment && (provider == null || failedShipment.provider === provider);
+  const elsewhere = uncertainShipment && (provider == null || uncertainShipment.provider !== provider) ? uncertainShipment : null;
   if (activeShipment) {
     reasons.push({ code: "ALREADY_SHIPPED", message: "This order already has an active shipment." });
   } else if (retryHere) {
     reasons.push({ code: "RETRY_EXISTING", message: "This order has a failed booking. Retry it instead." });
+  } else if (elsewhere) {
+    const label = labelOf(elsewhere.provider);
+    reasons.push({
+      code: "UNCONFIRMED_ELSEWHERE",
+      message: `${label} could not confirm an earlier booking of this order, so it may already be a ${label} parcel. Check the ${label} portal and retry it with ${label}.`,
+    });
   }
   if (returnReceived) {
     reasons.push({
@@ -152,6 +187,9 @@ const inputFromSnapshot = (shipment) => ({
 });
 
 module.exports = {
+  UNCERTAIN_FAILURE_CODES,
+  isUncertainFailure,
+  uncertainFailureMatch,
   BOOKABLE_ORDER_STATUSES, bookableStatuses, invoiceFor, itemLines, totalLotOf, eligibilityReasons,
   buildBookingInput, snapshotFromPayload, inputFromSnapshot,
 };

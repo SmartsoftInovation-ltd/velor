@@ -309,7 +309,7 @@ describe("shipment.service reconcile and retry", () => {
     expect(out.result).toBe("failed");
     const s = await load(shipment._id);
     expect(s).toMatchObject({ status: "failed", active: false, reconcile: { tries: 2, lastResult: "failed" } });
-    expect(s.error).toMatchObject({ code: "COURIER_UNAVAILABLE", message: "Steadfast could not confirm this booking after 2 checks" });
+    expect(s.error).toMatchObject({ code: "COURIER_UNCONFIRMED", message: "Steadfast could not confirm this booking after 2 checks" });
     expect(out.shipment.status).toBe("failed");
   });
 

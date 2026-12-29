@@ -9,7 +9,9 @@ const Shipment = require("../../models/shipment.model");
 const { customError } = require("../../lib/CustomError");
 const { enqueueBulkChunks } = require("../../queues/courier.queue");
 const { INTERNAL_ERROR_CODES, publicErrorCode, notEligible, withData } = require("./courierErrors");
-const { bookableStatuses, eligibilityReasons, buildBookingInput } = require("./bookingInput");
+const {
+  bookableStatuses, eligibilityReasons, buildBookingInput, uncertainFailureMatch,
+} = require("./bookingInput");
 const { resolveProvider } = require("./courierChoice");
 const { getProvider } = require("./providers");
 const { getTenantId, runForTenant } = require("../../tenancy/context");
@@ -669,7 +671,7 @@ const enqueueOrFail = async (batch, round, { now }) => {
  */
 const precheck = async (orderIds, ctx, provider, options = {}) => {
   const objectIds = orderIds.map((id) => new mongoose.Types.ObjectId(id));
-  const [orders, active, failed, returned] = await Promise.all([
+  const [orders, active, failed, returned, uncertain] = await Promise.all([
     Order.find({ _id: { $in: objectIds } }).lean(),
     Shipment.find({ order: { $in: objectIds }, active: true }, { order: 1, status: 1 }).lean(),
     // The latest failed shipment per order: a retry item books it again on its own invoice
@@ -680,7 +682,13 @@ const precheck = async (orderIds, ctx, provider, options = {}) => {
       { $group: { _id: "$order", shipment: { $first: "$_id" } } },
     ]),
     shipmentService.ordersWithReturns(objectIds),
+    // Another courier's booking that could not be confirmed blocks this courier (M1)
+    Shipment.find(
+      { order: { $in: objectIds }, status: "failed", provider: { $ne: provider.name }, ...uncertainFailureMatch() },
+      { order: 1, provider: 1, status: 1 },
+    ).lean(),
   ]);
+  const uncertainByOrder = new Map(uncertain.map((s) => [String(s.order), s]));
   const orderById = new Map(orders.map((o) => [String(o._id), o]));
   const activeByOrder = new Map(active.map((s) => [String(s.order), s]));
   const failedByOrder = new Map(failed.map((f) => [String(f._id), f.shipment]));
@@ -698,7 +706,9 @@ const precheck = async (orderIds, ctx, provider, options = {}) => {
       bookable,
       activeShipment: activeByOrder.get(orderId) ?? null,
       failedShipment: null,
+      uncertainShipment: uncertainByOrder.get(orderId) ?? null,
       returnReceived: returned.has(String(order._id)),
+      provider: provider.name,
     });
     if (reasons.length > 0) {
       skipped.push({ orderId, reason: reasons[0].code, message: reasons[0].message });

@@ -160,6 +160,22 @@ describe("Pathao preview, Ready to Ship and request shape (Task 8)", () => {
     expect(steadfast.reasons.map((r) => r.code)).toEqual(["RETRY_EXISTING"]);
   });
 
+  // Review M1: an unconfirmed booking blocks the other courier; its own courier offers the retry
+  it("an unconfirmed Pathao failure blocks Steadfast on the ready list; Pathao offers its retry", async () => {
+    const o = await newOrder();
+    const failed = await inT(() => Shipment.create({
+      order: o._id, provider: "pathao", invoice: "ORD-PREVIEW-1", status: "failed", active: false,
+      error: { code: "COURIER_UNCONFIRMED", message: "Pathao could not confirm this booking", at: new Date() },
+      recipient: { name: "Test Recipient", phone: "01712345678", address: "House 1" }, codAmount: 1250,
+    }));
+    const steadfast = (await as().get("/shipments/ready").expect(200)).body.data.items.find((i) => i.orderId === String(o._id));
+    expect(steadfast).toMatchObject({ eligible: false, retryShipmentId: null });
+    expect(steadfast.reasons.map((r) => r.code)).toEqual(["UNCONFIRMED_ELSEWHERE"]);
+    const pathao = (await as().get("/shipments/ready?provider=pathao").expect(200)).body.data.items.find((i) => i.orderId === String(o._id));
+    expect(pathao).toMatchObject({ eligible: false, retryShipmentId: String(failed._id) });
+    expect(pathao.reasons.map((r) => r.code)).toEqual(["RETRY_EXISTING"]);
+  });
+
   describe("Joi", () => {
     let id;
     beforeEach(async () => {

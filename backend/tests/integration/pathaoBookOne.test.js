@@ -216,6 +216,41 @@ describe("ShipmentService books with Pathao (Task 7)", () => {
     expect(await shipments()).toHaveLength(2);
   });
 
+  // Review M1: an order whose earlier booking could not be confirmed may already be a parcel with
+  // that courier, so no other courier may book it; only a definite refusal frees it
+  it.each([
+    ["COURIER_UNCONFIRMED", "Steadfast could not confirm this booking after 4 checks"],
+    // Saved before the code existed
+    ["COURIER_UNAVAILABLE", "Steadfast could not confirm this booking after 4 checks"],
+  ])("an unconfirmed Steadfast failure (%s) blocks Pathao: 422, nothing sent", async (code, message) => {
+    const order = await newOrder();
+    await inT(() => Shipment.create({
+      order: order._id, provider: "steadfast", invoice: "ORD-TEST-0001", status: "failed", active: false,
+      error: { code, message, at: new Date() },
+      recipient: { name: "Test Recipient", phone: "01712345678", address: "House 1" }, codAmount: 1250,
+    }));
+    mockToken();
+    const create = nock(HOST).post(ORDERS).reply(200, FIXTURE.body);
+    const err = await book(order._id).catch((e) => e);
+    expect(err).toMatchObject({ statusCode: 422, code: "SHIPMENT_NOT_ELIGIBLE" });
+    expect(err.data.reasons.map((r) => r.code)).toEqual(["UNCONFIRMED_ELSEWHERE"]);
+    expect(err.data.reasons[0].message).toMatch(/Steadfast/);
+    expect(create.isDone()).toBe(false);
+    expect(await shipments()).toHaveLength(1);
+  });
+
+  it("a definite refusal (validation) on Steadfast still frees the order for Pathao", async () => {
+    const order = await newOrder();
+    await inT(() => Shipment.create({
+      order: order._id, provider: "steadfast", invoice: "ORD-TEST-0001", status: "failed", active: false,
+      error: { code: "COURIER_VALIDATION_FAILED", message: "bad phone", at: new Date() },
+      recipient: { name: "Test Recipient", phone: "01712345678", address: "House 1" }, codAmount: 1250,
+    }));
+    mockToken();
+    nock(HOST).post(ORDERS).reply(200, FIXTURE.body);
+    expect((await book(order._id)).outcome).toBe("booked");
+  });
+
   // A 500 on create-order is as uncertain as a timeout (nock's replyWithError hangs jest here)
   it("an uncertain create-order is unknown_booking and nothing sends it again (no reconcile re-send)", async () => {
     const order = await newOrder();
