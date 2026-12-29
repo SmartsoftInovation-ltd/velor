@@ -13,7 +13,7 @@ const { createPauseStore } = require("../../courierPauseStore");
 const { createRateLimiter } = require("../../courierRateLimiter");
 const { createPathaoClient, issueToken } = require("./pathaoClient");
 const { createTokenManager, credHash } = require("./pathaoTokenManager");
-const { createLocations } = require("./pathaoLocations");
+const { createLocations, matchCity } = require("./pathaoLocations");
 const mapper = require("./pathaoMapper");
 const { mapStatus } = require("./pathaoStatus");
 const webhook = require("./pathaoWebhook");
@@ -100,6 +100,13 @@ function thrownResult(err) {
 }
 
 const given = (v) => v != null && v !== "";
+const ITEM_TYPE_NAME = Object.freeze({ 1: "document", 2: "parcel" });
+const DELIVERY_SPEED_NAME = Object.freeze({ 48: "normal", 12: "on_demand" });
+const ACCOUNT_MESSAGES = Object.freeze({
+  auth_failed: "Pathao refused the login. Check the client ID, client secret, login email and password in Courier Settings.",
+  restricted: "Pathao has restricted this account.",
+  lockout: "Pathao is limiting requests for this account. Try again later.",
+});
 
 // The pickup store: the input's (a digit string becomes an integer), else the settings one. An
 // input store id that is not a positive integer is kept as sent, so the mapper refuses it; it is
@@ -196,6 +203,10 @@ class PathaoProvider extends CourierProvider {
     return "pathao";
   }
 
+  get label() {
+    return "Pathao";
+  }
+
   // Resolved on first use: requiring redis.config opens a connection.
   redis() {
     return this.redisClient || require("../../../../config/redis.config").cache;
@@ -257,6 +268,7 @@ class PathaoProvider extends CourierProvider {
       statusSource: "webhook",
       locations: true,
       stores: true,
+      invoiceLookup: false,
     };
   }
 
@@ -291,8 +303,68 @@ class PathaoProvider extends CourierProvider {
     return mapStatus(providerStatus);
   }
 
-  async book(ctx, input) {
+  // What book() sends: the settings store filled in, a prepaid order collecting 0 (with the
+  // original amount kept as codOverride), else the mapper's own rounding override.
+  toPayload(input, ctx) {
     const mapped = mapper.toCreateOrderPayload(prepare(input, ctx));
+    if (!mapped.ok) return mapped;
+    const original = input && input.codAmount;
+    if (input && input.prepaid === true) {
+      const { codOverride, ...rest } = mapped; // eslint-disable-line no-unused-vars
+      return typeof original === "number" && original !== 0 ? { ...rest, codOverride: { original, reason: "prepaid" } } : rest;
+    }
+    return mapped;
+  }
+
+  snapshot(payload, input) {
+    const p = payload || {};
+    const dest = input && input.destination && typeof input.destination === "object" ? input.destination : {};
+    return {
+      recipient: {
+        name: p.recipient_name,
+        phone: p.recipient_phone,
+        altPhone: p.recipient_secondary_phone ?? null,
+        email: null,
+        address: p.recipient_address,
+      },
+      codAmount: p.amount_to_collect,
+      note: p.special_instruction ?? null,
+      itemDescription: p.item_description ?? null,
+      totalLot: null,
+      deliveryType: "home",
+      storeId: String(p.store_id),
+      destination: {
+        cityId: p.recipient_city ?? null,
+        zoneId: p.recipient_zone ?? null,
+        areaId: p.recipient_area ?? null,
+        cityName: dest.cityName ?? null,
+        zoneName: dest.zoneName ?? null,
+        areaName: dest.areaName ?? null,
+        source: dest.source ?? "pathao",
+      },
+      weightKg: p.item_weight,
+      itemType: ITEM_TYPE_NAME[p.item_type],
+      deliverySpeed: DELIVERY_SPEED_NAME[p.delivery_type],
+      itemQuantity: p.item_quantity,
+    };
+  }
+
+  accountMessages() {
+    return { ...ACCOUNT_MESSAGES };
+  }
+
+  // A city for the address's district from the cached city list; any failure is "no suggestion".
+  async suggestCity(ctx, name) {
+    try {
+      const row = matchCity(name, await this.lookupLocations(ctx, "city"));
+      return row ? { id: row.id, name: row.name } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async book(ctx, input) {
+    const mapped = this.toPayload(input, ctx);
     if (!mapped.ok) return rejectedLocally(mapped.fields);
     const env = await this.client(ctx).createOrder(mapped.payload);
     if (!env.ok) return failedResult(env);
@@ -306,12 +378,7 @@ class PathaoProvider extends CourierProvider {
       deliveryFee: numOrNull(d.delivery_fee),
       warnings: mapped.warnings,
     };
-    const original = input && input.codAmount;
-    if (input && input.prepaid === true && typeof original === "number" && original !== 0) {
-      result.codOverride = { original, reason: "prepaid" };
-    } else if (mapped.codOverride) {
-      result.codOverride = mapped.codOverride;
-    }
+    if (mapped.codOverride) result.codOverride = mapped.codOverride;
     return result;
   }
 

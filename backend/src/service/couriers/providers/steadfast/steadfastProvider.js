@@ -77,6 +77,28 @@ function failedRead(env, what) {
   throw unavailable(`Steadfast ${what} unavailable`);
 }
 
+// What the Shipment stores "as sent": the normalised values Steadfast received.
+const snapshotFromPayload = (payload, input) => ({
+  recipient: {
+    name: payload.recipient_name,
+    phone: payload.recipient_phone,
+    altPhone: payload.alternative_phone ?? null,
+    email: payload.recipient_email ?? null,
+    address: payload.recipient_address,
+  },
+  codAmount: payload.cod_amount,
+  note: payload.note ?? null,
+  itemDescription: payload.item_description ?? null,
+  totalLot: payload.total_lot ?? null,
+  deliveryType: input.deliveryType ?? "home",
+});
+
+const ACCOUNT_MESSAGES = Object.freeze({
+  auth_failed: "Steadfast rejected the API key or secret key. Check both in Courier Settings, then test the connection.",
+  restricted: "Your Steadfast account is inactive or its KYC needs to be submitted.",
+  lockout: "Steadfast has paused this key after too many attempts. Try again later.",
+});
+
 const statusResult = (providerStatus) => ({ providerStatus, ...mapStatus(providerStatus) });
 
 class SteadfastProvider extends CourierProvider {
@@ -89,8 +111,24 @@ class SteadfastProvider extends CourierProvider {
     return "steadfast";
   }
 
+  get label() {
+    return "Steadfast";
+  }
+
   validate(input) {
     return mapper.validate(input);
+  }
+
+  toPayload(input, ctx) { // eslint-disable-line no-unused-vars
+    return mapper.toCreateOrderPayload(input);
+  }
+
+  snapshot(payload, input) {
+    return snapshotFromPayload(payload, input);
+  }
+
+  accountMessages() {
+    return { ...ACCOUNT_MESSAGES };
   }
 
   mapStatus(providerStatus) {
@@ -112,6 +150,7 @@ class SteadfastProvider extends CourierProvider {
       statusSource: "poll",
       locations: false,
       stores: false,
+      invoiceLookup: true,
     };
   }
 
@@ -436,4 +475,4 @@ class SteadfastProvider extends CourierProvider {
 
 const steadfastProvider = new SteadfastProvider();
 
-module.exports = { SteadfastProvider, steadfastProvider };
+module.exports = { SteadfastProvider, steadfastProvider, snapshotFromPayload };

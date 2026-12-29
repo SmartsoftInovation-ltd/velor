@@ -104,21 +104,8 @@ const buildBookingInput = (order, options = {}, overrides = {}, { attempt = 1 } 
   return { input, codOriginal: hasCodOverride ? computed : null };
 };
 
-// What the Shipment stores "as sent": the normalised values Steadfast received.
-const snapshotFromPayload = (payload, input) => ({
-  recipient: {
-    name: payload.recipient_name,
-    phone: payload.recipient_phone,
-    altPhone: payload.alternative_phone ?? null,
-    email: payload.recipient_email ?? null,
-    address: payload.recipient_address,
-  },
-  codAmount: payload.cod_amount,
-  note: payload.note ?? null,
-  itemDescription: payload.item_description ?? null,
-  totalLot: payload.total_lot ?? null,
-  deliveryType: input.deliveryType ?? "home",
-});
+// What the Shipment stores "as sent" for Steadfast; the body lives with the provider (snapshot()).
+const { snapshotFromPayload } = require("./providers/steadfast/steadfastProvider");
 
 // Re-sends exactly the stored parcel: the note is already composed, so no default note is added again.
 const inputFromSnapshot = (shipment) => ({

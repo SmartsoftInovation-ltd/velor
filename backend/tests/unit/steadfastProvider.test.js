@@ -286,7 +286,7 @@ describe("SteadfastProvider static surface", () => {
     expect(provider.capabilities()).toEqual({
       cancel: false, sandbox: false, bulk: "sync", bulkMax: 500, returnRequest: "recall",
       chargeQuote: false, balance: true, payouts: true, webhookAuth: "hmac", weightUnit: null,
-      statusSource: "poll", locations: false, stores: false,
+      statusSource: "poll", locations: false, stores: false, invoiceLookup: true,
     });
     const bad = input({ invoice: "bad invoice!" });
     expect(provider.validate(bad)).toEqual(mapper.validate(bad));
@@ -321,5 +321,52 @@ describe("SteadfastProvider static surface", () => {
       expect(typeof provider[m]).toBe("function");
       expect(provider[m]).not.toBe(CourierProvider.prototype[m]);
     }
+  });
+});
+
+describe("Sprint 3 provider contract", () => {
+  // The body bookingInput.snapshotFromPayload had before it moved into the provider.
+  const oldSnapshot = (payload, inp) => ({
+    recipient: {
+      name: payload.recipient_name,
+      phone: payload.recipient_phone,
+      altPhone: payload.alternative_phone ?? null,
+      email: payload.recipient_email ?? null,
+      address: payload.recipient_address,
+    },
+    codAmount: payload.cod_amount,
+    note: payload.note ?? null,
+    itemDescription: payload.item_description ?? null,
+    totalLot: payload.total_lot ?? null,
+    deliveryType: inp.deliveryType ?? "home",
+  });
+
+  it("label is Steadfast", () => {
+    expect(provider.label).toBe("Steadfast");
+  });
+
+  it("toPayload equals steadfastMapper.toCreateOrderPayload for the fixture order", () => {
+    expect(provider.toPayload(input(), ctx)).toEqual(mapper.toCreateOrderPayload(input()));
+    expect(provider.toPayload(input(), ctx).ok).toBe(true);
+  });
+
+  it("snapshot deep-equals the old snapshotFromPayload; bookingInput still exports it", () => {
+    const { payload } = mapper.toCreateOrderPayload(input());
+    expect(provider.snapshot(payload, input())).toEqual(oldSnapshot(payload, input()));
+    const { snapshotFromPayload } = require("../../src/service/couriers/bookingInput");
+    expect(snapshotFromPayload(payload, input())).toEqual(oldSnapshot(payload, input()));
+  });
+
+  it("accountMessages are the texts the integration state used", () => {
+    expect(provider.accountMessages()).toEqual({
+      auth_failed: "Steadfast rejected the API key or secret key. Check both in Courier Settings, then test the connection.",
+      restricted: "Your Steadfast account is inactive or its KYC needs to be submitted.",
+      lockout: "Steadfast has paused this key after too many attempts. Try again later.",
+    });
+  });
+
+  it("suggestCity is null and invoiceLookup true", async () => {
+    await expect(provider.suggestCity(ctx, "Dhaka")).resolves.toBeNull();
+    expect(provider.capabilities().invoiceLookup).toBe(true);
   });
 });

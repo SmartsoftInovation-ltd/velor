@@ -128,6 +128,7 @@ describe("identity and capabilities", () => {
       statusSource: "webhook",
       locations: true,
       stores: true,
+      invoiceLookup: false,
     });
     caps.cancel = true;
     expect(provider.capabilities().cancel).toBe(false);
@@ -1029,5 +1030,126 @@ describe("settings hooks", () => {
     redis.store.set(`t:${CTX.tenantId}:courier:pathao:token:${credHash(CTX)}`, JSON.stringify({ accessToken: "x", refreshToken: "y", expiresAt: at }));
     await expect(provider.tokenExpiresAt(CTX)).resolves.toBe(new Date(at).toISOString());
     await expect(provider.tokenExpiresAt({ tenantId: "t", credentials: {} })).resolves.toBeNull();
+  });
+});
+
+describe("Sprint 3 provider contract", () => {
+  const req = () => fx("create-order").request;
+  const inputNoStore = () => {
+    const i = input();
+    delete i.storeId;
+    return i;
+  };
+
+  it("label is Pathao; invoiceLookup is false", () => {
+    expect(provider.label).toBe("Pathao");
+    expect(provider.capabilities().invoiceLookup).toBe(false);
+  });
+
+  it("toPayload with no input storeId uses ctx.storeId \"130820\" as an integer", () => {
+    const r = provider.toPayload(inputNoStore(), { ...CTX, storeId: "130820" });
+    expect(r.ok).toBe(true);
+    expect(r.payload.store_id).toBe(130820);
+    expect(r.payload).toEqual(req());
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("toPayload without a destination has no recipient_city/zone/area keys", () => {
+    const r = provider.toPayload(input({ destination: null }), CTX);
+    expect(r.ok).toBe(true);
+    expect(r.payload).not.toHaveProperty("recipient_city");
+    expect(r.payload).not.toHaveProperty("recipient_zone");
+    expect(r.payload).not.toHaveProperty("recipient_area");
+  });
+
+  it("toPayload of a prepaid order collects 0 and carries the override", () => {
+    const r = provider.toPayload(input({ prepaid: true }), CTX);
+    expect(r.payload.amount_to_collect).toBe(0);
+    expect(r.codOverride).toEqual({ original: 1250, reason: "prepaid" });
+  });
+
+  it("toPayload refuses locally with field errors", () => {
+    const r = provider.toPayload(input({ weightKg: 11 }), CTX);
+    expect(r.ok).toBe(false);
+    expect(r.fields.weightKg).toMatch(/10 kg/);
+  });
+
+  it("snapshot of the create-order request", () => {
+    const snap = provider.snapshot(req(), input());
+    expect(snap).toEqual({
+      recipient: {
+        name: "Test Recipient",
+        phone: "01712345678",
+        altPhone: "01812345678",
+        email: null,
+        address: "House 1, Road 2, Dhanmondi, Dhaka",
+      },
+      codAmount: 1250,
+      note: "Handle with care",
+      itemDescription: "1x Test item",
+      totalLot: null,
+      deliveryType: "home",
+      storeId: "130820",
+      destination: { cityId: 1, zoneId: 1, areaId: 1, cityName: null, zoneName: null, areaName: null, source: "pathao" },
+      weightKg: 0.5,
+      itemType: "parcel",
+      deliverySpeed: "normal",
+      itemQuantity: 1,
+    });
+  });
+
+  it("snapshot takes names and source from input.destination; document/on_demand map back; no destination is null ids", () => {
+    const payload = { ...req(), item_type: 1, delivery_type: 12 };
+    delete payload.recipient_secondary_phone;
+    delete payload.special_instruction;
+    delete payload.item_description;
+    const snap = provider.snapshot(payload, input({ destination: { cityId: 1, zoneId: 1, areaId: 1, cityName: "Dhaka", zoneName: "60 feet", areaName: "Bonolota", source: "staff" } }));
+    expect(snap.itemType).toBe("document");
+    expect(snap.deliverySpeed).toBe("on_demand");
+    expect(snap.recipient.altPhone).toBeNull();
+    expect(snap.note).toBeNull();
+    expect(snap.itemDescription).toBeNull();
+    expect(snap.destination).toEqual({ cityId: 1, zoneId: 1, areaId: 1, cityName: "Dhaka", zoneName: "60 feet", areaName: "Bonolota", source: "staff" });
+
+    const bare = { ...req() };
+    delete bare.recipient_city;
+    delete bare.recipient_zone;
+    delete bare.recipient_area;
+    expect(provider.snapshot(bare, input({ destination: null })).destination).toEqual({
+      cityId: null, zoneId: null, areaId: null, cityName: null, zoneName: null, areaName: null, source: "pathao",
+    });
+  });
+
+  it("accountMessages are Pathao's own texts", () => {
+    expect(provider.accountMessages()).toEqual({
+      auth_failed: "Pathao refused the login. Check the client ID, client secret, login email and password in Courier Settings.",
+      restricted: "Pathao has restricted this account.",
+      lockout: "Pathao is limiting requests for this account. Try again later.",
+    });
+  });
+
+  it("suggestCity matches a messy name against the city list", async () => {
+    mockToken();
+    nock(TEST_BASE_URL).get(`${P}/city-list`).reply(200, fx("cities").body);
+    await expect(provider.suggestCity(CTX, "  dhaka ")).resolves.toEqual({ id: 1, name: "Dhaka" });
+  });
+
+  it("suggestCity follows a spelling alias", async () => {
+    const body = fx("cities").body;
+    body.data.data.push({ city_id: 2, city_name: "Chittagong" });
+    mockToken();
+    nock(TEST_BASE_URL).get(`${P}/city-list`).reply(200, body);
+    await expect(provider.suggestCity(CTX, " Chattogram")).resolves.toEqual({ id: 2, name: "Chittagong" });
+  });
+
+  it("suggestCity: no match or a failed city list → null", async () => {
+    mockToken();
+    nock(TEST_BASE_URL).get(`${P}/city-list`).reply(500, {});
+    await expect(provider.suggestCity(CTX, "Dhaka")).resolves.toBeNull();
+    const stub = new PathaoProvider({ redis, locations: { list: async () => [{ id: 1, name: "Dhaka" }] } });
+    await expect(stub.suggestCity(CTX, "Gotham")).resolves.toBeNull();
+    await expect(stub.suggestCity(CTX, "")).resolves.toBeNull();
+    const broken = new PathaoProvider({ redis, locations: { list: async () => { throw new Error("boom"); } } });
+    await expect(broken.suggestCity(CTX, "Dhaka")).resolves.toBeNull();
   });
 });

@@ -24,6 +24,13 @@ const DEFAULT_CAPABILITIES = Object.freeze({
   statusSource: "poll", // "poll" | "webhook"
   locations: false,
   stores: false,
+  invoiceLookup: false, // findByInvoice can answer "is this invoice booked?"
+});
+
+const DEFAULT_ACCOUNT_MESSAGES = Object.freeze({
+  auth_failed: "The courier refused the login. Check Courier Settings.",
+  restricted: "The courier account is restricted.",
+  lockout: "The courier paused this account after too many requests. Try again later.",
 });
 
 /**
@@ -70,9 +77,27 @@ class CourierProvider {
     throw new Error("CourierProvider subclasses must define name");
   }
 
+  // The name staff read ("Steadfast", "Pathao").
+  get label() {
+    return this.name;
+  }
+
   validate(input) { // eslint-disable-line no-unused-vars
     return { ok: true, fields: {} };
   }
+
+  // BookingInput -> {ok, payload?, fields?, warnings, codOverride?}: what book() would send.
+  toPayload(input, ctx) { throw notSupported(this, "toPayload"); } // eslint-disable-line no-unused-vars
+  // Sent payload -> the Shipment's "as sent" fields.
+  snapshot(payload, input) { throw notSupported(this, "snapshot"); } // eslint-disable-line no-unused-vars
+
+  // Texts for an account stop (auth refused, restricted, locked out), shown to staff.
+  accountMessages() {
+    return { ...DEFAULT_ACCOUNT_MESSAGES };
+  }
+
+  // Best-effort city match for an address's district: {id, name} or null. Never throws.
+  async suggestCity(ctx, name) { return null; } // eslint-disable-line no-unused-vars
 
   async book(ctx, input) { throw notSupported(this, "book"); }
   async bookMany(ctx, inputs) { throw notSupported(this, "bookMany"); }
@@ -123,4 +148,4 @@ class CourierProvider {
   }
 }
 
-module.exports = { CourierProvider, SHIPMENT_STATUSES, SHIPMENT_BUCKETS, DEFAULT_CAPABILITIES };
+module.exports = { CourierProvider, SHIPMENT_STATUSES, SHIPMENT_BUCKETS, DEFAULT_CAPABILITIES, DEFAULT_ACCOUNT_MESSAGES };

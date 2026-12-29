@@ -215,3 +215,25 @@ describe("CourierProvider base class defaults", () => {
     });
   });
 });
+
+describe("Sprint 3 contract defaults", () => {
+  it("a bare subclass inherits label, suggestCity, toPayload, snapshot and accountMessages defaults", async () => {
+    let fake;
+    let caps;
+    load(({ Fake, DEFAULT_CAPABILITIES }) => {
+      fake = new Fake();
+      caps = DEFAULT_CAPABILITIES;
+    });
+    expect(fake.label).toBe("fake");
+    await expect(fake.suggestCity({}, "Dhaka")).resolves.toBeNull();
+    expect(() => fake.toPayload({}, {})).toThrow(expect.objectContaining({ code: "ACTION_NOT_SUPPORTED", statusCode: 422 }));
+    expect(() => fake.snapshot({}, {})).toThrow(expect.objectContaining({ code: "ACTION_NOT_SUPPORTED", statusCode: 422 }));
+    expect(fake.accountMessages()).toEqual({
+      auth_failed: "The courier refused the login. Check Courier Settings.",
+      restricted: "The courier account is restricted.",
+      lockout: "The courier paused this account after too many requests. Try again later.",
+    });
+    expect(caps.invoiceLookup).toBe(false);
+    expect(fake.capabilities().invoiceLookup).toBe(false);
+  });
+});
