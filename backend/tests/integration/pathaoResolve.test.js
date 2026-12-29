@@ -191,6 +191,24 @@ describe("resolve an unconfirmed Pathao booking (Task 11)", () => {
       expect(await texts(shipment._id)).toContain("Not in Pathao — booking again (staff)");
     });
 
+    // Review L1: the flip itself re-checks the window, so a window reopened meanwhile (a second
+    // uncertain answer) is never booked on a stale read
+    it("a window reopened after the read: the flip refuses (RESOLVE_TOO_EARLY), nothing sent", async () => {
+      const { shipment } = await unconfirmed({ windowPassed: true });
+      const reopened = new Date(Date.now() + 20 * MIN);
+      await inT(() => Shipment.updateOne({ _id: shipment._id }, { $set: { awaitingWebhookUntil: reopened } }));
+      // resolveUnknown's read still sees the passed window
+      const realFindById = Shipment.findById.bind(Shipment);
+      jest.spyOn(Shipment, "findById").mockImplementationOnce(() => ({ lean: async () => shipment }))
+        .mockImplementation((...args) => realFindById(...args));
+      nock(HOST).post(ORDERS, countCreates()).reply(200, FIXTURE.body);
+      const err = await inT(() => service.resolveUnknown(shipment._id, { found: false, actor })).catch((e) => e);
+      expect(err.code).toBe("RESOLVE_TOO_EARLY");
+      expect(err.data.retryAt).toBe(reopened.toISOString());
+      expect(creates).toEqual([]);
+      expect(await load(shipment._id)).toMatchObject({ status: "unknown_booking" });
+    });
+
     it("two tabs press it at once: one create_order, one 409", async () => {
       const { shipment } = await unconfirmed({ windowPassed: true });
       nock(HOST).post(ORDERS, countCreates()).delay(200).reply(200, FIXTURE.body);

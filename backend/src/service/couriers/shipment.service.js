@@ -1154,23 +1154,29 @@ const consignmentKnown = (shipment) => withData(
 
 // "Not in <courier> — book again" (D5): the same document and stored invoice, sent once, and only
 // after the webhook window (D6). The flip to booking takes the lease, so two tabs send once.
+const tooEarly = (shipment) => withData(
+  new customError(`${labelOf(shipment.provider)} may still confirm this booking. You can book it again later.`, 409, "RESOLVE_TOO_EARLY"),
+  { retryAt: new Date(shipment.awaitingWebhookUntil).toISOString() },
+);
+const windowOpen = (shipment, at) => Boolean(shipment?.awaitingWebhookUntil && new Date(shipment.awaitingWebhookUntil) > at);
+
 const resolveNotFound = async (shipment, { actor, now }) => {
   const at = now();
   // The courier already booked this parcel (saving it failed, H2): a re-send would be a second parcel
   if (shipment.pendingBooking?.consignmentId) throw consignmentKnown(shipment);
-  if (shipment.awaitingWebhookUntil && new Date(shipment.awaitingWebhookUntil) > at) {
-    const label = labelOf(shipment.provider);
-    throw withData(
-      new customError(`${label} may still confirm this booking. You can book it again later.`, 409, "RESOLVE_TOO_EARLY"),
-      { retryAt: new Date(shipment.awaitingWebhookUntil).toISOString() },
-    );
-  }
+  if (windowOpen(shipment, at)) throw tooEarly(shipment);
   const { ctx } = await loadContext(shipment.provider);
   await assertCanBook(ctx);
 
   const lease = new Date(at.getTime() + leaseMs());
   const flipped = await Shipment.findOneAndUpdate(
-    { _id: shipment._id, status: "unknown_booking", "pendingBooking.consignmentId": null, ...leaseFree(at) },
+    {
+      _id: shipment._id,
+      status: "unknown_booking",
+      "pendingBooking.consignmentId": null,
+      // The window and the lease are both checked in the flip itself, never on an earlier read (L1)
+      $and: [{ $or: [{ awaitingWebhookUntil: null }, { awaitingWebhookUntil: { $lte: at } }] }, leaseFree(at)],
+    },
     {
       $set: {
         status: "booking",
@@ -1184,7 +1190,12 @@ const resolveNotFound = async (shipment, { actor, now }) => {
     },
     { new: true },
   ).lean();
-  if (!flipped) throw notUnknown();
+  if (!flipped) {
+    const latest = await Shipment.findById(shipment._id).lean();
+    if (latest?.status === "unknown_booking" && latest.pendingBooking?.consignmentId) throw consignmentKnown(latest);
+    if (latest?.status === "unknown_booking" && windowOpen(latest, at)) throw tooEarly(latest);
+    throw notUnknown();
+  }
 
   const opts = { actor, source: "dashboard", now };
   let settled;
