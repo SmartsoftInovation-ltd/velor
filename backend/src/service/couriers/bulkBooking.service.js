@@ -589,11 +589,13 @@ const sendAndSettleChunk = async (locked, { ctx, provider, batchId, opts, record
  */
 const recordReconciled = async (shipment) => {
   try {
-    if (!shipment?.batch) return;
+    // Without an order no item can match, and the unknown_booking move also needs the _id
+    if (!shipment?.batch || !shipment.order) return;
     // Review L3: a shipment parked unknown_booking (the sweeper's reconcile, after a chunk died
     // before it could settle it) moves an item still "sending" to "checking", so the batch can
     // close and Retry failed is not refused BATCH_RUNNING for good
     if (shipment.status === "unknown_booking") {
+      if (!shipment._id) return;
       const parked = await recordItem(shipment.batch, shipment.order, {
         from: SENDING, to: "checking", match: { shipment: { $in: [null, shipment._id] } }, shipment: shipment._id, invoice: shipment.invoice,
       });

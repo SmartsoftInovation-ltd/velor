@@ -398,7 +398,7 @@ describe("bulk-chunk job (processBulkChunk)", () => {
       const out = await inT(() => processReconcileJob({ name: "reconcile", data: { shipmentId: String(s._id) } }));
       expect(out).toEqual({ result: "failed" });
       const after = await loadBatch(batch._id);
-      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "failed", code: "COURIER_UNAVAILABLE" });
+      expect(itemOf(after, orders[0]._id)).toMatchObject({ status: "failed", code: "COURIER_UNCONFIRMED" });
       expect(counts(after)).toEqual({ booked: 0, failed: 1, skipped: 0, pending: 0, checking: 0 });
       expect(after.status).toBe("completed_with_errors");
       expect(progress).toHaveBeenCalledTimes(1);
