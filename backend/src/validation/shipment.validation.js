@@ -7,6 +7,20 @@ const { SHIPMENT_STATUSES } = require("../service/couriers/providers/CourierProv
 const { ATTENTION_REASONS } = require("../service/couriers/attentionReasons");
 
 const objectId = joi.string().pattern(/^[0-9a-fA-F]{24}$/).messages({ "string.pattern.base": "Invalid id" });
+// A courier name as the provider registry spells it ("steadfast", "pathao")
+const providerName = joi.string().pattern(/^[a-z]{2,20}$/).messages({ "string.pattern.base": "Invalid courier" });
+const posInt = joi.number().integer().min(1);
+const placeName = joi.string().max(100).allow(null);
+// Pathao destination (city required; zone and area may be left for Pathao to detect)
+const destinationSchema = joi.object({
+  cityId: posInt.required(),
+  zoneId: posInt.allow(null),
+  areaId: posInt.allow(null),
+  cityName: placeName,
+  zoneName: placeName,
+  areaName: placeName,
+  source: joi.string().valid("staff", "history", "auto"),
+});
 
 const overridesSchema = joi.object({
   codAmount: joi.number().min(0).max(1000000),
@@ -17,9 +31,18 @@ const overridesSchema = joi.object({
   deliveryType: joi.string().valid("home", "hub"),
   address: joi.string().trim().min(1).max(490),
   phone: joi.string().trim().max(20), // format is checked by the mapper after normalisation
+  // Pathao only (a courier ignores what its mapper does not read). Pathao's 10 kg limit is the
+  // mapper's, with its own message; Joi only refuses what is not a weight at all.
+  storeId: joi.string().pattern(/^\d{1,12}$/),
+  weightKg: joi.number().min(0).max(100),
+  itemType: joi.string().valid("parcel", "document"),
+  deliverySpeed: joi.string().valid("normal", "on_demand"),
+  itemQuantity: joi.number().integer().min(1).max(1000),
+  destination: destinationSchema.allow(null),
 }).default({});
 
-const bookOneSchema = joi.object({ orderId: objectId.required(), overrides: overridesSchema });
+// provider: the courier to book with (D2); without it the store's default
+const bookOneSchema = joi.object({ orderId: objectId.required(), provider: providerName, overrides: overridesSchema });
 // shipmentId: preview the retry of that failed shipment (same invoice, same inputs as H13)
 const previewSchema = bookOneSchema.keys({ shipmentId: objectId });
 const retrySchema = joi.object({ overrides: overridesSchema });
@@ -56,8 +79,6 @@ const receiveSchema = joi.object({
   return value;
 });
 const idParamSchema = joi.object({ id: objectId.required() });
-// A courier name as the provider registry spells it ("steadfast", "pathao")
-const providerName = joi.string().pattern(/^[a-z]{2,20}$/).messages({ "string.pattern.base": "Invalid courier" });
 const providerParamSchema = joi.object({ provider: providerName.required() });
 const orderIdParamSchema = joi.object({ orderId: objectId.required() });
 // H4: up to 500 orders per batch (CourierBatch MAX_ORDERS, ADR-014)
@@ -72,6 +93,7 @@ const readyQuerySchema = joi.object({
   status: joi.string().valid(...BOOKABLE_ORDER_STATUSES),
   payment: joi.string().valid("cod", "paid"),
   sort: joi.string().valid("newest", "oldest").default("newest"),
+  provider: providerName,
 });
 
 // H7 status filter: a comma list of our own shipment statuses, handed on as an array

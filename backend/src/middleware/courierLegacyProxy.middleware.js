@@ -14,6 +14,9 @@ const shipmentService = require("../service/couriers/shipment.service");
 const shipmentController = require("../controller/shipment.controller");
 const { legacyCreateSchema, legacyBulkSchema } = require("../validation/shipment.validation");
 
+// These are Steadfast's own legacy routes
+const LEGACY_PROVIDER = "steadfast";
+
 // Read per request, so the switch works without a restart
 const legacyProxyEnabled = () => process.env.COURIER_LEGACY_PROXY !== "false";
 
@@ -31,8 +34,9 @@ const checkBody = (schema, req, res) =>
 const proxySteadfastCreate = asynchandeler(async (req, res, next) => {
   if (!(await proxyActive())) return next();
   await checkBody(legacyCreateSchema, req, res);
-  // merchantId is ignored: the store's own Courier Settings are used
-  req.body = { orderId: req.body.orderId, overrides: {} };
+  // merchantId is ignored: the store's own Courier Settings are used. A Steadfast route books
+  // Steadfast only, never the store's other courier
+  req.body = { orderId: req.body.orderId, provider: LEGACY_PROVIDER, overrides: {} };
   // Same answer, audit and errors as H3 (POST /shipments)
   return shipmentController.book(req, res, next);
 });
@@ -46,7 +50,7 @@ const proxySteadfastBulk = asynchandeler(async (req, res, next) => {
   for (const orderId of req.body.orderIds) {
     try {
       // bookOne enqueues the reconcile itself on an unknown outcome
-      const { shipment } = await shipmentService.bookOne(orderId, { overrides: {}, actor });
+      const { shipment } = await shipmentService.bookOne(orderId, { provider: LEGACY_PROVIDER, overrides: {}, actor });
       shipmentController.auditBooking(req, shipment);
       results.push({ orderId, invoice: shipment.invoice, trackingId: shipment.trackingCode ?? null, status: shipment.status });
     } catch (err) {

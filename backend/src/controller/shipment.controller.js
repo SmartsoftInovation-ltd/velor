@@ -39,7 +39,16 @@ const enqueueTrackingSafely = async (shipment) => {
   }
 };
 
-const UNKNOWN_MESSAGE = "Steadfast is slow to answer; we are checking the booking";
+// The answer to a booking whose result is not known yet, in the courier's own name
+const unknownMessage = (shipment) => {
+  let label = "The courier";
+  try {
+    label = getProvider(shipment.provider).label;
+  } catch {
+    // an unknown provider keeps the neutral text
+  }
+  return `${label} is slow to answer; we are checking the booking`;
+};
 
 // A changed COD amount needs a second permission on top of the route's courier-delivery:add
 const assertCodPermission = (req, overrides) => {
@@ -49,7 +58,7 @@ const assertCodPermission = (req, overrides) => {
 };
 
 const settledStatus = (outcome, okStatus) => (outcome === "booked" ? okStatus : statusCodes.ACCEPTED);
-const settledMessage = (outcome) => (outcome === "booked" ? "Shipment booked" : UNKNOWN_MESSAGE);
+const settledMessage = (outcome, shipment) => (outcome === "booked" ? "Shipment booked" : unknownMessage(shipment));
 
 // Re-read with createdBy populated, so the booking answer matches GET /shipments/:id
 const settledDto = async (req, shipment) => dto(req, await shipmentService.getShipment(shipment._id));
@@ -85,6 +94,7 @@ exports.listReady = asynchandeler(async (req, res) => {
 exports.preview = asynchandeler(async (req, res) => {
   const result = await shipmentService.previewBooking(req.body.orderId, req.body.overrides, {
     shipmentId: req.body.shipmentId,
+    provider: req.body.provider,
   });
   return apiResponse.sendSuccess(res, statusCodes.OK, "Booking preview", result);
 });
@@ -112,9 +122,10 @@ exports.auditBooking = auditBooking;
 
 // @desc  H3: book one order. 201 booked, 202 when Steadfast's answer is still unknown
 exports.book = asynchandeler(async (req, res) => {
-  const { orderId, overrides } = req.body;
+  const { orderId, overrides, provider } = req.body;
   assertCodPermission(req, overrides);
   const { shipment, outcome } = await shipmentService.bookOne(orderId, {
+    provider,
     overrides,
     actor: actorOf(req),
     canOverrideCod: hasPermission(req.user, "courier-delivery", "edit"),
@@ -122,7 +133,7 @@ exports.book = asynchandeler(async (req, res) => {
 
   auditBooking(req, shipment);
 
-  return apiResponse.sendSuccess(res, settledStatus(outcome, statusCodes.CREATED), settledMessage(outcome), await settledDto(req, shipment));
+  return apiResponse.sendSuccess(res, settledStatus(outcome, statusCodes.CREATED), settledMessage(outcome, shipment), await settledDto(req, shipment));
 });
 
 // @desc  H13: retry a failed booking on the same document and invoice
@@ -145,7 +156,7 @@ exports.retry = asynchandeler(async (req, res) => {
     after: { status: shipment.status },
   });
 
-  return apiResponse.sendSuccess(res, settledStatus(outcome, statusCodes.OK), settledMessage(outcome), await settledDto(req, shipment));
+  return apiResponse.sendSuccess(res, settledStatus(outcome, statusCodes.OK), settledMessage(outcome, shipment), await settledDto(req, shipment));
 });
 
 // @desc  H9: one shipment

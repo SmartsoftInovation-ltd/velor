@@ -22,8 +22,9 @@ const {
 const {
   bookableStatuses, eligibilityReasons, buildBookingInput, invoiceFor, inputFromSnapshot,
 } = require("./bookingInput");
-const { computeCodAmount, toCreateOrderPayload } = require("./providers/steadfast/steadfastMapper");
+const { computeCodAmount } = require("./providers/steadfast/steadfastMapper");
 const { resolveProvider } = require("./courierChoice");
+const { suggestDestination } = require("./destinationSuggest");
 
 const { dateRangeMatch } = require("../../utils/dateRange.util");
 
@@ -159,23 +160,43 @@ const prepareBooking = async (orderId, overrides = {}, { attempt, ignoreFailed =
   return { order, ctx, provider, state, attempt: resolvedAttempt, reasons, eligible, input, codOriginal, mapped };
 };
 
+// The booking block of a preview for a courier with pickup stores (Pathao): what will be sent
+// unless staff change it. The destination is staff's, else the suggestion (history, city match).
+const bookingDefaults = async (p, overrides) => {
+  const destination = overrides.destination
+    ?? (await suggestDestination({ order: p.order, provider: p.provider, ctx: p.ctx }));
+  const storeId = p.input.storeId ?? p.ctx.storeId ?? null;
+  return {
+    storeId: storeId == null || storeId === "" ? null : String(storeId),
+    weightKg: p.input.weightKg ?? null,
+    itemType: p.input.itemType ?? null,
+    deliverySpeed: p.input.deliverySpeed ?? null,
+    itemQuantity: p.input.itemQuantity ?? null,
+    destination: destination ?? null,
+  };
+};
+
 /**
  * H2. With opts.shipmentId (a failed shipment of this order) it previews the retry of that
  * shipment instead: the same prepareBooking call and stored invoice retry() uses, so the
- * dashboard confirms exactly what a retry would send.
+ * dashboard confirms exactly what a retry would send. opts.provider: the courier to preview
+ * (D2; a retry previews its own shipment's courier).
  */
-const previewBooking = async (orderId, overrides = {}, { shipmentId = null } = {}) => {
+const previewBooking = async (orderId, overrides = {}, { shipmentId = null, provider: requested = null } = {}) => {
   let retryOf = null;
   if (shipmentId) {
     retryOf = await Shipment.findById(shipmentId).lean();
     if (!retryOf || String(retryOf.order) !== String(orderId)) throw new customError("Shipment not found", 404);
     if (retryOf.status !== "failed") throw notEligible(NOT_FAILED);
   }
+  const name = retryOf ? retryOf.provider : await resolveProvider(requested);
   const p = await prepareBooking(
     orderId,
     overrides,
-    retryOf ? { attempt: retryOf.attempt, ignoreFailed: true, provider: retryOf.provider } : {},
+    retryOf ? { attempt: retryOf.attempt, ignoreFailed: true, provider: name } : { provider: name },
   );
+  const capabilities = p.provider.capabilities();
+  const courier = { provider: p.provider.name, label: p.provider.label, capabilities };
   // Same rule as retry(): the stored invoice wins over an edited order invoice
   if (retryOf && p.eligible && p.input.invoice !== retryOf.invoice) {
     p.input = { ...p.input, invoice: retryOf.invoice };
@@ -199,6 +220,7 @@ const previewBooking = async (orderId, overrides = {}, { shipmentId = null } = {
       warnings: [],
       // The failed booking to retry, from the same lookup the ready list uses
       retryShipmentId: p.reasons.some((r) => r.code === "RETRY_EXISTING") ? String(p.state.failedShipment._id) : null,
+      ...courier,
     };
   }
   return {
@@ -210,6 +232,8 @@ const previewBooking = async (orderId, overrides = {}, { shipmentId = null } = {
     payload: p.mapped.ok ? p.mapped.payload : null,
     fields: p.mapped.ok ? {} : p.mapped.fields,
     warnings: p.mapped.warnings,
+    ...courier,
+    ...(capabilities.stores ? { booking: await bookingDefaults(p, overrides) } : {}),
   };
 };
 
@@ -886,10 +910,13 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * H1: orders the store can book now, keyset-paged on _id (newest first unless sort is "oldest").
  * An order with an active shipment is left out; one whose last shipment failed stays listed with
  * retryShipmentId (staff Retry it, never Book). Every row says whether it can be booked and why not.
+ * provider: the courier the rows are checked for (D2); a failed shipment of another courier does
+ * not make a row a retry (D8).
  * Returns { items: [{ order, codAmount, eligible, reasons, fields, retryShipmentId }], nextCursor }.
  */
-const listReady = async ({ cursor, limit = 25, q, from, to, status, payment, sort = "newest" } = {}) => {
-  const { ctx } = await loadContext();
+const listReady = async ({ cursor, limit = 25, q, from, to, status, payment, sort = "newest", provider: requested = null } = {}) => {
+  const { ctx, provider } = await loadContext(await resolveProvider(requested));
+  const capabilities = provider.capabilities();
   const bookable = bookableStatuses(ctx.options.bookableFrom);
   const statuses = status ? bookable.filter((s) => s === status) : bookable;
   if (statuses.length === 0) return { items: [], nextCursor: null };
@@ -939,10 +966,10 @@ const listReady = async ({ cursor, limit = 25, q, from, to, status, payment, sor
         from: Shipment.collection.collectionName,
         let: { oid: "$_id" },
         pipeline: [
-          { $match: { tenantId: getTenantId(), status: "failed", $expr: { $eq: ["$order", "$$oid"] } } },
+          { $match: { tenantId: getTenantId(), status: "failed", provider: provider.name, $expr: { $eq: ["$order", "$$oid"] } } },
           { $sort: { createdAt: -1 } },
           { $limit: 1 },
-          { $project: { _id: 1, status: 1 } },
+          { $project: { _id: 1, status: 1, provider: 1 } },
         ],
         as: "failed",
       },
@@ -960,11 +987,13 @@ const listReady = async ({ cursor, limit = 25, q, from, to, status, payment, sor
       finalAmount: order.finalAmount,
       paidAmount: 0,
     });
-    const reasons = eligibilityReasons(order, { bookable, activeShipment: null, failedShipment, returnReceived: returned.has(String(order._id)) });
+    const reasons = eligibilityReasons(order, {
+      bookable, activeShipment: null, failedShipment, returnReceived: returned.has(String(order._id)), provider: provider.name,
+    });
     let fields = {};
     if (reasons.length === 0) {
-      const { input } = buildBookingInput(order, ctx.options, {}, { attempt: 1 });
-      const mapped = toCreateOrderPayload(input);
+      const { input } = buildBookingInput(order, ctx.options, {}, { attempt: 1, capabilities });
+      const mapped = provider.toPayload(input, ctx);
       if (mapped.ok === false) {
         reasons.push({ code: "INVALID_FIELDS", message: "Fix the highlighted shipping details first." });
         fields = mapped.fields;

@@ -72,6 +72,10 @@ describe("shipment.service previewBooking (H2 core, no Steadfast call)", () => {
       payload: loadFixture("create_order.request").body,
       fields: {},
       warnings: [],
+      // Pathao Sprint 3: the courier the preview is for (no booking block: Steadfast has no stores)
+      provider: "steadfast",
+      label: "Steadfast",
+      capabilities: expect.objectContaining({ stores: false, invoiceLookup: true }),
     });
     // Disabled net connect would have thrown on any outbound call
     expect(nock.pendingMocks()).toEqual([]);

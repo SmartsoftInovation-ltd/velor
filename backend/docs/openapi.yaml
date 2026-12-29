@@ -6820,13 +6820,13 @@ paths:
     post:
       operationId: "post__shipments"
       tags: ["shipments"]
-      summary: "Book one order with Steadfast"
+      summary: "Book one order with the chosen courier (provider, else the store's default); 202 while the courier's answer is unknown"
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:add"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, overrides: { type: object } } } } }
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, provider: { type: string, pattern: '^[a-z]{2,20}$', description: "The courier to book with; without it the store's default (Steadfast when enabled, else the only enabled courier)" }, overrides: { type: object, properties: { codAmount: { type: number }, codReason: { type: string }, note: { type: string }, deliveryType: { type: string, enum: [home, hub] }, address: { type: string }, phone: { type: string }, storeId: { type: string, pattern: '^\d{1,12}$' }, weightKg: { type: number, minimum: 0, maximum: 100 }, itemType: { type: string, enum: [parcel, document] }, deliverySpeed: { type: string, enum: [normal, on_demand] }, itemQuantity: { type: integer, minimum: 1, maximum: 1000 }, destination: { type: object, nullable: true, required: [cityId], properties: { cityId: { type: integer, minimum: 1 }, zoneId: { type: integer, minimum: 1, nullable: true }, areaId: { type: integer, minimum: 1, nullable: true }, cityName: { type: string, nullable: true }, zoneName: { type: string, nullable: true }, areaName: { type: string, nullable: true }, source: { type: string, enum: [staff, history, auto] } } } } } } } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "201": { $ref: "#/components/responses/Success" }
@@ -7020,13 +7020,13 @@ paths:
     post:
       operationId: "post__shipments_preview"
       tags: ["shipments"]
-      summary: "Preview the Steadfast payload and validation for one order, or for the retry of its failed shipment (no Steadfast call)"
+      summary: "Preview the courier payload and validation for one order, or for the retry of its failed shipment (no booking call). The answer names the provider, label and capabilities; a courier with pickup stores (Pathao) adds booking: storeId, weightKg, itemType, deliverySpeed, itemQuantity and the destination (staff's, else the customer's last parcel to the same address, else the city matched from the address, else null)"
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:add"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, overrides: { type: object } } } } }
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, provider: { type: string, pattern: '^[a-z]{2,20}$', description: "The courier to book with; without it the store's default (Steadfast when enabled, else the only enabled courier)" }, overrides: { type: object, properties: { codAmount: { type: number }, codReason: { type: string }, note: { type: string }, deliveryType: { type: string, enum: [home, hub] }, address: { type: string }, phone: { type: string }, storeId: { type: string, pattern: '^\d{1,12}$' }, weightKg: { type: number, minimum: 0, maximum: 100 }, itemType: { type: string, enum: [parcel, document] }, deliverySpeed: { type: string, enum: [normal, on_demand] }, itemQuantity: { type: integer, minimum: 1, maximum: 1000 }, destination: { type: object, nullable: true, required: [cityId], properties: { cityId: { type: integer, minimum: 1 }, zoneId: { type: integer, minimum: 1, nullable: true }, areaId: { type: integer, minimum: 1, nullable: true }, cityName: { type: string, nullable: true }, zoneName: { type: string, nullable: true }, areaName: { type: string, nullable: true }, source: { type: string, enum: [staff, history, auto] } } } } } } } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "201": { $ref: "#/components/responses/Success" }
@@ -7039,11 +7039,12 @@ paths:
     get:
       operationId: "get__shipments_ready"
       tags: ["shipments"]
-      summary: "Orders that can be booked with Steadfast, with the reason a row can't (cursor)"
+      summary: "Orders that can be booked with the chosen courier (provider, else the store's default), with the reason a row can't (cursor)"
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:view"
       parameters:
         - $ref: "#/components/parameters/Tenant"
+        - { name: "provider", in: query, required: false, schema: { type: string, pattern: "^[a-z]{2,20}$" } }
         - { name: "cursor", in: query, required: false, schema: { type: string } }
         - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
         - { name: "q", in: query, required: false, schema: { type: string, maxLength: 100 } }
