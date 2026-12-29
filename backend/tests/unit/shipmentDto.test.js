@@ -4,7 +4,7 @@ const { steadfastProvider } = require("../../src/service/couriers/providers/stea
 // The exact key set of the dashboard `Shipment` type (dashbaord/src/components/courier/types.ts)
 const SHIPMENT_KEYS = [
   "id", "orderId", "invoice", "provider", "status", "bucket", "providerStatus", "consignmentId", "trackingCode",
-  "trackingUrl", "recipient", "codAmount", "codCollected", "deliveryCharge", "deliveryType", "flags", "serviceAlert",
+  "trackingUrl", "pendingConsignmentId", "recipient", "codAmount", "codCollected", "deliveryCharge", "deliveryType", "flags", "serviceAlert",
   "error", "actions", "returnReceivedAt", "lastSyncedAt", "createdAt", "createdBy",
 ].sort();
 

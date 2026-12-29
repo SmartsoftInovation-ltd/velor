@@ -33,7 +33,7 @@ const shipment = (over: Partial<Shipment> = {}): Shipment => ({
 const apiError = (status: number, code: string, data: Record<string, unknown> | null = null, message = "error") =>
   Object.assign(new Error(message), { response: { status, data: { statusCode: status, message, code, data } } });
 
-const setup = () => {
+const setup = (over: Partial<Shipment> = {}) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const invalidate = vi.spyOn(client, "invalidateQueries");
   const onClose = vi.fn();
@@ -41,7 +41,7 @@ const setup = () => {
   const user = userEvent.setup();
   render(
     <QueryClientProvider client={client}>
-      <ResolveBookingDialog shipment={shipment()} onClose={onClose} onResolved={onResolved} />
+      <ResolveBookingDialog shipment={shipment(over)} onClose={onClose} onResolved={onResolved} />
     </QueryClientProvider>,
   );
   return { user, invalidate, onClose, onResolved };
@@ -141,5 +141,29 @@ describe("ResolveBookingDialog", () => {
     await user.click(confirm());
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(toast).toHaveBeenCalledWith("Checking with Pathao");
+  });
+
+  // Review H2: Pathao booked it but saving failed; booking again would make a second parcel
+  it("CONSIGNMENT_KNOWN: book again is refused and Found it opens with that consignment id", async () => {
+    const { user, onClose } = setup();
+    api.resolve.mockRejectedValue(apiError(409, "CONSIGNMENT_KNOWN", { consignmentId: "DL0000000001" }));
+    await user.click(screen.getByRole("radio", { name: "It is not in Pathao — book it again" }));
+    await user.click(confirm());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Pathao already booked this parcel as consignment DL0000000001. Confirm it with I found it.",
+    );
+    expect(screen.getByRole("radio", { name: "I found it — consignment id" })).toBeChecked();
+    expect(idField()).toHaveValue("DL0000000001");
+    expect(onClose).not.toHaveBeenCalled();
+    api.resolve.mockResolvedValue({ shipment: shipment({ status: "booked", consignmentId: "DL0000000001" }), httpStatus: 200, message: "ok" });
+    await user.click(confirm());
+    expect(api.resolve).toHaveBeenLastCalledWith("ship-p1", { found: true, consignmentId: "DL0000000001" });
+  });
+
+  it("a kept consignment id opens on Found it, filled in", () => {
+    setup({ pendingConsignmentId: "DL0000000001" });
+    expect(screen.getByRole("radio", { name: "I found it — consignment id" })).toBeChecked();
+    expect(idField()).toHaveValue("DL0000000001");
+    expect(screen.getByText("Pathao booked this parcel as consignment DL0000000001, but saving it failed.")).toBeInTheDocument();
   });
 });

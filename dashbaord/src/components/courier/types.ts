@@ -29,6 +29,8 @@ export type Shipment = {
   deliveryCharge: number | null; deliveryType: DeliveryType; flags: ShipmentFlags; serviceAlert: ServiceAlert | null;
   error: ShipmentError | null; actions: ShipmentActions; lastSyncedAt: string | null; createdAt: string;
   createdBy: { id: string; name: string } | null;
+  /** The courier booked it but saving failed (review H2): confirm it with "I found it", never book again */
+  pendingConsignmentId?: string | null;
   /** When staff confirmed the returned parcel back in stock */
   returnReceivedAt: string | null;
   /** Checked by the single-shipment read (H9) and the returns list (H17); other lists leave it out */

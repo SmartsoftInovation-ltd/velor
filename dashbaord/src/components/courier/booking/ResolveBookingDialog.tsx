@@ -35,8 +35,10 @@ export default function ResolveBookingDialog({ shipment, onClose, onResolved }: 
   const queryClient = useQueryClient();
   const id = useId();
   const label = providerName(shipment.provider);
-  const [choice, setChoice] = useState<Choice | null>(null);
-  const [consignment, setConsignment] = useState("");
+  // A consignment id the courier gave but we failed to save (review H2): it is the answer
+  const kept = shipment.pendingConsignmentId ?? null;
+  const [choice, setChoice] = useState<Choice | null>(kept ? "found" : null);
+  const [consignment, setConsignment] = useState(kept ?? "");
   const [idError, setIdError] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const sending = useRef(false);
@@ -54,6 +56,12 @@ export default function ResolveBookingDialog({ shipment, onClose, onResolved }: 
       const e = courierErrorOf(err);
       if (e.code === "RESOLVE_MISMATCH") setIdError(e.message);
       else if (e.code === "CONSIGNMENT_TAKEN") setIdError("Another shipment already has this consignment id.");
+      else if (e.code === "CONSIGNMENT_KNOWN") {
+        const known = typeof e.data?.consignmentId === "string" ? e.data.consignmentId : "";
+        setChoice("found");
+        if (known) setConsignment(known);
+        setProblem(`${label} already booked this parcel${known ? ` as consignment ${known}` : ""}. Confirm it with I found it.`);
+      }
       else if (e.code === "RESOLVE_TOO_EARLY") {
         const at = hhmm(e.data?.retryAt);
         setProblem(`You can book again${at ? ` at ${at}` : " later"}. ${label} may still confirm it.`);
@@ -89,7 +97,9 @@ export default function ResolveBookingDialog({ shipment, onClose, onResolved }: 
   return (
     <ReturnsModal title={`${label} did not confirm ${shipment.invoice}`} onClose={onClose}>
       <p className="text-sm text-gray-700 dark:text-gray-300">
-        {`We sent this order to ${label}${sentAt ? ` at ${sentAt}` : ""} but got no answer.`}
+        {kept
+          ? `${label} booked this parcel as consignment ${kept}, but saving it failed.`
+          : `We sent this order to ${label}${sentAt ? ` at ${sentAt}` : ""} but got no answer.`}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-gray-50 px-3.5 py-2.5 text-sm dark:bg-white/[0.03]">
         <span className="text-gray-600 dark:text-gray-400">{`Search the ${label} portal for merchant order id`}</span>

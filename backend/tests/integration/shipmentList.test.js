@@ -29,7 +29,7 @@ const reply = (name) => {
 // The Sprint 2 Shipment DTO keys
 const DTO_KEYS = [
   "id", "orderId", "invoice", "provider", "status", "bucket", "providerStatus", "consignmentId", "trackingCode",
-  "trackingUrl", "recipient", "codAmount", "codCollected", "deliveryCharge", "deliveryType", "flags", "serviceAlert",
+  "trackingUrl", "pendingConsignmentId", "recipient", "codAmount", "codCollected", "deliveryCharge", "deliveryType", "flags", "serviceAlert",
   "error", "actions", "returnReceivedAt", "lastSyncedAt", "createdAt", "createdBy",
 ].sort();
 

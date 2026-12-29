@@ -343,12 +343,14 @@ describe("shipment.service bookOne and finalizeBooked", () => {
   it("12. Steadfast booked but our transaction failed: unknown, rolled back, left for reconcile", async () => {
     const order = await newOrder();
     nock(ORIGIN).post(CREATE).reply(...reply("create_order.success"));
-    spy(Order, "updateOne").mockRejectedValueOnce(new Error("boom"));
+    // The booking's write and the follow-up's save of the kept answer both fail (review H2)
+    spy(Order, "updateOne").mockRejectedValueOnce(new Error("boom")).mockRejectedValueOnce(new Error("boom"));
     const result = await book(order._id);
     expect(result.outcome).toBe("unknown");
     const [s] = await shipments();
     expect(s).toMatchObject({ status: "unknown_booking", active: true, consignmentId: null });
     expect(s.error.code).toBe("FINALIZE_FAILED");
+    expect(s.pendingBooking).toMatchObject({ consignmentId: "1424107", trackingCode: "15BAEB8A" });
     const keys = await eventKeys(s._id);
     expect(keys).not.toContain("booking:booked");
     expect(await orderCourier(order._id)).toEqual(untouchedCourier);

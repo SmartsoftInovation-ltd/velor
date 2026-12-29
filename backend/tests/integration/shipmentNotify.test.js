@@ -154,7 +154,8 @@ describe("shipment service: reconcile enqueue and courier events", () => {
   it("3. a FINALIZE_FAILED booking (BUG-073 recovery) also queues one reconcile", async () => {
     const order = await newOrder();
     nock(ORIGIN).post(CREATE).reply(...reply("create_order.success"));
-    spy(Order, "updateOne").mockRejectedValueOnce(new Error("boom"));
+    // The booking's write and the follow-up's save of the kept answer both fail (review H2)
+    spy(Order, "updateOne").mockRejectedValueOnce(new Error("boom")).mockRejectedValueOnce(new Error("boom"));
     const res = await book(asA, order._id);
     expect(res.status).toBe(202);
     const s = await load(res.body.data.id);

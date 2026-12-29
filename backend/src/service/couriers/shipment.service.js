@@ -61,6 +61,8 @@ const followUpUnknown = async (shipment, { now = () => new Date() } = {}) => {
     // A bulk item whose lock step failed names its shipment by id only
     const current = shipment.provider ? shipment : await Shipment.findById(shipment._id).lean();
     if (!current) return;
+    // The courier booked it but saving failed: save its kept answer, nothing to follow up (H2)
+    if (await finalizePending(current, { now })) return;
     if (!awaitsWebhook(current.provider)) {
       // Through the exports, so a test spying on scheduleSafely sees every reconcile scheduled
       await module.exports.scheduleSafely(shipment);
@@ -323,7 +325,7 @@ const MARKS = {
  * one document can fail, be retried and fail again, and each failure is its own event (F2).
  */
 const markState = async (kind, shipment, error = {}, {
-  now = () => new Date(), actor = null, source = "dashboard", guard = null,
+  now = () => new Date(), actor = null, source = "dashboard", guard = null, extra = null,
 } = {}) => {
   const mark = MARKS[kind];
   const at = now();
@@ -340,6 +342,7 @@ const markState = async (kind, shipment, error = {}, {
         active: Shipment.isActiveStatus(mark.status),
         error: { code, message: error.message ?? null, fields: error.fields ?? null, httpStatus: error.httpStatus ?? null, at },
         ...(awaiting ? { awaitingWebhookUntil: new Date(at.getTime() + AWAIT_WEBHOOK_MS) } : {}),
+        ...(extra ?? {}),
       },
     },
     { new: true },
@@ -388,6 +391,7 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
           bookedAt: at,
           // A booking found (by its webhook, a reconcile or staff) waits for nothing any more
           awaitingWebhookUntil: null,
+          pendingBooking: null,
           "sync.nextPollAt": polled ? new Date(at.getTime() + 30 * 60000) : null,
           ...(result.deliveryFee != null ? { deliveryCharge: result.deliveryFee } : {}),
         },
@@ -444,6 +448,42 @@ const recordProviderSuccess = async (name = PROVIDER) => {
   }
 };
 
+// The part of a booked answer that is kept when saving it failed (review H2)
+const pendingOf = (result, at) => ({
+  consignmentId: String(result.consignmentId),
+  trackingCode: result.trackingCode ?? null,
+  trackingLink: result.trackingLink ?? null,
+  providerStatus: result.providerStatus ?? null,
+  deliveryFee: result.deliveryFee ?? null,
+  at,
+});
+
+/**
+ * Saves a booking the courier accepted but we failed to save (FINALIZE_FAILED, review H2) from
+ * its kept answer: never a courier call. Returns the booked shipment, or null when there is no
+ * kept answer, the shipment moved on, or the write failed again (the next follow-up tries again).
+ */
+const finalizePending = async (shipment, { now = () => new Date() } = {}) => {
+  const kept = shipment?.pendingBooking;
+  if (!kept?.consignmentId || !SETTLEABLE.includes(shipment.status)) return null;
+  try {
+    const booked = await finalizeBooked(shipment, {
+      outcome: "booked",
+      consignmentId: kept.consignmentId,
+      trackingCode: kept.trackingCode ?? null,
+      trackingLink: kept.trackingLink ?? null,
+      providerStatus: kept.providerStatus ?? null,
+      deliveryFee: kept.deliveryFee ?? null,
+    }, { source: "system", now });
+    if (!booked || booked.consignmentId !== kept.consignmentId || SETTLEABLE.includes(booked.status)) return null;
+    if (booked.batch) await require("./bulkBooking.service").recordReconciled(booked);
+    return booked;
+  } catch {
+    console.warn(`[Courier:finalize] saving a kept booking failed shipment=${shipment._id}`);
+    return null;
+  }
+};
+
 /**
  * Settles one provider result for a locked shipment (single booking, retry, reconcile's
  * re-send and every item of a bulk chunk). Never throws for a provider outcome: the caller
@@ -458,13 +498,14 @@ const settleResult = async (shipment, result, { actor = null, source = "dashboar
       const s = await finalizeBooked(shipment, result, opts);
       return { shipment: s, outcome: "booked" };
     } catch {
-      // BUG-073: Steadfast has the parcel but our write failed. The transaction rolled back,
-      // so the shipment is still settleable and reconcile can adopt it by invoice.
+      // BUG-073: the courier has the parcel but our write failed. The transaction rolled back,
+      // so the shipment is still settleable. The courier's answer is kept (review H2): the
+      // follow-up saves it again, and "book again" refuses while it is there.
       const error = {
         code: "FINALIZE_FAILED",
-        message: `${labelOf(shipment.provider)} booked the parcel but saving it failed; it will be reconciled`,
+        message: `${labelOf(shipment.provider)} booked the parcel but saving it failed. The booking is kept and saved again shortly.`,
       };
-      const s = await markUnknown(shipment, error, opts);
+      const s = await markState("unknown", shipment, error, { ...opts, extra: { pendingBooking: pendingOf(result, now()) } });
       return { shipment: s, outcome: "unknown", error };
     }
   }
@@ -836,6 +877,9 @@ const reconcile = async (shipmentId, { now = () => new Date(), force = false } =
   const current = await Shipment.findById(shipmentId).lean();
   if (!current || !SETTLEABLE.includes(current.status)) return { result: "skipped", shipment: current };
   if (current.reconcile?.lastResult === "stalled" && !force) return { result: "skipped", shipment: current };
+  // The courier booked it but saving failed: its kept answer is saved, never asked again (H2)
+  const adopted = await finalizePending(current, { now });
+  if (adopted) return { result: "adopted", shipment: adopted };
   // PTH-004: a courier that cannot look an invoice up could only re-send, so nothing here may
   // call it. The shipment is parked to wait for its webhook, then for staff (Task 11).
   if (awaitsWebhook(current.provider)) return parkUnconfirmed(current, { now });
@@ -957,6 +1001,9 @@ const reconcileClaimed = async (claimed, { provider, ctx, now }) => {
  * Returns { result: "skipped" | "unconfirmed", shipment }.
  */
 const expireAwaitWebhook = async (shipmentId, { now = () => new Date() } = {}) => {
+  // A booking the courier accepted but we failed to save is saved now, not handed to staff (H2)
+  const adopted = await finalizePending(await Shipment.findById(shipmentId).lean(), { now });
+  if (adopted) return { result: "adopted", shipment: adopted };
   const at = now();
   const updated = await Shipment.findOneAndUpdate(
     { _id: shipmentId, status: "unknown_booking", awaitingWebhookUntil: { $ne: null, $lte: at } },
@@ -1068,10 +1115,21 @@ const resolveFound = async (shipment, consignmentId, { actor, now }) => {
   return { shipment: booked, outcome: "booked" };
 };
 
+const consignmentKnown = (shipment) => withData(
+  new customError(
+    `${labelOf(shipment.provider)} already booked this parcel as consignment ${shipment.pendingBooking.consignmentId}. Use "I found it" with that id.`,
+    409,
+    "CONSIGNMENT_KNOWN",
+  ),
+  { consignmentId: shipment.pendingBooking.consignmentId },
+);
+
 // "Not in <courier> — book again" (D5): the same document and stored invoice, sent once, and only
 // after the webhook window (D6). The flip to booking takes the lease, so two tabs send once.
 const resolveNotFound = async (shipment, { actor, now }) => {
   const at = now();
+  // The courier already booked this parcel (saving it failed, H2): a re-send would be a second parcel
+  if (shipment.pendingBooking?.consignmentId) throw consignmentKnown(shipment);
   if (shipment.awaitingWebhookUntil && new Date(shipment.awaitingWebhookUntil) > at) {
     const label = labelOf(shipment.provider);
     throw withData(
@@ -1084,7 +1142,7 @@ const resolveNotFound = async (shipment, { actor, now }) => {
 
   const lease = new Date(at.getTime() + leaseMs());
   const flipped = await Shipment.findOneAndUpdate(
-    { _id: shipment._id, status: "unknown_booking", ...leaseFree(at) },
+    { _id: shipment._id, status: "unknown_booking", "pendingBooking.consignmentId": null, ...leaseFree(at) },
     {
       $set: {
         status: "booking",

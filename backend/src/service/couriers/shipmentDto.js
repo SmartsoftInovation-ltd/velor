@@ -64,6 +64,8 @@ const toShipmentDto = (shipment, { provider = getProvider(shipment.provider), ca
     consignmentId: s.consignmentId ?? null,
     trackingCode: s.trackingCode ?? null,
     trackingUrl: s.trackingLink ?? null,
+    // The courier booked it but saving failed (review H2): staff confirm it with "I found it"
+    pendingConsignmentId: s.pendingBooking?.consignmentId ?? null,
     recipient: { name: s.recipient?.name ?? null, phone: s.recipient?.phone ?? null, address: s.recipient?.address ?? null },
     codAmount: s.codAmount,
     codCollected: s.codCollected ?? null,

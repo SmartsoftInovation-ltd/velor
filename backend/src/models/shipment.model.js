@@ -215,6 +215,22 @@ const shipmentSchema = new mongoose.Schema(
       default: undefined,
     },
     awaitingWebhookUntil: { type: Date, default: null },
+    // The courier booked the parcel but saving the booking failed (FINALIZE_FAILED, review H2): its
+    // answer is kept so the booking can be saved later and is never sent a second time
+    pendingBooking: {
+      type: new mongoose.Schema(
+        {
+          consignmentId: String,
+          trackingCode: String,
+          trackingLink: String,
+          providerStatus: String,
+          deliveryFee: Number,
+          at: Date,
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     statusRank: { type: Number, default: null },
   },
   { timestamps: true },

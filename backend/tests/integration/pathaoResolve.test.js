@@ -269,4 +269,74 @@ describe("resolve an unconfirmed Pathao booking (Task 11)", () => {
     expect(steadfast.body.code).toBe("ACTION_NOT_SUPPORTED");
     expect(creates).toEqual([]);
   });
+
+  // Review H2: Pathao booked the parcel but our write failed. The consignment id is kept, so the
+  // booking is saved later and "book again" can never make a second parcel.
+  describe("Pathao booked it but saving failed (FINALIZE_FAILED)", () => {
+    const savedFailed = async ({ failures = Infinity } = {}) => {
+      const order = await inT(() => Order.create(matchingOrder()));
+      mockToken();
+      nock(HOST).post(ORDERS, countCreates()).reply(200, FIXTURE.body);
+      const real = Order.updateOne.bind(Order);
+      let left = failures;
+      const write = jest.spyOn(Order, "updateOne").mockImplementation((...args) => {
+        if (left > 0) {
+          left -= 1;
+          return Promise.reject(new Error("boom"));
+        }
+        return real(...args);
+      });
+      const out = await inT(() => service.bookOne(order._id, { actor, provider: "pathao" }));
+      write.mockRestore();
+      return { order, out, shipment: await load(out.shipment._id) };
+    };
+
+    it("keeps the consignment id; book again is 409 CONSIGNMENT_KNOWN and sends nothing; the API shows it", async () => {
+      const { out, shipment } = await savedFailed();
+      expect(out.outcome).toBe("unknown");
+      expect(shipment).toMatchObject({
+        status: "unknown_booking",
+        consignmentId: null,
+        pendingBooking: { consignmentId: "DL0000000001" },
+      });
+      expect(shipment.error.code).toBe("FINALIZE_FAILED");
+      expect(shipment.error.message).not.toMatch(/reconcil/i);
+      expect(shipment.error.message).toMatch(/Pathao booked the parcel/);
+
+      await inT(() => Shipment.updateOne({ _id: shipment._id }, { $set: { awaitingWebhookUntil: new Date(Date.now() - MIN) } }));
+      creates.length = 0;
+      nock(HOST).post(ORDERS, countCreates()).reply(200, FIXTURE.body);
+      const res = await resolve(shipment._id, { found: false });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("CONSIGNMENT_KNOWN");
+      expect(res.body.data).toEqual({ consignmentId: "DL0000000001" });
+      expect(creates).toEqual([]);
+      expect((await load(shipment._id)).status).toBe("unknown_booking");
+
+      const read = await as().get(`/shipments/${shipment._id}`);
+      expect(read.status).toBe(200);
+      expect(read.body.data.pendingConsignmentId).toBe("DL0000000001");
+    });
+
+    it("a write that failed once is saved by the follow-up: booked, one create_order", async () => {
+      const { order, shipment } = await savedFailed({ failures: 1 });
+      expect(shipment).toMatchObject({ consignmentId: "DL0000000001", awaitingWebhookUntil: null });
+      expect(shipment.pendingBooking ?? null).toBeNull();
+      expect(["booking", "unknown_booking"]).not.toContain(shipment.status);
+      expect(creates).toEqual(["ORD-TEST-0001"]);
+      const fresh = await inT(() => Order.findById(order._id).lean());
+      expect(fresh.courier).toMatchObject({ name: "pathao", consignmentId: "DL0000000001" });
+    });
+
+    it("the webhook wait's end saves it instead of asking staff", async () => {
+      const { shipment } = await savedFailed();
+      const later = new Date(new Date(shipment.awaitingWebhookUntil).getTime() + MIN);
+      const out = await inT(() => service.expireAwaitWebhook(shipment._id, { now: () => later }));
+      expect(out.result).toBe("adopted");
+      const after = await load(shipment._id);
+      expect(after).toMatchObject({ consignmentId: "DL0000000001", trackingCode: "DL0000000001" });
+      expect(["booking", "unknown_booking"]).not.toContain(after.status);
+      expect(creates).toEqual(["ORD-TEST-0001"]);
+    });
+  });
 });
