@@ -7,12 +7,13 @@ import { QUIET_BUTTON } from "./courierUi";
 import { providerStatusLabel, shipmentStatusMeta } from "./shipmentMeta";
 import type { ShipmentEvent } from "./types";
 
-type Props = { shipmentId: string; limit?: number };
+/** courier: the shipment's courier name for the copy (Steadfast, Pathao); defaults to Steadfast as before */
+type Props = { shipmentId: string; limit?: number; courier?: string };
 
 const INTERNAL_SOURCES = ["system", "dashboard", "bulk"];
 const INTERNAL_TYPES = ["note", "booking", "cod_override"];
 
-/** Our own bookkeeping (who booked, notes, COD changes) rather than news from Steadfast */
+/** Our own bookkeeping (who booked, notes, COD changes) rather than news from the courier */
 const isInternal = (e: ShipmentEvent) => INTERNAL_SOURCES.includes(e.source) && INTERNAL_TYPES.includes(e.type);
 
 // A dashboard booking reads as "booking"; any other dashboard row was a staff action
@@ -24,6 +25,9 @@ const sourceChip = (e: ShipmentEvent): string => {
 const Row = ({ event }: { event: ShipmentEvent }) => {
   const status = event.status ? shipmentStatusMeta(event.status) : null;
   const provider = event.providerStatus ? providerStatusLabel(event.providerStatus) : null;
+  // The courier's reason (Pathao webhooks); left out when the text already says it
+  const reason = typeof event.reason === "string" && event.reason.trim() && !event.text?.includes(event.reason.trim())
+    ? event.reason.trim() : null;
   return (
     <li className="relative flex gap-3 py-3 pl-5 before:absolute before:left-[5px] before:top-0 before:h-full before:w-px before:bg-gray-200 first:before:top-4 last:before:h-4 dark:before:bg-white/10">
       <span
@@ -39,6 +43,12 @@ const Row = ({ event }: { event: ShipmentEvent }) => {
           </p>
         ) : null}
         {event.text ? <p className="text-sm text-gray-700 dark:text-gray-300">{event.text}</p> : null}
+        {reason ? (
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            <span className="text-gray-500 dark:text-gray-400">Reason: </span>
+            {reason}
+          </p>
+        ) : null}
         <p className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
           <span className="rounded bg-gray-100 px-1.5 py-0.5 font-medium text-gray-600 dark:bg-white/5 dark:text-gray-400">
             {sourceChip(event)}
@@ -50,8 +60,8 @@ const Row = ({ event }: { event: ShipmentEvent }) => {
   );
 };
 
-/** One shipment's history, newest first; Steadfast updates by default, our own rows on request */
-const TrackingTimeline = ({ shipmentId, limit = 20 }: Props) => {
+/** One shipment's history, newest first; the courier's updates by default, our own rows on request */
+const TrackingTimeline = ({ shipmentId, limit = 20, courier = "Steadfast" }: Props) => {
   const checkboxId = useId();
   const [showInternal, setShowInternal] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -90,7 +100,7 @@ const TrackingTimeline = ({ shipmentId, limit = 20 }: Props) => {
       </div>
     );
   } else if (rows.length === 0) {
-    body = <p className="py-2 text-sm text-gray-500 dark:text-gray-400">No updates from Steadfast yet</p>;
+    body = <p className="py-2 text-sm text-gray-500 dark:text-gray-400">{`No updates from ${courier} yet`}</p>;
   } else {
     body = (
       <>
