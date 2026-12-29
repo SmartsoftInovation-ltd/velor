@@ -13,7 +13,9 @@ class CityZone {
    * @param {object} merchant - courier config from getCourierConfig("pathao")
    */
   constructor(merchant) {
-    this.baseURL = `${merchant.baseURL || "https://courier-api-sandbox.pathao.com"}/aladdin/api/v1`;
+    // Always set: getCourierConfig derives it from the store's Pathao environment (no stored URL,
+    // and no silent sandbox fallback)
+    this.baseURL = `${merchant.baseURL}/aladdin/api/v1`;
     this.auth = new PathaoAuth(merchant);
   }
 

@@ -16,19 +16,27 @@ const resolveMerchant = exports.resolveMerchant = async (provider, merchantId) =
   return Merchant.findById(merchantId);
 };
 
+// Pathao: the store's own settings only. The legacy Merchant document (whose baseURL was the old
+// free-form Pathao URL) is never read: getCourierConfig either answers inside a store or throws, so
+// that fallback could not be reached (Sprint 5, baseUrl removal). The host comes from `environment`.
+const pathaoMerchant = async () => {
+  const merchant = await getCourierConfig("pathao");
+  if (!merchant) {
+    throw new customError("Pathao courier is not configured", 422, "COURIER_NOT_CONFIGURED");
+  }
+  return merchant;
+};
+
 // Create single order
 exports.createPathaoOrder = asynchandeler(async (req, res) => {
-  const { merchantId, orderId } = req.body;
+  const { orderId } = req.body;
 
   // Never book an order a second time with another courier: PathaoCourier overwrites
   // order.courier, which would drop the Steadfast shipment link (final review I4)
   const live = (await liveShipmentsByOrder([orderId])).get(String(orderId));
   if (live) throw shipmentExists(live._id, live.status);
 
-  const merchant = await resolveMerchant("pathao", merchantId);
-  if (!merchant)
-    throw new customError("Merchant not found", statusCodes.NOT_FOUND);
-
+  const merchant = await pathaoMerchant();
   const courier = new PathaoCourier(merchant);
   const order = await courier.createOrder(orderId);
   if (!order)
@@ -45,10 +53,8 @@ exports.createPathaoOrder = asynchandeler(async (req, res) => {
 });
 
 exports.bulkPathaoOrder = asynchandeler(async (req, res) => {
-  const { orderIds, merchantId } = req.body;
-  const merchant = await resolveMerchant("pathao", merchantId);
-  if (!merchant)
-    throw new customError("Merchant not found", statusCodes.NOT_FOUND);
+  const { orderIds } = req.body;
+  const merchant = await pathaoMerchant();
   const courier = new PathaoCourier(merchant);
   // Orders with a live shipment get a refused row and are not sent (final review I4)
   const live = await liveShipmentsByOrder(Array.isArray(orderIds) ? orderIds : []);
@@ -77,8 +83,7 @@ exports.bulkPathaoOrder = asynchandeler(async (req, res) => {
 exports.getPathaoOrderShortInfo = asynchandeler(async (req, res) => {
   const { id } = req.params;
   if (!id) throw new customError("Order ID is required", 400);
-  const merchant = await resolveMerchant("pathao", req.body.merchantId);
-  if (!merchant) throw new customError("Merchant not found", 404);
+  const merchant = await pathaoMerchant();
   const courier = new PathaoCourier(merchant);
   const orderInfo = await courier.getOrderInfo(id);
   if (!orderInfo) throw new customError("Order not found", 404);
@@ -86,13 +91,7 @@ exports.getPathaoOrderShortInfo = asynchandeler(async (req, res) => {
 });
 
 // The store's own Pathao account for the city/zone/area lookups
-const pathaoLookups = async () => {
-  const merchant = await getCourierConfig("pathao");
-  if (!merchant) {
-    throw new customError("Pathao courier is not configured", 422, "COURIER_NOT_CONFIGURED");
-  }
-  return new cityZoneService(merchant);
-};
+const pathaoLookups = async () => new cityZoneService(await pathaoMerchant());
 
 //@desc Get available cities
 //@route GET /api/v1/courier/pathao/cities
