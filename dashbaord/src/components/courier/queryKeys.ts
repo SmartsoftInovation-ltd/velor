@@ -21,7 +21,8 @@ export const ck = {
   attentionAll: () => [...ck.all, "attention"] as const,
   events: (id: string) => [...ck.all, "events", id] as const,
   batch: (id: string) => [...ck.all, "batch", id] as const,
-  health: () => [...ck.all, "health"] as const,
+  // No provider: the Steadfast health (and, as a prefix, every courier's)
+  health: (provider?: string) => (provider ? ([...ck.all, "health", provider] as const) : ([...ck.all, "health"] as const)),
   returns: (q: ReturnsQuery) => [...ck.all, "returns", q] as const,
   returnsAll: () => [...ck.all, "returns"] as const,
   overview: (q: OverviewQuery) => [...ck.all, "overview", q] as const,

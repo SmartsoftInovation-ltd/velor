@@ -5,6 +5,7 @@ import moment from "moment";
 import { usePermission } from "../../hooks/usePermission";
 import { courierApi } from "./api";
 import { ck } from "./queryKeys";
+import WebhookHealthBanner from "./pathao/WebhookHealthBanner";
 import type { CourierHealth, HealthAlert } from "./types";
 
 // One sentence, no title: the banner says what is wrong and, when the seller can fix it, where
@@ -46,6 +47,23 @@ const noticeOf = (h: CourierHealth): Notice | null => {
 };
 
 /**
+ * Pathao's webhook health on the courier pages: Pathao updates arrive only by webhook, so rejected or silent
+ * deliveries mean stale tracking. Read only while Pathao is connected; the health answer must name Pathao.
+ */
+const PathaoWebhookNotice = ({ canFix }: { canFix: boolean }) => {
+  const { data: couriers } = useQuery({ queryKey: ck.couriers(), queryFn: courierApi.couriers, staleTime: 5 * 60_000 });
+  const connected = Boolean(couriers?.some((c) => c.provider === "pathao"));
+  const { data } = useQuery({
+    queryKey: ck.health("pathao"),
+    queryFn: () => courierApi.courierHealth("pathao"),
+    staleTime: 60000,
+    enabled: connected,
+  });
+  if (!connected) return null;
+  return <WebhookHealthBanner health={data} courier="Pathao" settingsLink={canFix} />;
+};
+
+/**
  * Steadfast health on the courier pages. Booking staff can read it (courier-delivery:view); only
  * people who manage the connection get the settings link. The socket patches the same cache, so it follows live.
  */
@@ -66,23 +84,27 @@ const CourierAuthBanner = () => {
   }, [until]);
 
   const notice = health ? noticeOf(health) : null;
-  if (!notice) return null;
+  const pathao = canRead ? <PathaoWebhookNotice canFix={canFix} /> : null;
+  if (!notice) return pathao;
 
   return (
-    <div
-      role={notice.tone === "danger" ? "alert" : "status"}
-      className={`mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border px-4 py-3 text-sm ${TONE[notice.tone]}`}
-    >
-      <p>{notice.text}</p>
-      {notice.fix && canFix ? (
-        <Link
-          to="/courier/settings"
-          className="shine shrink-0 rounded font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
-        >
-          Go to settings
-        </Link>
-      ) : null}
-    </div>
+    <>
+      <div
+        role={notice.tone === "danger" ? "alert" : "status"}
+        className={`mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border px-4 py-3 text-sm ${TONE[notice.tone]}`}
+      >
+        <p>{notice.text}</p>
+        {notice.fix && canFix ? (
+          <Link
+            to="/courier/settings"
+            className="shine shrink-0 rounded font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500"
+          >
+            Go to settings
+          </Link>
+        ) : null}
+      </div>
+      {pathao}
+    </>
   );
 };
 

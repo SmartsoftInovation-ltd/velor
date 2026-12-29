@@ -14,6 +14,7 @@ import { PILL, TONE_CLASSES, type Tone } from "../shipmentMeta";
 import type { PathaoSettingsView, PathaoTestResult } from "../types";
 import GoLiveChecklist from "./GoLiveChecklist";
 import StorePicker from "./StorePicker";
+import WebhookHealthBanner from "./WebhookHealthBanner";
 import WebhookPanel from "./WebhookPanel";
 
 // Each form edits only its own fields, so a save sends only what that form changed
@@ -144,6 +145,7 @@ const PathaoSettings = () => {
     toast.success("Pathao settings saved");
     // New login, new store list; the banner reads the health cache
     queryClient.invalidateQueries({ queryKey: ck.pathaoStores() });
+    // The prefix also covers the courier pages' Pathao health
     queryClient.invalidateQueries({ queryKey: ck.health() });
     // Booking pages are gated on the store's connected couriers
     refreshAuth().catch(() => {});
@@ -237,6 +239,8 @@ const PathaoSettings = () => {
 
   return (
     <div className="space-y-6">
+      {/* "None received yet" only once Pathao is switched on; rejected or silent webhooks always */}
+      <WebhookHealthBanner health={health} courier="Pathao" includeNever={values.enabled === true} className="" />
       <Card
         title="Connection"
         text="Paste the client ID and secret from Pathao (Developer's API) with your Pathao login, save, then test the connection."
@@ -317,6 +321,9 @@ const PathaoSettings = () => {
           url={data.webhookUrl}
           // Only a webhook that passed the secret check counts as received
           lastWebhookAt={health.lastSignedWebhookAt}
+          lastWebhookEvent={health.lastWebhookEvent}
+          rejected24h={health.rejected24h}
+          lastWebhookError={health.lastWebhookError}
           secretsSet={{ secret: isSet(values.webhookSecret), integration: isSet(values.webhookIntegrationSecret) }}
         />
       </div>

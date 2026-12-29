@@ -51,6 +51,8 @@ export function useCourierSocket(enabled: boolean): void {
       // spreading the old health keeps it. An empty cache stays empty.
       if (e.provider === "pathao") {
         queryClient.setQueryData<PathaoSettingsView>(ck.pathaoSettings(), (old) => old && { ...old, health: { ...old.health, ...patch } });
+        // The courier pages' Pathao banner (webhook fields are not in the event, so they stay as read)
+        queryClient.setQueryData<CourierHealth | null>(ck.health("pathao"), (old) => old && { ...old, ...patch });
         return;
       }
       queryClient.setQueryData<CourierHealth>(ck.health(), (old) => old && { ...old, ...patch });

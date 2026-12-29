@@ -86,6 +86,14 @@ export const courierApi = {
 
   // Sprint 5. Health is readable by booking staff (courier-delivery:view), unlike settings.
   health: async () => unwrap<{ health: CourierHealth }>(await axiosSecure.get("/shipments/health")).health,
+  /** Pathao Sprint 4: one courier's health. null unless the answer names that courier (`provider`), so a server that
+   *  ignores the parameter and sends Steadfast's health is never shown as another courier's */
+  courierHealth: async (provider: string): Promise<CourierHealth | null> => {
+    const data = unwrap<{ health: CourierHealth & { provider?: string }; provider?: string }>(
+      await axiosSecure.get("/shipments/health", { params: { provider } }),
+    );
+    return (data.provider ?? data.health?.provider) === provider ? data.health : null;
+  },
   cancelRequest: async (id: string, reason: string) =>
     unwrap<CancelResult>(await axiosSecure.post(`/shipments/${id}/cancel-request`, { reason })),
   recall: async (id: string, reason: string) =>

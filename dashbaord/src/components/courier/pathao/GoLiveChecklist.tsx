@@ -84,7 +84,13 @@ const GoLiveChecklist = ({ state, canEdit, onToggle }: Props) => {
   const list = (
     <ul className="mt-3 divide-y divide-gray-100 dark:divide-gray-800">
       <li className={rowClass}>
-        <span className="text-sm text-gray-800 dark:text-white/90">Callback URL set</span>
+        <span className="min-w-0 text-sm text-gray-800 dark:text-white/90">
+          Callback URL set
+          {/* Ticked by the server, never by hand: only a signed webhook proves Pathao has the address */}
+          {state.callbackSeen ? null : (
+            <span className="block text-xs text-gray-500 dark:text-gray-400">Ticks when the first signed webhook from Pathao arrives</span>
+          )}
+        </span>
         <Status done={state.callbackSeen} />
       </li>
       <li className={rowClass}>

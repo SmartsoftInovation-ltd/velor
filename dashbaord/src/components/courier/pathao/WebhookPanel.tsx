@@ -3,11 +3,18 @@ import { FiCheck, FiCopy, FiMinus } from "react-icons/fi";
 import { QUIET_BUTTON } from "../courierUi";
 import DateTimeStamp from "../DateTimeStamp";
 import { useCopyCode } from "../hooks/useCopyCode";
+import { providerStatusLabel } from "../shipmentMeta";
+import type { WebhookHealthError } from "../types";
+import { webhookErrorText } from "./WebhookHealthBanner";
 
 type Props = {
   url: string | null;
   lastWebhookAt: string | null;
   secretsSet: { secret: boolean; integration: boolean };
+  /** Pathao Sprint 4 webhook health; each is left out when the server does not send it */
+  lastWebhookEvent?: string | null;
+  rejected24h?: number | null;
+  lastWebhookError?: WebhookHealthError | string | null;
 };
 
 const URL_LABEL = "mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300";
@@ -20,9 +27,12 @@ const SecretRow = ({ label, isSet }: { label: string; isSet: boolean }) => (
 );
 
 /** The callback address the seller pastes into Pathao, and what has reached it so far */
-const WebhookPanel = ({ url, lastWebhookAt, secretsSet }: Props) => {
+const WebhookPanel = ({ url, lastWebhookAt, secretsSet, lastWebhookEvent, rejected24h, lastWebhookError }: Props) => {
   const id = useId();
   const { note, copy } = useCopyCode();
+  const event = lastWebhookAt && lastWebhookEvent ? providerStatusLabel(lastWebhookEvent) : null;
+  const errorText = webhookErrorText(lastWebhookError);
+  const rejected = typeof rejected24h === "number" ? rejected24h : null;
 
   return (
     <section aria-labelledby={`${id}-title`} className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
@@ -71,8 +81,27 @@ const WebhookPanel = ({ url, lastWebhookAt, secretsSet }: Props) => {
             <span className="mt-1 block text-gray-800 dark:text-white/90">
               {lastWebhookAt ? <DateTimeStamp iso={lastWebhookAt} className="text-sm" /> : "None yet"}
             </span>
+            {event && event !== "Needs attention" ? <span className="mt-0.5 block text-xs">{event}</span> : null}
           </p>
         </div>
+
+        {rejected !== null || errorText ? (
+          <div className="space-y-1 border-t border-gray-100 pt-4 text-sm dark:border-gray-800">
+            {rejected !== null ? (
+              <p className="flex items-center justify-between gap-3 text-gray-500 dark:text-gray-400">
+                Rejected in the last 24 h
+                <span className={`tabular-nums font-medium ${rejected > 0 ? "text-warning-700 dark:text-warning-400" : "text-gray-800 dark:text-white/90"}`}>
+                  {rejected}
+                </span>
+              </p>
+            ) : null}
+            {errorText ? (
+              <p className="text-gray-500 dark:text-gray-400">
+                Last rejection: <span className="text-gray-800 dark:text-white/90">{errorText}</span>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </section>
   );
