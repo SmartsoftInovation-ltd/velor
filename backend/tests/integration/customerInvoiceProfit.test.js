@@ -276,6 +276,9 @@ describe("invoice profit report", () => {
 
   it("adds up to the profit the dashboard's Total Sale box shows", async () => {
     const { getSalesSummary } = require("../../src/controller/dashboard.controller");
+    const { PERMISSION_OPTIONS } = require("../../src/middleware/checkPermission.middleware");
+    // The box only shows profit to a user with the "Allow to Total Sale Profit" option
+    const user = { _id: new mongoose.Types.ObjectId(), Options: [PERMISSION_OPTIONS.SALE_PROFIT], roles: [] };
     await bill({ invoiceNumber: "A", discountPercent: 5, searchItem: [{ productId, quantity: 2, salesRate: 1000 }] });
     await bill({ invoiceNumber: "B", searchItem: [{ productId, quantity: 3, salesRate: 700, discount: 50, discountType: "amount" }] });
 
@@ -284,7 +287,7 @@ describe("invoice profit report", () => {
       let body;
       let error;
       const res = { status: () => res, json: (b) => (body = b) };
-      await getSalesSummary({ query: { range: "today" }, body: {} }, res, (err) => (error = err));
+      await getSalesSummary({ query: { range: "today" }, body: {}, user }, res, (err) => (error = err));
       if (error) throw error;
       return body.data;
     });
