@@ -393,7 +393,10 @@ const markUnknown = (shipment, error, opts) => markState("unknown", shipment, er
  * second finalize (a reconcile racing a booking) returns the document and writes nothing.
  * orderStatus and the raw provider response are never written (Rulings, Q3).
  */
-const finalizeBooked = async (shipment, result, { actor = null, source = "dashboard", now = () => new Date() } = {}) => {
+// guard: a caller's extra condition, which may narrow the status (staff's "found it" holds a lease)
+const finalizeBooked = async (shipment, result, {
+  actor = null, source = "dashboard", now = () => new Date(), guard = null,
+} = {}) => {
   const provider = getProvider(shipment.provider);
   // Only a polled courier gets its first status poll now; a webhook courier's comes later (Sprint 4)
   const polled = provider.capabilities().statusSource === "poll";
@@ -402,7 +405,7 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
     const mapped = provider.mapStatus(result.providerStatus);
     const status = mapped.recognised ? mapped.status : "booked";
     const updated = await Shipment.findOneAndUpdate(
-      { _id: shipment._id, status: { $in: SETTLEABLE } },
+      { _id: shipment._id, status: { $in: SETTLEABLE }, ...(guard ?? {}) },
       {
         $set: {
           status,
@@ -1105,6 +1108,27 @@ const resolveFound = async (shipment, consignmentId, { actor, now }) => {
   const taken = await Shipment.exists({ provider: provider.name, consignmentId, _id: { $ne: shipment._id } });
   if (taken) throw new customError("Another shipment already has this consignment id.", 409, "CONSIGNMENT_TAKEN");
 
+  // Review L2: hold the shipment while Pathao is asked. Only a still-unknown booking with a free
+  // lease is taken, so a "book again" pressed meanwhile cannot flip it and send a second parcel,
+  // and a book again already in flight makes this one refuse.
+  const at = now();
+  const lease = new Date(at.getTime() + leaseMs());
+  const claimed = await Shipment.findOneAndUpdate(
+    { _id: shipment._id, status: "unknown_booking", ...leaseFree(at) },
+    { $set: { "reconcile.leaseUntil": lease } },
+    { new: true },
+  ).lean();
+  if (!claimed) throw notUnknown();
+  try {
+    return await resolveFoundClaimed(claimed, consignmentId, { ctx, provider, lease, actor, now });
+  } finally {
+    await releaseLease(claimed._id, lease);
+  }
+};
+
+const resolveFoundClaimed = async (shipment, consignmentId, {
+  ctx, provider, lease, actor, now,
+}) => {
   let status;
   try {
     status = await provider.getStatus(providerCtx(ctx, shipment._id), { consignmentId });
@@ -1129,7 +1153,7 @@ const resolveFound = async (shipment, consignmentId, { actor, now }) => {
       consignmentId: status.consignmentId ?? consignmentId,
       trackingCode: status.consignmentId ?? consignmentId,
       providerStatus: status.providerStatus,
-    }, opts);
+    }, { ...opts, guard: { status: "unknown_booking", "reconcile.leaseUntil": lease } });
   } catch (err) {
     // The unique consignment index: another shipment took it since the check above
     if (err && err.code === 11000) throw new customError("Another shipment already has this consignment id.", 409, "CONSIGNMENT_TAKEN");

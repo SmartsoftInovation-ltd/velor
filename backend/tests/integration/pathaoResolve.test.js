@@ -127,6 +127,38 @@ describe("resolve an unconfirmed Pathao booking (Task 11)", () => {
       ]));
     });
 
+    // Review L2: "found it" holds the shipment while it asks Pathao, so a "book again" pressed
+    // meanwhile sends nothing: the found parcel is the only one
+    it("found it racing book again: one parcel, the found one; book again is 409 and sends nothing", async () => {
+      const { shipment } = await unconfirmed({ windowPassed: true });
+      nock(HOST).get(INFO("DL0000000001")).delay(300).reply(200, ORDER_INFO.body);
+      const other = { ...FIXTURE.body, data: { ...FIXTURE.body.data, consignment_id: "DL0000000002" } };
+      nock(HOST).post(ORDERS, countCreates()).reply(200, other);
+      // .then starts the request now (supertest sends on then)
+      const found = resolve(shipment._id, { found: true, consignmentId: "DL0000000001" }).then((r) => r);
+      await new Promise((r) => setTimeout(r, 100));
+      const again = await resolve(shipment._id, { found: false });
+      const foundRes = await found;
+      expect(foundRes.status).toBe(200);
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe("SHIPMENT_NOT_UNKNOWN");
+      expect(creates).toEqual([]);
+      expect(await load(shipment._id)).toMatchObject({ consignmentId: "DL0000000001" });
+    });
+
+    it("found it on a shipment another run holds (a live lease): 409 SHIPMENT_NOT_UNKNOWN, nothing written", async () => {
+      const { shipment } = await unconfirmed({ windowPassed: true });
+      await inT(() => Shipment.updateOne({ _id: shipment._id }, {
+        $set: { "reconcile.leaseUntil": new Date(Date.now() + 5 * MIN) },
+      }));
+      const info = nock(HOST).get(INFO("DL0000000001")).reply(200, ORDER_INFO.body);
+      const res = await resolve(shipment._id, { found: true, consignmentId: "DL0000000001" });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("SHIPMENT_NOT_UNKNOWN");
+      expect(info.isDone()).toBe(false);
+      expect(await load(shipment._id)).toMatchObject({ status: "unknown_booking", consignmentId: null });
+    });
+
     it("a consignment of another merchant order id is 422 RESOLVE_MISMATCH and nothing changes", async () => {
       const { shipment } = await unconfirmed();
       const other = { ...ORDER_INFO.body, data: { ...ORDER_INFO.body.data, merchant_order_id: "ORD-OTHER-9" } };
