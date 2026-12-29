@@ -18,6 +18,7 @@ const { pollEligibleTenants } = require("./courierPollScheduler.job");
 const LOCK_KEY = "p:courier:cron:health";
 const LOCK_SECONDS = 600;
 const PROVIDER = "steadfast";
+const PATHAO = "pathao";
 const HOUR = 3600000;
 // One or two failed signatures are a typo or a stray request; three in a day is a wrong token
 const UNSIGNED_THRESHOLD = 3;
@@ -35,11 +36,12 @@ async function checkTenant(tenantId, now) {
   const state = await getState(PROVIDER);
   const since = new Date(now.getTime() - 24 * HOUR);
 
-  const open = await Shipment.exists({ active: true, status: { $in: OPEN_STATUSES } });
+  const open = await Shipment.exists({ provider: PROVIDER, active: true, status: { $in: OPEN_STATUSES } });
   const quiet = !state.lastSuccessAt || new Date(state.lastSuccessAt).getTime() < now.getTime() - 2 * HOUR;
   await apply("NO_SUCCESS_2H", Boolean(open) && quiet);
 
   const unsigned = await CourierWebhookEvent.countDocuments({
+    provider: PROVIDER,
     receivedAt: { $gte: since },
     signatureOk: false,
     $or: [{ authOk: true }, { result: "unauthorized" }],
@@ -56,6 +58,29 @@ async function checkTenant(tenantId, now) {
 
   tally.reenqueued = await reenqueueUnprocessed({ now });
   return tally;
+}
+
+// Pathao (every store with Pathao on): "no success for 2 hours" while Pathao parcels are open, fed
+// by every Pathao call (pathaoProvider.client). No owner mail: the mail texts name Steadfast. Its
+// stored-but-unqueued webhook events are re-queued here too (a Pathao-only store is not in the
+// Steadfast list above).
+async function checkPathaoTenant(now) {
+  const tally = { raised: 0, cleared: 0, reenqueued: 0 };
+  const state = await getState(PATHAO);
+  const open = await Shipment.exists({ provider: PATHAO, active: true, status: { $in: OPEN_STATUSES } });
+  const quiet = !state.lastSuccessAt || new Date(state.lastSuccessAt).getTime() < now.getTime() - 2 * HOUR;
+  if (Boolean(open) && quiet) {
+    if (await setAlert(PATHAO, "NO_SUCCESS_2H", { now })) tally.raised += 1;
+  } else if (await clearAlert(PATHAO, "NO_SUCCESS_2H")) {
+    tally.cleared += 1;
+  }
+  tally.reenqueued = await reenqueueUnprocessed({ now });
+  return tally;
+}
+
+async function pathaoTenants() {
+  const rows = await runAsPlatform(() => TenantSettings.find({ "data.pathao.enabled": true }).select("tenantId").lean());
+  return rows.map((r) => r.tenantId);
 }
 
 async function runCourierHealth({ now = new Date(), redis } = {}) {
@@ -79,6 +104,22 @@ async function runCourierHealth({ now = new Date(), redis } = {}) {
     } catch {
       // Fixed text only: the error could echo a connection string.
       console.warn("[Courier:health] tenant failed");
+    }
+  }
+  let pathaoIds = [];
+  try {
+    pathaoIds = await pathaoTenants();
+  } catch {
+    console.warn("[Courier:health] Pathao stores failed");
+  }
+  for (const tenantId of pathaoIds) {
+    try {
+      const t = await runForTenant(tenantId, () => checkPathaoTenant(now));
+      out.raised += t.raised;
+      out.cleared += t.cleared;
+      out.reenqueued += t.reenqueued;
+    } catch {
+      console.warn("[Courier:health] Pathao tenant failed");
     }
   }
   return out;

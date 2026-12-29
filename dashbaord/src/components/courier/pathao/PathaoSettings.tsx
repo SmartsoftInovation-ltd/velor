@@ -315,7 +315,8 @@ const PathaoSettings = () => {
         </Card>
         <WebhookPanel
           url={data.webhookUrl}
-          lastWebhookAt={health.lastWebhookAt}
+          // Only a webhook that passed the secret check counts as received
+          lastWebhookAt={health.lastSignedWebhookAt}
           secretsSet={{ secret: isSet(values.webhookSecret), integration: isSet(values.webhookIntegrationSecret) }}
         />
       </div>
