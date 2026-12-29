@@ -3,6 +3,7 @@ import flatpickr from "flatpickr";
 import "flatpickr/dist/flatpickr.css";
 import Label from "./Label";
 import { CalenderIcon } from "../../icons";
+import { viewportClampHooks } from "./clampFlatpickr";
 import Hook = flatpickr.Options.Hook;
 import DateOption = flatpickr.Options.DateOption;
 
@@ -65,6 +66,10 @@ export default function DatePicker({
       monthSelectorType: "static",
       dateFormat: "Y-m-d",
       defaultDate,
+      // When a left-aligned calendar would spill off the right, flatpickr
+      // right-aligns it instead, which on a narrow phone can spill off the
+      // left; keep it on screen.
+      ...viewportClampHooks(),
       onChange: (...args) => {
         const handler = onChangeRef.current;
         if (Array.isArray(handler)) {

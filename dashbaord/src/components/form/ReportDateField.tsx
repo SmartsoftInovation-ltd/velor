@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import flatpickr from "flatpickr";
 import "flatpickr/dist/flatpickr.css";
 import { MdCalendarToday } from "react-icons/md";
+import { viewportClampHooks } from "./clampFlatpickr";
 
 type Props = {
   label?: string;
@@ -16,8 +17,9 @@ type Props = {
 // Date field for the report settings drawers, backed by flatpickr rather than
 // the native <input type="date">: the browser's own calendar popup cannot be
 // positioned, and next to the right-edge drawer it opened off-screen.
-// flatpickr renders into <body>, opens to the left of the field and stays
-// inside the viewport.
+// flatpickr renders into <body> and opens to the left of the field; on a
+// phone, where that would run off the left edge, viewportClampHooks pulls it
+// back inside the screen.
 const ReportDateField = ({ label, value, min, max, placeholder = "Select date", onChange }: Props) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const fpRef = useRef<flatpickr.Instance | null>(null);
@@ -33,6 +35,7 @@ const ReportDateField = ({ label, value, min, max, placeholder = "Select date", 
       position: "auto right",
       monthSelectorType: "static",
       disableMobile: true,
+      ...viewportClampHooks(),
       onReady: (_d, _s, instance) => {
         // Above the settings drawers (z-[100001]).
         instance.calendarContainer.style.zIndex = "100002";
