@@ -130,13 +130,14 @@ describe("Velor migration", () => {
         ["025-repair-legacy-shipments", "applied"],
         ["026-pathao-settings-v2", "applied"],
         ["027-pathao-shipment-indexes", "applied"],
+        ["028-backfill-pathao-shipments", "applied"],
       ]);
     });
 
-    // T7: 027 is the last migration; 024 (the legacy-field removal) is opt-in and never in the list (Task 12)
-    it("lists 027 last and never 024", () => {
+    // T7: 028 is the last migration; 024 (the legacy-field removal) is opt-in and never in the list (Task 12)
+    it("lists 028 last and never 024", () => {
       const names = MIGRATIONS.map((m) => m.name);
-      expect(names.slice(-3)).toEqual(["025-repair-legacy-shipments", "026-pathao-settings-v2", "027-pathao-shipment-indexes"]);
+      expect(names.slice(-3)).toEqual(["026-pathao-settings-v2", "027-pathao-shipment-indexes", "028-backfill-pathao-shipments"]);
       expect(names.some((n) => n.startsWith("024-"))).toBe(false);
     });
 

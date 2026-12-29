@@ -9,6 +9,7 @@ describe("migrate CLI arguments (final review I2, T12)", () => {
       force: false,
       only: "024-purge-merchant-secrets",
       confirmIrreversible: true,
+      dryRun: false,
     });
     expect(parseMigrateArgs(["--force", "--tenant", "velor"])).toMatchObject({ tenantSlug: "velor", force: true, only: null });
   });
@@ -34,6 +35,15 @@ describe("migrate CLI arguments (final review I2, T12)", () => {
     expect(() => parseMigrateArgs(["--tenant", "velor", "--force", "--only"])).toThrow(/--only needs a migration name/);
     expect(() => parseMigrateArgs(["--only", "--tenant", "velor"])).toThrow(/--only needs a migration name/);
     expect(() => parseMigrateArgs(["--tenant", "velor", "--only", ""])).toThrow(/--only needs a migration name/);
+  });
+
+  it("--dry-run reads with --only and is an error without it", () => {
+    expect(parseMigrateArgs(["--tenant", "velor", "--only", "028-backfill-pathao-shipments", "--dry-run"])).toMatchObject({
+      tenantSlug: "velor",
+      only: "028-backfill-pathao-shipments",
+      dryRun: true,
+    });
+    expect(() => parseMigrateArgs(["--tenant", "velor", "--dry-run"])).toThrow(/--dry-run needs --only/);
   });
 
   it("--audit and --cutover need no tenant", () => {
