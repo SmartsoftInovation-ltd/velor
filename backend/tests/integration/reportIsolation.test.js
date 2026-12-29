@@ -195,12 +195,13 @@ describe("report and dashboard isolation (strict mode)", () => {
   it("rate limits reports per signed-in user, not per address", async () => {
     const saved = process.env.REPORT_RATE_LIMIT_MAX;
     process.env.REPORT_RATE_LIMIT_MAX = "60"; // the limiter read it at import
-    const overview = (store) => call(store, { method: "get", base: "/api/v1/dashboard", path: "/overview" });
+    // A report route: the dashboard has its own, roomier limiter (dashboardLimiter)
+    const report = (store) => call(store, { method: "post", base: "/api/v1/report", path: "/purchase-invoice" });
 
     try {
       let limited = null;
       for (let i = 0; i < 70 && !limited; i += 1) {
-        const res = await overview("pizzashop");
+        const res = await report("pizzashop");
         if (res.status === 429) limited = res;
       }
 
@@ -208,7 +209,7 @@ describe("report and dashboard isolation (strict mode)", () => {
       expect(limited.body.message).toMatch(/too many report requests/i);
 
       // burgerhub's own budget is untouched
-      expect((await overview("burgerhub")).status).toBe(200);
+      expect((await report("burgerhub")).status).toBe(200);
     } finally {
       if (saved) process.env.REPORT_RATE_LIMIT_MAX = saved;
       else delete process.env.REPORT_RATE_LIMIT_MAX;
