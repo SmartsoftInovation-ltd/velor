@@ -12,50 +12,24 @@ import { PRICE_TYPES, SegmentedPicker } from "../form/SegmentedPicker";
 import axiosSecure from "../../hooks/useAxiosSecure";
 import useRemoteLookup from "../../hooks/useRemoteLookup";
 import toast from "react-hot-toast";
-import { FaTrashAlt, FaCloudUploadAlt, FaGlobe, FaRulerCombined, FaBarcode, FaSync, FaTimesCircle, FaInfoCircle, FaCubes, FaSearchPlus } from "react-icons/fa";
+import { FaTrashAlt, FaCloudUploadAlt, FaGlobe, FaRulerCombined, FaBarcode, FaSync, FaTimesCircle, FaInfoCircle, FaCubes, FaImages, FaUndoAlt, FaCopy } from "react-icons/fa";
 import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
 import { MdDelete, MdOutlineQrCodeScanner } from "react-icons/md";
 import { showApiError } from "../../utils/apiError";
 import { scopedStorageKey } from "../../lib/session";
+import { Modal } from "../ui/modal";
+import {
+  buildDuplicateVariant,
+  emptyVariantForm,
+  formHasData,
+  resetVariantForms,
+  sectionsWithErrors,
+  type VariantFormData,
+  type VariantFormState,
+  type VariantSection,
+} from "./variantFormState";
 
-type VariantFormData = {
-  product?: string;
-  variantName: string;
-  size?: string;
-  color?: string;
-  sku?: string;
-  barCode?: string;
-  weight?: number;
-  dimensions?: { width: number; height: number; depth: number };
-  seo?: {
-    metaTitle: string;
-    metaDescription: string;
-    metaKeywords: string[];
-    focusKeyword: string;
-    ogTitle?: string;
-    ogDescription?: string;
-  };
-  unit?: string;
-  groupUnit?: string;
-  groupUnitQuantity?: number;
-  specifications?: string;
-  stockVariant?: number;
-  purchasePrice?: number;
-  retailPrice?: number;
-  retailPriceType?: string;
-  retailProfitMarginbyAmount?: number;
-  retailProfitMarginByPercentage?: number;
-  wholesalePrice?: number;
-  wholesalePriceType?: string;
-  wholesaleProfitMarginAmount?: number;
-  wholesaleProfitMarginPercentage?: number;
-  alertVariantStock?: number;
-  slug?: string;
-  image?: File[];
-  ogImage?: File | null;
-  thumbnail?: File | null;
-};
 interface Product {
   _id: string;
   name: string;
@@ -172,7 +146,7 @@ const MultiImageZone = ({ images, onDrop, onRemove, label }: any) => {
       </div>
       
       {images && images.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-4">
+        <div className="grid grid-cols-3 xl:grid-cols-5 gap-3 mt-4">
           {images.map((img: string, idx: number) => (
             <div key={idx} className="relative aspect-square rounded-xl overflow-hidden border border-gray-100 dark:border-gray-800 group shadow-sm">
               <img src={img} className="w-full h-full object-cover" />
@@ -406,18 +380,7 @@ const CreateVariantForm = ({
     }
   };
 
-  const [variantForms, setVariantForms] = useState<
-    Array<{
-      formData: VariantFormData;
-      selectedType: string;
-      selectedRetailType: string;
-      errors: Partial<Record<keyof VariantFormData, string>>;
-      imagePreview: string[];
-      ogImagePreview: string | null;
-      thumbnailPreview: string | null;
-      tagInput: string;
-      colorInput: string;
-    }>
+  const [variantForms, setVariantForms] = useState<VariantFormState[]
   >(() => {
     // Attempt to load draft from localStorage for new variants
     if (!isUpdate) {
@@ -831,53 +794,44 @@ const CreateVariantForm = ({
   };
 
   const addNewRow = () => {
-    const newForm = {
-      formData: {
-        product: "",
-        variantName: "",
-        size: "",
-        color: "",
-        sku: "",
-        barCode: "",
-        weight: 0,
-        dimensions: { width: 0, height: 0, depth: 0 },
-        seo: { 
-          metaTitle: "", 
-          metaDescription: "", 
-          metaKeywords: [], 
-          focusKeyword: "",
-          ogTitle: "",
-          ogDescription: ""
-        },
-        unit: "Piece",
-        groupUnit: "",
-        groupUnitQuantity: 0,
-        specifications: "",
-        stockVariant: 0,
-        purchasePrice: 0,
-        retailPrice: 0,
-        retailPriceType: "TK",
-        wholesalePrice: 0,
-        wholesalePriceType: "TK",
-        alertVariantStock: 0,
-        retailProfitMarginbyAmount: 0,
-        retailProfitMarginByPercentage: 0,
-        wholesaleProfitMarginAmount: 0,
-        wholesaleProfitMarginPercentage: 0,
-        image: [],
-        ogImage: null,
-        thumbnail: null,
-      },
-      selectedType: "TK",
-      selectedRetailType: "TK",
-      errors: {},
-      imagePreview: [],
-      ogImagePreview: null,
-      thumbnailPreview: null,
-      tagInput: "",
-      colorInput: "",
-    };
-    setVariantForms((prev) => [...prev, newForm]);
+    setVariantForms((prev) => [...prev, emptyVariantForm()]);
+  };
+
+  // Bumped on every failed submit: sections holding an error open on it, and
+  // the page scrolls to the first error once they have
+  const [submitAttempt, setSubmitAttempt] = useState(0);
+  // Part of each block's key: bumping it remounts the blocks, so Reset and
+  // Save & Duplicate also fold the sections back to their defaults
+  const [blockKey, setBlockKey] = useState(0);
+  const [submitMode, setSubmitMode] = useState<"create" | "duplicate">("create");
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const formRootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!submitAttempt) return;
+    // Wait a frame so a section that just unfolded is laid out before scrolling
+    const t = window.setTimeout(() => {
+      const first = formRootRef.current?.querySelector<HTMLElement>("[data-variant-error]");
+      first?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [submitAttempt]);
+
+  const performReset = () => {
+    setShowResetConfirm(false);
+    setVariantForms(resetVariantForms());
+    setBlockKey((k) => k + 1);
+    setSubmitAttempt(0);
+    localStorage.removeItem(scopedStorageKey("variant_form_draft"));
+    clearDraftFiles();
+  };
+
+  const requestReset = () => {
+    if (variantForms.length > 1 || variantForms.some(formHasData)) {
+      setShowResetConfirm(true);
+    } else {
+      performReset();
+    }
   };
 
   const removeRow = (formIndex: number) => {
@@ -886,7 +840,10 @@ const CreateVariantForm = ({
     }
   };
 
-  const handleSubmit = async () => {
+  // "duplicate" runs the very same submit; only what happens after a
+  // successful save differs
+  const handleSubmit = async (mode: "create" | "duplicate" = "create") => {
+    setSubmitMode(mode);
     setIsLoading(true);
 
     try {
@@ -904,6 +861,8 @@ const CreateVariantForm = ({
 
       const allValid = validatedForms.every((form) => form.isValid);
       if (!allValid) {
+        // Opens any folded section holding an error, then scrolls to the first one
+        setSubmitAttempt((n) => n + 1);
         toast.error("Please fix all validation errors");
         setIsLoading(false);
         return;
@@ -1060,60 +1019,25 @@ const CreateVariantForm = ({
         await axiosSecure.post(`/variant`, formData, {
           headers: { "Content-Type": "multipart/form-data" },
         });
-        toast.success("Variants created successfully!");
         await queryClient.invalidateQueries({ queryKey: ["variants"] });
         localStorage.removeItem(scopedStorageKey("variant_form_draft"));
         clearDraftFiles();
 
-        // Reset form
-        setVariantForms([
-          {
-            formData: {
-              product: "",
-              variantName: "",
-              size: "",
-              color: "",
-              sku: "",
-              barCode: "",
-              weight: 0,
-              dimensions: { width: 0, height: 0, depth: 0 },
-              seo: { 
-                metaTitle: "", 
-                metaDescription: "", 
-                metaKeywords: [], 
-                focusKeyword: "",
-                ogTitle: "",
-                ogDescription: ""
-              },
-              unit: "Piece",
-              groupUnit: "",
-              groupUnitQuantity: 0,
-              specifications: "",
-              stockVariant: 0,
-              purchasePrice: 0,
-              retailPrice: 0,
-              retailPriceType: "TK",
-              wholesalePrice: 0,
-              wholesalePriceType: "TK",
-              alertVariantStock: 0,
-              retailProfitMarginbyAmount: 0,
-              retailProfitMarginByPercentage: 0,
-              wholesaleProfitMarginAmount: 0,
-              wholesaleProfitMarginPercentage: 0,
-              image: [],
-              ogImage: null,
-              thumbnail: null,
-            },
-            selectedType: "TK",
-            selectedRetailType: "TK",
-            errors: {},
-            imagePreview: [],
-            ogImagePreview: null,
-            thumbnailPreview: null,
-            tagInput: "",
-            colorInput: "",
-          },
-        ]);
+        if (mode === "duplicate") {
+          // One new block copied from the last variant saved, minus what must
+          // be unique (barcode, SKU, images); the seller scans the next code
+          const last = validatedForms[validatedForms.length - 1];
+          setVariantForms([buildDuplicateVariant(last)]);
+          setBlockKey((k) => k + 1);
+          setSubmitAttempt(0);
+          toast.success("Variant saved and duplicated. Scan the next barcode.");
+          window.setTimeout(() => focusBarcodeInput(0), 60);
+        } else {
+          toast.success("Variants created successfully!");
+          setVariantForms(resetVariantForms());
+          setBlockKey((k) => k + 1);
+          setSubmitAttempt(0);
+        }
       }
     } catch (error) {
       console.error("Submit error:", error);
@@ -1123,30 +1047,45 @@ const CreateVariantForm = ({
     }
   };
 
-  // The same layout as Create Product's single variant: details on the left,
-  // thumbnail and gallery in a column on the right
-  const renderVariantForm = (formData: any, formIndex: number) => (
-    <div key={formIndex} className={`space-y-4 ${formIndex > 0 ? "border-t border-gray-200 pt-8 dark:border-gray-800" : ""}`}>
-      {variantForms.length > 1 && (
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-gray-800 dark:text-white/90">Variant {formIndex + 1}</h3>
+  // One full-width column per variant: identity and pricing always open, the
+  // rest folded into sections that open on demand (or on a validation error)
+  const errorText = (msg?: string) =>
+    msg ? <p data-variant-error className="text-error-500 text-sm mt-1">{msg}</p> : null;
+
+  const renderVariantForm = (formData: any, formIndex: number) => {
+    const errSections = sectionsWithErrors(formData.errors || {});
+    const signalFor = (section: VariantSection) => (errSections.has(section) ? submitAttempt : 0);
+    const blockTitle = isUpdate
+      ? "Update Variant"
+      : formIndex === 0
+        ? "Create New Variant"
+        : `Variant #${formIndex + 1}`;
+    const hasImages = Boolean(formData.thumbnailPreview || existingGallery.length > 0);
+
+    return (
+    <div
+      key={`${blockKey}-${formIndex}`}
+      className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
+    >
+      <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-100 dark:border-gray-800">
+        <h2 className="min-w-0 truncate text-base font-semibold text-gray-800 dark:text-white/90">{blockTitle}</h2>
+        {!isUpdate && variantForms.length > 1 && (
           <Button
             onClick={() => removeRow(formIndex)}
-            aria-label="Remove variant"
-            className="size-10 p-0 !rounded border-none transition-all active:scale-90 !bg-error-50 !text-error-600 hover:!bg-error-100 dark:!bg-error-500/15 dark:!text-error-400 dark:hover:!bg-error-500/25"
+            aria-label={`Remove variant ${formIndex + 1}`}
+            className="size-10 shrink-0 p-0 !rounded border-none transition-all active:scale-90 !bg-error-50 !text-error-600 hover:!bg-error-100 dark:!bg-error-500/15 dark:!text-error-400 dark:hover:!bg-error-500/25"
           >
             <MdDelete className="size-5" />
           </Button>
-        </div>
-      )}
+        )}
+      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
+      <div className="space-y-6 p-4 sm:p-6">
           <SectionCard icon={<FaInfoCircle />} title="Core Identity">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="flex flex-col">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_minmax(0,1fr)] gap-5 items-start">
+              <div className="flex flex-col min-w-0">
                 <Label>
-                  Select Product <span className="text-red-500">*</span>
+                  Select Product <span className="text-error-500">*</span>
                 </Label>
                 <SearchableSelect
                   options={productOptions}
@@ -1159,13 +1098,89 @@ const CreateVariantForm = ({
                     handleInputChange(formIndex, "product", value);
                   }}
                 />
-                {formData.errors.product && (
-                  <p className="text-red-500 text-sm">{formData.errors.product}</p>
-                )}
+                {errorText(formData.errors.product)}
               </div>
-              <div className="flex flex-col">
+
+              {/* Barcode and its generator share one row below lg; at lg the
+                  wrapper dissolves and each takes its own grid column */}
+              <div className="flex items-start gap-3 min-w-0 lg:contents">
+                <div className="min-w-0 flex-1">
+                  <Label>Barcode <span className="text-error-500">*</span></Label>
+                  <div className="relative">
+                    <Input
+                      ref={(el) => {
+                        if (el) barcodeInputRefs.current.set(formIndex, el);
+                        else barcodeInputRefs.current.delete(formIndex);
+                      }}
+                      type="text"
+                      inputMode="numeric"
+                      value={formData.formData.barCode || ""}
+                      placeholder="Scan or type…"
+                      autoComplete="off"
+                      className="pl-9"
+                      onChange={(e) => {
+                        // Barcodes are digits only: anything else typed or pasted is dropped
+                        const digits = e.target.value.replace(/\D/g, "");
+                        handleInputChange(formIndex, "barCode", digits);
+                        if (digits.length >= 6) handleInputChange(formIndex, "sku", digits.slice(-6));
+                      }}
+                      onKeyDown={(e) => {
+                        // Scanners terminate input with Enter — confirm the scan
+                        // is complete instead of leaving focus mid-entry.
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          (e.target as HTMLInputElement).blur();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => focusBarcodeInput(formIndex)}
+                      title="Click to scan"
+                      aria-label="Focus barcode input"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-accent-500 transition-colors"
+                    >
+                      <MdOutlineQrCodeScanner size={16} />
+                    </button>
+                  </div>
+                  {errorText(formData.errors.barCode)}
+                </div>
+                <div className="shrink-0">
+                  {/* Spacer keeps the button level with the inputs beside it */}
+                  <span aria-hidden="true" className="mb-1.5 block text-sm select-none invisible">Auto</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const code = Date.now().toString().substring(0, 13);
+                      handleInputChange(formIndex, "barCode", code);
+                      handleInputChange(formIndex, "sku", code.slice(-6));
+                    }}
+                    title="Generate a barcode"
+                    aria-label="Generate barcode"
+                    className="shine h-11 rounded-xl bg-orange-500 hover:bg-orange-600 transition-colors px-3.5 flex items-center justify-center gap-2 shadow-sm group text-white text-sm font-semibold whitespace-nowrap"
+                  >
+                    <FaBarcode className="text-lg group-hover:scale-110 transition-transform" />
+                    <span className="hidden sm:inline lg:hidden xl:inline">Auto Barcode</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="min-w-0">
+                <Label>SKU <span className="text-error-500">*</span></Label>
+                <Input
+                  type="text"
+                  value={formData.formData.sku || ""}
+                  placeholder="e.g. AZU-SKU-01"
+                  onChange={(e) => handleInputChange(formIndex, "sku", e.target.value)}
+                />
+                {errorText(formData.errors.sku)}
+              </div>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
+              <div className="flex flex-col min-w-0">
                 <Label>
-                  Variant Name <span className="text-red-500">*</span>
+                  Variant Name <span className="text-error-500">*</span>
                 </Label>
                 <Input
                   type="text"
@@ -1175,83 +1190,111 @@ const CreateVariantForm = ({
                   }
                   placeholder="e.g. Blue Cotton Shirt - Large"
                 />
-                {formData.errors.variantName && (
-                  <p className="text-red-500 text-sm">
-                    {formData.errors.variantName}
-                  </p>
-                )}
+                {errorText(formData.errors.variantName)}
+              </div>
+              <div className="flex flex-col min-w-0">
+                <Label>
+                  Color <span className="text-error-500">*</span>
+                </Label>
+                <Input
+                  placeholder="e.g. Red, Blue, #FF0000"
+                  value={formData.formData.color || ""}
+                  onChange={(e) =>
+                    handleInputChange(formIndex, "color", e.target.value)
+                  }
+                />
+                {errorText(formData.errors.color)}
+              </div>
+              <div className="flex flex-col min-w-0">
+                <Label>Size</Label>
+                <Input
+                  type="text"
+                  value={formData.formData.size || ""}
+                  onChange={(e) => handleInputChange(formIndex, "size", e.target.value)}
+                  placeholder="e.g. S, M, L or 42, 44"
+                />
+                {errorText(formData.errors.size)}
               </div>
             </div>
           </SectionCard>
 
           <SectionCard icon={<FaCubes />} title="Pricing & Inventory">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 mb-8 items-end">
-              <div className="md:col-span-4">
-                <Label>Barcode <span className="text-red-500">*</span></Label>
-                <div className="relative">
-                  <Input
-                    ref={(el) => {
-                      if (el) barcodeInputRefs.current.set(formIndex, el);
-                      else barcodeInputRefs.current.delete(formIndex);
-                    }}
-                    type="text"
-                    inputMode="numeric"
-                    value={formData.formData.barCode || ""}
-                    placeholder="Scan barcode or type manually…"
-                    autoComplete="off"
-                    className="pl-9"
-                    onChange={(e) => {
-                      // Barcodes are digits only: anything else typed or pasted is dropped
-                      const digits = e.target.value.replace(/\D/g, "");
-                      handleInputChange(formIndex, "barCode", digits);
-                      if (digits.length >= 6) handleInputChange(formIndex, "sku", digits.slice(-6));
-                    }}
-                    onKeyDown={(e) => {
-                      // Scanners terminate input with Enter — confirm the scan
-                      // is complete instead of leaving focus mid-entry.
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        (e.target as HTMLInputElement).blur();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => focusBarcodeInput(formIndex)}
-                    title="Click to scan"
-                    aria-label="Focus barcode input"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-accent-500 transition-colors"
-                  >
-                    <MdOutlineQrCodeScanner size={16} />
-                  </button>
-                </div>
-              </div>
-              <div className="md:col-span-1">
-                <button
-                  type="button"
-                onClick={() => {
-                  const code = Date.now().toString().substring(0, 13);
-                  handleInputChange(formIndex, "barCode", code);
-                  handleInputChange(formIndex, "sku", code.slice(-6));
-                }}
-                  title="Generate random barcode"
-                  aria-label="Generate barcode"
-                  className="shine w-full h-11 rounded-xl bg-orange-500 hover:bg-orange-600 transition-all flex items-center justify-center shadow-sm group"
-                >
-                  <FaBarcode className="text-white text-xl group-hover:scale-110 transition-transform" />
-                </button>
-              </div>
-              <div className="md:col-span-4">
-                <Label>SKU <span className="text-red-500">*</span></Label>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
+              <div className="min-w-0">
+                <Label>Purchase Price <span className="text-error-500">*</span></Label>
                 <Input
-                  type="text"
-                  value={formData.formData.sku || ""}
-                  placeholder="e.g. AZU-SKU-01"
-                  onChange={(e) => handleInputChange(formIndex, "sku", e.target.value)}
+                  type="number"
+                  value={formData.formData.purchasePrice === 0 ? "" : (formData.formData.purchasePrice || "")}
+                  placeholder="e.g. 600"
+                  onChange={(e) => handleInputChange(formIndex, "purchasePrice", Number(e.target.value) || 0)}
                 />
+                {errorText(formData.errors.purchasePrice)}
               </div>
-              <div className="md:col-span-3">
-                <Label>Stock Variant</Label>
+
+              <div className="min-w-0">
+                <Label>Retail Price <span className="text-error-500">*</span></Label>
+                <div className="flex flex-wrap gap-2">
+                  <div className="w-44 shrink-0">
+                    <SegmentedPicker label="Retail Price Type" value={formData.selectedRetailType} options={PRICE_TYPES} onChange={(value) => handleRetailTypeChange(formIndex, value)} />
+                  </div>
+                  {formData.selectedRetailType === "Percentage" && (
+                    <div className="w-20 shrink-0">
+                      <Input
+                        type="number"
+                        aria-label="Retail margin percent"
+                        value={formData.formData.retailProfitMarginByPercentage === 0 ? "" : (formData.formData.retailProfitMarginByPercentage || "")}
+                        placeholder="%"
+                        onChange={(e) => handleCustomInputChange(formIndex, "retailProfitMarginByPercentage", e.target.value)}
+                      />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1 basis-20">
+                    <Input
+                      type="number"
+                      aria-label="Retail price"
+                      value={formData.formData.retailPrice === 0 ? "" : (formData.formData.retailPrice || "")}
+                      placeholder="e.g. 800"
+                      onChange={(e) => handleInputChange(formIndex, "retailPrice", Number(e.target.value) || 0)}
+                    />
+                  </div>
+                </div>
+                {errorText(formData.errors.retailPrice)}
+              </div>
+
+              <div className="min-w-0">
+                <Label>Wholesale Price</Label>
+                <div className="flex flex-wrap gap-2">
+                  <div className="w-44 shrink-0">
+                    <SegmentedPicker label="Wholesale Price Type" value={formData.selectedType} options={PRICE_TYPES} onChange={(value) => handleTypeChange(formIndex, value)} />
+                  </div>
+                  {formData.selectedType === "Percentage" && (
+                    <div className="w-20 shrink-0">
+                      <Input
+                        type="number"
+                        aria-label="Wholesale margin percent"
+                        value={formData.formData.wholesaleProfitMarginPercentage === 0 ? "" : (formData.formData.wholesaleProfitMarginPercentage || "")}
+                        placeholder="%"
+                        onChange={(e) => handleCustomInputChange(formIndex, "wholesaleProfitMarginPercentage", e.target.value)}
+                      />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1 basis-20">
+                    <Input
+                      type="number"
+                      aria-label="Wholesale price"
+                      value={formData.formData.wholesalePrice === 0 ? "" : (formData.formData.wholesalePrice || "")}
+                      placeholder="e.g. 700"
+                      onChange={(e) => handleInputChange(formIndex, "wholesalePrice", Number(e.target.value) || 0)}
+                    />
+                  </div>
+                </div>
+                {errorText(formData.errors.wholesalePrice)}
+              </div>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+              <div className="min-w-0">
+                <Label>Opening Stock</Label>
                 <Input
                   type="number"
                   disabled={isUpdate}
@@ -1271,101 +1314,7 @@ const CreateVariantForm = ({
                   }}
                 />
               </div>
-              <div className="md:col-span-12">
-                <Label>Purchase Price <span className="text-red-500">*</span></Label>
-                <Input
-                  type="number"
-                  value={formData.formData.purchasePrice === 0 ? "" : (formData.formData.purchasePrice || "")}
-                  placeholder="e.g. 600"
-                  onChange={(e) => handleInputChange(formIndex, "purchasePrice", Number(e.target.value) || 0)}
-                />
-                {formData.errors.purchasePrice && (
-                  <p className="text-red-500 text-sm mt-1">{formData.errors.purchasePrice}</p>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-5 items-end">
-              <div>
-                <Label>Retail Price Type</Label>
-                <SegmentedPicker label="Retail Price Type" value={formData.selectedRetailType} options={PRICE_TYPES} onChange={(value) => handleRetailTypeChange(formIndex, value)} />
-              </div>
-              {formData.selectedRetailType === "Percentage" ? (
-                <>
-                  <div>
-                    <Label>Retail Value (%)</Label>
-                    <Input
-                      type="number"
-                      value={formData.formData.retailProfitMarginByPercentage === 0 ? "" : (formData.formData.retailProfitMarginByPercentage || "")}
-                      placeholder="10"
-                      onChange={(e) => handleCustomInputChange(formIndex, "retailProfitMarginByPercentage", e.target.value)}
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <Label>Retail Price <span className="text-red-500">*</span></Label>
-                    <Input
-                      type="number"
-                      value={formData.formData.retailPrice === 0 ? "" : (formData.formData.retailPrice || "")}
-                      placeholder="e.g. 800"
-                      onChange={(e) => handleInputChange(formIndex, "retailPrice", Number(e.target.value) || 0)}
-                    />
-                  </div>
-                </>
-              ) : (
-                <div className="md:col-span-3">
-                  <Label>Retail Price <span className="text-red-500">*</span></Label>
-                  <Input
-                    type="number"
-                    value={formData.formData.retailPrice === 0 ? "" : (formData.formData.retailPrice || "")}
-                    placeholder="e.g. 800"
-                    onChange={(e) => handleInputChange(formIndex, "retailPrice", Number(e.target.value) || 0)}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-5 items-end">
-              <div>
-                <Label>Wholesale Price Type</Label>
-                <SegmentedPicker label="Wholesale Price Type" value={formData.selectedType} options={PRICE_TYPES} onChange={(value) => handleTypeChange(formIndex, value)} />
-              </div>
-              {formData.selectedType === "Percentage" ? (
-                <>
-                  <div>
-                    <Label>Wholesale Value (%)</Label>
-                    <Input
-                      type="number"
-                      value={formData.formData.wholesaleProfitMarginPercentage === 0 ? "" : (formData.formData.wholesaleProfitMarginPercentage || "")}
-                      placeholder="5"
-                      onChange={(e) => handleCustomInputChange(formIndex, "wholesaleProfitMarginPercentage", e.target.value)}
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <Label>Wholesale Price</Label>
-                    <Input
-                      type="number"
-                      value={formData.formData.wholesalePrice === 0 ? "" : (formData.formData.wholesalePrice || "")}
-                      placeholder="e.g. 700"
-                      onChange={(e) => handleInputChange(formIndex, "wholesalePrice", Number(e.target.value) || 0)}
-                    />
-                  </div>
-                </>
-              ) : (
-                <div className="md:col-span-3">
-                  <Label>Wholesale Price</Label>
-                  <Input
-                    type="number"
-                    value={formData.formData.wholesalePrice === 0 ? "" : (formData.formData.wholesalePrice || "")}
-                    placeholder="e.g. 700"
-                    onChange={(e) => handleInputChange(formIndex, "wholesalePrice", Number(e.target.value) || 0)}
-                  />
-                </div>
-              )}
-            </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-              <div className="md:col-span-4">
+              <div className="min-w-0">
                 <Label>Alert Variant Stock</Label>
                 <Input
                   type="number"
@@ -1374,40 +1323,12 @@ const CreateVariantForm = ({
                   onChange={(e) => handleInputChange(formIndex, "alertVariantStock", Number(e.target.value) || 0)}
                 />
               </div>
-              </div>
             </div>
           </SectionCard>
 
-          <SectionCard icon={<FaRulerCombined />} title="Attributes & Logistics">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="flex flex-col">
-                <Label>Size</Label>
-                <Input
-                  type="text"
-                  value={formData.formData.size || ""}
-                  onChange={(e) => handleInputChange(formIndex, "size", e.target.value)}
-                  placeholder="e.g. S, M, L or 42, 44"
-                />
-                {formData.errors.size && (
-                  <p className="text-red-500 text-sm mt-1">{formData.errors.size}</p>
-                )}
-              </div>
-              <div className="flex flex-col">
-                <Label>
-                  Color<span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  placeholder="e.g. Red, Blue, #FF0000"
-                  value={formData.formData.color || ""}
-                  onChange={(e) =>
-                    handleInputChange(formIndex, "color", e.target.value)
-                  }
-                />
-                {formData.errors.color && (
-                  <p className="text-red-500 text-sm mt-1">{formData.errors.color}</p>
-                )}
-              </div>
-              <div>
+          <CollapsibleCard icon={<FaRulerCombined />} title="Attributes & Logistics" openSignal={signalFor("attributes")}>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-start">
+              <div className="min-w-0">
                 <Label>Weight</Label>
                 <Input
                   type="number"
@@ -1415,11 +1336,9 @@ const CreateVariantForm = ({
                   placeholder="e.g. 0.5"
                   onChange={(e) => handleInputChange(formIndex, "weight", Number(e.target.value) || 0)}
                 />
-                {formData.errors.weight && (
-                  <p className="text-red-500 text-sm mt-1">{formData.errors.weight}</p>
-                )}
+                {errorText(formData.errors.weight)}
               </div>
-              <div>
+              <div className="min-w-0">
                 <Label>Unit</Label>
                 <SearchableSelect
                   options={[
@@ -1437,7 +1356,7 @@ const CreateVariantForm = ({
                   searchPlaceholder="Search unit..."
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <Label>Group Unit</Label>
                 <SearchableSelect
                   options={[
@@ -1451,7 +1370,7 @@ const CreateVariantForm = ({
                   searchPlaceholder="Search group unit..."
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <Label>Group Qty</Label>
                 <Input
                   type="number"
@@ -1460,7 +1379,7 @@ const CreateVariantForm = ({
                   onChange={(e) => handleInputChange(formIndex, "groupUnitQuantity", Number(e.target.value) || 0)}
                 />
               </div>
-              <div className="md:col-span-3">
+              <div className="md:col-span-2 lg:col-span-4 min-w-0">
                 <Label>Specifications</Label>
                 <div className="quill-container">
                   <ReactQuill 
@@ -1472,13 +1391,11 @@ const CreateVariantForm = ({
                     className="bg-white dark:bg-gray-900 rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700"
                   />
                 </div>
-                {formData.errors.specifications && (
-                  <p className="text-red-500 text-sm mt-1">{formData.errors.specifications}</p>
-                )}
+                {errorText(formData.errors.specifications)}
               </div>
-              <div className="md:col-span-3">
+              <div className="md:col-span-2 lg:col-span-4 min-w-0">
                 <div className="p-4 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/30 dark:bg-gray-800/20">
-                  <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                  <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
                     <FaRulerCombined className="text-accent-500" /> Variant Dimension
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1487,82 +1404,20 @@ const CreateVariantForm = ({
                     <div><Label>Depth</Label><Input type="number" placeholder="2" value={formData.formData.dimensions?.depth?.toString() || "0"} onChange={(e) => handleInputChange(formIndex, "dimensions", { ...formData.formData.dimensions, depth: Number(e.target.value) || 0 })} /></div>
                   </div>
                 </div>
-              </div>
-            </div>
-          </SectionCard>
-
-          <CollapsibleCard icon={<FaGlobe />} title="SEO & Metadata">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="md:col-span-2"><Label>Meta Title</Label><Input placeholder="e.g. Blue Cotton Shirt - Large" value={formData.formData.seo?.metaTitle || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, metaTitle: e.target.value })} /></div>
-
-              <div><Label>OG Title</Label><Input placeholder="Social media sharing title..." value={formData.formData.seo?.ogTitle || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, ogTitle: e.target.value })} /></div>
-              <div><Label>OG Description</Label><Input placeholder="Social media sharing description..." value={formData.formData.seo?.ogDescription || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, ogDescription: e.target.value })} /></div>
-
-              <div className="md:col-span-2"><Label>Focus Keyword</Label><Input placeholder="e.g. leather boots" value={formData.formData.seo?.focusKeyword || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, focusKeyword: e.target.value })} /></div>
-
-              <div className="md:col-span-2">
-                <Label>Tags (Comma separated)</Label>
-                <div className="flex gap-2 mt-1.5">
-                  <input type="text" value={formData.tagInput} onChange={(e) => setVariantForms(prev => prev.map((f, i) => i === formIndex ? { ...f, tagInput: e.target.value } : f))} className="flex-1 min-w-0 h-11 px-4 rounded-xl border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 dark:focus:border-accent-400 transition-all dark:placeholder:text-white/60" placeholder="e.g. electronics, sale" />
-                  <button type="button" onClick={() => {
-                    if (!formData.tagInput.trim()) return;
-                    const newTags = formData.tagInput.split(",").map((t: string) => t.trim()).filter(Boolean);
-                    const existingTags = formData.formData.seo?.metaKeywords || [];
-                    const uniqueTags = Array.from(new Set([...existingTags, ...newTags]));
-                    handleInputChange(formIndex, "seo", { ...formData.formData.seo, metaKeywords: uniqueTags });
-                    setVariantForms(prev => prev.map((f, i) => i === formIndex ? { ...f, tagInput: "" } : f));
-                  }} className="shine bg-accent-500 text-white px-6 rounded-xl font-bold uppercase text-[10px] hover:bg-accent-600 transition-colors shadow-lg shadow-accent-500/20">Apply Tags</button>
-                </div>
-                <div className="flex flex-wrap gap-2 mt-3">
-                  {formData.formData.seo?.metaKeywords?.map((tag: string, tagIdx: number) => (
-                    <span key={tagIdx} className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400`}>
-                      #{tag}
-                      <button type="button" onClick={() => {
-                        const updatedTags = formData.formData.seo?.metaKeywords.filter((_: any, i: number) => i !== tagIdx);
-                        handleInputChange(formIndex, "seo", { ...formData.formData.seo, metaKeywords: updatedTags });
-                      }} className="hover:text-red-500 transition-colors bg-white/50 dark:bg-black/20 rounded-full p-0.5"><FaTrashAlt className="size-2.5" /></button>
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="md:col-span-2">
-                <Label>Meta Description</Label>
-                <textarea
-                  value={formData.formData.seo?.metaDescription || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, metaDescription: e.target.value })}
-                  className="w-full h-[120px] p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white resize-y outline-none focus:ring-2 focus:ring-accent-500/20 dark:placeholder:text-white/60"
-                  placeholder="Describe this variant for search engines (max 160 characters)..."
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <Label>SEO ogImage</Label>
-              <DropZone 
-                onDrop={(files: File[]) => {
-                  if (files[0]) {
-                    handleInputChange(formIndex, "ogImage", files[0]);
-                    setVariantForms((prev) =>
-                      prev.map((f, i) => i === formIndex ? { ...f, ogImagePreview: URL.createObjectURL(files[0]) } : f)
-                    );
-                  }
-                }} 
-                preview={formData.ogImagePreview} 
-                onRemove={() => { 
-                  handleInputChange(formIndex, "ogImage", null);
-                  setVariantForms((prev) =>
-                    prev.map((f, i) => i === formIndex ? { ...f, ogImagePreview: null } : f)
-                  );
-                }} 
-                label="Upload Social Preview Image" 
-                height="py-6"
-              />
+                {errorText(formData.errors.dimensions)}
               </div>
             </div>
           </CollapsibleCard>
-        </div>
 
-        <div className="space-y-6 lg:sticky lg:top-6 lg:self-start">
-          <SectionCard icon={<FaSearchPlus />} title="Thumbnail">
+          <CollapsibleCard
+            icon={<FaImages />}
+            title={<>Variant Images <span className="text-error-500">*</span></>}
+            defaultOpen={isUpdate && hasImages}
+            openSignal={signalFor("images")}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+              <div className="min-w-0">
+                <Label>Thumbnail</Label>
               <DropZone 
                 onDrop={(files: File[]) => {
                   if (files[0]) {
@@ -1582,8 +1437,10 @@ const CreateVariantForm = ({
                 label="Upload Thumbnail Image" 
                 height="py-6"
               />
-          </SectionCard>
-          <SectionCard icon={<FaCloudUploadAlt />} title={<>Gallery <span className="text-red-500">*</span></>}>
+                {errorText(formData.errors.thumbnail)}
+              </div>
+              <div className="min-w-0">
+                <Label>Gallery <span className="text-error-500">*</span></Label>
               {isUpdate ? (
                 <div>
                   <div className="flex flex-wrap justify-between items-center gap-2 w-full mb-3">
@@ -1700,41 +1557,122 @@ const CreateVariantForm = ({
                   label="Upload Variant Images (Max 10)"
                 />
               )}
-              {formData.errors.image && (
-                <p className="text-red-500 text-sm mt-1">{formData.errors.image}</p>
-              )}
-          </SectionCard>
-        </div>
+              {errorText(formData.errors.image)}
+              </div>
+            </div>
+          </CollapsibleCard>
+
+          <CollapsibleCard icon={<FaGlobe />} title="SEO & Metadata" openSignal={signalFor("seo")}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="md:col-span-2"><Label>Meta Title</Label><Input placeholder="e.g. Blue Cotton Shirt - Large" value={formData.formData.seo?.metaTitle || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, metaTitle: e.target.value })} /></div>
+
+              <div><Label>OG Title</Label><Input placeholder="Social media sharing title..." value={formData.formData.seo?.ogTitle || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, ogTitle: e.target.value })} /></div>
+              <div><Label>OG Description</Label><Input placeholder="Social media sharing description..." value={formData.formData.seo?.ogDescription || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, ogDescription: e.target.value })} /></div>
+
+              <div className="md:col-span-2"><Label>Focus Keyword</Label><Input placeholder="e.g. leather boots" value={formData.formData.seo?.focusKeyword || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, focusKeyword: e.target.value })} /></div>
+
+              <div className="md:col-span-2">
+                <Label>Tags (Comma separated)</Label>
+                <div className="flex gap-2 mt-1.5">
+                  <input type="text" value={formData.tagInput} onChange={(e) => setVariantForms(prev => prev.map((f, i) => i === formIndex ? { ...f, tagInput: e.target.value } : f))} className="flex-1 min-w-0 h-11 px-4 rounded-xl border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 dark:focus:border-accent-400 transition-all dark:placeholder:text-white/60" placeholder="e.g. electronics, sale" />
+                  <button type="button" onClick={() => {
+                    if (!formData.tagInput.trim()) return;
+                    const newTags = formData.tagInput.split(",").map((t: string) => t.trim()).filter(Boolean);
+                    const existingTags = formData.formData.seo?.metaKeywords || [];
+                    const uniqueTags = Array.from(new Set([...existingTags, ...newTags]));
+                    handleInputChange(formIndex, "seo", { ...formData.formData.seo, metaKeywords: uniqueTags });
+                    setVariantForms(prev => prev.map((f, i) => i === formIndex ? { ...f, tagInput: "" } : f));
+                  }} className="shine bg-accent-500 text-white px-6 rounded-xl font-bold uppercase text-[10px] hover:bg-accent-600 transition-colors shadow-lg shadow-accent-500/20">Apply Tags</button>
+                </div>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {formData.formData.seo?.metaKeywords?.map((tag: string, tagIdx: number) => (
+                    <span key={tagIdx} className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400`}>
+                      #{tag}
+                      <button type="button" onClick={() => {
+                        const updatedTags = formData.formData.seo?.metaKeywords.filter((_: any, i: number) => i !== tagIdx);
+                        handleInputChange(formIndex, "seo", { ...formData.formData.seo, metaKeywords: updatedTags });
+                      }} className="hover:text-red-500 transition-colors bg-white/50 dark:bg-black/20 rounded-full p-0.5"><FaTrashAlt className="size-2.5" /></button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="md:col-span-2">
+                <Label>Meta Description</Label>
+                <textarea
+                  value={formData.formData.seo?.metaDescription || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, metaDescription: e.target.value })}
+                  className="w-full h-[120px] p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 dark:text-white resize-y outline-none focus:ring-2 focus:ring-accent-500/20 dark:placeholder:text-white/60"
+                  placeholder="Describe this variant for search engines (max 160 characters)..."
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <Label>SEO ogImage</Label>
+              <DropZone 
+                onDrop={(files: File[]) => {
+                  if (files[0]) {
+                    handleInputChange(formIndex, "ogImage", files[0]);
+                    setVariantForms((prev) =>
+                      prev.map((f, i) => i === formIndex ? { ...f, ogImagePreview: URL.createObjectURL(files[0]) } : f)
+                    );
+                  }
+                }} 
+                preview={formData.ogImagePreview} 
+                onRemove={() => { 
+                  handleInputChange(formIndex, "ogImage", null);
+                  setVariantForms((prev) =>
+                    prev.map((f, i) => i === formIndex ? { ...f, ogImagePreview: null } : f)
+                  );
+                }} 
+                label="Upload Social Preview Image" 
+                height="py-6"
+              />
+              </div>
+            </div>
+            {errorText(formData.errors.seo)}
+            {errorText(formData.errors.ogImage)}
+          </CollapsibleCard>
       </div>
-      <style>{`.ql-editor { min-height: 200px; }`}</style>
     </div>
-  );
+    );
+  };
 
   return (
-    <div className="space-y-6">
+    <div ref={formRootRef} className="space-y-6">
       {variantForms.map((formData, index) =>
         renderVariantForm(formData, index)
       )}
+      <style>{`.ql-editor { min-height: 200px; }`}</style>
 
       {!isUpdate && (
-        <div className="flex gap-4 w-full ">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
           <button
+            type="button"
             onClick={addNewRow}
-              className="shine border border-accent-100 bg-accent-50 hover:bg-accent-100 text-accent-600 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400 font-bold px-4 py-2 rounded w-full"
+            className="shine border border-accent-100 bg-accent-50 hover:bg-accent-100 text-accent-600 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400 font-bold px-4 py-2 rounded w-full disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={isLoading}
           >
             Add New Variant
           </button>
+          <button
+            type="button"
+            onClick={requestReset}
+            className="shine inline-flex items-center justify-center gap-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] dark:text-gray-300 font-bold px-4 py-2 rounded w-full disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={isLoading}
+          >
+            <FaUndoAlt className="size-3.5" aria-hidden="true" />
+            Reset
+          </button>
         </div>
       )}
       <MobileActionBar>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button
-          onClick={handleSubmit}
+          onClick={() => handleSubmit("create")}
           className="px-6 py-3 rounded-xl font-semibold uppercase tracking-wider text-xs transition-all !bg-accent-500 hover:!bg-accent-600 !text-white active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
           disabled={isLoading || (isUpdate && (gallery.length > 0 || selectedImages.length > 0))}
         >
-          {isLoading ? (
+          {isLoading && submitMode === "create" ? (
             <span className="flex items-center justify-center gap-2">
               <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
               {isUpdate ? "Updating..." : "Creating..."}
@@ -1745,6 +1683,26 @@ const CreateVariantForm = ({
             "Create Variants"
           )}
         </Button>
+
+        {!isUpdate && (
+          <Button
+            onClick={() => handleSubmit("duplicate")}
+            disabled={isLoading}
+            className="!border !border-accent-100 !bg-accent-50 hover:!bg-accent-100 !text-accent-600 dark:!border-accent-500/20 dark:!bg-accent-500/15 dark:!text-accent-400 px-6 py-3 !rounded-xl font-semibold uppercase tracking-wider text-xs flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
+          >
+            {isLoading && submitMode === "duplicate" ? (
+              <>
+                <span className="size-4 animate-spin rounded-full border-2 border-accent-500/30 border-t-accent-500" />
+                Saving...
+              </>
+            ) : (
+              <>
+                <FaCopy className="size-3.5" aria-hidden="true" />
+                Save &amp; Duplicate
+              </>
+            )}
+          </Button>
+        )}
 
         {isUpdate && (
           <Button
@@ -1763,6 +1721,31 @@ const CreateVariantForm = ({
           Please complete uploading new images or deleting selected stored images before updating the variant details
         </p>
       )}
+
+      {/* === RESET CONFIRM === */}
+      <Modal isOpen={showResetConfirm} onClose={() => setShowResetConfirm(false)} className="!w-full !max-w-sm">
+        <div className="p-8">
+          <div className="flex items-center justify-center size-16 rounded-full mb-5 mx-auto bg-error-50 dark:bg-error-500/15">
+            <FaUndoAlt className="size-6 text-error-500" />
+          </div>
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white text-center mb-2">
+            Clear all variants?
+          </h2>
+          <p className="text-sm text-gray-500 dark:text-gray-400 text-center leading-relaxed">
+            Everything typed and every image picked on{" "}
+            {variantForms.length > 1 ? `these ${variantForms.length} variants` : "this variant"} will be removed. This cannot be undone.
+          </p>
+          <div className="flex gap-3 mt-7">
+            <Button onClick={() => setShowResetConfirm(false)} variant="outline" className="flex-1 rounded-xl py-2.5 text-sm">Cancel</Button>
+            <Button
+              onClick={performReset}
+              className="flex-1 rounded-xl py-2.5 text-sm font-semibold border-none !bg-error-500 hover:!bg-error-600 !text-white shadow-lg"
+            >
+              Yes, Reset
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

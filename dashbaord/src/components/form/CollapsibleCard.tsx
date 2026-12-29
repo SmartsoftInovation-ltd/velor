@@ -4,7 +4,9 @@ import { FaChevronDown } from "react-icons/fa";
 /**
  * A form section card whose body stays folded until its header is clicked.
  * `forceOpen` unfolds it, e.g. when a field inside has a validation error,
- * so an error is never hidden in a closed section.
+ * so an error is never hidden in a closed section. `openSignal` does the same
+ * each time it changes to a new non-zero value, so a section the seller folded
+ * again still opens on the next failed submit.
  */
 export default function CollapsibleCard({
   icon,
@@ -13,6 +15,7 @@ export default function CollapsibleCard({
   className = "",
   defaultOpen = false,
   forceOpen = false,
+  openSignal = 0,
 }: {
   icon: ReactNode;
   title: ReactNode;
@@ -20,6 +23,7 @@ export default function CollapsibleCard({
   className?: string;
   defaultOpen?: boolean;
   forceOpen?: boolean;
+  openSignal?: number;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
@@ -27,6 +31,10 @@ export default function CollapsibleCard({
   useEffect(() => {
     if (forceOpen) setOpen(true);
   }, [forceOpen]);
+
+  useEffect(() => {
+    if (openSignal) setOpen(true);
+  }, [openSignal]);
 
   return (
     <div className={`bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm overflow-hidden ${className}`}>

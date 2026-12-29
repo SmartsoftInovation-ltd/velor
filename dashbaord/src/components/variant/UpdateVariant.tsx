@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router"; // make sure you're using react-router-dom v6
 import PageMeta from "../common/PageMeta";
-import ComponentCard from "../common/ComponentCard";
 import CreateVariantForm from "./CreateVariantForm";
 import axiosSecure from "../../hooks/useAxiosSecure";
 import { FaArrowLeft } from "react-icons/fa";
@@ -79,13 +78,10 @@ const UpdateVariant = () => {
         </nav>
       </div>
 
-      <div className="space-y-6">
-        <ComponentCard title="Variant Update">
-          {variantData && (
-            <CreateVariantForm isUpdate={true} initialData={variantData} />
-          )}
-        </ComponentCard>
-      </div>
+      {/* The form draws its own "Update Variant" card */}
+      {variantData && (
+        <CreateVariantForm isUpdate={true} initialData={variantData} />
+      )}
     </>
   );
 };
