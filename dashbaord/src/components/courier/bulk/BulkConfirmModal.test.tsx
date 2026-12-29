@@ -83,6 +83,17 @@ describe("BulkConfirmModal", () => {
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ weightKg: 2, deliverySpeed: "on_demand" }));
   });
 
+  // Review L4: the same rule as one booking (and the server): under 0.5 kg is sent, the server raises it
+  it("a weight under 0.5 kg is allowed and sent as typed", async () => {
+    const { onStart, user } = setup({ courier: pathao });
+    const weight = screen.getByLabelText("Weight");
+    await user.clear(weight);
+    await user.type(weight, "0.4");
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ weightKg: 0.4 }));
+  });
+
   it("a weight over 10 kg disables Start", async () => {
     const { user } = setup({ courier: pathao });
     const weight = screen.getByLabelText("Weight");

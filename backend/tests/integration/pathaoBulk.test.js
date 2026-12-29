@@ -266,6 +266,16 @@ describe("Pathao bulk books one by one (Task 13)", () => {
     expect(await shipments()).toHaveLength(4);
   });
 
+  // Review L4: the bulk weight rule is the single booking's: under 0.5 kg is raised to 0.5, not refused
+  it("a weight under 0.5 kg in options is accepted and raised to Pathao's 0.5 kg minimum", async () => {
+    const orders = await inT(() => makeOrders(1));
+    mockToken();
+    const sent = mockOrders();
+    const { batchId } = (await start(orders, { options: { weightKg: 0.4 } }).expect(202)).body.data;
+    await run(batchId);
+    expect(sent.map((b) => b.item_weight)).toEqual([0.5]);
+  });
+
   it("a weight above 10 kg in options is refused (400) and makes no batch", async () => {
     const orders = await inT(() => makeOrders(1));
     await start(orders, { options: { weightKg: 11 } }).expect(400);

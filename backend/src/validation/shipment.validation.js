@@ -105,7 +105,8 @@ const quoteSchema = joi.object({
 // a courier with pickup stores (Pathao), the same rules as the Book modal's overrides
 const bulkOptionsSchema = joi.object({
   storeId: joi.string().pattern(/^\d{1,12}$/),
-  weightKg: joi.number().min(0.5).max(10),
+  // The single booking's rule (review L4): up to 10 kg; under 0.5 kg the mapper raises it to 0.5
+  weightKg: joi.number().min(0).max(10),
   itemType: joi.string().valid("parcel", "document"),
   deliverySpeed: joi.string().valid("normal", "on_demand"),
 });
