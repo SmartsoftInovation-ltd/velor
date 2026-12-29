@@ -6,6 +6,8 @@ const { publicErrorCode } = require("./courierErrors");
 
 // No consignment yet, so the provider has no status to bucket
 const PRE_BOOKING = ["booking", "unknown_booking", "failed"];
+// A booking still waiting on its result (the same list as shipment.service SETTLEABLE)
+const SETTLEABLE = ["booking", "unknown_booking"];
 const RECALLABLE = ["booked", "in_transit", "on_hold"];
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);
@@ -36,11 +38,15 @@ const isReceivable = (s) =>
 const actionsOf = (s, provider, can) => {
   const caps = provider.capabilities();
   return {
-    canRefresh: isRefreshable(s) && Boolean(can("courier-delivery", "edit")),
+    // A webhook courier's refresh arrives in Sprint 4
+    canRefresh: isRefreshable(s) && caps.statusSource === "poll" && Boolean(can("courier-delivery", "edit")),
     canRetry: s.status === "failed" && Boolean(can("courier-delivery", "add")),
     canCancelRequest: s.status === "booked" && !s.cancelRequest && Boolean(can("courier-delivery", "edit")),
     canRecall: Boolean(caps.returnRequest === "recall" && isRecallable(s) && can("courier-return", "add")),
     canReceive: isReceivable(s) && Boolean(can("courier-return", "edit")),
+    // "Check again" asks the courier by invoice; without that lookup staff resolve it (Task 11)
+    canCheck: SETTLEABLE.includes(s.status) && Boolean(caps.invoiceLookup) && Boolean(can("courier-delivery", "edit")),
+    canResolve: s.status === "unknown_booking" && !caps.invoiceLookup && Boolean(can("courier-delivery", "add")),
   };
 };
 

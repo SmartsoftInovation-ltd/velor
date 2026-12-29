@@ -320,7 +320,9 @@ const MARKS = {
  * current document) when the shipment is no longer settleable. The event key carries a uuid:
  * one document can fail, be retried and fail again, and each failure is its own event (F2).
  */
-const markState = async (kind, shipment, error = {}, { now = () => new Date(), actor = null, source = "dashboard" } = {}) => {
+const markState = async (kind, shipment, error = {}, {
+  now = () => new Date(), actor = null, source = "dashboard", guard = null,
+} = {}) => {
   const mark = MARKS[kind];
   const at = now();
   const code = error.code || "COURIER_UNAVAILABLE";
@@ -328,7 +330,8 @@ const markState = async (kind, shipment, error = {}, { now = () => new Date(), a
   // the window is set in the same conditional update as the status
   const awaiting = kind === "unknown" && awaitsWebhook(shipment.provider);
   const updated = await Shipment.findOneAndUpdate(
-    { _id: shipment._id, status: { $in: SETTLEABLE } },
+    // guard: a caller's extra condition (parking a crashed booking needs its lease free)
+    { _id: shipment._id, status: { $in: SETTLEABLE }, ...(guard ?? {}) },
     {
       $set: {
         status: mark.status,
@@ -786,6 +789,37 @@ const stall = async (shipment, { now, announce = true }) => {
   return { result: "stalled", shipment: updated };
 };
 
+const leaseFree = (at) => ({ $or: [{ "reconcile.leaseUntil": null }, { "reconcile.leaseUntil": { $lte: at } }] });
+
+/**
+ * Reconcile for a courier without an invoice lookup (Pathao, PTH-004): never a courier call.
+ * A "booking" shipment whose lease is free or expired (the run that sent it died) becomes
+ * unknown_booking with its webhook window; an unknown_booking without a window (saved before
+ * the window existed) gets one. Then the webhook wait is queued. A live lease means the
+ * booking is still in flight: skipped, its own run settles it.
+ * Returns { result: "awaiting" | "skipped", shipment, leased? }.
+ */
+const parkUnconfirmed = async (shipment, { now = () => new Date() } = {}) => {
+  const at = now();
+  let parked = null;
+  if (shipment.status === "booking") {
+    parked = await markState("unknown", shipment, { code: "COURIER_UNAVAILABLE", message: "Booking result unknown" }, {
+      now: () => at, source: "system", guard: { status: "booking", ...leaseFree(at) },
+    });
+    if (parked?.status === "booking") return { result: "skipped", leased: true, shipment: parked };
+  } else if (!shipment.awaitingWebhookUntil) {
+    parked = await Shipment.findOneAndUpdate(
+      { _id: shipment._id, status: "unknown_booking", awaitingWebhookUntil: null },
+      { $set: { awaitingWebhookUntil: new Date(at.getTime() + AWAIT_WEBHOOK_MS) } },
+      { new: true },
+    ).lean();
+  }
+  const latest = parked ?? (await Shipment.findById(shipment._id).lean());
+  if (!latest || latest.status !== "unknown_booking") return { result: "skipped", shipment: latest };
+  if (parked) await followUpUnknown(latest, { now: () => at });
+  return { result: "awaiting", shipment: latest };
+};
+
 /**
  * Resolves a booking whose result we never learned (ADR-003, FR-SH-4). Steadfast is asked
  * by invoice first; create_order is re-sent, with the stored invoice and payload, only
@@ -799,8 +833,8 @@ const reconcile = async (shipmentId, { now = () => new Date(), force = false } =
   if (!current || !SETTLEABLE.includes(current.status)) return { result: "skipped", shipment: current };
   if (current.reconcile?.lastResult === "stalled" && !force) return { result: "skipped", shipment: current };
   // PTH-004: a courier that cannot look an invoice up could only re-send, so nothing here may
-  // call it. The shipment waits for its webhook or for staff (Tasks 9-11 settle it).
-  if (!getProvider(current.provider).capabilities().invoiceLookup) return { result: "skipped", shipment: current };
+  // call it. The shipment is parked to wait for its webhook, then for staff (Task 11).
+  if (awaitsWebhook(current.provider)) return parkUnconfirmed(current, { now });
 
   const { ctx, provider } = await loadContext(current.provider);
   await integrationState.assertCanCall(current.provider);

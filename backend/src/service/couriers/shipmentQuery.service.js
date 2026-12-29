@@ -84,7 +84,12 @@ const listShipments = ({ status, q, from, to, batch, cursor, limit = 25 } = {}) 
 const attentionArms = (now) => ({
   failed: { status: "failed" },
   stalled: { "reconcile.lastResult": "stalled", status: { $in: SETTLEABLE } },
-  unknown: { status: "unknown_booking", createdAt: { $lt: before(now, UNKNOWN_AFTER_MS) } },
+  // A booking still inside its webhook window (Pathao) is not staff's yet
+  unknown: {
+    status: "unknown_booking",
+    createdAt: { $lt: before(now, UNKNOWN_AFTER_MS) },
+    $or: [{ awaitingWebhookUntil: null }, { awaitingWebhookUntil: { $lte: now } }],
+  },
   exception: { status: "exception" },
   "provider-cancel-request": {
     "providerCancelRequest.externalId": { $type: "string" },
@@ -115,7 +120,8 @@ const attentionReasonOf = (s, now = new Date()) => {
   const tests = {
     failed: () => s.status === "failed",
     stalled: () => s.reconcile?.lastResult === "stalled" && SETTLEABLE.includes(s.status),
-    unknown: () => s.status === "unknown_booking" && olderThan(UNKNOWN_AFTER_MS),
+    unknown: () => s.status === "unknown_booking" && olderThan(UNKNOWN_AFTER_MS)
+      && (!s.awaitingWebhookUntil || new Date(s.awaitingWebhookUntil) <= now),
     exception: () => s.status === "exception",
     "provider-cancel-request": () => typeof pcr?.externalId === "string" && !DONE_CANCEL_VERIFY.includes(pcr.verifyStatus),
     stale: () => s.active === true && !FINAL.includes(s.status) && olderThan(STALE_AFTER_MS),

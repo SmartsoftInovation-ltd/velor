@@ -230,7 +230,7 @@ describe("ShipmentService books with Pathao (Task 7)", () => {
 
     // A reconcile (worker, sweeper or Check again) never re-sends an uncertain Pathao booking
     const out = await inT(() => service.reconcile(s._id, { force: true }));
-    expect(out.result).toBe("skipped");
+    expect(out.result).toBe("awaiting");
     expect(again.isDone()).toBe(false);
     expect((await shipments())[0].status).toBe("unknown_booking");
   });

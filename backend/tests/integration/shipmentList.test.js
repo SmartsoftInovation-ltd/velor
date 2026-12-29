@@ -266,6 +266,9 @@ describe("H7 / H8 / H18 and Check again", () => {
       expect(reasonOf(rows.stalledFresh)).toBe("stalled");
       expect(reasonOf(rows.stalledOld)).toBe("stalled");
       expect(reasonOf(rows.unknownOld)).toBe("unknown");
+      // Steadfast can look an invoice up: Check again, never Resolve (Task 10)
+      expect(byId[String(rows.unknownOld._id)].actions).toMatchObject({ canCheck: true, canResolve: false });
+      expect(byId[String(rows.failed._id)].actions).toMatchObject({ canCheck: false, canResolve: false });
       expect(reasonOf(rows.unknownFresh)).toBeUndefined();
       expect(reasonOf(rows.exception)).toBe("exception");
       expect(reasonOf(rows.cancelPending)).toBe("provider-cancel-request");
@@ -328,6 +331,9 @@ describe("H7 / H8 / H18 and Check again", () => {
       expect(r({ status: "unknown_booking", createdAt: at(40 * MIN), reconcile: { lastResult: "stalled" } })).toBe("stalled");
       expect(r({ status: "unknown_booking", createdAt: at(31 * MIN) })).toBe("unknown");
       expect(r({ status: "unknown_booking", createdAt: at(10 * MIN) })).toBeNull();
+      // Inside a webhook window (Pathao) it is not staff's yet; after it, it is
+      expect(r({ status: "unknown_booking", createdAt: at(40 * MIN), awaitingWebhookUntil: new Date(now.getTime() + MIN) })).toBeNull();
+      expect(r({ status: "unknown_booking", createdAt: at(40 * MIN), awaitingWebhookUntil: at(MIN) })).toBe("unknown");
       expect(r({ status: "exception", createdAt: at(50 * DAY) })).toBe("exception");
       expect(r({ status: "booked", providerCancelRequest: { externalId: "c", verifyStatus: null } })).toBe("provider-cancel-request");
       expect(r({ status: "booked", providerCancelRequest: { externalId: "c", verifyStatus: "rejected" } })).toBeNull();

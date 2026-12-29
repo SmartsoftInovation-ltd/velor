@@ -60,6 +60,10 @@ async function sweepReconcile({
         .find({
           status: { $in: ["booking", "unknown_booking"] },
           "reconcile.lastResult": { $ne: "stalled" },
+          // A shipment parked for its webhook (Pathao, PTH-004) is never swept: only its webhook
+          // or staff settle it. A crashed Pathao booking has no window yet, so it is swept once
+          // and reconcile parks it without calling Pathao.
+          awaitingWebhookUntil: null,
           $and: [
             {
               $or: [

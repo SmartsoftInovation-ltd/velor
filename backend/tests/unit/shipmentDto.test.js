@@ -62,7 +62,7 @@ describe("toShipmentDto", () => {
     expect(Object.keys(dto.recipient).sort()).toEqual(["address", "name", "phone"]);
     expect(dto.flags).toEqual({ cancelRequested: false, providerCancelRequest: null, returnStatus: null, returnProgress: null, stale: false });
     // Steadfast's returnRequest capability is "recall", so a booked parcel can be recalled
-    expect(dto.actions).toEqual({ canRefresh: true, canRetry: false, canCancelRequest: true, canRecall: true, canReceive: false });
+    expect(dto.actions).toEqual({ canRefresh: true, canRetry: false, canCancelRequest: true, canRecall: true, canReceive: false, canCheck: false, canResolve: false });
   });
 
   it("7b. actions follow the permissions they need", () => {
@@ -72,7 +72,9 @@ describe("toShipmentDto", () => {
       return false;
     };
     const dto = toShipmentDto(shipment(), opts(can));
-    expect(dto.actions).toEqual({ canRefresh: false, canRetry: false, canCancelRequest: false, canRecall: false, canReceive: false });
+    expect(dto.actions).toEqual({
+      canRefresh: false, canRetry: false, canCancelRequest: false, canRecall: false, canReceive: false, canCheck: false, canResolve: false,
+    });
     expect(calls).toEqual(expect.arrayContaining(["courier-delivery:edit"]));
   });
 
@@ -89,16 +91,34 @@ describe("toShipmentDto", () => {
     });
     const allowed = toShipmentDto(failed, opts((m, a) => m === "courier-delivery" && a === "add"));
     expect(allowed.bucket).toBeNull();
-    expect(allowed.actions).toEqual({ canRefresh: false, canRetry: true, canCancelRequest: false, canRecall: false, canReceive: false });
+    expect(allowed.actions).toEqual({
+      canRefresh: false, canRetry: true, canCancelRequest: false, canRecall: false, canReceive: false, canCheck: false, canResolve: false,
+    });
     expect(allowed.error).toEqual({ code: "COURIER_VALIDATION_FAILED", message: "Bad phone", fields: { recipient_phone: ["x"] } });
     expect(allowed.lastSyncedAt).toBeNull();
     expect(toShipmentDto(failed, opts(() => false)).actions.canRetry).toBe(false);
   });
 
-  it("8b. unknown_booking has no bucket and every action is off", () => {
+  it("8b. a Steadfast unknown_booking has no bucket; only Check again is on", () => {
     const dto = toShipmentDto(shipment({ status: "unknown_booking", providerStatus: null, consignmentId: null }), opts());
     expect(dto.bucket).toBeNull();
-    expect(dto.actions).toEqual({ canRefresh: false, canRetry: false, canCancelRequest: false, canRecall: false, canReceive: false });
+    expect(dto.actions).toEqual({
+      canRefresh: false, canRetry: false, canCancelRequest: false, canRecall: false, canReceive: false, canCheck: true, canResolve: false,
+    });
+    // Check again needs courier-delivery:edit
+    expect(toShipmentDto(shipment({ status: "booking" }), opts((m, a) => a === "add")).actions.canCheck).toBe(false);
+  });
+
+  it("8c. a Pathao unknown_booking can be resolved (courier-delivery:add), never checked; a booked one is not refreshable yet", () => {
+    const { pathaoProvider } = require("../../src/service/couriers/providers/pathao/pathaoProvider");
+    const unknown = shipment({ provider: "pathao", status: "unknown_booking", providerStatus: null, consignmentId: null });
+    const dto = toShipmentDto(unknown, { provider: pathaoProvider, can: () => true });
+    expect(dto.actions).toMatchObject({ canCheck: false, canResolve: true, canRefresh: false });
+    expect(toShipmentDto(unknown, { provider: pathaoProvider, can: (m, a) => a === "edit" }).actions.canResolve).toBe(false);
+    expect(toShipmentDto(shipment({ provider: "pathao", status: "booking" }), { provider: pathaoProvider, can: () => true }).actions)
+      .toMatchObject({ canCheck: false, canResolve: false });
+    const booked = toShipmentDto(shipment({ provider: "pathao", providerStatus: "Pending" }), { provider: pathaoProvider, can: () => true });
+    expect(booked.actions.canRefresh).toBe(false);
   });
 
   it("9. awaiting approval maps through the provider; internals never leak", () => {

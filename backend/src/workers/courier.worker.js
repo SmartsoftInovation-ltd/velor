@@ -62,7 +62,8 @@ function bootCourierWorker(overrides) {
 if (require.main === module) bootCourierWorker();
 
 // Results after which nothing is left to check: the job chain stops here
-const TERMINAL = ["adopted", "retried_booked", "failed", "skipped", "stalled"];
+// "awaiting": a courier without an invoice lookup parked the shipment for its webhook (PTH-004)
+const TERMINAL = ["adopted", "retried_booked", "failed", "skipped", "stalled", "awaiting"];
 const SETTLEABLE = ["booking", "unknown_booking"];
 
 /**

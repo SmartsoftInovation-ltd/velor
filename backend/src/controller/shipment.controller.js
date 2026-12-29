@@ -259,6 +259,10 @@ const NOT_CHECKABLE = [{ code: "NOT_CHECKABLE", message: "Only a booking still w
 // It never enqueues a job: the worker and the sweeper own every follow-up.
 exports.check = asynchandeler(async (req, res) => {
   const current = await shipmentService.getShipment(req.params.id);
+  // A courier that cannot look an invoice up could only re-send (PTH-004): staff resolve it instead
+  if (!getProvider(current.provider).capabilities().invoiceLookup) {
+    throw new customError("Use Resolve for this booking.", 422, "ACTION_NOT_SUPPORTED");
+  }
   if (!CHECKABLE.includes(current.status)) throw notEligible(NOT_CHECKABLE);
 
   const key = shipmentSync.checkKey(getTenantId(), current._id);
