@@ -9,11 +9,14 @@ const { getState } = require("../service/couriers/courierIntegrationState.servic
 const { acquireCronLock } = require("./cronLock");
 
 // Every 5 minutes one replica (the lock) queues a sync for each shipment whose nextPollAt has
-// passed, per store with the courier v2 flag on. Only ids go into the queue; the worker reads
-// Steadfast. enqueueSync pushes nextPollAt 15 minutes out, so a down worker is not fed the
-// same shipment on every run.
+// passed, per courier and per store with that courier on and the courier v2 flag set. Only ids go
+// into the queue; the worker reads the courier. enqueueSync pushes nextPollAt 15 minutes out, so
+// a down worker is not fed the same shipment on every run. Steadfast's poll is its status source;
+// Pathao's is the safety net behind its webhook (its nextPollAt comes from the provider's
+// nextPollDelay, and syncShipment skips a shipment its webhook spoke about recently).
 const LOCK_KEY = "p:courier:cron:poll";
 const LOCK_SECONDS = 240;
+const PROVIDERS = ["steadfast", "pathao"];
 const PROVIDER = "steadfast";
 
 // Whether a store may be asked now: keys not failed, account not restricted, no pause running.
@@ -24,10 +27,11 @@ const callsAllowed = (state, now = new Date()) => {
   return !(state.pausedUntil && new Date(state.pausedUntil).getTime() > now.getTime());
 };
 
-// Stores that have Steadfast on and the v2 flag set. Read across stores, so as platform.
-const pollEligibleTenants = async () => {
+// Stores that have the courier on and the v2 flag set (the flag lives in the steadfast section
+// for every courier, D3). Read across stores, so as platform.
+const pollEligibleTenants = async (provider = PROVIDER) => {
   const rows = await runAsPlatform(() =>
-    TenantSettings.find({ "data.steadfast.enabled": true, "data.steadfast.courierV2": true })
+    TenantSettings.find({ [`data.${provider}.enabled`]: true, "data.steadfast.courierV2": true })
       .select("tenantId")
       .lean(),
   );
@@ -44,23 +48,23 @@ const CANCELLED_SHARE = 0.25;
 // are the ones that starved behind the active ones.
 // The two lookups as plain filter / sort / limit, so the load test explains exactly these
 const DUE_SORT = { "sync.nextPollAt": 1 };
-const cancelledDueQuery = (now, limit) => ({
-  // Only Steadfast is polled here; another courier's shipments are left to its own paths (Task 14)
-  filter: { provider: PROVIDER, status: "cancelled", "sync.nextPollAt": { $lte: now } },
+// One courier per lookup, so each courier's own budget and account state apply
+const cancelledDueQuery = (now, limit, provider = PROVIDER) => ({
+  filter: { provider, status: "cancelled", "sync.nextPollAt": { $lte: now } },
   sort: DUE_SORT,
   limit: Math.ceil(limit * CANCELLED_SHARE),
 });
-const activeDueQuery = (now, room) => ({
-  filter: { provider: PROVIDER, active: true, "sync.nextPollAt": { $lte: now } }, sort: DUE_SORT, limit: room,
+const activeDueQuery = (now, room, provider = PROVIDER) => ({
+  filter: { provider, active: true, "sync.nextPollAt": { $lte: now } }, sort: DUE_SORT, limit: room,
 });
 
-const dueShipments = async (now, limit) => {
-  const c = cancelledDueQuery(now, limit);
+const dueShipments = async (now, limit, provider = PROVIDER) => {
+  const c = cancelledDueQuery(now, limit, provider);
   const cancelled = await Shipment.find(c.filter).sort(c.sort).limit(c.limit).select("_id").lean();
   // limit(0) means no limit in Mongo, so a batch the cancelled ones filled skips the lookup
   const room = Math.max(0, limit - cancelled.length);
   if (room === 0) return cancelled;
-  const a = activeDueQuery(now, room);
+  const a = activeDueQuery(now, room, provider);
   const active = await Shipment.find(a.filter).sort(a.sort).limit(a.limit).select("_id").lean();
   return [...cancelled, ...active];
 };
@@ -75,32 +79,35 @@ async function runPollScheduler({
     return { result: "locked", queued: 0, tenants: 0 };
   }
   let queued = 0;
-  let tenants = 0;
-  let ids = [];
-  try {
-    ids = await pollEligibleTenants();
-  } catch {
-    console.warn("[Courier:poll] failed");
-  }
-  for (const tenantId of ids) {
+  const seen = new Set();
+  for (const provider of PROVIDERS) {
+    let ids = [];
     try {
-      const count = await runForTenant(tenantId, async () => {
-        if (!callsAllowed(await getState(PROVIDER), now)) return null;
-        let n = 0;
-        for (const shipment of await dueShipments(now, limit)) {
-          // enqueueSync reports a failed enqueue as false instead of throwing
-          if ((await enqueue(shipment, { delayMs: 0, now: () => now })) !== false) n += 1;
-        }
-        return n;
-      });
-      if (count === null) continue;
-      tenants += 1;
-      queued += count;
+      ids = await pollEligibleTenants(provider);
     } catch {
-      // Fixed text only: the error could echo a connection string.
-      console.warn("[Courier:poll] tenant failed");
+      console.warn("[Courier:poll] failed");
+    }
+    for (const tenantId of ids) {
+      try {
+        const count = await runForTenant(tenantId, async () => {
+          if (!callsAllowed(await getState(provider), now)) return null;
+          let n = 0;
+          for (const shipment of await dueShipments(now, limit, provider)) {
+            // enqueueSync reports a failed enqueue as false instead of throwing
+            if ((await enqueue(shipment, { delayMs: 0, now: () => now })) !== false) n += 1;
+          }
+          return n;
+        });
+        if (count === null) continue;
+        seen.add(String(tenantId));
+        queued += count;
+      } catch {
+        // Fixed text only: the error could echo a connection string.
+        console.warn("[Courier:poll] tenant failed");
+      }
     }
   }
+  const tenants = seen.size;
   if (queued > 0) console.log(`[Courier:poll] queued ${queued}`);
   return { result: "done", queued, tenants };
 }
@@ -112,4 +119,6 @@ function schedulePollScheduler() {
   console.log(`[Courier:poll] Scheduler registered — cron "${expr}"`);
 }
 
-module.exports = { cancelledDueQuery, activeDueQuery, LOCK_KEY, LOCK_SECONDS, callsAllowed, pollEligibleTenants, runPollScheduler, schedulePollScheduler };
+module.exports = {
+  cancelledDueQuery, activeDueQuery, LOCK_KEY, LOCK_SECONDS, PROVIDERS, callsAllowed, pollEligibleTenants, runPollScheduler, schedulePollScheduler,
+};

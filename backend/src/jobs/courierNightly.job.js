@@ -6,11 +6,13 @@ const { runForTenant } = require("../tenancy/context");
 const { enqueueTenantSync, enqueuePayoutsSync, enqueueTracking, dhakaDaySlot } = require("../queues/courier.queue");
 const { getState } = require("../service/couriers/courierIntegrationState.service");
 const { acquireCronLock } = require("./cronLock");
-const { callsAllowed, pollEligibleTenants } = require("./courierPollScheduler.job");
+const { callsAllowed, pollEligibleTenants, PROVIDERS } = require("./courierPollScheduler.job");
 
-// Once a night one replica (the lock) queues, per store with the courier v2 flag on, the return,
-// parcel-state and payout syncs and a tracking fetch for parcels on the road. Parcels with no
-// final answer after 45 days are marked stale and stop being polled. Only ids go into the queue.
+// Once a night one replica (the lock) queues, per store with Steadfast on and the courier v2 flag
+// set, Steadfast's return, parcel-state and payout syncs and a tracking fetch for parcels on the
+// road (Pathao has none of those APIs: its returns and payment invoices arrive by webhook). In
+// every store with any courier on, parcels with no final answer after 45 days are marked stale and
+// stop being polled, whatever their courier. Only ids go into the queue.
 const LOCK_KEY = "p:courier:cron:nightly";
 const LOCK_SECONDS = 3000;
 const PROVIDER = "steadfast";
@@ -44,17 +46,25 @@ async function runCourierNightly({
   }
   let tenants = 0;
   let stale = 0;
-  let ids = [];
-  try {
-    ids = await pollEligibleTenants();
-  } catch {
-    console.warn("[Courier:nightly] failed");
+  // Steadfast's stores get the syncs; a store with only another courier on still gets markStale
+  const steadfastIds = new Set();
+  const ids = new Set();
+  for (const provider of PROVIDERS) {
+    try {
+      for (const id of await pollEligibleTenants(provider)) {
+        ids.add(String(id));
+        if (provider === PROVIDER) steadfastIds.add(String(id));
+      }
+    } catch {
+      console.warn("[Courier:nightly] failed");
+    }
   }
   const slot = dhakaDaySlot(now);
   for (const tenantId of ids) {
     try {
       const marked = await runForTenant(tenantId, async () => {
         const stored = await markStale(now);
+        if (!steadfastIds.has(tenantId)) return { stored, called: false };
         // A failed or restricted store, or one in a pause, is never called
         if (!callsAllowed(await getState(PROVIDER), now)) return { stored, called: false };
         // Its own catch, so the parcels marked stale above are still counted
