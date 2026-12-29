@@ -147,7 +147,8 @@ describe("Courier Settings serves Pathao (/courier/settings/pathao)", () => {
     nock(HOST).post(/issue-token/).reply(401, { message: "Unauthorized", type: "error", code: 401 });
     const res = await as().post("/courier/settings/pathao/test").expect(200);
     expect(res.body.data.ok).toBe(false);
-    expect((await view()).health.authStatus).toBe("failed");
+    // The account event is reported without blocking the answer (reportAccount): wait for its write
+    await eventually(async () => expect((await view()).health.authStatus).toBe("failed"));
   });
 
   it("webhook-token is refused for Pathao (no such field) with 422 ACTION_NOT_SUPPORTED", async () => {

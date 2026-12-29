@@ -29,7 +29,9 @@ const HOST = "https://pathao.bulk200.example";
 const ORDERS = "/aladdin/api/v1/orders";
 const FIXTURE = loadFixture("create-order");
 const TOTAL = 200;
-const SLOW_MS = 1000;
+// Far above the write timeout, which is itself far above a mocked reply under CI load (coverage,
+// two workers): a normal reply that took over 150 ms was counted as checking and made this flaky
+const SLOW_MS = 3000;
 const REFUSED = {
   message: "Please fix the given errors", type: "error", code: 422,
   errors: { recipient_address: ["The recipient address is too short."] },
@@ -65,7 +67,7 @@ describe("a Pathao bulk of 200 ends with the right counts (Task 17)", () => {
     process.env.PATHAO_LIVE_BASE_URL = HOST;
     // 200 parcels: lift the 1-call-a-second limiter (useIntegrationApp restores env per test)
     process.env.COURIER_PATHAO_RPM_PER_KEY = "100000";
-    process.env.COURIER_HTTP_WRITE_TIMEOUT_MS = "150";
+    process.env.COURIER_HTTP_WRITE_TIMEOUT_MS = "800";
     tenant = await tenantFactory.create({ slug: "pathaobulk200" });
     owner = await createUserIn(tenant, { owner: true });
     await settings.updateSection(tenant._id, "steadfast", {

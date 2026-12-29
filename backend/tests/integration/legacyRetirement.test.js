@@ -26,16 +26,17 @@ describe("legacy courier retirement (Steadfast 410, Pathao deprecated)", () => {
     expect(res.headers.link).toBe(successor(path));
   };
 
+  // Every row has three entries: with two, it.each would hand the test `done` as the body
   const NINE = [
     ["post", "/courier/steadfast-create-order", { orderId: MISSING_ID }],
     ["post", "/courier/steadfast-bulk-create-orders", { orderIds: [MISSING_ID] }],
     ["post", "/merchant/create-merchant", { name: "M" }],
-    ["get", "/merchant/get-all-merchants"],
-    ["get", `/merchant/get-merchant/${MISSING_ID}`],
+    ["get", "/merchant/get-all-merchants", undefined],
+    ["get", `/merchant/get-merchant/${MISSING_ID}`, undefined],
     ["put", `/merchant/update-merchant/${MISSING_ID}`, { name: "M2" }],
-    ["delete", `/merchant/delete-merchant/${MISSING_ID}`],
+    ["delete", `/merchant/delete-merchant/${MISSING_ID}`, undefined],
     ["post", "/courier-return/create-courier-return", { orderId: MISSING_ID }],
-    ["get", "/courier-return/get-all-courier-returns"],
+    ["get", "/courier-return/get-all-courier-returns", undefined],
   ];
 
   it.each(NINE)("%s %s: 410 LEGACY_RETIRED, whatever COURIER_LEGACY_RETIRED says", async (method, path, body) => {
