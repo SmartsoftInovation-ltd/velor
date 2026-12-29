@@ -12,8 +12,15 @@ describe("test infrastructure", () => {
   const ctx = useIntegrationApp();
 
   it("runs against a private Redis database, never the default local one", async () => {
-    expect(process.env.REDIS_URL).toMatch(/^redis:\/\/127\.0\.0\.1:\d+\/\d+$/);
-    expect(process.env.REDIS_URL).not.toMatch(/:6379\//);
+    expect(process.env.REDIS_URL).toMatch(/^redis:\/\/[^/]+:\d+\/\d+$/);
+    if (process.env.REDIS_TEST_URL) {
+      // CI hands the suite its own disposable Redis (a service container on 6379)
+      expect(process.env.REDIS_URL.startsWith(`${process.env.REDIS_TEST_URL.replace(/\/\d+$/, "")}/`)).toBe(true);
+    } else {
+      // Locally a throwaway redis-server is started on a free port
+      expect(process.env.REDIS_URL).toMatch(/^redis:\/\/127\.0\.0\.1:\d+\/\d+$/);
+      expect(process.env.REDIS_URL).not.toMatch(/:6379\//);
+    }
     await testRedis().set("probe", "1");
     expect(await testRedis().get("probe")).toBe("1");
   });
