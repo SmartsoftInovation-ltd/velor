@@ -112,6 +112,16 @@ const processReconcileJob = async (
   return { result };
 };
 
+// The end of an uncertain booking's webhook wait (Task 9): a shipment still unknown is handed to
+// staff. It never calls the courier and never re-sends (PTH-004). Only the result is returned.
+const processAwaitWebhookJob = async (job, { expire = shipmentService.expireAwaitWebhook, now = () => new Date() } = {}) => {
+  const { result, shipment } = await expire(job.data.shipmentId, { now });
+  // An open shipment keeps its batch item "checking" (recordReconciled leaves it); one settled
+  // meanwhile moves its item out
+  if (shipment?.batch) await bulkBooking.recordReconciled(shipment);
+  return { result };
+};
+
 // One chunk of a bulk booking. Job data is ids only: the batch holds the orders. A throw is
 // retried by BullMQ (a re-run books only pending items). On the last attempt the chunk's pending
 // items fail with a fixed message, so the batch can finish and Retry failed works.
@@ -202,6 +212,7 @@ const processCourierJob = (job) => {
   if (job.name === "sync") return processSyncJob(job);
   if (job.name === "tracking") return processTrackingJob(job);
   if (job.name === "reconcile") return processReconcileJob(job);
+  if (job.name === "await-webhook") return processAwaitWebhookJob(job);
   if (job.name === "bulk-chunk") return processBulkChunkJob(job);
   return Promise.reject(new Error(`Unknown courier job ${job.name}`));
 };
@@ -226,6 +237,6 @@ function startCourierWorker(options = {}) {
 }
 
 module.exports = {
-  bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob, processBulkChunkJob, processSyncJob, processTrackingJob, processWebhookJob,
+  bootCourierWorker, startCourierWorker, processCourierJob, processReconcileJob, processAwaitWebhookJob, processBulkChunkJob, processSyncJob, processTrackingJob, processWebhookJob,
   processReturnsSyncJob, processParcelStatesSyncJob, processPayoutsSyncJob,
 };

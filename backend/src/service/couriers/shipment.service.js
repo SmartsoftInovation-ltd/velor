@@ -33,13 +33,47 @@ const PROVIDER = "steadfast";
 
 const labelOf = (name) => getProvider(name).label;
 
-// An uncertain booking is only followed up by a reconcile when the courier can look an invoice
-// up. Without that lookup (Pathao) a reconcile could only re-send, which PTH-004 forbids; the
-// webhook wait arrives with Task 9, until then the shipment stays unknown_booking for staff.
-const followUpUnknown = async (shipment) => {
+// How long an uncertain booking of a courier that cannot look an invoice up (Pathao) waits for
+// its order.created webhook before staff are asked to resolve it (D6, PFR-SH6).
+const AWAIT_WEBHOOK_MS = 30 * 60000;
+
+const awaitsWebhook = (providerName) => !getProvider(providerName).capabilities().invoiceLookup;
+
+// The webhook wait's end, queued once the booking settled as unknown. Required lazily like
+// scheduleSafely. scheduleAwaitWebhook never throws; the catch covers the require.
+const scheduleAwaitWebhookSafely = async (shipment, opts) => {
+  try {
+    const { scheduleAwaitWebhook } = require("../../queues/courier.queue");
+    await scheduleAwaitWebhook(shipment, opts);
+  } catch {
+    console.warn(`[Courier:queue] await-webhook enqueue failed shipment=${shipment?._id}`);
+  }
+};
+
+/**
+ * The one follow-up of an uncertain booking (single, retry, resolve and bulk). A courier that can
+ * look an invoice up gets its first reconcile; one that cannot (Pathao) could only re-send, which
+ * PTH-004 forbids, so it waits for its webhook and then for staff. Never throws.
+ */
+const followUpUnknown = async (shipment, { now = () => new Date() } = {}) => {
   if (!shipment) return;
-  if (!getProvider(shipment.provider).capabilities().invoiceLookup) return;
-  await scheduleSafely(shipment);
+  try {
+    // A bulk item whose lock step failed names its shipment by id only
+    const current = shipment.provider ? shipment : await Shipment.findById(shipment._id).lean();
+    if (!current) return;
+    if (!awaitsWebhook(current.provider)) {
+      // Through the exports, so a test spying on scheduleSafely sees every reconcile scheduled
+      await module.exports.scheduleSafely(shipment);
+      return;
+    }
+    // Still "booking" (never sent, or a crash): the sweeper parks it through reconcile, which
+    // opens the window; there is nothing to wait for yet
+    if (!current.awaitingWebhookUntil) return;
+    const delayMs = Math.max(0, new Date(current.awaitingWebhookUntil).getTime() - now().getTime());
+    await scheduleAwaitWebhookSafely(current, { delayMs, now });
+  } catch {
+    console.warn(`[Courier:queue] follow-up failed shipment=${shipment?._id}`);
+  }
 };
 
 const STALLED_MESSAGE = "Steadfast has this invoice but sent no consignment id. Check the parcel in the Steadfast portal.";
@@ -290,6 +324,9 @@ const markState = async (kind, shipment, error = {}, { now = () => new Date(), a
   const mark = MARKS[kind];
   const at = now();
   const code = error.code || "COURIER_UNAVAILABLE";
+  // An unknown booking of a courier without an invoice lookup waits for its webhook (Task 9);
+  // the window is set in the same conditional update as the status
+  const awaiting = kind === "unknown" && awaitsWebhook(shipment.provider);
   const updated = await Shipment.findOneAndUpdate(
     { _id: shipment._id, status: { $in: SETTLEABLE } },
     {
@@ -297,6 +334,7 @@ const markState = async (kind, shipment, error = {}, { now = () => new Date(), a
         status: mark.status,
         active: Shipment.isActiveStatus(mark.status),
         error: { code, message: error.message ?? null, fields: error.fields ?? null, httpStatus: error.httpStatus ?? null, at },
+        ...(awaiting ? { awaitingWebhookUntil: new Date(at.getTime() + AWAIT_WEBHOOK_MS) } : {}),
       },
     },
     { new: true },
@@ -688,7 +726,7 @@ const bookOne = async (orderId, {
   } finally {
     await releaseLease(shipment._id, lease);
   }
-  if (settled.outcome === "unknown") await followUpUnknown(settled.shipment);
+  if (settled.outcome === "unknown") await followUpUnknown(settled.shipment, { now });
   return settled;
 };
 
@@ -873,6 +911,38 @@ const reconcileClaimed = async (claimed, { provider, ctx, now }) => {
   return { result, shipment };
 };
 
+/**
+ * The end of an uncertain booking's webhook wait (the await-webhook job, Task 9). Only a shipment
+ * still unknown_booking whose window has passed is touched: it is marked "unconfirmed" and one
+ * error event asks staff to look it up and resolve it. Never calls the courier. A second run for
+ * the same window writes nothing (the event's dedupeKey carries the window).
+ * Returns { result: "skipped" | "unconfirmed", shipment }.
+ */
+const expireAwaitWebhook = async (shipmentId, { now = () => new Date() } = {}) => {
+  const at = now();
+  const updated = await Shipment.findOneAndUpdate(
+    { _id: shipmentId, status: "unknown_booking", awaitingWebhookUntil: { $ne: null, $lte: at } },
+    { $set: { "reconcile.lastResult": "unconfirmed" } },
+    { new: true },
+  ).lean();
+  if (!updated) return { result: "skipped", shipment: await Shipment.findById(shipmentId).lean() };
+  const label = labelOf(updated.provider);
+  try {
+    await ShipmentEvent.create(eventsFor(updated, [{
+      type: "error",
+      status: updated.status,
+      text: `${label} did not confirm this booking. Search the ${label} portal for merchant order id ${updated.invoice}.`,
+      dedupeKey: `booking:unconfirmed:${new Date(updated.awaitingWebhookUntil).getTime()}`,
+    }], { source: "system", now: () => at }));
+  } catch (err) {
+    // The (shipment, dedupeKey) index: this window was already announced
+    if (err && err.code === 11000) return { result: "skipped", shipment: updated };
+    throw err;
+  }
+  await notify(updated);
+  return { result: "unconfirmed", shipment: updated };
+};
+
 const NOT_FAILED = [{ code: "NOT_FAILED", message: "Only a failed booking can be retried." }];
 
 /**
@@ -900,7 +970,7 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
   } finally {
     await releaseLease(flipped._id, lease);
   }
-  if (settled.outcome === "unknown") await followUpUnknown(settled.shipment);
+  if (settled.outcome === "unknown") await followUpUnknown(settled.shipment, { now });
   return settled;
 };
 
@@ -1032,6 +1102,6 @@ module.exports = {
   notify, loadContext, findBookingState, ordersWithReturns, prepareBooking, previewBooking, providerCtx, recordProviderSuccess,
   bookOne, sendAndSettle, finalizeBooked, markFailed, markUnknown,
   leaseMs, lockNew, prepareRetry, lockRetry, settleResult, releaseLease, scheduleSafely, followUpUnknown, assertCanBook, SETTLEABLE,
-  reconcileMaxTries, reconcile, retry, STALLED_MESSAGE,
+  reconcileMaxTries, reconcile, retry, STALLED_MESSAGE, AWAIT_WEBHOOK_MS, expireAwaitWebhook,
   listReady, getShipment, listEvents, listByOrder,
 };

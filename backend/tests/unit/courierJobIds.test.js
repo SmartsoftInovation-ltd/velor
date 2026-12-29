@@ -12,6 +12,7 @@ const ID = "665f1c2e8a1b2c3d4e5f6a7b";
 describe("courier job ids", () => {
   const ids = {
     reconcileJobId: queue.reconcileJobId(ID, AT),
+    awaitWebhookJobId: queue.awaitWebhookJobId(ID, AT),
     bulkChunkJobId: queue.bulkChunkJobId(ID, 1, 3),
     syncJobId: queue.syncJobId(ID, AT),
     trackingJobId: queue.trackingJobId(ID, AT),

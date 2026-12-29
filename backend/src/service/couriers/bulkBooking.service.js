@@ -265,7 +265,9 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
   } finally {
     for (const l of locked) await shipmentService.releaseLease(l.shipment._id, l.lease);
   }
-  for (const s of toReconcile) await shipmentService.scheduleSafely(s);
+  // Each courier's own follow-up: a reconcile, or the webhook wait for one that cannot look an
+  // invoice up (never a reconcile, which could only re-send it, PTH-004)
+  for (const s of toReconcile) await shipmentService.followUpUnknown(s, { now });
 
   await finishAndPublish(batch._id, { now });
   return done("processed");

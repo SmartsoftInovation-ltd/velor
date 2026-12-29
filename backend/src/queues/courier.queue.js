@@ -61,6 +61,34 @@ const scheduleReconcile = async (
   }
 };
 
+// One await-webhook job per shipment and due minute. No ":" (BullMQ rejects it).
+const awaitWebhookJobId = (shipmentId, dueAt) =>
+  `await-webhook-${shipmentId}-${Math.floor(dueAt.getTime() / 60000)}`;
+
+/**
+ * Queues the end of an uncertain booking's webhook wait (a courier that cannot look an invoice
+ * up, PTH-004): when it runs, a shipment still unknown is handed to staff. It never calls the
+ * courier. Best effort: a failure is logged with fixed text and reported as false, never thrown.
+ */
+const scheduleAwaitWebhook = async (shipment, { delayMs = 0, now = () => new Date() } = {}) => {
+  const tenantId = shipment?.tenantId || getTenantId();
+  const run = async () => {
+    const dueAt = new Date(now().getTime() + delayMs);
+    await courierQueue.add(
+      "await-webhook",
+      { shipmentId: String(shipment._id) },
+      { jobId: awaitWebhookJobId(shipment._id, dueAt), delay: delayMs },
+    );
+    return true;
+  };
+  try {
+    return await (tenantId ? runForTenant(tenantId, run) : run());
+  } catch (_) {
+    console.warn(`[Courier:queue] await-webhook enqueue failed shipment=${shipment?._id}`);
+    return false;
+  }
+};
+
 // A bulk-chunk job may retry (a Mongo step-down, a deploy race): a re-run touches only items still
 // pending, and "sending" items belong to reconcile. Set on this enqueue only: reconcile stays at 1.
 const BULK_CHUNK_ATTEMPTS = 3;
@@ -252,6 +280,8 @@ module.exports = {
   reconcileDelayMs,
   reconcileJobId,
   scheduleReconcile,
+  awaitWebhookJobId,
+  scheduleAwaitWebhook,
   BULK_CHUNK_ATTEMPTS,
   bulkChunkJobId,
   enqueueBulkChunk,
