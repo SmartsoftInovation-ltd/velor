@@ -4,7 +4,7 @@ module.exports = {
   globalSetup: "<rootDir>/tests/globalSetup.js",
   globalTeardown: "<rootDir>/tests/globalTeardown.js",
   setupFiles: ["<rootDir>/tests/setupEnv.js"],
-  setupFilesAfterEnv: ["<rootDir>/tests/setup/bugAudit.js"],
+  setupFilesAfterEnv: ["<rootDir>/tests/setup/bugAudit.js", "<rootDir>/tests/setup/netGuard.js"],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
     // Tests must never read the real backend/.env (production credentials)
