@@ -40,12 +40,15 @@ describe("upload guard", () => {
     await disconnectTestDb();
   });
 
-  const newTempFiles = () => fs.readdirSync(TEMP).filter((f) => !before.has(f));
+  // public/temp is shared with the other test files running in parallel (uploadCleanup,
+  // product routes...), so only files this file uploaded, under its own name, are counted
+  const NAME = `upload-guard-${process.pid}-${Date.now()}`;
+  const newTempFiles = () => fs.readdirSync(TEMP).filter((f) => !before.has(f) && f.startsWith(NAME));
   const png = Buffer.from("89504e47", "hex");
 
   it.each(["/single", "/fields", "/any"])("%s rejects files with 422 when the tenant has no Cloudinary and removes the temp file", async (route) => {
     const field = route === "/fields" ? "thumbnail" : "image";
-    const res = await request(app).post(route).set("x-test-tenant", T.toString()).attach(field, png, "photo.png").expect(422);
+    const res = await request(app).post(route).set("x-test-tenant", T.toString()).attach(field, png, `${NAME}.png`).expect(422);
 
     expect(res.body.code).toBe("CLOUDINARY_NOT_CONFIGURED");
     expect(newTempFiles()).toEqual([]);
@@ -53,7 +56,7 @@ describe("upload guard", () => {
 
   it("lets uploads through once Cloudinary is configured", async () => {
     await service.updateSection(T, "cloudinary", { enabled: true, cloudName: "pizza-cdn", apiKey: "1", apiSecret: "s" });
-    await request(app).post("/single").set("x-test-tenant", T.toString()).attach("image", png, "photo.png").expect(200);
+    await request(app).post("/single").set("x-test-tenant", T.toString()).attach("image", png, `${NAME}.png`).expect(200);
     newTempFiles().forEach((f) => fs.unlinkSync(path.join(TEMP, f)));
   });
 
@@ -64,7 +67,7 @@ describe("upload guard", () => {
 
   it("does not block requests without files or without a tenant context", async () => {
     await request(app).post("/none").set("x-test-tenant", T.toString()).expect(200);
-    await request(app).post("/single").attach("image", png, "photo.png").expect(200);
+    await request(app).post("/single").attach("image", png, `${NAME}.png`).expect(200);
     newTempFiles().forEach((f) => fs.unlinkSync(path.join(TEMP, f)));
   });
 });
