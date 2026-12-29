@@ -269,8 +269,10 @@ class PathaoProvider extends CourierProvider {
     return this.cached[name];
   }
 
-  // A new client per call, so credentials are never held between calls.
+  // A new client per call, so credentials are never held between calls. ctx.background (a bulk
+  // chunk, review H1): its calls wait longer for the rate limiter and give way to staff's calls.
   client(ctx) {
+    const limiter = this.shared("rateLimiter");
     const opts = {
       environment: ctx.environment,
       credentials: ctx.credentials,
@@ -278,7 +280,7 @@ class PathaoProvider extends CourierProvider {
       shipmentId: ctx.shipmentId ?? null,
       tokenManager: this.shared("tokenManager"),
       pauseStore: this.shared("pauseStore"),
-      rateLimiter: this.shared("rateLimiter"),
+      rateLimiter: ctx.background ? { acquire: (hash) => limiter.acquire(hash, { background: true }) } : limiter,
       now: this.now,
     };
     if (this.sleep) opts.sleep = this.sleep;

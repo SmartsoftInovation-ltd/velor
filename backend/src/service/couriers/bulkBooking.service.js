@@ -11,6 +11,8 @@ const { enqueueBulkChunks } = require("../../queues/courier.queue");
 const { INTERNAL_ERROR_CODES, publicErrorCode, notEligible, withData } = require("./courierErrors");
 const { bookableStatuses, eligibilityReasons, buildBookingInput } = require("./bookingInput");
 const { resolveProvider } = require("./courierChoice");
+const { getProvider } = require("./providers");
+const { getTenantId, runForTenant } = require("../../tenancy/context");
 const courierEvents = require("./courierEvents");
 const { setAlert, clearAlert } = require("./courierIntegrationState.service");
 const { mailAlert } = require("./courierAlertMail");
@@ -31,8 +33,25 @@ const chunkSize = () => Math.min(500, Math.max(1, Number(process.env.COURIER_BUL
 // never holds hundreds of rate-limited calls (D7: Pathao's own bulk endpoint is not used).
 const queuedChunkSize = () => Math.min(500, Math.max(1, Number(process.env.COURIER_QUEUED_CHUNK_SIZE) || 50));
 const chunkSizeFor = (provider) => (provider.capabilities().bulk === "queued" ? queuedChunkSize() : chunkSize());
-// Items of a queued chunk in flight at once; the provider's rate limiter paces them further
+// Items of a queued chunk in flight at once; the provider's rate limiter paces them further. Only
+// one chunk of a batch runs at a time (review H1), so a batch never has more than this in flight.
 const QUEUED_CONCURRENCY = 2;
+const isQueued = (providerName) => {
+  try {
+    return getProvider(providerName ?? "steadfast").capabilities().bulk === "queued";
+  } catch {
+    return false;
+  }
+};
+// How many times one item may be held back by the local rate limiter (nothing sent) before the
+// chunk leaves it pending for the job's next attempt (review H1)
+const LIMITER_PASSES = 3;
+const LIMITED_LOCALLY = "RATE_LIMITED_LOCAL";
+const LIMITED = {
+  code: LIMITED_LOCALLY,
+  message: "Not sent yet: waiting for the courier's rate limit.",
+  httpStatus: null,
+};
 // A stop true for every later order of the batch (the store's account, not the order)
 const ACCOUNT_CODES = ["COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED", "COURIER_NOT_CONFIGURED"];
 
@@ -52,7 +71,7 @@ const isCoded = (err) => err instanceof customError && typeof err.code === "stri
  * guard matched.
  */
 const recordItem = async (batchId, orderId, {
-  from, to, shipment, invoice, code = null, message = null, match = {},
+  from, to, shipment, invoice, retryOf, code = null, message = null, match = {},
 }) => {
   const set = {
     "items.$.status": to,
@@ -62,6 +81,7 @@ const recordItem = async (batchId, orderId, {
   };
   if (shipment !== undefined) set["items.$.shipment"] = shipment;
   if (invoice !== undefined) set["items.$.invoice"] = invoice;
+  if (retryOf !== undefined) set["items.$.retryOf"] = retryOf;
 
   for (const status of [].concat(from)) {
     const update = { $set: set };
@@ -125,6 +145,28 @@ const finishAndPublish = async (batchId, { now }) => {
   const batch = (await finishIfDone(batchId, { now })) ?? (await CourierBatch.findById(batchId).lean());
   if (batch) await courierEvents.publishBatchProgress(batch);
   return batch;
+};
+
+/**
+ * A courier that books one order at a time runs one chunk of a batch at a time (review H1): when a
+ * chunk ends (done, blocked, or its pending items failed on the job's last attempt), the round's
+ * next chunk that still has pending items is queued. The job id makes a second add a no-op. A
+ * failed add is only logged: the batch sweeper queues a chunk with pending items and no job.
+ */
+const chainNextChunk = async (batchId, { chunk, round = 0 }) => {
+  try {
+    const batch = await CourierBatch.findById(batchId, { provider: 1, status: 1, tenantId: 1, items: 1 }).lean();
+    if (!batch || !LIVE.includes(batch.status) || !isQueued(batch.provider)) return;
+    const next = batch.items
+      .filter((i) => (i.round ?? 0) === round && i.chunk > chunk && i.status === PENDING)
+      .reduce((min, i) => (min === null || i.chunk < min ? i.chunk : min), null);
+    if (next === null) return;
+    const { enqueueBulkChunk } = require("../../queues/courier.queue");
+    const tenantId = batch.tenantId ?? getTenantId();
+    await runForTenant(String(tenantId), () => enqueueBulkChunk(batch._id, round, next));
+  } catch {
+    console.warn(`[Courier:bulk] next chunk enqueue failed batch=${batchId} round=${round}`);
+  }
 };
 
 const firstFieldMessage = (fields) => Object.values(fields || {})[0] ?? "Steadfast can't accept these details.";
@@ -219,6 +261,8 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
   const items = batch.items.filter((i) => i.chunk === chunk && (i.round ?? 0) === round && i.status === "pending");
   if (items.length === 0) {
     await finishIfDone(batch._id, { now });
+    // A re-run of a chunk that ended before it could queue the next one
+    await chainNextChunk(batch._id, { chunk, round });
     return done("done");
   }
 
@@ -238,6 +282,7 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
     if (!isCoded(err)) throw err;
     for (const item of items) await record(item, "failed", { code: err.code, message: err.message });
     await finishAndPublish(batch._id, { now });
+    await chainNextChunk(batch._id, { chunk, round });
     return done("blocked", { code: err.code });
   }
 
@@ -245,10 +290,14 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
   const actor = { id: (round > 0 ? batch.retriedBy : null) ?? batch.createdBy ?? null, name: null };
   const opts = { source: "bulk", actor, now };
   if (provider.capabilities().bulk === "queued") {
-    await processQueuedChunk(items, {
+    const { leftPending } = await processQueuedChunk(items, {
       batch, ctx, provider, actor, now, opts, record,
     });
     await finishAndPublish(batch._id, { now });
+    // Items the local rate limiter kept back were never sent: the job's next attempt books them
+    // (BullMQ backoff); only once those attempts are spent do they fail, unsent (failChunkPending)
+    if (leftPending > 0) throw new customError("Courier rate limit reached locally", 503, LIMITED_LOCALLY);
+    await chainNextChunk(batch._id, { chunk, round });
     return done("processed");
   }
   const locked = [];
@@ -298,12 +347,17 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
  * claim, one create_order under the provider's rate limiter, settle, release, follow-up). An
  * account-level stop ends the pool: items not yet locked fail with that code and no HTTP. An
  * uncertain item gets its courier's own follow-up (Pathao: the webhook wait), never a re-send.
+ * An item the local rate limiter held back (thrown before any HTTP) is never failed: its shipment
+ * is set aside as failed-unsent, the item goes back to pending as a retry of it and joins the queue
+ * again; after LIMITER_PASSES it stays pending for the job's next attempt. Returns { leftPending }.
  */
 const processQueuedChunk = async (items, {
   batch, ctx, provider, actor, now, opts, record,
 }) => {
   const queue = [...items];
   let stopped = null;
+  let leftPending = 0;
+  const passes = new Map();
   const toReconcile = [];
 
   const settledItem = (item, shipment, error) => {
@@ -315,30 +369,46 @@ const processQueuedChunk = async (items, {
     return record(item, to, { from: SENDING, code: err?.code ? publicErrorCode(err.code) : null, message: err?.message ?? null });
   };
 
-  // One locked, claimed item: one create_order, settled exactly as a single booking
+  // Nothing was sent: the shipment is set aside (failed, its code says unsent) and the item is
+  // pending again as a retry of that same shipment and invoice (lockRetry on the next pass)
+  const holdBack = async (l) => {
+    await shipmentService.markFailed(l.shipment, LIMITED, opts);
+    await recordItem(batch._id, l.item.order, {
+      from: SENDING, to: PENDING, shipment: null, retryOf: l.shipment._id,
+    });
+    return { ...l.item, status: PENDING, retryOf: l.shipment._id };
+  };
+
+  // One locked, claimed item: one create_order, settled exactly as a single booking. Returns the
+  // item to queue again when the local rate limiter held it back, else null.
   const sendOne = async (l) => {
     let result;
     try {
-      result = await provider.book(shipmentService.providerCtx(ctx, l.shipment._id, { batchId: batch._id }), l.input);
+      result = await provider.book(
+        shipmentService.providerCtx(ctx, l.shipment._id, { batchId: batch._id, background: true }),
+        l.input,
+      );
     } catch (err) {
+      if (isCoded(err) && err.code === LIMITED_LOCALLY) return holdBack(l);
       if (isCoded(err) && !INTERNAL_ERROR_CODES.includes(err.code)) {
         // Thrown before the courier took anything (login, lockout, pause): failed, never unknown
         const s = await shipmentService.markFailed(l.shipment, { code: err.code, message: err.message, httpStatus: null }, opts);
         await settledItem(l.item, s);
         if (ACCOUNT_CODES.includes(err.code)) stopped = stopped ?? { code: err.code, message: err.message };
-        return;
+        return null;
       }
       // The request may have left: the courier may have the parcel
       const s = await shipmentService.markUnknown(l.shipment, { code: "COURIER_UNAVAILABLE", message: "Booking result unknown" }, opts);
       if (shipmentService.SETTLEABLE.includes(s?.status)) toReconcile.push(s);
       await settledItem(l.item, s);
-      return;
+      return null;
     }
     const settled = await shipmentService.settleResult(l.shipment, result, opts);
     if (settled.outcome === "unknown") toReconcile.push(settled.shipment);
     await settledItem(l.item, settled.shipment, settled.error);
     const code = result.outcome === "rejected" ? result.error?.code : null;
     if (code && ACCOUNT_CODES.includes(code)) stopped = stopped ?? { code, message: result.error.message };
+    return null;
   };
 
   const runItem = async (item) => {
@@ -369,14 +439,20 @@ const processQueuedChunk = async (items, {
       await abandonLocked(l, { batchId: batch._id, opts });
       return;
     }
+    let again = null;
     try {
-      await sendOne(l);
+      again = await sendOne(l);
     } catch {
       // The shipment keeps its nextAt, so the sweeper settles it later (Pathao: parked, never re-sent)
       console.warn(`[Courier:bulk] settle failed batch=${batch._id} shipment=${l.shipment._id}`);
     } finally {
       await shipmentService.releaseLease(l.shipment._id, l.lease);
     }
+    if (!again) return;
+    const n = (passes.get(String(item.order)) ?? 0) + 1;
+    passes.set(String(item.order), n);
+    if (n < LIMITER_PASSES && !stopped) queue.push(again);
+    else leftPending += 1;
   };
 
   const worker = async () => {
@@ -393,6 +469,7 @@ const processQueuedChunk = async (items, {
   await Promise.all(Array.from({ length: QUEUED_CONCURRENCY }, worker));
   // Each courier's own follow-up, once the item's lease is free (never a reconcile for Pathao)
   for (const s of toReconcile) await shipmentService.followUpUnknown(s, { now });
+  return { leftPending };
 };
 
 const CHUNK_STOPPED_MESSAGE = "The booking stopped before this order was sent. Use Retry failed.";
@@ -413,6 +490,7 @@ const failChunkPending = async (batchId, { chunk, round = 0 }, { now = () => new
       });
     }
     await finishAndPublish(batch._id, { now });
+    await chainNextChunk(batch._id, { chunk, round });
   } catch {
     console.warn(`[Courier:bulk] could not fail the stopped chunk batch=${batchId}`);
   }
@@ -574,7 +652,8 @@ const failUnqueued = async (batchId, round, { now }) => {
 
 const enqueueOrFail = async (batch, round, { now }) => {
   try {
-    await enqueueBulkChunks(batch, round);
+    // One order at a time (Pathao): only the first chunk now, each chunk queues the next (H1)
+    await enqueueBulkChunks(batch, round, { firstOnly: isQueued(batch.provider) });
   } catch {
     console.warn(`[Courier:bulk] chunk enqueue failed batch=${batch._id} round=${round}`);
     await failUnqueued(batch._id, round, { now });
@@ -756,7 +835,10 @@ module.exports = {
   chunkSize,
   queuedChunkSize,
   QUEUED_CONCURRENCY,
+  LIMITER_PASSES,
   recordItem,
+  chainNextChunk,
+  isQueued,
   finishIfDone,
   finishAndPublish,
   processBulkChunk,

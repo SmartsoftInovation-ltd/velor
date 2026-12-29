@@ -1,4 +1,4 @@
-const { createRateLimiter, rateLimitKey } = require("../../src/service/couriers/courierRateLimiter");
+const { createRateLimiter, rateLimitKey, foregroundKey } = require("../../src/service/couriers/courierRateLimiter");
 const { testRedis, closeRedis } = require("../helpers/redis");
 
 // A test clock: `sleep` records the wait and moves time forward by it.
@@ -78,6 +78,49 @@ describe("courierRateLimiter (Redis token bucket)", () => {
     expect(c.state.sleeps).toEqual([]);
     await rl.acquire("aaaa");
     expect(c.state.sleeps).toHaveLength(1);
+  });
+
+  // Review H1: bulk calls (background) wait longer and give way to staff's calls (foreground)
+  it("7. a background call may wait up to 30 s where a foreground call gives up after 2 s", async () => {
+    const c = clock();
+    const rl = createRateLimiter({ provider: "pathao", rpm: 6, redis, now: c.now, sleep: c.sleep });
+    await rl.acquire("aaaa");
+    expect((await rl.acquire("aaaa").catch((e) => e)).code).toBe("RATE_LIMITED_LOCAL");
+    await expect(rl.acquire("aaaa", { background: true })).resolves.toBeUndefined();
+    expect(c.state.sleeps).toEqual([10000]);
+  });
+
+  it("8. a foreground call that has to wait raises the flag; a background call then takes no free token", async () => {
+    const c = clock();
+    const rl = createRateLimiter({ provider: "pathao", rpm: 60, redis, now: c.now, sleep: c.sleep });
+    await rl.acquire("aaaa");
+    expect(await redis.exists(foregroundKey("aaaa", "pathao"))).toBe(0);
+    await rl.acquire("aaaa");
+    expect(c.state.sleeps).toEqual([1000]);
+    expect(await redis.pttl(foregroundKey("aaaa", "pathao"))).toBeGreaterThan(0);
+
+    // Two seconds later a token is free, but the flag is still up: the background call waits for it
+    c.state.t += 2000;
+    const sleeps = [];
+    const bg = createRateLimiter({
+      provider: "pathao",
+      rpm: 60,
+      redis,
+      now: c.now,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        await redis.del(foregroundKey("aaaa", "pathao"));
+      },
+    });
+    await bg.acquire("aaaa", { background: true });
+    expect(sleeps).toHaveLength(1);
+    expect(sleeps[0]).toBeGreaterThan(0);
+    // A foreground call never waits on the flag
+    c.state.t += 1000;
+    await redis.set(foregroundKey("aaaa", "pathao"), "1", "PX", 2500);
+    const before = c.state.sleeps.length;
+    await rl.acquire("aaaa");
+    expect(c.state.sleeps).toHaveLength(before);
   });
 
   it("stores the bucket under rateLimitKey only", async () => {

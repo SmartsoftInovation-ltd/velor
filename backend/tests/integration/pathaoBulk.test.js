@@ -252,6 +252,96 @@ describe("Pathao bulk books one by one (Task 13)", () => {
     expect(batch).toMatchObject({ provider: "steadfast", options: null, chunkSize: 100 });
   });
 
+  // Review H1: one chunk of a Pathao batch at a time; the limiter never fails an unsent item
+  it("queues only the first chunk; each chunk queues the next when it ends (failure path too)", async () => {
+    const { bulkChunkJobId } = require("../../src/queues/courier.queue");
+    const orders = await inT(() => makeOrders(5));
+    mockToken();
+    mockOrders();
+    process.env.COURIER_QUEUED_CHUNK_SIZE = "2";
+    try {
+      const { batchId } = (await start(orders).expect(202)).body.data;
+      const queued = async () => (await jobs("bulk-chunk")).map((j) => j.id).sort();
+      expect(await queued()).toEqual([bulkChunkJobId(batchId, 0, 0)]);
+      await inT(() => bulk.processBulkChunk(batchId, { chunk: 0, round: 0 }));
+      expect(await queued()).toEqual([bulkChunkJobId(batchId, 0, 0), bulkChunkJobId(batchId, 0, 1)].sort());
+      // Chunk 1's job died on its last attempt: its pending items fail unsent and chunk 2 is queued
+      await inT(() => bulk.failChunkPending(batchId, { chunk: 1, round: 0 }));
+      expect(await queued()).toContain(bulkChunkJobId(batchId, 0, 2));
+      await inT(() => bulk.processBulkChunk(batchId, { chunk: 2, round: 0 }));
+      const batch = await loadBatch(batchId);
+      expect(batch.counts).toMatchObject({ booked: 3, failed: 2, pending: 0 });
+      expect(batch.status).toBe("completed_with_errors");
+    } finally {
+      delete process.env.COURIER_QUEUED_CHUNK_SIZE;
+    }
+  });
+
+  it("an item the local rate limiter held back is booked on its next pass, sent once, never failed", async () => {
+    const { customError } = require("../../src/lib/CustomError");
+    const orders = await inT(() => makeOrders(3));
+    mockToken();
+    const sent = mockOrders();
+    const realBook = pathaoProvider.book.bind(pathaoProvider);
+    let held = 0;
+    jest.spyOn(pathaoProvider, "book").mockImplementation(async (c, input) => {
+      if (input.invoice === invoiceOf(1) && held < 2) {
+        held += 1;
+        throw new customError("Courier rate limit reached locally", 503, "RATE_LIMITED_LOCAL");
+      }
+      return realBook(c, input);
+    });
+    const { batchId } = (await start(orders).expect(202)).body.data;
+    const out = await run(batchId);
+    expect(out).toMatchObject({ result: "processed", booked: 3, failed: 0 });
+    expect(held).toBe(2);
+    expect(sent.map((b) => b.merchant_order_id).sort()).toEqual([invoiceOf(0), invoiceOf(1), invoiceOf(2)]);
+    const all = await shipments();
+    // The held-back order kept one shipment and its invoice (retried in place)
+    expect(all).toHaveLength(3);
+    expect(all.every((x) => x.consignmentId)).toBe(true);
+    const batch = await loadBatch(batchId);
+    expect(batch.status).toBe("completed");
+    expect(batch.items.every((i) => i.status === "booked")).toBe(true);
+  });
+
+  it("an item held back on every pass stays pending (the job retries); it is never failed or sent", async () => {
+    const { customError } = require("../../src/lib/CustomError");
+    const orders = await inT(() => makeOrders(2));
+    mockToken();
+    const sent = mockOrders();
+    const realBook = pathaoProvider.book.bind(pathaoProvider);
+    const limited = jest.spyOn(pathaoProvider, "book").mockImplementation(async (c, input) => {
+      if (input.invoice === invoiceOf(0)) throw new customError("Courier rate limit reached locally", 503, "RATE_LIMITED_LOCAL");
+      return realBook(c, input);
+    });
+    const { batchId } = (await start(orders).expect(202)).body.data;
+    await expect(run(batchId)).rejects.toMatchObject({ code: "RATE_LIMITED_LOCAL" });
+    let batch = await loadBatch(batchId);
+    expect(batch.status).toBe("running");
+    expect(batch.items.map((i) => i.status)).toEqual(["pending", "booked"]);
+    expect(sent.map((b) => b.merchant_order_id)).toEqual([invoiceOf(1)]);
+
+    // The job's next attempt, with the limiter free again, books it on the same shipment
+    limited.mockRestore();
+    await run(batchId);
+    batch = await loadBatch(batchId);
+    expect(batch.status).toBe("completed");
+    expect(batch.counts).toMatchObject({ booked: 2, failed: 0, pending: 0 });
+    expect(sent.map((b) => b.merchant_order_id).sort()).toEqual([invoiceOf(0), invoiceOf(1)]);
+    expect(await shipments()).toHaveLength(2);
+  });
+
+  it("a bulk create_order asks the limiter as background work", async () => {
+    const orders = await inT(() => makeOrders(1));
+    mockToken();
+    mockOrders();
+    const acquire = jest.spyOn(pathaoProvider.shared("rateLimiter"), "acquire");
+    const { batchId } = (await start(orders).expect(202)).body.data;
+    await run(batchId);
+    expect(acquire).toHaveBeenCalledWith(expect.any(String), { background: true });
+  });
+
   it("a Pathao batch is chunked by COURIER_QUEUED_CHUNK_SIZE (default 50)", async () => {
     const orders = await inT(() => makeOrders(3));
     process.env.COURIER_QUEUED_CHUNK_SIZE = "2";

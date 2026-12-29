@@ -292,7 +292,8 @@ const eventsFor = (shipment, docs, { actor = null, source = "dashboard", now = (
  * later), so each call feeds the store's health and leaves an API log row (F11). A bulk
  * chunk's one request belongs to no single shipment: its log row carries the batch instead.
  */
-const providerCtx = (ctx, shipmentId = null, { batchId = null } = {}) => ({
+// background: a call nobody is waiting on (a bulk item), which gives way to staff at the rate limiter.
+const providerCtx = (ctx, shipmentId = null, { batchId = null, background = false } = {}) => ({
   tenantId: ctx.tenantId,
   baseUrl: ctx.baseUrl,
   credentials: ctx.credentials,
@@ -302,6 +303,7 @@ const providerCtx = (ctx, shipmentId = null, { batchId = null } = {}) => ({
   shipmentId: shipmentId == null ? null : String(shipmentId),
   onAccountEvent: integrationState.accountEventHandler(ctx.provider ?? PROVIDER),
   onCall: createCallRecorder({ shipmentId, batchId }),
+  ...(background ? { background: true } : {}),
 });
 
 const MARKS = {

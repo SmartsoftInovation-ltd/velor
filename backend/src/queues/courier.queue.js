@@ -112,11 +112,13 @@ const enqueueBulkChunk = (batchId, round, chunk) =>
 /**
  * Enqueues one bulk-chunk job per distinct chunk of the given round, in the batch's tenant.
  * Job data is ids only. Unlike scheduleReconcile this THROWS: H4 and H6 must answer 502 when
- * the batch could not be queued (Rulings).
+ * the batch could not be queued (Rulings). firstOnly: only the round's first chunk; a courier that
+ * books one order at a time chains the next chunk when one ends (review H1).
  */
-const enqueueBulkChunks = async (batch, round) => {
-  const chunks = [...new Set(batch.items.filter((i) => (i.round ?? 0) === round).map((i) => i.chunk))]
+const enqueueBulkChunks = async (batch, round, { firstOnly = false } = {}) => {
+  const all = [...new Set(batch.items.filter((i) => (i.round ?? 0) === round).map((i) => i.chunk))]
     .sort((a, b) => a - b);
+  const chunks = firstOnly ? all.slice(0, 1) : all;
   const run = async () => {
     for (const chunk of chunks) await enqueueBulkChunk(batch._id, round, chunk);
   };

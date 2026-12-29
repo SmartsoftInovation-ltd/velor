@@ -129,6 +129,17 @@ describe("courier batch sweeper", () => {
     expect(unmatched).toEqual([]);
   });
 
+  // Review H1: a courier that books one order at a time runs one chunk of a batch at a time
+  it("a lost Pathao batch: only its first pending chunk is re-added, the next ones chain", async () => {
+    const orders = await inT(() => makeOrders(3));
+    const batch = await inT(() => makeBatch(orders.map((o) => o._id), { chunkSize: 1 }));
+    await inT(() => CourierBatch.updateOne({ _id: batch._id }, { $set: { provider: "pathao" } }));
+    const add = jest.spyOn(courierQueue, "add").mockResolvedValue({});
+    expect(await sweep()).toEqual({ result: "done", tenants: 1, readded: 1, failedChunks: 0 });
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0][1]).toMatchObject({ chunk: 0, round: 0 });
+  });
+
   describe("2. a chunk job that ended with items still pending", () => {
     // Chunk 0 books; chunk 1's job ends without touching its item (failChunkPending lost too)
     const endChunkOne = async (how) => {

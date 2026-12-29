@@ -31,22 +31,32 @@ const pendingChunks = (batch) => {
     const round = i.round ?? 0;
     seen.set(`${round}-${i.chunk}`, { round, chunk: i.chunk });
   }
-  return [...seen.values()];
+  return [...seen.values()].sort((a, b) => a.round - b.round || a.chunk - b.chunk);
 };
 
 const sweepBatch = async (batch, { now, queue, out }) => {
+  // A courier that books one order at a time (Pathao) runs one chunk of a round at a time (review
+  // H1): once a chunk of the round is live or re-added, its later chunks wait to be chained
+  const oneAtATime = bulkBooking.isQueued(batch.provider);
+  const busy = new Set();
   for (const { round, chunk } of pendingChunks(batch)) {
     const job = await queue.getJob(bulkChunkJobId(batch._id, round, chunk));
     if (!job) {
+      if (oneAtATime && busy.has(round)) continue;
       await enqueueBulkChunk(batch._id, round, chunk);
       out.readded += 1;
+      busy.add(round);
       continue;
     }
     if (ENDED_STATES.includes(await job.getState())) {
+      // failChunkPending chains the round's next chunk itself
       await bulkBooking.failChunkPending(batch._id, { chunk, round }, { now: () => now });
       out.failedChunks += 1;
+      busy.add(round);
+      continue;
     }
     // Any other state will still run: leave it
+    busy.add(round);
   }
   // Nothing left open, yet the batch never closed (a run died between its last record and
   // the finish)
