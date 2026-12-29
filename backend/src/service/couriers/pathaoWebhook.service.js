@@ -284,7 +284,11 @@ const applyRanked = async (event, p, shipment, mapped, now) => {
     await Order.updateOne({ _id: updated.order }, { $set: { "courier.status": updated.status, "courier.updatedAt": at } });
   }
   await shipmentService.notify(updated);
-  if (moves) await applyAutoStatus(updated, { now });
+  // An open booking finished by this event already holds its status (finalizeBooked), so nothing
+  // "moves" here: the shipment's first ranked event still moves the order. Booked itself does not,
+  // as on every other booking path.
+  const firstWord = shipment.statusRank == null && mapped.status !== null && mapped.status !== "booked";
+  if (moves || firstWord) await applyAutoStatus(updated, { now });
   return { result: "applied", shipment: updated };
 };
 
