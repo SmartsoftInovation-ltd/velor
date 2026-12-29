@@ -10,7 +10,7 @@ const { customError } = require("../../lib/CustomError");
 const { enqueueBulkChunks } = require("../../queues/courier.queue");
 const { INTERNAL_ERROR_CODES, publicErrorCode, notEligible, withData } = require("./courierErrors");
 const { bookableStatuses, eligibilityReasons, buildBookingInput } = require("./bookingInput");
-const { toCreateOrderPayload } = require("./providers/steadfast/steadfastMapper");
+const { resolveProvider } = require("./courierChoice");
 const courierEvents = require("./courierEvents");
 const { setAlert, clearAlert } = require("./courierIntegrationState.service");
 const { mailAlert } = require("./courierAlertMail");
@@ -27,6 +27,14 @@ const SENDING = "sending";
 
 // Read per call so an operator (and a test) can change it without a restart. ADR-014 allows 500.
 const chunkSize = () => Math.min(500, Math.max(1, Number(process.env.COURIER_BULK_CHUNK_SIZE) || 100));
+// A courier that books one order at a time (bulk "queued", Pathao): smaller chunks, so one job
+// never holds hundreds of rate-limited calls (D7: Pathao's own bulk endpoint is not used).
+const queuedChunkSize = () => Math.min(500, Math.max(1, Number(process.env.COURIER_QUEUED_CHUNK_SIZE) || 50));
+const chunkSizeFor = (provider) => (provider.capabilities().bulk === "queued" ? queuedChunkSize() : chunkSize());
+// Items of a queued chunk in flight at once; the provider's rate limiter paces them further
+const QUEUED_CONCURRENCY = 2;
+// A stop true for every later order of the batch (the store's account, not the order)
+const ACCOUNT_CODES = ["COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED", "COURIER_NOT_CONFIGURED"];
 
 // The answer for an invoice Steadfast left out of its reply: the parcel may exist, so reconcile asks.
 const NOT_REPORTED = {
@@ -140,8 +148,10 @@ const heldByBatch = (shipment, batchId) =>
  * { outcome: { to, code, message, shipment? }, reconcile? } when the item ends here, or
  * { held: true } when another run of this batch holds the order.
  */
-const lockItem = async (item, { batchId, actor, now }) => {
-  const opts = { source: "bulk", batch: batchId, leaseKind: "bulk", actor, now };
+const lockItem = async (item, {
+  batchId, actor, now, provider = "steadfast", overrides = {}, leaseKind = "bulk",
+}) => {
+  const opts = { source: "bulk", batch: batchId, leaseKind, actor, now, overrides };
   try {
     if (item.retryOf) {
       const failed = await Shipment.findById(item.retryOf).lean();
@@ -150,7 +160,7 @@ const lockItem = async (item, { batchId, actor, now }) => {
         return { outcome: SHIPMENT_EXISTS };
       }
       // The same document and the stored invoice (ADR-003), exactly as a staff retry
-      const { p, input, mapped } = await shipmentService.prepareRetry(failed);
+      const { p, input, mapped } = await shipmentService.prepareRetry(failed, overrides);
       if (!mapped.ok) {
         return { outcome: { to: "failed", code: "COURIER_VALIDATION_FAILED", message: firstFieldMessage(mapped.fields) } };
       }
@@ -158,7 +168,7 @@ const lockItem = async (item, { batchId, actor, now }) => {
       return { locked: { item, shipment, lease, input } };
     }
 
-    const p = await shipmentService.prepareBooking(item.order);
+    const p = await shipmentService.prepareBooking(item.order, overrides, { provider });
     if (!p.eligible && heldByBatch(p.state?.activeShipment, batchId)) return { held: true };
     if (!p.eligible) return { outcome: { to: "skipped", code: p.reasons[0].code, message: p.reasons[0].message } };
     if (!p.mapped.ok) {
@@ -222,7 +232,7 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
   let ctx;
   let provider;
   try {
-    ({ ctx, provider } = await shipmentService.loadContext());
+    ({ ctx, provider } = await shipmentService.loadContext(batch.provider ?? "steadfast"));
     await shipmentService.assertCanBook(ctx);
   } catch (err) {
     if (!isCoded(err)) throw err;
@@ -234,13 +244,22 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
   // A retry round books as the person who pressed Retry failed
   const actor = { id: (round > 0 ? batch.retriedBy : null) ?? batch.createdBy ?? null, name: null };
   const opts = { source: "bulk", actor, now };
+  if (provider.capabilities().bulk === "queued") {
+    await processQueuedChunk(items, {
+      batch, ctx, provider, actor, now, opts, record,
+    });
+    await finishAndPublish(batch._id, { now });
+    return done("processed");
+  }
   const locked = [];
   // Shipments whose first reconcile is queued only once this run's leases are released (M1):
   // a reconcile due while the chunk still held the lease would be skipped as leased
   const toReconcile = [];
   try {
     for (const item of items) {
-      const { locked: l, outcome, reconcile, held } = await lockItem(item, { batchId: batch._id, actor, now });
+      const { locked: l, outcome, reconcile, held } = await lockItem(item, {
+        batchId: batch._id, actor, now, provider: provider.name, overrides: batch.options ?? {},
+      });
       if (held) continue;
       if (reconcile) toReconcile.push(reconcile);
       if (outcome) {
@@ -273,6 +292,109 @@ const processBulkChunk = async (batchId, { chunk, round = 0 }, { now = () => new
   return done("processed");
 };
 
+/**
+ * A chunk of a courier that books one order at a time (bulk "queued", Pathao): QUEUED_CONCURRENCY
+ * workers each take the next pending item and run it through the single-booking steps (lock,
+ * claim, one create_order under the provider's rate limiter, settle, release, follow-up). An
+ * account-level stop ends the pool: items not yet locked fail with that code and no HTTP. An
+ * uncertain item gets its courier's own follow-up (Pathao: the webhook wait), never a re-send.
+ */
+const processQueuedChunk = async (items, {
+  batch, ctx, provider, actor, now, opts, record,
+}) => {
+  const queue = [...items];
+  let stopped = null;
+  const toReconcile = [];
+
+  const settledItem = (item, shipment, error) => {
+    if (!shipment) {
+      return record(item, "failed", { from: SENDING, code: "COURIER_UNAVAILABLE", message: "The booking result could not be saved." });
+    }
+    const to = itemStatusOf(shipment);
+    const err = to === "booked" ? null : (shipment?.error ?? error ?? null);
+    return record(item, to, { from: SENDING, code: err?.code ? publicErrorCode(err.code) : null, message: err?.message ?? null });
+  };
+
+  // One locked, claimed item: one create_order, settled exactly as a single booking
+  const sendOne = async (l) => {
+    let result;
+    try {
+      result = await provider.book(shipmentService.providerCtx(ctx, l.shipment._id, { batchId: batch._id }), l.input);
+    } catch (err) {
+      if (isCoded(err) && !INTERNAL_ERROR_CODES.includes(err.code)) {
+        // Thrown before the courier took anything (login, lockout, pause): failed, never unknown
+        const s = await shipmentService.markFailed(l.shipment, { code: err.code, message: err.message, httpStatus: null }, opts);
+        await settledItem(l.item, s);
+        if (ACCOUNT_CODES.includes(err.code)) stopped = stopped ?? { code: err.code, message: err.message };
+        return;
+      }
+      // The request may have left: the courier may have the parcel
+      const s = await shipmentService.markUnknown(l.shipment, { code: "COURIER_UNAVAILABLE", message: "Booking result unknown" }, opts);
+      if (shipmentService.SETTLEABLE.includes(s?.status)) toReconcile.push(s);
+      await settledItem(l.item, s);
+      return;
+    }
+    const settled = await shipmentService.settleResult(l.shipment, result, opts);
+    if (settled.outcome === "unknown") toReconcile.push(settled.shipment);
+    await settledItem(l.item, settled.shipment, settled.error);
+    const code = result.outcome === "rejected" ? result.error?.code : null;
+    if (code && ACCOUNT_CODES.includes(code)) stopped = stopped ?? { code, message: result.error.message };
+  };
+
+  const runItem = async (item) => {
+    if (stopped) {
+      await record(item, "failed", { code: stopped.code, message: stopped.message });
+      return;
+    }
+    const { locked: l, outcome, reconcile, held } = await lockItem(item, {
+      batchId: batch._id, actor, now, provider: provider.name, overrides: batch.options ?? {}, leaseKind: "single",
+    });
+    if (held) return;
+    if (reconcile) toReconcile.push(reconcile);
+    if (outcome) {
+      await record(item, outcome.to, { code: outcome.code, message: outcome.message, shipment: outcome.shipment });
+      return;
+    }
+    // The account may have stopped while this item was locking: it fails without a send
+    const claimed = !stopped && await recordItem(batch._id, item.order, {
+      from: PENDING, to: SENDING, shipment: l.shipment._id, invoice: l.input.invoice,
+    });
+    if (!claimed) {
+      if (stopped) {
+        // Never sent: its shipment fails with the account's code, so Retry failed books it again
+        await abandonLocked(l, { batchId: batch._id, opts, error: { ...stopped, httpStatus: null } });
+        await record(item, "failed", { code: stopped.code, message: stopped.message, shipment: l.shipment._id });
+        return;
+      }
+      await abandonLocked(l, { batchId: batch._id, opts });
+      return;
+    }
+    try {
+      await sendOne(l);
+    } catch {
+      // The shipment keeps its nextAt, so the sweeper settles it later (Pathao: parked, never re-sent)
+      console.warn(`[Courier:bulk] settle failed batch=${batch._id} shipment=${l.shipment._id}`);
+    } finally {
+      await shipmentService.releaseLease(l.shipment._id, l.lease);
+    }
+  };
+
+  const worker = async () => {
+    while (queue.length > 0) {
+      const item = queue.shift();
+      try {
+        await runItem(item);
+      } catch {
+        // One order's bug never stops the rest of the chunk; the item stays for failChunkPending
+        console.warn(`[Courier:bulk] item failed batch=${batch._id} order=${item.order}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: QUEUED_CONCURRENCY }, worker));
+  // Each courier's own follow-up, once the item's lease is free (never a reconcile for Pathao)
+  for (const s of toReconcile) await shipmentService.followUpUnknown(s, { now });
+};
+
 const CHUNK_STOPPED_MESSAGE = "The booking stopped before this order was sent. Use Retry failed.";
 
 /**
@@ -298,9 +420,9 @@ const failChunkPending = async (batchId, { chunk, round = 0 }, { now = () => new
 
 const NOT_SENT = { code: "COURIER_UNAVAILABLE", message: "The batch stopped before this order was sent.", httpStatus: null };
 
-const abandonLocked = async (l, { batchId, opts }) => {
+const abandonLocked = async (l, { batchId, opts, error = NOT_SENT }) => {
   try {
-    await shipmentService.markFailed(l.shipment, NOT_SENT, opts);
+    await shipmentService.markFailed(l.shipment, error, opts);
   } catch {
     console.warn(`[Courier:bulk] abandon failed batch=${batchId} shipment=${l.shipment._id}`);
   } finally {
@@ -466,14 +588,15 @@ const enqueueOrFail = async (batch, round, { now }) => {
  * Returns { accepted: [{ order, retryOf }], skipped: [{ orderId, reason, message }] }: the code plus
  * the sentence single booking would show, so the dashboard need not keep its own copy.
  */
-const precheck = async (orderIds, ctx) => {
+const precheck = async (orderIds, ctx, provider, options = {}) => {
   const objectIds = orderIds.map((id) => new mongoose.Types.ObjectId(id));
   const [orders, active, failed, returned] = await Promise.all([
     Order.find({ _id: { $in: objectIds } }).lean(),
     Shipment.find({ order: { $in: objectIds }, active: true }, { order: 1, status: 1 }).lean(),
     // The latest failed shipment per order: a retry item books it again on its own invoice
     Shipment.aggregate([
-      { $match: { order: { $in: objectIds }, status: "failed" } },
+      // Only this courier's failure is retried in place (D8)
+      { $match: { order: { $in: objectIds }, status: "failed", provider: provider.name } },
       { $sort: { createdAt: -1 } },
       { $group: { _id: "$order", shipment: { $first: "$_id" } } },
     ]),
@@ -502,8 +625,8 @@ const precheck = async (orderIds, ctx) => {
       skipped.push({ orderId, reason: reasons[0].code, message: reasons[0].message });
       continue;
     }
-    const { input } = buildBookingInput(order, ctx.options, {}, { attempt: 1 });
-    if (!toCreateOrderPayload(input).ok) {
+    const { input } = buildBookingInput(order, ctx.options, options, { attempt: 1, capabilities: provider.capabilities() });
+    if (!provider.toPayload(input, ctx).ok) {
       skipped.push({ orderId, reason: "INVALID_FIELDS", message: "Fix the highlighted shipping details first." });
       continue;
     }
@@ -516,8 +639,14 @@ const precheck = async (orderIds, ctx) => {
  * H4: pre-checks up to 500 orders, saves a CourierBatch and queues its chunks. Locks nothing
  * and calls nobody: the chunks book in the worker. Returns { batch, total, skipped }.
  */
-const startBulk = async (orderIds, { actor = null, now = () => new Date() } = {}) => {
-  const { ctx } = await shipmentService.loadContext();
+const startBulk = async (orderIds, {
+  provider: requested = null, options = null, actor = null, now = () => new Date(),
+} = {}) => {
+  // The requested courier, or the store's default (D2); a batch books with one courier
+  const name = await resolveProvider(requested);
+  const { ctx, provider } = await shipmentService.loadContext(name);
+  // Store-wide choices only a courier with pickup stores reads (Pathao)
+  const batchOptions = provider.capabilities().stores && options ? { ...options } : null;
   // A paused or disabled store answers its own code, and no batch is made
   await shipmentService.assertCanBook(ctx);
 
@@ -526,17 +655,18 @@ const startBulk = async (orderIds, { actor = null, now = () => new Date() } = {}
   const spelling = new Map();
   for (const id of orderIds.map(String)) if (!spelling.has(id.toLowerCase())) spelling.set(id.toLowerCase(), id);
   const unique = [...spelling.keys()];
-  const checked = await precheck(unique, ctx);
+  const checked = await precheck(unique, ctx, provider, batchOptions ?? {});
   const { accepted } = checked;
   const skipped = checked.skipped.map((s) => ({ ...s, orderId: spelling.get(s.orderId) }));
   if (accepted.length === 0) {
     throw withData(new customError("None of these orders can be booked.", 422, "SHIPMENT_NOT_ELIGIBLE"), { reasons: [], skipped });
   }
 
-  const size = chunkSize();
+  const size = chunkSizeFor(provider);
   const n = accepted.length;
   const batch = await CourierBatch.create({
-    provider: "steadfast",
+    provider: provider.name,
+    options: batchOptions,
     status: "queued",
     total: n,
     counts: { booked: 0, failed: 0, skipped: 0, pending: n, checking: 0 },
@@ -624,6 +754,8 @@ const retryFailed = async (batchId, { actor = null, now = () => new Date() } = {
 
 module.exports = {
   chunkSize,
+  queuedChunkSize,
+  QUEUED_CONCURRENCY,
   recordItem,
   finishIfDone,
   finishAndPublish,

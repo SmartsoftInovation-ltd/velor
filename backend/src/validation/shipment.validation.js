@@ -101,7 +101,19 @@ const quoteSchema = joi.object({
   codAmount: joi.number().min(0).max(1000000).default(0),
 });
 // H4: up to 500 orders per batch (CourierBatch MAX_ORDERS, ADR-014)
-const bulkSchema = joi.object({ orderIds: joi.array().items(objectId).min(1).max(500).unique().required() });
+// provider: the courier for the whole batch (D2); options: store-wide choices for every order of
+// a courier with pickup stores (Pathao), the same rules as the Book modal's overrides
+const bulkOptionsSchema = joi.object({
+  storeId: joi.string().pattern(/^\d{1,12}$/),
+  weightKg: joi.number().min(0.5).max(10),
+  itemType: joi.string().valid("parcel", "document"),
+  deliverySpeed: joi.string().valid("normal", "on_demand"),
+});
+const bulkSchema = joi.object({
+  orderIds: joi.array().items(objectId).min(1).max(500).unique().required(),
+  provider: providerName,
+  options: bulkOptionsSchema,
+});
 const batchIdParamSchema = joi.object({ batchId: objectId.required() });
 const readyQuerySchema = joi.object({
   cursor: objectId,

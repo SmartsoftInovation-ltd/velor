@@ -29,7 +29,7 @@ const ORIGIN = new URL(TEST_BASE_URL).origin;
 const BULK = "/api/v1/create_order/bulk-order/extended";
 const CREATE = "/api/v1/create_order";
 const PHONE_SENTENCE = "The recipient phone format is invalid.";
-const BATCH_KEYS = ["id", "status", "total", "round", "counts", "failed", "skipped", "checking", "startedAt", "finishedAt", "createdAt"].sort();
+const BATCH_KEYS = ["id", "provider", "status", "total", "round", "counts", "failed", "skipped", "checking", "startedAt", "finishedAt", "createdAt"].sort();
 const reply = (name) => {
   const f = loadFixture(name);
   return [f.httpStatus, f.body];

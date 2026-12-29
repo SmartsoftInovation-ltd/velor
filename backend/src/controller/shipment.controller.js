@@ -344,6 +344,7 @@ const toBatchDto = (batch) => {
   const c = batch.counts || {};
   return {
     id: String(batch._id),
+    provider: batch.provider ?? "steadfast",
     status: batch.status,
     total: batch.total,
     round: batch.round ?? 0,
@@ -371,7 +372,8 @@ const auditBatch = (req, action, batch, after) =>
 
 // @desc  H4: start a bulk booking. 202 at once: the worker books the chunks
 exports.startBulk = asynchandeler(async (req, res) => {
-  const { batch, total, skipped } = await bulkBooking.startBulk(req.body.orderIds, { actor: actorOf(req) });
+  const { orderIds, provider, options } = req.body;
+  const { batch, total, skipped } = await bulkBooking.startBulk(orderIds, { provider, options, actor: actorOf(req) });
   const accepted = batch.items.length;
   auditBatch(req, "CREATE", batch, { total, accepted, round: 0 });
   return apiResponse.sendSuccess(res, statusCodes.ACCEPTED, "Bulk booking started", {

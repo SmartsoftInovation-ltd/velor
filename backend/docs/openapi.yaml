@@ -6899,13 +6899,13 @@ paths:
     post:
       operationId: "post__shipments_bulk"
       tags: ["shipments"]
-      summary: "Start a bulk booking of up to 500 orders (202 at once; the worker books them in chunks)"
+      summary: "Start a bulk booking of up to 500 orders with one courier (provider, else the store's default) (202 at once; the worker books them in chunks). A courier that books one order at a time (Pathao) runs two at a time under its rate limiter in chunks of COURIER_QUEUED_CHUNK_SIZE (50); options are the store-wide Pathao choices for every order"
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:add"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object, required: [orderIds], properties: { orderIds: { type: array, minItems: 1, maxItems: 500, uniqueItems: true, items: { type: string } } } } } }
+        content: { application/json: { schema: { type: object, required: [orderIds], properties: { orderIds: { type: array, minItems: 1, maxItems: 500, uniqueItems: true, items: { type: string } }, provider: { type: string, pattern: '^[a-z]{2,20}$', description: "The courier to book with; without it the store's default (Steadfast when enabled, else the only enabled courier)" }, options: { type: object, properties: { storeId: { type: string, pattern: '^\d{1,12}$' }, weightKg: { type: number, minimum: 0.5, maximum: 10 }, itemType: { type: string, enum: [parcel, document] }, deliverySpeed: { type: string, enum: [normal, on_demand] } } } } } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "201": { $ref: "#/components/responses/Success" }
