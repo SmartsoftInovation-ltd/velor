@@ -63,3 +63,30 @@ describe("CourierBatch items", () => {
     expect(found.items.map((i) => i.status)).toEqual(["sending", "pending"]);
   });
 });
+
+describe("CourierBatch for Pathao", () => {
+  const { useLogScan } = require("../helpers/pathaoLogScan");
+  useLogScan();
+
+  beforeAll(async () => {
+    await connectTestDb();
+    await CourierBatch.init();
+  });
+  afterAll(disconnectTestDb);
+
+  it("a pathao batch with bulk options saves; options default to null", async () => {
+    const options = { storeId: "130820", weightKg: 1.5, itemType: "document", deliverySpeed: "on_demand" };
+    const saved = await inA(() => CourierBatch.create({ ...batch([item()]), provider: "pathao", options }));
+    const found = await inA(() => CourierBatch.findById(saved._id).lean());
+    expect(found.provider).toBe("pathao");
+    expect(found.options).toEqual(options);
+    const plain = await inA(() => CourierBatch.create(batch([item()])));
+    expect((await inA(() => CourierBatch.findById(plain._id).lean())).options).toBeNull();
+  });
+
+  it("refuses an unknown provider and bad option enums", async () => {
+    await expect(inA(() => CourierBatch.create({ ...batch([item()]), provider: "dhl" }))).rejects.toThrow(/provider/);
+    await expect(inA(() => CourierBatch.create({ ...batch([item()]), provider: "pathao", options: { itemType: "box" } }))).rejects.toThrow(/itemType/);
+    await expect(inA(() => CourierBatch.create({ ...batch([item()]), provider: "pathao", options: { deliverySpeed: "fast" } }))).rejects.toThrow(/deliverySpeed/);
+  });
+});

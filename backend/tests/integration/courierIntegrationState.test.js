@@ -11,6 +11,10 @@ const state = require("../../src/service/couriers/courierIntegrationState.servic
 const { createPauseStore } = require("../../src/service/couriers/courierPauseStore");
 const courierEvents = require("../../src/service/couriers/courierEvents");
 const { LOCK_KEY, probeProviderSuspension, scheduleProviderProbe } = require("../../src/jobs/courierProviderProbe.job");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+// Pathao cases below: no Pathao secret or full phone number may reach the console
+useLogScan();
 
 const ORIGIN = new URL(TEST_BASE_URL).origin;
 const P = "steadfast";
@@ -176,6 +180,64 @@ describe("courier integration state, pause logic and provider probe", () => {
       const s = await inA(() => state.getState(P));
       expect(s.lastError).toMatchObject({ code: "COURIER_SUSPENDED", message: "down" });
       expect(s.authStatus).toBe("unknown");
+    });
+  });
+
+  describe("Pathao (texts from the provider)", () => {
+    it("auth failed: 502 COURIER_AUTH_FAILED whose message starts \"Pathao refused the login\"", async () => {
+      await inA(() => state.recordAccountEvent("pathao", { type: "auth_failed" }));
+      const err = await inA(() => state.assertCanCall("pathao")).catch((e) => e);
+      expect(err).toMatchObject({ code: "COURIER_AUTH_FAILED", statusCode: 502 });
+      expect(err.message.startsWith("Pathao refused the login")).toBe(true);
+      const s = await inA(() => state.getState("pathao"));
+      expect(s.lastError).toMatchObject({ code: "COURIER_AUTH_FAILED", message: expect.stringMatching(/^Pathao refused the login/) });
+      // Steadfast's own state is untouched
+      await expect(inA(() => state.assertCanCall(P))).resolves.toBeUndefined();
+    });
+
+    it("restricted: 502 COURIER_ACCOUNT_RESTRICTED with Pathao's text", async () => {
+      await inA(() => state.recordAccountEvent("pathao", { type: "restricted" }));
+      await expect(inA(() => state.assertCanCall("pathao"))).rejects.toMatchObject({
+        code: "COURIER_ACCOUNT_RESTRICTED", statusCode: 502, message: "Pathao has restricted this account.",
+      });
+    });
+
+    it("lockout: stores pausedUntil and publishes integrationStatusPayload(\"pathao\", …)", async () => {
+      const publish = spy(courierEvents, "publish").mockResolvedValue(true);
+      const now = new Date();
+      const until = new Date(now.getTime() + HOUR_MS);
+      await inA(() => state.recordAccountEvent("pathao", { type: "lockout", until: until.toISOString() }, { now }));
+      const s = await inA(() => state.getState("pathao"));
+      expect(new Date(s.pausedUntil).toISOString()).toBe(until.toISOString());
+      expect(s.pauseReason).toBe("lockout");
+      const err = await inA(() => state.assertCanCall("pathao", { now })).catch((e) => e);
+      expect(err).toMatchObject({ code: "COURIER_RATE_LIMITED", statusCode: 503, message: "Pathao is limiting requests for this account. Try again later." });
+      expect(err.data.retryAt).toBe(until.toISOString());
+      const calls = publish.mock.calls.filter((c) => c[1] === courierEvents.EVENTS.INTEGRATION_STATUS);
+      expect(calls).toHaveLength(1);
+      expect(calls[0][2]).toEqual(courierEvents.integrationStatusPayload("pathao", state.toHealth(s, { now })));
+      expect(calls[0][2]).toMatchObject({ provider: "pathao", pauseReason: "lockout", pausedUntil: until.toISOString() });
+    });
+
+    it("Steadfast texts are byte-identical to before", async () => {
+      await inA(() => state.recordAccountEvent(P, { type: "auth_failed" }));
+      await expect(inA(() => state.assertCanCall(P))).rejects.toMatchObject({
+        message: "Steadfast rejected the API key or secret key. Check both in Courier Settings, then test the connection.",
+      });
+      await inB(() => state.recordAccountEvent(P, { type: "restricted" }));
+      await expect(inB(() => state.assertCanCall(P))).rejects.toMatchObject({
+        message: "Your Steadfast account is inactive or its KYC needs to be submitted.",
+      });
+      await inA(() => CourierIntegrationState.updateOne({ provider: P }, { $set: { authStatus: "ok" } }));
+      const now = new Date();
+      await inA(() => state.recordAccountEvent(P, { type: "lockout", until: new Date(now.getTime() + HOUR_MS) }, { now }));
+      await expect(inA(() => state.assertCanCall(P, { now }))).rejects.toMatchObject({
+        message: "Steadfast has paused this key after too many attempts. Try again later.",
+      });
+    });
+
+    it("an unknown provider is refused by the model", async () => {
+      await expect(inA(() => CourierIntegrationState.create({ provider: "dhl" }))).rejects.toThrow(/provider/);
     });
   });
 

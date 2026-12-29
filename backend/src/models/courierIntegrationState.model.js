@@ -3,7 +3,7 @@ const { tenantPlugin } = require("../tenancy/tenantPlugin");
 
 const courierIntegrationStateSchema = new mongoose.Schema(
   {
-    provider: { type: String, enum: ["steadfast"], required: true },
+    provider: { type: String, enum: ["steadfast", "pathao"], required: true },
     authStatus: { type: String, enum: ["unknown", "ok", "failed", "restricted"], default: "unknown" },
     lastAuthErrorAt: { type: Date, default: null },
     lastSuccessAt: { type: Date, default: null },

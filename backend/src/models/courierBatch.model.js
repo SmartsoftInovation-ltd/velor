@@ -34,8 +34,21 @@ const itemSchema = new mongoose.Schema(
 
 const courierBatchSchema = new mongoose.Schema(
   {
-    provider: { type: String, enum: ["steadfast"], required: true },
+    provider: { type: String, enum: ["steadfast", "pathao"], required: true },
     status: { type: String, enum: BATCH_STATUSES, default: "queued" },
+    // Pathao bulk defaults applied to every item of the batch; null for Steadfast
+    options: {
+      type: new mongoose.Schema(
+        {
+          storeId: { type: String },
+          weightKg: { type: Number },
+          itemType: { type: String, enum: ["parcel", "document"] },
+          deliverySpeed: { type: String, enum: ["normal", "on_demand"] },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     total: { type: Number, default: 0 },
     counts: {
       type: new mongoose.Schema(

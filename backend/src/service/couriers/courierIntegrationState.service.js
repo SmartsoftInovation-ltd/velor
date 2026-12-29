@@ -9,6 +9,7 @@ const { customError } = require("../../lib/CustomError");
 const { getTenantId } = require("../../tenancy/context");
 const { createPauseStore } = require("./courierPauseStore");
 const courierEvents = require("./courierEvents");
+const { getProvider } = require("./providers");
 
 // A healthy store makes many calls in a row; one write per half minute is enough.
 const SUCCESS_DEBOUNCE_MS = 30000;
@@ -33,28 +34,19 @@ async function getState(provider) {
   return doc || defaults(provider);
 }
 
+// Staff-facing texts come from the provider (accountMessages); codes and statuses are shared.
+const messagesFor = (provider) => getProvider(provider).accountMessages();
+
 async function assertCanCall(provider, { now = new Date() } = {}) {
   const state = await getState(provider);
   if (state.authStatus === "failed") {
-    throw new customError(
-      "Steadfast rejected the API key or secret key. Check both in Courier Settings, then test the connection.",
-      502,
-      "COURIER_AUTH_FAILED",
-    );
+    throw new customError(messagesFor(provider).auth_failed, 502, "COURIER_AUTH_FAILED");
   }
   if (state.authStatus === "restricted") {
-    throw new customError(
-      "Your Steadfast account is inactive or its KYC needs to be submitted.",
-      502,
-      "COURIER_ACCOUNT_RESTRICTED",
-    );
+    throw new customError(messagesFor(provider).restricted, 502, "COURIER_ACCOUNT_RESTRICTED");
   }
   if (state.pausedUntil && new Date(state.pausedUntil).getTime() > now.getTime()) {
-    const err = new customError(
-      "Steadfast has paused this key after too many attempts. Try again later.",
-      503,
-      "COURIER_RATE_LIMITED",
-    );
+    const err = new customError(messagesFor(provider).lockout, 503, "COURIER_RATE_LIMITED");
     err.data = { retryAt: new Date(state.pausedUntil).toISOString() };
     throw err;
   }
@@ -73,11 +65,12 @@ async function write(provider, update) {
   }
 }
 
-const ERRORS = {
-  auth_failed: { code: "COURIER_AUTH_FAILED", message: "Steadfast rejected the API key or secret key." },
-  restricted: { code: "COURIER_ACCOUNT_RESTRICTED", message: "Steadfast account is inactive or needs KYC." },
-  lockout: { code: "COURIER_RATE_LIMITED", message: "Steadfast paused this key after too many attempts." },
+const ERROR_CODES = {
+  auth_failed: "COURIER_AUTH_FAILED",
+  restricted: "COURIER_ACCOUNT_RESTRICTED",
+  lockout: "COURIER_RATE_LIMITED",
 };
+const lastErrorOf = (provider, type, at) => ({ code: ERROR_CODES[type], message: messagesFor(provider)[type], at });
 
 async function recordAccountEvent(provider, event, { now = new Date() } = {}) {
   try {
@@ -89,7 +82,7 @@ async function recordAccountEvent(provider, event, { now = new Date() } = {}) {
           authStatus: type === "auth_failed" ? "failed" : "restricted",
           pauseReason: type === "auth_failed" ? "auth" : "restricted",
           lastAuthErrorAt: now,
-          lastError: { ...ERRORS[type], at: now },
+          lastError: lastErrorOf(provider, type, now),
         },
         $inc: { consecutiveFailures: 1 },
       };
@@ -98,7 +91,7 @@ async function recordAccountEvent(provider, event, { now = new Date() } = {}) {
         $set: {
           pausedUntil: new Date(event.until),
           pauseReason: "lockout",
-          lastError: { ...ERRORS.lockout, at: now },
+          lastError: lastErrorOf(provider, "lockout", now),
         },
         $inc: { consecutiveFailures: 1 },
       };
