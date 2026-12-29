@@ -1246,6 +1246,7 @@ paths:
         - { name: "cursor", in: query, required: false, schema: { type: string } }
         - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
         - { name: "format", in: query, required: false, schema: { type: string, enum: [json, csv], default: json } }
+        - { name: "provider", in: query, required: false, description: "One courier's parcels only; every courier's when left out", schema: { type: string, enum: [steadfast, pathao] } }
       responses:
         "200": { description: "OK", headers: { X-Truncated: { schema: { type: string }, description: "true when the CSV hit its row cap" }, X-Unreconciled: { schema: { type: string }, description: "Delivered COD left out of outstanding, 2 decimals; absent when zero" } }, content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SuccessEnvelope" }, { type: object, properties: { data: { type: object, properties: { summary: { type: object, properties: { booked: { type: number }, awaitingApproval: { type: number }, delivered: { type: number }, paidOut: { type: number }, outstanding: { type: number }, deliveryCharges: { type: number }, unreconciled: { type: number, description: "Delivered COD from before payout sync; left out of outstanding" }, counts: { type: object, properties: { booked: { type: integer }, delivered: { type: integer }, paidOut: { type: integer } } } } }, items: { type: array, items: { type: object } }, nextCursor: { type: string, nullable: true } } } } }] } }, text/csv: { schema: { type: string } } } }
         "400": { $ref: "#/components/responses/Error" }
@@ -3096,6 +3097,7 @@ paths:
     post:
       operationId: "post__hooks_pathao_webhookKey_"
       tags: ["hooks"]
+      summary: "Pathao's webhook. With pathaoWebhookV2 on (store flag or PATHAO_WEBHOOK_V2=true): the X-PATHAO-Signature header must equal the store's webhook Secret; the event is stored (deduped on event, consignment or store id, timestamp and return consignment) and queued, with no Pathao call in the request. Answers 202 with the X-Pathao-Merchant-Webhook-Integration-Secret header once stored or already held, 401 for a wrong Secret (no integration header), 503 only when it could not be stored. With the flag off the legacy handler answers (202 / 401, no queue)"
       security: []
       x-rate-limit: ["pathaoHookLimiter"]
       parameters:
@@ -3105,11 +3107,12 @@ paths:
         content: { application/json: { schema: { type: object } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
+        "202": { description: "OK", headers: { X-Pathao-Merchant-Webhook-Integration-Secret: { schema: { type: string }, description: "The store's Webhook Integration Secret, which Pathao checks to accept the URL" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+        "429": { description: "Unauthenticated requests over the failure budget, over the per-store ceiling, or (a key that matches no live store) the caller IP over the unknown-key budget", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/hooks/sslcommerz/{webhookKey}/cancel":
     post:
       operationId: "post__hooks_sslcommerz_webhookKey_cancel"
@@ -7116,6 +7119,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "tab", in: query, required: false, schema: { type: string, enum: [recalls, coming-back, to-receive, received] } }
+        - { name: "provider", in: query, required: false, description: "One courier's returns only; every courier's when left out", schema: { type: string, enum: [steadfast, pathao] } }
         - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
         - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
         - { name: "cursor", in: query, required: false, schema: { type: string } }
