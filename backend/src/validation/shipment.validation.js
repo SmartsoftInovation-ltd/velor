@@ -59,6 +59,8 @@ const returnSchema = joi.object({ reason: joi.string().trim().max(500).allow("")
 // H17 and H16
 const returnsQuerySchema = joi.object({
   tab: joi.string().valid("recalls", "coming-back", "to-receive", "received").default("to-receive"),
+  // One courier's returns only; every courier's when left out
+  provider: joi.string().valid("steadfast", "pathao"),
   from: joi.date().iso(),
   to: joi.date().iso(),
   cursor: objectId,

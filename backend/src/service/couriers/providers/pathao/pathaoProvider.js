@@ -15,7 +15,7 @@ const { createPathaoClient, issueToken } = require("./pathaoClient");
 const { createTokenManager, credHash } = require("./pathaoTokenManager");
 const { createLocations, matchCity } = require("./pathaoLocations");
 const mapper = require("./pathaoMapper");
-const { mapStatus, mapEvent } = require("./pathaoStatus");
+const { mapStatus, mapEvent, EVENT_TABLE } = require("./pathaoStatus");
 const webhook = require("./pathaoWebhook");
 
 // Our batch cap (backend-design §1.4); Pathao's own bulk endpoint is not used (bulk: "queued").
@@ -680,6 +680,16 @@ class PathaoProvider extends CourierProvider {
   // The webhook is the truth; polling only catches gaps (polling-alternative.md): first poll
   // once the last webhook (or creation) is older than PATHAO_POLL_STALE_HOURS, then every 6 h
   // (every 2 h while the tenant's webhook health is red). Stop rules stay with the scheduler.
+  // The event names that send goods back (returned, paid return, partial delivery, exchange and the
+  // return stages) and the one that says they arrived (returned-to-merchant)
+  returnStatusValues() {
+    const rows = Object.entries(EVENT_TABLE);
+    return {
+      comingBack: rows.filter(([, r]) => (r.awaitsReturn || r.returnStage) && r.returnStage !== "received").map(([k]) => k),
+      received: rows.filter(([, r]) => r.returnStage === "received").map(([k]) => k),
+    };
+  }
+
   // True while the shipment heard from its webhook within PATHAO_POLL_STALE_HOURS: the safety-net
   // poll then has nothing to catch and does not call Pathao.
   isStatusFresh(shipment) {

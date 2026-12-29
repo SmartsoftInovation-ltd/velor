@@ -137,6 +137,10 @@ class CourierProvider {
   // has nothing to catch. A polled courier is never "fresh": its poll is the status source.
   isStatusFresh(shipment) { return false; } // eslint-disable-line no-unused-vars
 
+  // Stored providerStatus values that mean the goods are coming back ({ comingBack, received }),
+  // for a courier whose returns are events rather than statuses. null: the shipment status tells.
+  returnStatusValues() { return null; }
+
   // Webhooks are deferred, so these are synchronous and unsupported by default.
   verifyWebhook(headers, rawBody, secrets) { throw notSupported(this, "verifyWebhook"); }
   parseWebhook(headers, body) { throw notSupported(this, "parseWebhook"); }

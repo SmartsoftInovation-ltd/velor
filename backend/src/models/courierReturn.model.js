@@ -19,7 +19,8 @@ const courierReturnSchema = new mongoose.Schema(
     shipment: { type: mongoose.Schema.Types.ObjectId, ref: "Shipment", default: null },
     reason: {
       type: String,
-      enum: ["cancelled_return", "return_request", "partial_delivery", null],
+      // exchange_return: the item a Pathao exchange brought back
+      enum: ["cancelled_return", "return_request", "partial_delivery", "exchange_return", null],
       default: null,
     },
     receivedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

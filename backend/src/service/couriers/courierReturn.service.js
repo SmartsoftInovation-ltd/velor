@@ -10,7 +10,8 @@ const Shipment = require("../../models/shipment.model");
 const ShipmentEvent = require("../../models/shipmentEvent.model");
 const { customError } = require("../../lib/CustomError");
 const { withData, notEligible } = require("./courierErrors");
-const { isRecallable, isReceivable, RECALLABLE } = require("./shipmentDto");
+const { isRecallable, isReceivable, RECALLABLE, returnStageOf } = require("./shipmentDto");
+const { listProviders, getProvider } = require("./providers");
 const { receivedQuantities, keyOf } = require("../returnedStock.service");
 const { restoreStock, refreshCatalogue } = require("../onlinePayment.service");
 const { dateRangeMatch } = require("../../utils/dateRange.util");
@@ -40,8 +41,10 @@ const RECEIVE_MESSAGE = "This parcel can't be received.";
 const CANCEL_MESSAGE = "This parcel can't be cancel-requested.";
 const RECALL_MESSAGE = "This parcel can't be recalled.";
 
-// Steadfast only (pinned this sprint): another courier's shipment is refused before anything is
-// claimed or asked (Task 14). A shipment with no provider is an old Steadfast one.
+// The cancel request (H14), the recall (H15) and the nightly syncs are Steadfast's: Pathao has no
+// cancel or return API (PFR-RT2: staff get portal instructions only), so another courier's shipment
+// is refused before anything is claimed or asked. The returns list (H17) and the stock-in (H16)
+// serve every courier. A shipment with no provider is an old Steadfast one.
 const otherCourier = (shipment) => Boolean(shipment?.provider) && shipment.provider !== PROVIDER;
 const notSupported = (what) => new customError(`${what} is not supported for this courier.`, 422, "ACTION_NOT_SUPPORTED");
 
@@ -191,6 +194,34 @@ const requestRecall = async (id, { actor, reason = "", now = () => new Date() } 
 // ---- H17 returns list ------------------------------------------------------------------------
 
 const RECEIVED = /_return_received$/;
+
+// Couriers whose returns are events (Pathao): their providerStatus values that mean "coming back"
+// and "arrived". Every other courier's return is told by its status, as Steadfast's.
+const eventReturnCouriers = () => listProviders()
+  .map((name) => ({ name, values: getProvider(name).returnStatusValues() }))
+  .filter((c) => c.values);
+const EVENT_COURIERS = eventReturnCouriers();
+const EVENT_NAMES = EVENT_COURIERS.map((c) => c.name);
+const statusCourier = { provider: { $nin: EVENT_NAMES } };
+
+// An event courier's parcel back at the merchant: its return stage, or the event that says so
+const eventArrived = (c) => ({
+  provider: c.name,
+  $or: [{ "returnProgress.stage": "received" }, { providerStatus: { $in: c.values.received } }],
+});
+// On its way back: flagged by the worker, in a return stage short of received, or last heard as a
+// return event. A plain cancel (pickup-cancelled) is none of these, so it never shows up.
+const eventComingBack = (c) => ({
+  provider: c.name,
+  "returnProgress.stage": { $ne: "received" },
+  providerStatus: { $nin: c.values.received },
+  $or: [
+    { "flags.awaitsReturn": true },
+    { "returnProgress.stage": { $in: ["created", "in_transit", "processing"] } },
+    { providerStatus: { $in: c.values.comingBack } },
+  ],
+});
+
 // The one definition of the four return tabs. H7's `returning` (= coming-back) and `returned`
 // (= received) reuse it, so no filter exists twice.
 const TAB_MATCH = {
@@ -199,25 +230,38 @@ const TAB_MATCH = {
     returnReceivedAt: null,
     importedFinal: { $ne: true },
     $or: [
-      { status: { $in: ["cancelled", "partially_delivered"] }, "returnProgress.providerStatus": { $not: RECEIVED } },
+      { ...statusCourier, status: { $in: ["cancelled", "partially_delivered"] }, "returnProgress.providerStatus": { $not: RECEIVED } },
       { "returnRequest.status": { $in: ["approved", "processing"] } },
+      ...EVENT_COURIERS.map(eventComingBack),
     ],
   },
   "to-receive": {
     returnReceivedAt: null,
     importedFinal: { $ne: true },
-    $or: [{ "returnProgress.providerStatus": RECEIVED }, { "returnRequest.status": "completed" }],
+    $or: [
+      { "returnProgress.providerStatus": RECEIVED },
+      { "returnRequest.status": "completed" },
+      ...EVENT_COURIERS.map(eventArrived),
+    ],
   },
   received: { returnReceivedAt: { $ne: null } },
 };
 const TABS = Object.keys(TAB_MATCH);
 
-const typeOf = (s) => (s.returnRequest ? "recall" : s.status === "partially_delivered" ? "partial" : "cancelled");
+// recall, partial, exchange (Pathao: the exchanged item comes back) or cancelled (a return)
+const typeOf = (s) => {
+  if (s.returnRequest) return "recall";
+  if (s.status === "partially_delivered" || s.returnProgress?.returnType === "partial-delivery") return "partial";
+  if (s.flags?.exchange || s.returnProgress?.returnType === "exchange") return "exchange";
+  return "cancelled";
+};
 // Where the parcel is on its way back; "requested" is a recall Steadfast has not taken up yet
 const stageOf = (s) => {
   if (s.returnReceivedAt) return "received";
-  if (RECEIVED.test(s.returnProgress?.providerStatus ?? "") || s.returnRequest?.status === "completed") return "to-receive";
-  if (["cancelled", "partially_delivered"].includes(s.status) || ["approved", "processing"].includes(s.returnRequest?.status)) return "coming-back";
+  if (returnStageOf(s) === "received" || RECEIVED.test(s.returnProgress?.providerStatus ?? "") || s.returnRequest?.status === "completed") {
+    return "to-receive";
+  }
+  if (isReceivable(s) || ["approved", "processing"].includes(s.returnRequest?.status)) return "coming-back";
   return "requested";
 };
 
@@ -225,10 +269,10 @@ const stageOf = (s) => {
  * H17: one tab of the returns list, newest first (keyset on _id), plus the four tab counts over the
  * same date range. Returns { items: [{ shipment, type, stage }], nextCursor, counts }.
  */
-const listReturns = async ({ tab = "to-receive", from, to, cursor, limit = 25 } = {}) => {
+const listReturns = async ({ tab = "to-receive", from, to, cursor, limit = 25, provider = null } = {}) => {
   const range = dateRangeMatch({ from, to });
-  // Steadfast's returns only, like the rest of this module (Task 14)
-  const scoped = (match) => ({ $and: [{ provider: PROVIDER }, match, ...(range ? [{ createdAt: range }] : [])] });
+  // Every courier's returns; `provider` narrows to one
+  const scoped = (match) => ({ $and: [...(provider ? [{ provider }] : []), match, ...(range ? [{ createdAt: range }] : [])] });
   const clauses = [scoped(TAB_MATCH[tab]), ...(cursor ? [{ _id: { $lt: new mongoose.Types.ObjectId(String(cursor)) } }] : [])];
   const [rows, ...totals] = await Promise.all([
     Shipment.find({ $and: clauses }).sort({ _id: -1 }).limit(limit + 1).populate("createdBy", "name").lean(),
@@ -352,7 +396,10 @@ const receiveReturn = async (id, { lines, note = "", nothingBack = false, actor,
   if (order.orderStatus !== "Cancelled" && toStock.length === 0) throw notEligible([NOTHING_RECEIVED], RECEIVE_MESSAGE);
   const units = toStock.reduce((sum, l) => sum + l.quantity, 0);
   const at = now();
-  const reason = current.returnRequest?.status === "completed" ? "return_request" : current.status === "partially_delivered" ? "partial_delivery" : "cancelled_return";
+  const type = typeOf(current);
+  const reason = current.returnRequest?.status === "completed"
+    ? "return_request"
+    : { partial: "partial_delivery", exchange: "exchange_return" }[type] ?? "cancelled_return";
 
   let stockBack = false;
   const session = await mongoose.startSession();
@@ -372,7 +419,7 @@ const receiveReturn = async (id, { lines, note = "", nothingBack = false, actor,
             product: objectIdOf(l.productId),
             variant: objectIdOf(l.variantId),
             receivedQuantity: l.quantity,
-            courierName: PROVIDER,
+            courierName: current.provider || PROVIDER,
             shipment: current._id,
             reason,
             receivedBy: actor?.id ?? null,
