@@ -59,12 +59,16 @@ const guardUploads = async (req, next) => {
   }
 };
 
+const TEMP_DIR = "./public/temp";
+
 // Allowed file types
 const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp"];
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    cb(null, "./public/temp");
+    // public/temp is not guaranteed to exist on a fresh checkout or image;
+    // multer only creates it when the destination is a string, not a function
+    fs.mkdir(TEMP_DIR, { recursive: true }, (err) => cb(err, TEMP_DIR));
   },
 
   filename: function (req, file, cb) {
