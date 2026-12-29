@@ -410,7 +410,7 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
       expect(await events(other)).toHaveLength(1);
     }, 90000);
 
-    it("T4-4. 70 deliveries from one IP across two stores skip the global limiter; other routes and the Pathao hook do not", async () => {
+    it("T4-4. 70 deliveries from one IP across two stores skip the global limiter; other routes do not, the Pathao hook does too", async () => {
       process.env.RATE_LIMIT_MAX = "50";
       for (let i = 0; i < 35; i += 1) {
         await signedTo(tenant, DEFAULT_TOKEN, `ga-${i}`).expect(200);
@@ -419,8 +419,9 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
       let status = 0;
       for (let i = 0; i < 60 && status !== 429; i += 1) status = (await request(ctx.server).get("/api/v1/no-such-route")).status;
       expect(status).toBe(429);
-      // F11: the Pathao webhook (and the payment callbacks) keep the global limit
-      await request(ctx.server).post(`/api/v1/hooks/pathao/${tenant.webhookKey}`).send({}).expect(429);
+      // P4: the Pathao webhook has its own per-store limiter (pathaoHookLimiter) and skips the global
+      // one; an unsigned delivery is a 401 (flag pathaoWebhookV2 off: the legacy handler), never a 5xx
+      await request(ctx.server).post(`/api/v1/hooks/pathao/${tenant.webhookKey}`).send({}).expect(401);
       // the Steadfast hook still answers
       await signedTo(tenant, DEFAULT_TOKEN, "ga-after").expect(200);
     }, 90000);

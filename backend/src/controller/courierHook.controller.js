@@ -7,6 +7,8 @@ const { steadfastProvider } = require("../service/couriers/providers/steadfast/s
 const { pathaoProvider } = require("../service/couriers/providers/pathao/pathaoProvider");
 const integrationState = require("../service/couriers/courierIntegrationState.service");
 const { enqueueWebhook } = require("../queues/courier.queue");
+// The legacy Pathao webhook body (flag pathaoWebhookV2 off) is still handled there
+const courierController = require("./courier.controller");
 const rateLimits = require("../middleware/rateLimit.middleware");
 
 // W1 (ADR-017): the signed Steadfast webhook receiver. It faces the internet, so:
