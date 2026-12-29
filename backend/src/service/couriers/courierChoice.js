@@ -39,8 +39,10 @@ const resolveProvider = async (requested) => {
     return name;
   }
   const name = defaultOf(enabled);
-  if (!name) throw new customError("Choose a courier: none is connected as this store's default", 422, "COURIER_NOT_CONFIGURED");
-  return name;
+  if (name) return name;
+  // Nothing connected: the same answer Steadfast-only stores always got
+  if (enabled.length === 0) throw notConfigured(DEFAULT_PROVIDER);
+  throw new customError("Choose a courier: this store has no default courier", 422, "COURIER_NOT_CONFIGURED");
 };
 
 // Booking defaults for a courier with pickup stores (Pathao), from the store's settings

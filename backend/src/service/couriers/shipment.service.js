@@ -20,13 +20,26 @@ const {
   INTERNAL_ERROR_CODES, shipmentExists, notEligible, validationFailed, courierDisabled, withShipment,
 } = require("./courierErrors");
 const {
-  bookableStatuses, eligibilityReasons, buildBookingInput, invoiceFor, snapshotFromPayload, inputFromSnapshot,
+  bookableStatuses, eligibilityReasons, buildBookingInput, invoiceFor, inputFromSnapshot,
 } = require("./bookingInput");
 const { computeCodAmount, toCreateOrderPayload } = require("./providers/steadfast/steadfastMapper");
+const { resolveProvider } = require("./courierChoice");
 
 const { dateRangeMatch } = require("../../utils/dateRange.util");
 
+// The default courier name only: every booking path takes the shipment's or the chosen provider.
 const PROVIDER = "steadfast";
+
+const labelOf = (name) => getProvider(name).label;
+
+// An uncertain booking is only followed up by a reconcile when the courier can look an invoice
+// up. Without that lookup (Pathao) a reconcile could only re-send, which PTH-004 forbids; the
+// webhook wait arrives with Task 9, until then the shipment stays unknown_booking for staff.
+const followUpUnknown = async (shipment) => {
+  if (!shipment) return;
+  if (!getProvider(shipment.provider).capabilities().invoiceLookup) return;
+  await scheduleSafely(shipment);
+};
 
 const STALLED_MESSAGE = "Steadfast has this invoice but sent no consignment id. Check the parcel in the Steadfast portal.";
 
@@ -84,18 +97,19 @@ const releaseLease = async (shipmentId, lease) => {
   }
 };
 
-const loadContext = async () => {
-  const ctx = await getCourierContext(PROVIDER);
-  return { ctx, provider: getProvider(PROVIDER) };
+const loadContext = async (providerName = PROVIDER) => {
+  const ctx = await getCourierContext(providerName);
+  return { ctx, provider: getProvider(providerName) };
 };
 
-// The active shipment holds the per-order lock; the latest failed one is retried in place.
+// The active shipment holds the per-order lock (whatever its courier); the latest failed one of
+// the chosen courier is retried in place (D8: another courier's failure books a new shipment).
 // returnReceived: a courier return of this order already put its units back on the shelf, so
 // sending it again would ship goods the stock still counts (final review I4).
-const findBookingState = async (orderId) => {
+const findBookingState = async (orderId, { provider = null } = {}) => {
   const [activeShipment, failedShipment, returnRow] = await Promise.all([
     Shipment.findOne({ order: orderId, active: true }).lean(),
-    Shipment.findOne({ order: orderId, status: "failed" }).sort({ createdAt: -1 }).lean(),
+    Shipment.findOne({ order: orderId, status: "failed", ...(provider ? { provider } : {}) }).sort({ createdAt: -1 }).lean(),
     CourierReturn.exists({ orderId }),
   ]);
   return { activeShipment, failedShipment, returnReceived: Boolean(returnRow) };
@@ -109,23 +123,25 @@ const ordersWithReturns = async (orderIds) =>
 const nextAttempt = async (orderId) => 1 + (await Shipment.countDocuments({ order: orderId, status: "cancelled" }));
 
 /**
- * Everything a booking needs, without calling Steadfast.
+ * Everything a booking needs, without calling the courier.
  * opts.attempt: the attempt to build for (retry passes shipment.attempt so the invoice stays the same);
- * opts.ignoreFailed: a retry of the failed shipment itself is not blocked by it.
+ * opts.ignoreFailed: a retry of the failed shipment itself is not blocked by it;
+ * opts.provider: the courier to build for (default Steadfast).
  * Returns { order, ctx, provider, state, attempt, reasons, eligible, input, codOriginal, mapped }
- * where input/mapped are null when the order is not eligible.
+ * where provider is the instance and input/mapped are null when the order is not eligible.
  */
-const prepareBooking = async (orderId, overrides = {}, { attempt, ignoreFailed = false } = {}) => {
-  const { ctx, provider } = await loadContext();
+const prepareBooking = async (orderId, overrides = {}, { attempt, ignoreFailed = false, provider: providerName = PROVIDER } = {}) => {
+  const { ctx, provider } = await loadContext(providerName);
   const order = await Order.findById(orderId).lean();
   if (!order) throw new customError("Order not found", 404);
 
-  const state = await findBookingState(order._id);
+  const state = await findBookingState(order._id, { provider: provider.name });
   const reasons = eligibilityReasons(order, {
     bookable: bookableStatuses(ctx.options.bookableFrom),
     activeShipment: state.activeShipment,
     failedShipment: ignoreFailed ? null : state.failedShipment,
     returnReceived: state.returnReceived,
+    provider: provider.name,
   });
   const eligible = reasons.length === 0;
   const resolvedAttempt = attempt ?? (await nextAttempt(order._id));
@@ -134,9 +150,11 @@ const prepareBooking = async (orderId, overrides = {}, { attempt, ignoreFailed =
   let codOriginal = null;
   let mapped = null;
   if (eligible) {
-    ({ input, codOriginal } = buildBookingInput(order, ctx.options, overrides, { attempt: resolvedAttempt }));
-    // The mapper is the only source of the create_order body
-    mapped = toCreateOrderPayload(input);
+    ({ input, codOriginal } = buildBookingInput(order, ctx.options, overrides, {
+      attempt: resolvedAttempt, capabilities: provider.capabilities(),
+    }));
+    // The provider's mapper is the only source of the create_order body
+    mapped = provider.toPayload(input, ctx);
   }
   return { order, ctx, provider, state, attempt: resolvedAttempt, reasons, eligible, input, codOriginal, mapped };
 };
@@ -156,12 +174,12 @@ const previewBooking = async (orderId, overrides = {}, { shipmentId = null } = {
   const p = await prepareBooking(
     orderId,
     overrides,
-    retryOf ? { attempt: retryOf.attempt, ignoreFailed: true } : {},
+    retryOf ? { attempt: retryOf.attempt, ignoreFailed: true, provider: retryOf.provider } : {},
   );
   // Same rule as retry(): the stored invoice wins over an edited order invoice
   if (retryOf && p.eligible && p.input.invoice !== retryOf.invoice) {
     p.input = { ...p.input, invoice: retryOf.invoice };
-    p.mapped = toCreateOrderPayload(p.input);
+    p.mapped = p.provider.toPayload(p.input, p.ctx);
   }
   if (!p.eligible) {
     const cod = computeCodAmount({
@@ -224,7 +242,7 @@ const providerCtx = (ctx, shipmentId = null, { batchId = null } = {}) => ({
   environment: ctx.environment,
   storeId: ctx.storeId,
   shipmentId: shipmentId == null ? null : String(shipmentId),
-  onAccountEvent: integrationState.accountEventHandler(PROVIDER),
+  onAccountEvent: integrationState.accountEventHandler(ctx.provider ?? PROVIDER),
   onCall: createCallRecorder({ shipmentId, batchId }),
 });
 
@@ -235,7 +253,7 @@ const MARKS = {
     type: "booking",
     key: "booking:unknown",
     // The staff reading the timeline need what is happening, not an internal code
-    text: () => "Steadfast did not answer while booking; checking whether the parcel exists",
+    text: (code, label) => `${label} did not answer while booking; checking whether the parcel exists`,
   },
 };
 
@@ -261,7 +279,9 @@ const markState = async (kind, shipment, error = {}, { now = () => new Date(), a
   ).lean();
   if (!updated) return Shipment.findById(shipment._id).lean();
   await ShipmentEvent.create(
-    eventsFor(updated, [{ type: mark.type, status: mark.status, text: mark.text(code), dedupeKey: `${mark.key}:${randomUUID()}` }], {
+    eventsFor(updated, [{
+      type: mark.type, status: mark.status, text: mark.text(code, labelOf(updated.provider)), dedupeKey: `${mark.key}:${randomUUID()}`,
+    }], {
       actor, source, now: () => at,
     }),
   );
@@ -280,6 +300,8 @@ const markUnknown = (shipment, error, opts) => markState("unknown", shipment, er
  */
 const finalizeBooked = async (shipment, result, { actor = null, source = "dashboard", now = () => new Date() } = {}) => {
   const provider = getProvider(shipment.provider);
+  // Only a polled courier gets its first status poll now; a webhook courier's comes later (Sprint 4)
+  const polled = provider.capabilities().statusSource === "poll";
   const { doc, changed } = await inTransaction(async (session) => {
     const at = now();
     const mapped = provider.mapStatus(result.providerStatus);
@@ -297,7 +319,8 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
           serviceAlert: result.serviceAlert ? { ...result.serviceAlert, at } : null,
           error: null,
           bookedAt: at,
-          "sync.nextPollAt": new Date(at.getTime() + 30 * 60000),
+          "sync.nextPollAt": polled ? new Date(at.getTime() + 30 * 60000) : null,
+          ...(result.deliveryFee != null ? { deliveryCharge: result.deliveryFee } : {}),
         },
       },
       { new: true, session },
@@ -308,7 +331,7 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
       type: "booking",
       status,
       providerStatus: updated.providerStatus,
-      text: `Booked with Steadfast: consignment ${updated.consignmentId}`,
+      text: `Booked with ${provider.label}: consignment ${updated.consignmentId}`,
       dedupeKey: "booking:booked",
     }];
     if (result.serviceAlert) {
@@ -320,7 +343,7 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
       { _id: updated.order },
       {
         $set: {
-          "courier.name": PROVIDER,
+          "courier.name": shipment.provider,
           "courier.trackingId": updated.trackingCode,
           "courier.status": status,
           "courier.shipmentId": updated._id,
@@ -337,16 +360,16 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
   return doc;
 };
 
-const unavailableAfterRefusal = () =>
-  new customError("Steadfast refused the booking. Try again later.", 502, "COURIER_UNAVAILABLE");
+const unavailableAfterRefusal = (label) =>
+  new customError(`${label} refused the booking. Try again later.`, 502, "COURIER_UNAVAILABLE");
 
 // Health bookkeeping after Steadfast answered must never change the caller's outcome: a booked
 // parcel must still be finalized, a poll still applied. Every successful Steadfast answer (booking,
 // status, tracking, payouts, balance, nightly lists) records one, so NO_SUCCESS_2H only fires when
 // Steadfast really stops answering (final review I1). Fixed text only, no error object.
-const recordProviderSuccess = async () => {
+const recordProviderSuccess = async (name = PROVIDER) => {
   try {
-    await integrationState.recordSuccess(PROVIDER);
+    await integrationState.recordSuccess(name);
   } catch {
     console.warn("[Courier:state] write failed");
   }
@@ -361,7 +384,7 @@ const recordProviderSuccess = async () => {
 const settleResult = async (shipment, result, { actor = null, source = "dashboard", now = () => new Date() } = {}) => {
   const opts = { actor, source, now };
   if (result.outcome === "booked") {
-    await recordProviderSuccess();
+    await recordProviderSuccess(shipment.provider);
     try {
       const s = await finalizeBooked(shipment, result, opts);
       return { shipment: s, outcome: "booked" };
@@ -370,7 +393,7 @@ const settleResult = async (shipment, result, { actor = null, source = "dashboar
       // so the shipment is still settleable and reconcile can adopt it by invoice.
       const error = {
         code: "FINALIZE_FAILED",
-        message: "Steadfast booked the parcel but saving it failed; it will be reconciled",
+        message: `${labelOf(shipment.provider)} booked the parcel but saving it failed; it will be reconciled`,
       };
       const s = await markUnknown(shipment, error, opts);
       return { shipment: s, outcome: "unknown", error };
@@ -387,11 +410,14 @@ const settleResult = async (shipment, result, { actor = null, source = "dashboar
 };
 
 /**
- * Makes the one create_order call for a locked shipment and settles it. Shared with retry
- * and reconcile. Returns { shipment, outcome: "booked" | "unknown" }; a refusal throws.
+ * Makes the one create_order call for a locked shipment and settles it, with the shipment's own
+ * courier. Shared with retry and reconcile. ctx: the courier context; one for another courier (or
+ * none) is replaced by the shipment's own. Returns { shipment, outcome: "booked" | "unknown" };
+ * a refusal throws.
  */
 const sendAndSettle = async (shipment, input, ctx, { actor = null, source = "dashboard", now = () => new Date() } = {}) => {
-  const provider = getProvider(PROVIDER);
+  const provider = getProvider(shipment.provider);
+  if (!ctx || ctx.provider !== provider.name) ({ ctx } = await loadContext(provider.name));
   const opts = { actor, source, now };
   let result;
   try {
@@ -399,7 +425,7 @@ const sendAndSettle = async (shipment, input, ctx, { actor = null, source = "das
   } catch (err) {
     const known = err instanceof customError && typeof err.code === "string" && !INTERNAL_ERROR_CODES.includes(err.code);
     if (known) {
-      // Account-level stops (401, 403, 429, suspension, key pause): Steadfast took nothing.
+      // Account-level stops (401, 403, 429, suspension, key pause): the courier took nothing.
       await markFailed(shipment, { code: err.code, message: err.message, httpStatus: null }, opts);
       throw withShipment(err, shipment._id);
     }
@@ -411,7 +437,7 @@ const sendAndSettle = async (shipment, input, ctx, { actor = null, source = "das
   const settled = await settleResult(shipment, result, opts);
   if (settled.outcome === "failed") {
     // A single booking answers the refusal; the shipment is already marked failed
-    if (result.error.code !== "COURIER_VALIDATION_FAILED") throw withShipment(unavailableAfterRefusal(), shipment._id);
+    if (result.error.code !== "COURIER_VALIDATION_FAILED") throw withShipment(unavailableAfterRefusal(provider.label), shipment._id);
     throw validationFailed(result.error.fields || {}, {
       shipmentId: String(shipment._id),
       fieldSource: result.error.fieldSource || "provider",
@@ -431,16 +457,21 @@ const codOverrideRefusal = (overrides, canOverrideCod) => {
 };
 
 // The lock lost a race (or the invoice is taken): report the shipment that holds it.
-const conflictingShipment = async (orderId, invoice) => {
-  const s = await Shipment.findOne({ $or: [{ order: orderId, active: true }, { provider: PROVIDER, invoice }] })
+const conflictingShipment = async (orderId, invoice, providerName = PROVIDER) => {
+  const s = await Shipment.findOne({ $or: [{ order: orderId, active: true }, { provider: providerName, invoice }] })
     .sort({ createdAt: -1 })
     .lean();
   if (!s) return new customError("This order already has a shipment.", 409, "SHIPMENT_EXISTS");
   return shipmentExists(s._id, s.status);
 };
 
-const codOverrideFor = (codOriginal, overrides, actor) =>
-  (codOriginal != null ? { original: codOriginal, reason: overrides.codReason.trim(), by: actor?.id ?? null } : null);
+// A staff COD change wins; otherwise the mapper's own change (Pathao rounds to whole taka and
+// collects 0 on a prepaid order, PTH-011) is recorded with no person behind it.
+const codOverrideFor = (codOriginal, overrides, actor, mapped = null) => {
+  if (codOriginal != null) return { original: codOriginal, reason: overrides.codReason.trim(), by: actor?.id ?? null };
+  if (mapped && mapped.codOverride) return { original: mapped.codOverride.original, reason: mapped.codOverride.reason, by: null };
+  return null;
+};
 
 // The kill switches for every create_order this service sends (booking, retry, reconcile).
 // COURIER_<PROVIDER>_ENABLED=false stops that courier only.
@@ -450,13 +481,13 @@ const bookingSwitchedOff = (ctx) =>
 // Kill switches, then the store's health: a stop here leaves every Shipment untouched.
 const assertCanBook = async (ctx) => {
   if (bookingSwitchedOff(ctx)) throw courierDisabled();
-  await integrationState.assertCanCall(PROVIDER);
+  await integrationState.assertCanCall(ctx.provider);
 };
 
 // Reconcile's re-send is a booking write, so it honours the same switches plus the
 // provider suspension the client checks on every write (it would throw before HTTP).
 const resendBlocked = async (ctx) =>
-  bookingSwitchedOff(ctx) || (await createPauseStore().getProviderSuspension(PROVIDER)) !== null;
+  bookingSwitchedOff(ctx) || (await createPauseStore().getProviderSuspension(ctx.provider)) !== null;
 
 // The lock step wrote its shipment but a later write in it failed: hand the lease back so a
 // reconcile is not kept out for nothing (nextAt stays, so the sweeper still finds it), then
@@ -491,13 +522,13 @@ const lockNew = async (p, {
   try {
     shipment = (await Shipment.create({
       order: p.order._id,
-      provider: PROVIDER,
+      provider: p.provider.name,
       invoice: input.invoice,
       attempt: p.attempt,
       status: "booking",
       active: true,
-      ...snapshotFromPayload(p.mapped.payload, input),
-      codOverride: codOverrideFor(codOriginal, overrides, actor),
+      ...p.provider.snapshot(p.mapped.payload, input),
+      codOverride: codOverrideFor(codOriginal, overrides, actor, p.mapped),
       source,
       batch,
       createdBy: actor?.id ?? null,
@@ -505,16 +536,16 @@ const lockNew = async (p, {
       reconcile: { leaseUntil: lease, nextAt: lease },
     })).toObject();
   } catch (err) {
-    if (err && err.code === 11000) throw await conflictingShipment(p.order._id, input.invoice);
+    if (err && err.code === 11000) throw await conflictingShipment(p.order._id, input.invoice, p.provider.name);
     throw err;
   }
 
-  const events = [{ type: "booking", status: "booking", text: "Booking sent to Steadfast", dedupeKey: "booking:requested:0" }];
+  const events = [{ type: "booking", status: "booking", text: `Booking sent to ${p.provider.label}`, dedupeKey: "booking:requested:0" }];
   if (shipment.codOverride) {
     events.push({
       type: "cod_override",
       status: "booking",
-      text: `COD changed from ${codOriginal} to ${shipment.codAmount}: ${shipment.codOverride.reason}`,
+      text: `COD changed from ${shipment.codOverride.original} to ${shipment.codAmount}: ${shipment.codOverride.reason}`,
       dedupeKey: "cod_override:0",
     });
   }
@@ -529,17 +560,17 @@ const lockNew = async (p, {
  * checks mapped.ok.
  */
 const prepareRetry = async (shipment, overrides = {}) => {
-  const p = await prepareBooking(shipment.order, overrides, { attempt: shipment.attempt, ignoreFailed: true });
+  const p = await prepareBooking(shipment.order, overrides, { attempt: shipment.attempt, ignoreFailed: true, provider: shipment.provider });
   if (!p.eligible) {
     if (p.state.activeShipment) throw shipmentExists(p.state.activeShipment._id, p.state.activeShipment.status);
     throw notEligible(p.reasons);
   }
   // The stored invoice wins even if the order's invoiceId was edited since: a new invoice
-  // would let Steadfast book the parcel twice.
+  // would let the courier book the parcel twice.
   let { input, mapped } = p;
   if (input.invoice !== shipment.invoice) {
     input = { ...input, invoice: shipment.invoice };
-    mapped = toCreateOrderPayload(input);
+    mapped = p.provider.toPayload(input, p.ctx);
   }
   return { p, input, mapped };
 };
@@ -557,6 +588,7 @@ const lockRetry = async (shipment, { input, mapped, codOriginal }, {
   // reconcile out while create_order is in flight, and nextAt gives the sweeper the same grace.
   const startedAt = now();
   const lease = new Date(startedAt.getTime() + leaseMs(leaseKind));
+  const provider = getProvider(shipment.provider);
   let flipped;
   try {
     flipped = await Shipment.findOneAndUpdate(
@@ -571,15 +603,15 @@ const lockRetry = async (shipment, { input, mapped, codOriginal }, {
           "reconcile.lastResult": null,
           "reconcile.leaseUntil": lease,
           "reconcile.nextAt": lease,
-          ...snapshotFromPayload(mapped.payload, input),
-          codOverride: codOverrideFor(codOriginal, overrides, actor),
+          ...provider.snapshot(mapped.payload, input),
+          codOverride: codOverrideFor(codOriginal, overrides, actor, mapped),
           ...(batch != null ? { batch } : {}),
         },
       },
       { new: true },
     ).lean();
   } catch (err) {
-    if (err && err.code === 11000) throw await conflictingShipment(shipment.order, shipment.invoice);
+    if (err && err.code === 11000) throw await conflictingShipment(shipment.order, shipment.invoice, shipment.provider);
     throw err;
   }
   if (!flipped) {
@@ -595,27 +627,35 @@ const lockRetry = async (shipment, { input, mapped, codOriginal }, {
   return { shipment: flipped, lease };
 };
 
+// The pre-lock refusal of a body the courier's mapper would not send
+const refusedLocally = (provider, fields, extra = {}) =>
+  validationFailed(fields, { ...extra, message: `${provider.label} can't accept these details. Fix the highlighted fields.` });
+
 /**
- * Books one order (data-flow section 1). Every pre-flight stop happens before the lock and
- * creates no Shipment; the unique active-shipment index is the lock, taken before Steadfast
- * is called, so one order makes at most one create_order call.
+ * Books one order (data-flow section 1) with the requested courier, or the store's default (D2).
+ * Every pre-flight stop happens before the lock and creates no Shipment; the unique
+ * active-shipment index is the lock, taken before the courier is called, so one order makes at
+ * most one create_order call.
  * canOverrideCod: the caller holds courier-delivery:edit (the controller checks the user).
  */
-const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod = false, now = () => new Date() } = {}) => {
+const bookOne = async (orderId, {
+  provider: requested = null, overrides = {}, actor = null, canOverrideCod = false, now = () => new Date(),
+} = {}) => {
   const codRefusal = codOverrideRefusal(overrides, canOverrideCod);
   if (codRefusal) throw codRefusal;
 
-  const { ctx } = await loadContext();
+  const name = await resolveProvider(requested);
+  const { ctx } = await loadContext(name);
   await assertCanBook(ctx);
 
-  const p = await prepareBooking(orderId, overrides);
+  const p = await prepareBooking(orderId, overrides, { provider: name });
   if (!p.eligible) {
     const codes = p.reasons.map((r) => r.code);
     if (codes.includes("ALREADY_SHIPPED")) throw shipmentExists(p.state.activeShipment._id, p.state.activeShipment.status);
     if (codes.includes("RETRY_EXISTING")) throw shipmentExists(p.state.failedShipment._id, p.state.failedShipment.status);
     throw notEligible(p.reasons);
   }
-  if (!p.mapped.ok) throw validationFailed(p.mapped.fields);
+  if (!p.mapped.ok) throw refusedLocally(p.provider, p.mapped.fields);
 
   const { shipment, lease } = await lockNew(p, { overrides, actor, now });
   let settled;
@@ -624,7 +664,7 @@ const bookOne = async (orderId, { overrides = {}, actor = null, canOverrideCod =
   } finally {
     await releaseLease(shipment._id, lease);
   }
-  if (settled.outcome === "unknown") await scheduleSafely(settled.shipment);
+  if (settled.outcome === "unknown") await followUpUnknown(settled.shipment);
   return settled;
 };
 
@@ -696,9 +736,12 @@ const reconcile = async (shipmentId, { now = () => new Date(), force = false } =
   const current = await Shipment.findById(shipmentId).lean();
   if (!current || !SETTLEABLE.includes(current.status)) return { result: "skipped", shipment: current };
   if (current.reconcile?.lastResult === "stalled" && !force) return { result: "skipped", shipment: current };
+  // PTH-004: a courier that cannot look an invoice up could only re-send, so nothing here may
+  // call it. The shipment waits for its webhook or for staff (Tasks 9-11 settle it).
+  if (!getProvider(current.provider).capabilities().invoiceLookup) return { result: "skipped", shipment: current };
 
-  const { ctx, provider } = await loadContext();
-  await integrationState.assertCanCall(PROVIDER);
+  const { ctx, provider } = await loadContext(current.provider);
+  await integrationState.assertCanCall(current.provider);
 
   // The claim is exclusive: it takes the lease only when no other run (a booking, a retry or
   // another reconcile) holds a live one, so two runs never both ask and both re-send (I1, I2).
@@ -793,7 +836,7 @@ const reconcileClaimed = async (claimed, { provider, ctx, now }) => {
     const tries = shipment.reconcile.tries;
     shipment = await markFailed(shipment, {
       code: "COURIER_UNAVAILABLE",
-      message: `Steadfast could not confirm this booking after ${tries} checks`,
+      message: `${provider.label} could not confirm this booking after ${tries} checks`,
     }, opts);
     result = "failed";
   }
@@ -820,11 +863,11 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
   const codRefusal = codOverrideRefusal(overrides, canOverrideCod);
   if (codRefusal) throw codRefusal;
 
-  const { ctx } = await loadContext();
+  const { ctx } = await loadContext(shipment.provider);
   await assertCanBook(ctx);
 
   const { p, input, mapped } = await prepareRetry(shipment, overrides);
-  if (!mapped.ok) throw validationFailed(mapped.fields, { shipmentId: String(shipment._id) });
+  if (!mapped.ok) throw refusedLocally(p.provider, mapped.fields, { shipmentId: String(shipment._id) });
 
   const { shipment: flipped, lease } = await lockRetry(shipment, { input, mapped, codOriginal: p.codOriginal }, { overrides, actor, now });
   let settled;
@@ -833,7 +876,7 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
   } finally {
     await releaseLease(flipped._id, lease);
   }
-  if (settled.outcome === "unknown") await scheduleSafely(settled.shipment);
+  if (settled.outcome === "unknown") await followUpUnknown(settled.shipment);
   return settled;
 };
 
@@ -959,7 +1002,7 @@ const listByOrder = (orderId) =>
 module.exports = {
   notify, loadContext, findBookingState, ordersWithReturns, prepareBooking, previewBooking, providerCtx, recordProviderSuccess,
   bookOne, sendAndSettle, finalizeBooked, markFailed, markUnknown,
-  leaseMs, lockNew, prepareRetry, lockRetry, settleResult, releaseLease, scheduleSafely, assertCanBook, SETTLEABLE,
+  leaseMs, lockNew, prepareRetry, lockRetry, settleResult, releaseLease, scheduleSafely, followUpUnknown, assertCanBook, SETTLEABLE,
   reconcileMaxTries, reconcile, retry, STALLED_MESSAGE,
   listReady, getShipment, listEvents, listByOrder,
 };
