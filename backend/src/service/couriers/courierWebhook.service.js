@@ -1,4 +1,5 @@
-// What each stored Steadfast webhook event does (FR-TR-10). Polling stays the source of truth: a
+// What each stored Steadfast webhook event does (FR-TR-10); a Pathao event is handed to
+// pathaoWebhook.service (the webhook is Pathao's status source, PTH-007). Polling stays the source of truth: a
 // webhook never sets Shipment.status. delivery_status and consignment_update ask for a sync, and
 // the sync reads Steadfast. The job runs inside the tenant (tenantJob); nothing here trusts a
 // tenant id from the body, and nothing logs a body, a value or an error object.
@@ -9,7 +10,10 @@ const ShipmentEvent = require("../../models/shipmentEvent.model");
 const { getProvider } = require("./providers");
 const shipmentService = require("./shipment.service");
 const { isStaleUpdate } = require("./shipmentSync.service");
-const { enqueueSync, enqueueWebhook, enqueuePayoutsSync } = require("../../queues/courier.queue");
+const {
+  enqueueSync, enqueueWebhook, enqueuePayoutsSync, courierQueue, webhookJobId, WEBHOOK_ATTEMPTS,
+} = require("../../queues/courier.queue");
+const integrationState = require("./courierIntegrationState.service");
 const { mergeCancelRequest } = require("./courierReturn.service");
 
 const PROVIDER = "steadfast";
@@ -217,6 +221,38 @@ const dispatch = async (event, now) => {
   return HANDLERS[p.notificationType](event, p, shipment, now);
 };
 
+// Required lazily: the Pathao service requires shipment.service like this one, and only Pathao
+// events need it
+const pathaoWebhook = () => require("./pathaoWebhook.service");
+
+/**
+ * A Pathao event whose shipment is mid-booking (a live lease): the run that holds it settles it
+ * first, so the event waits a minute in a job of its own (the original job id is taken while BullMQ
+ * keeps the completed job). processedAt stays null. After MAX_DEFERRALS it is left as an error.
+ */
+const deferPathao = async (event, now) => {
+  const { DEFER_MS, MAX_DEFERRALS } = pathaoWebhook();
+  const deferrals = (event.deferrals ?? 0) + 1;
+  if (deferrals > MAX_DEFERRALS) {
+    await CourierWebhookEvent.updateOne({ _id: event._id }, { $set: { result: "error", error: "Shipment stayed mid-booking" } });
+    await integrationState.recordWebhookError("pathao", { code: "WEBHOOK_DEFERRED_TOO_LONG", message: "A webhook waited too long for its booking to finish", now: now() });
+    return { result: "error", shipmentId: null };
+  }
+  await CourierWebhookEvent.updateOne({ _id: event._id }, { $set: { deferrals } });
+  try {
+    await courierQueue.add(
+      "webhook",
+      { eventId: String(event._id) },
+      { jobId: `${webhookJobId(event._id)}-d${deferrals}`, delay: DEFER_MS, attempts: WEBHOOK_ATTEMPTS, backoff: { type: "exponential", delay: 30000 } },
+    );
+  } catch {
+    // The unprocessed-event sweeper cannot re-add this id: the job fails so BullMQ retries it
+    console.warn(`[Courier:webhook] deferral enqueue failed event=${event._id}`);
+    throw new Error("Webhook deferral failed");
+  }
+  return { result: "deferred", shipmentId: null };
+};
+
 /**
  * Applies one stored event and records its result. Re-run safe: an event with processedAt keeps
  * its result. A throw sets result "error" with fixed text, leaves processedAt null (so the
@@ -229,14 +265,18 @@ const processWebhookEvent = async (eventId, { now = () => new Date() } = {}) => 
   // Only an authenticated event is ever processed (an unauthorized row is a log line)
   if (event.authOk !== true) return { result: "ignored", shipmentId: null };
 
+  const pathao = event.provider === "pathao";
   let outcome;
   try {
-    outcome = await dispatch(event, now);
-  } catch {
+    outcome = pathao ? await pathaoWebhook().dispatch(event, now) : await dispatch(event, now);
+  } catch (err) {
+    if (pathao && err instanceof pathaoWebhook().DeferredWebhook) return deferPathao(event, now);
     await CourierWebhookEvent.updateOne({ _id: event._id }, { $set: { result: "error", error: "Processing failed" } }).catch(() => {});
+    if (pathao) await integrationState.recordWebhookError("pathao", { now: now() });
     console.warn(`[Courier:webhook] processing failed event=${event._id}`);
     throw new Error("Webhook processing failed");
   }
+  if (pathao) await integrationState.clearWebhookError("pathao");
 
   const shipmentId = outcome.shipment?._id ?? null;
   await CourierWebhookEvent.updateOne(

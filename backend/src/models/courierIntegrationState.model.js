@@ -9,6 +9,11 @@ const courierIntegrationStateSchema = new mongoose.Schema(
     lastSuccessAt: { type: Date, default: null },
     lastWebhookAt: { type: Date, default: null },
     lastSignedWebhookAt: { type: Date, default: null },
+    // The last webhook the worker could not process (fixed text only); cleared by the next good one
+    lastWebhookError: {
+      type: new mongoose.Schema({ code: String, message: String, at: Date }, { _id: false }),
+      default: null,
+    },
     pausedUntil: { type: Date, default: null },
     pauseReason: { type: String, enum: ["auth", "restricted", "lockout", "manual", null], default: null },
     consecutiveFailures: { type: Number, default: 0 },

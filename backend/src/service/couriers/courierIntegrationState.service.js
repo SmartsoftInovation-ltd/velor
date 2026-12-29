@@ -23,6 +23,7 @@ const defaults = (provider) => ({
   lastSuccessAt: null,
   lastWebhookAt: null,
   lastSignedWebhookAt: null,
+  lastWebhookError: null,
   pausedUntil: null,
   pauseReason: null,
   consecutiveFailures: 0,
@@ -162,6 +163,27 @@ async function recordWebhook(provider, { signed = false, now = new Date() } = {}
   }
 }
 
+/**
+ * Remembers the last webhook the worker could not process (code and fixed text, never a body or
+ * an error object). Best effort: a failure is one fixed warning line.
+ */
+async function recordWebhookError(provider, { code = "WEBHOOK_PROCESSING_FAILED", message = "A webhook could not be processed", now = new Date() } = {}) {
+  try {
+    await write(provider, { $set: { lastWebhookError: { code, message, at: now } } });
+  } catch {
+    console.warn("[Courier:state] write failed");
+  }
+}
+
+/** Clears the last webhook error once an event went through. One no-op write while none is set. */
+async function clearWebhookError(provider) {
+  try {
+    await CourierIntegrationState.updateOne({ provider, lastWebhookError: { $ne: null } }, { $set: { lastWebhookError: null } });
+  } catch {
+    console.warn("[Courier:state] write failed");
+  }
+}
+
 // New keys deserve a clean slate: the old failure belonged to the old keys.
 async function resetForNewKeys(provider) {
   await write(provider, {
@@ -183,6 +205,9 @@ function toHealth(state, { providerSuspended = null, now = new Date() } = {}) {
     lastSuccessAt: iso(state.lastSuccessAt),
     lastWebhookAt: iso(state.lastWebhookAt),
     lastSignedWebhookAt: iso(state.lastSignedWebhookAt),
+    lastWebhookError: state.lastWebhookError
+      ? { code: state.lastWebhookError.code ?? null, message: state.lastWebhookError.message ?? null, at: iso(state.lastWebhookError.at) }
+      : null,
     pausedUntil: pausedActive ? iso(state.pausedUntil) : null,
     pauseReason: state.pauseReason,
     providerSuspended,
@@ -288,6 +313,8 @@ module.exports = {
   recordSuccess,
   WEBHOOK_DEBOUNCE_MS,
   recordWebhook,
+  recordWebhookError,
+  clearWebhookError,
   resetForNewKeys,
   accountEventHandler,
   toHealth,

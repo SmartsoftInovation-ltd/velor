@@ -164,6 +164,8 @@ const shipmentSchema = new mongoose.Schema(
           trackingFetchedAt: { type: Date, default: null },
           lastWebhookAt: { type: Date, default: null },
           providerUpdatedAt: { type: Date, default: null },
+          // Pathao: the time of the event that last set deliveryCharge, so an older fee never wins
+          chargeAt: { type: Date, default: null },
           failures: { type: Number, default: 0 },
           stale: { type: Boolean, default: false },
           // When the parcel reached a final status; the poll stops a week later
