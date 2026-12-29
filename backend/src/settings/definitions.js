@@ -140,6 +140,9 @@ const SECTIONS = {
       goLiveReturnEvents: { type: "boolean", default: false, ownerEditable: true },
       goLiveTestPressed: { type: "boolean", default: false, ownerEditable: true },
       bulkMode: { type: "enum", values: ["single", "endpoint"], default: "single" }, // platform only
+      // pathaoWebhookV2 rollout flag (platform only): the stored, verified, queued webhook. Off keeps
+      // the legacy handler. PATHAO_WEBHOOK_V2=true turns it on for every store.
+      webhookV2: { type: "boolean", default: false },
       // One live account per store: credHash(environment|clientId|username), live only (see `unique`)
       accountHash: { type: "string", internal: true },
     },

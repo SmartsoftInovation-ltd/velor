@@ -83,6 +83,8 @@ app.use(createApiLimiter(BASE));
 // Steadfast's signed webhook: the HMAC covers the exact bytes, so this path alone gets the raw
 // body (capped at 64 KB). body-parser marks the request as parsed, so express.json skips it.
 app.use(`${BASE}/hooks/steadfast`, express.raw({ type: () => true, limit: "64kb" }));
+// Pathao's webhook carries a plain shared secret (no HMAC), so parsed JSON is enough; capped at 64 KB
+app.use(`${BASE}/hooks/pathao`, express.json({ limit: "64kb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static("public"));

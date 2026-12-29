@@ -265,7 +265,8 @@ const createApiLimiter = (base = process.env.BASE_URL || "/api/v1") =>
       return host ? `storefront:${host}` : ipKeyGenerator(clientIp(req));
     },
     message: "Too many requests from this IP, please try again later.",
-    skip: (req) => req.path.startsWith(`${base}/hooks/steadfast/`),
+    // Couriers call from shared IPs for every store: each webhook has its own per-store limiter
+    skip: (req) => req.path.startsWith(`${base}/hooks/steadfast/`) || req.path.startsWith(`${base}/hooks/pathao/`),
   });
 
 // Test hook: forget every counter so one suite's attempts cannot spill into the next
@@ -303,6 +304,21 @@ const steadfastHookLimiter = rateLimit({
   keyGenerator: (req) => req.params.webhookKey,
   skipFailedRequests: true,
   // A Redis outage answers totalHits 0 (fail open), which this check would report as a bug
+  validate: { positiveHits: false },
+  handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
+});
+
+// Pathao's webhook, per store key: the same rules as Steadfast's (accepted requests only count;
+// unauthenticated ones have hookFailureBudget), on its own Redis counter.
+const pathaoHookLimiter = rateLimit({
+  store: new RedisRateStore({ prefix: "p:rl:pathao-hook:" }),
+  windowMs: 60 * 1000,
+  limit: () => Number(process.env.COURIER_WEBHOOK_CEILING_PER_MIN) || 1200,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: statusCodes.TOO_MANY_REQUESTS,
+  keyGenerator: (req) => req.params.webhookKey,
+  skipFailedRequests: true,
   validate: { positiveHits: false },
   handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
 });
@@ -518,6 +534,7 @@ module.exports = {
   dashboardLimiter,
   courierTestLimiter,
   steadfastHookLimiter,
+  pathaoHookLimiter,
   hookFailureBudget,
   unknownKeyBudget,
   clientIp,

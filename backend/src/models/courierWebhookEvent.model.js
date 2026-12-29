@@ -7,7 +7,7 @@ const WEBHOOK_RESULTS = ["applied", "duplicate", "stale", "ignored", "unrecognis
 
 const courierWebhookEventSchema = new mongoose.Schema(
   {
-    provider: { type: String, enum: ["steadfast"], required: true },
+    provider: { type: String, enum: ["steadfast", "pathao"], required: true },
     receivedAt: { type: Date, required: true, default: Date.now },
     authOk: { type: Boolean, default: null },
     signatureOk: { type: Boolean, default: null },
@@ -33,6 +33,8 @@ const courierWebhookEventSchema = new mongoose.Schema(
     error: String,
     shipment: { type: ObjectId, ref: "Shipment", default: null },
     processedAt: { type: Date, default: null },
+    // Pathao: times the worker put the event back because its shipment was mid-booking
+    deferrals: { type: Number, default: 0 },
   },
   { timestamps: false },
 );
