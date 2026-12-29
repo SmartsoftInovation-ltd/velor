@@ -337,7 +337,16 @@ function createTokenManager({
     return { expiresAt: entry.expiresAt };
   }
 
-  return { getAccessToken, invalidate, forget, peek };
+  // The cached access and refresh token, only so the client can scrub them out of Pathao's error
+  // text. [] on incomplete credentials, a miss, a corrupt entry or a Redis error. Never logged.
+  async function secretsFor(ctx) {
+    if (!isConfigured(ctx)) return [];
+    const { entry } = await readEntry(tokenKey(ctx.tenantId, credHash(ctx)));
+    if (!entry) return [];
+    return [entry.accessToken, entry.refreshToken].filter(filled);
+  }
+
+  return { getAccessToken, invalidate, forget, peek, secretsFor };
 }
 
 module.exports = { credHash, pauseScope, createTokenManager };

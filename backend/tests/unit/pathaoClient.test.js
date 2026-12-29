@@ -921,3 +921,61 @@ describe("no leaks", () => {
     expect(JSON.stringify(res)).not.toMatch(/config|request|headers/i);
   });
 });
+
+describe("upstream error text is scrubbed of credentials", () => {
+  const REFRESH = "REFRESH-old-999";
+  const echo = () => `bad Bearer ${TOKEN} ${REFRESH} ${TEST_CREDS.clientId} ${TEST_CREDS.clientSecret} ` +
+    `${TEST_CREDS.username} ${TEST_CREDS.password}`;
+  const withRefresh = () => {
+    tokenManager = { ...fakeTokenManager(), secretsFor: jest.fn(async () => [TOKEN, REFRESH]) };
+  };
+  const expectScrubbed = (res) => {
+    const text = JSON.stringify(res);
+    for (const s of [TOKEN, REFRESH, TEST_CREDS.clientId, TEST_CREDS.clientSecret, TEST_CREDS.username, TEST_CREDS.password]) {
+      expect(text).not.toContain(s);
+    }
+    expect(res.error.message).toContain("[redacted]");
+    expect(res.message).toBe(res.error.message);
+  };
+
+  it("a 500 on a write: message and error.message hold none of the token or credentials", async () => {
+    withRefresh();
+    nock(TEST_BASE_URL).post(`${P}/orders`).reply(500, { message: echo() });
+    const res = await build().createOrder({ merchant_order_id: "X" });
+    expect(res.uncertain).toBe(true);
+    expectScrubbed(res);
+  });
+
+  it("a 422: message and every field message are scrubbed", async () => {
+    withRefresh();
+    nock(TEST_BASE_URL).post(`${P}/orders`).reply(422, {
+      message: echo(), type: "error", code: 422, errors: { recipient_address: [echo(), "too short"] },
+    });
+    const res = await build().createOrder({ merchant_order_id: "X" });
+    expect(res.error.code).toBe("COURIER_VALIDATION_FAILED");
+    expectScrubbed(res);
+    expect(res.error.fields.recipient_address[0]).toContain("[redacted]");
+    expect(res.error.fields.recipient_address[1]).toBe("too short");
+  });
+
+  it("works without secretsFor on the token manager (the bearer token is still scrubbed)", async () => {
+    nock(TEST_BASE_URL).post(`${P}/orders`).reply(500, { message: `oops ${TOKEN} ${TEST_CREDS.password}` });
+    const res = await build().createOrder({ merchant_order_id: "X" });
+    expect(res.error.message).toBe("oops [redacted] [redacted]");
+  });
+
+  it("caps a long upstream message", async () => {
+    nock(TEST_BASE_URL).post(`${P}/orders`).reply(422, { message: "x".repeat(5000), errors: { a: ["y".repeat(5000)] } });
+    const res = await build().createOrder({ merchant_order_id: "X" });
+    expect(res.error.message.length).toBeLessThanOrEqual(300);
+    expect(res.message.length).toBeLessThanOrEqual(300);
+    expect(res.error.fields.a[0].length).toBeLessThanOrEqual(300);
+  });
+
+  it("leaves an ordinary message alone", async () => {
+    nock(TEST_BASE_URL).post(`${P}/orders`).reply(422, { message: "Please fix the given errors", errors: { a: ["short"] } });
+    const res = await build().createOrder({ merchant_order_id: "X" });
+    expect(res.error.message).toBe("Please fix the given errors");
+    expect(res.error.fields).toEqual({ a: ["short"] });
+  });
+});

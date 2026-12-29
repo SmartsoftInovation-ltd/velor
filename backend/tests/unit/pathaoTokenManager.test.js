@@ -885,4 +885,25 @@ describe("pathaoTokenManager", () => {
       await expect(tm.peek(ctx())).resolves.toBeNull();
     });
   });
+
+  describe("secretsFor (upstream text scrubbing)", () => {
+    it("returns the cached access and refresh token, for scrubbing only", async () => {
+      issue.mockResolvedValue(okToken(1));
+      const tm = make();
+      const access = await tm.getAccessToken(ctx());
+      const out = await tm.secretsFor(ctx());
+      expect(out).toContain(access);
+      expect(out).toContain(cached().refreshToken);
+    });
+
+    it("is empty on a miss, a Redis error or incomplete credentials", async () => {
+      const tm = make();
+      await expect(tm.secretsFor(ctx())).resolves.toEqual([]);
+      await expect(tm.secretsFor({})).resolves.toEqual([]);
+      issue.mockResolvedValue(okToken(1));
+      await tm.getAccessToken(ctx());
+      redis.failing = true;
+      await expect(tm.secretsFor(ctx())).resolves.toEqual([]);
+    });
+  });
 });

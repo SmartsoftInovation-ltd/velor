@@ -39,6 +39,11 @@ const RATE_LIMITED_MESSAGE = "Pathao is limiting requests for this account. Try 
 // 30-day token one; forget() on a settings save clears it.
 const REPEATED_401_PAUSE_MS = 10 * 60 * 1000;
 const enc = encodeURIComponent;
+// Pathao's own error text is shown and stored; it is capped and scrubbed of every credential.
+const MAX_UPSTREAM_TEXT = 300;
+const REDACTED = "[redacted]";
+// Shorter values are not scrubbed: replacing them would mangle ordinary words.
+const MIN_SCRUB_LENGTH = 4;
 
 // Pathao publishes no limits yet; a real per-credential limiter is wired with the provider (P2).
 const NO_LIMIT = Object.freeze({ acquire: async () => undefined });
@@ -140,6 +145,35 @@ async function issueToken({ grant, environment, credentials, refreshToken, shipm
   return { ...env, message: text, error: { ...env.error, message: text } };
 }
 
+// Replaces every known secret in `text` with [redacted] (longest first, so a secret holding
+// another is removed whole), then caps the length. Non-strings pass through unchanged.
+function scrubText(text, secrets) {
+  if (typeof text !== "string") return text;
+  let out = text;
+  for (const s of secrets) out = out.split(s).join(REDACTED);
+  return out.length > MAX_UPSTREAM_TEXT ? `${out.slice(0, MAX_UPSTREAM_TEXT - 3)}...` : out;
+}
+
+function scrubSecrets(values) {
+  const list = values.filter((v) => typeof v === "string" && v.length >= MIN_SCRUB_LENGTH);
+  return [...new Set(list)].sort((a, b) => b.length - a.length);
+}
+
+// A failed envelope with Pathao's message and field messages scrubbed and capped.
+function scrubEnvelope(env, secrets) {
+  if (env.ok || !env.error) return env;
+  let fields = env.error.fields;
+  if (fields && typeof fields === "object") {
+    fields = Object.fromEntries(Object.entries(fields).map(([k, v]) =>
+      [k, Array.isArray(v) ? v.map((m) => scrubText(m, secrets)) : scrubText(v, secrets)]));
+  }
+  return {
+    ...env,
+    message: scrubText(env.message, secrets),
+    error: { ...env.error, message: scrubText(env.error.message, secrets), fields },
+  };
+}
+
 function createPathaoClient({
   environment,
   credentials,
@@ -173,6 +207,21 @@ function createPathaoClient({
     throw rateLimited(pause.until);
   }
 
+  // Everything Pathao could echo back: the bearer token just sent, the cached refresh token and
+  // the four credentials. A token manager without secretsFor (or a failing one) still scrubs the rest.
+  async function knownSecrets(token) {
+    let cachedTokens = [];
+    if (typeof tokenManager.secretsFor === "function") {
+      try {
+        cachedTokens = (await tokenManager.secretsFor(ctx)) || [];
+      } catch {
+        cachedTokens = [];
+      }
+    }
+    const c = credentials;
+    return scrubSecrets([token, ...cachedTokens, c.clientId, c.clientSecret, c.username, c.password]);
+  }
+
   async function call({ operation, method, path, kind, params, body }) {
     await checkPause();
     await rateLimiter.acquire(hash);
@@ -184,7 +233,7 @@ function createPathaoClient({
     for (let attempt = 1; ; attempt += 1) {
       const token = await tokenManager.getAccessToken(ctx);
       const t0 = Date.now();
-      const { env, headers } = await exchange({
+      const { env: raw, headers } = await exchange({
         operation,
         method,
         url,
@@ -193,6 +242,7 @@ function createPathaoClient({
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
         timeout: limits[kind],
       });
+      const env = raw.ok ? raw : scrubEnvelope(raw, await knownSecrets(token));
       logCall({ provider: PROVIDER, operation, httpStatus: env.httpStatus, ms: Date.now() - t0, shipmentId, errorCode: env.error?.code, attempt });
       const code = env.error?.code;
 
