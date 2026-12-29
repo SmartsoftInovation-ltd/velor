@@ -20,8 +20,8 @@ import { MENU_ICON, MENU_LINK, QUIET_BUTTON } from "./courierUi";
 import { useFocusTrap } from "./useFocusTrap";
 import Alert from "../ui/alert/Alert";
 import {
-  PILL, REFRESH_GAP_MS, RETURN_STAGE_LABELS, STEADFAST_PORTAL_URL, checkText, problemText, retryAtOf, providerStatusLabel,
-  returnProgressOf, returnProgressText, returnStageOf, shipmentStatusMeta, unknownBookingLabel,
+  PILL, REFRESH_GAP_MS, RETURN_STAGE_LABELS, RETURN_TYPE_LABELS, STEADFAST_PORTAL_URL, checkText, courierLabelOf, feesOf, problemText,
+  retryAtOf, providerStatusLabel, returnProgressOf, returnProgressText, returnStageOf, shipmentStatusMeta, unknownBookingLabel,
 } from "./shipmentMeta";
 import CancelRequestModal from "./returns/CancelRequestModal";
 import RecallModal from "./returns/RecallModal";
@@ -70,16 +70,26 @@ const Pill = ({ children }: { children: ReactNode }) => (
   </li>
 );
 
-const flagPills = (s: Shipment): string[] => {
+const flagPills = (s: Shipment, courier: string): string[] => {
   const pills: string[] = [];
   if (s.flags.cancelRequested) pills.push("Cancel requested");
-  if (s.flags.providerCancelRequest) pills.push("Steadfast asked to cancel");
+  if (s.flags.providerCancelRequest) pills.push(`${courier} asked to cancel`);
+  if (s.flags.deliveryFailed) pills.push("Delivery attempt failed");
+  if (s.flags.exchange) pills.push("Exchange");
   const progress = returnProgressText(returnProgressOf(s));
   if (progress) pills.push(progress);
   else if (s.flags.returnStatus) pills.push(`Return ${s.flags.returnStatus}`);
+  else if (s.flags.awaitsReturn && !s.returnReceivedAt) pills.push("Parcel coming back");
   if (s.flags.stale) pills.push("Not updated for a while");
   return pills;
 };
+
+/** Actual vs quoted delivery charge, in words: "৳10 more than quoted" */
+const FeeGap = ({ difference }: { difference: number }) => (
+  <span className="ml-2 inline-flex rounded-full bg-warning-50 px-2 py-0.5 text-xs font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">
+    {`${takaRounded(Math.abs(difference))} ${difference > 0 ? "more" : "less"} than quoted`}
+  </span>
+);
 
 /** One shipment in a side panel: status, ids, details, timeline, and Refresh / Retry / Check again */
 export default function ShipmentDetailModal({ shipmentId, onClose }: Props) {
@@ -227,8 +237,14 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
     const secondary = s.providerStatus ? providerStatusLabel(s.providerStatus) : null;
     // A courier that can't be asked about an invoice (Pathao) is resolved by staff instead (absent flag: as before)
     const canCheck = canEdit && !settled && s.actions.canCheck !== false;
-    const pills = flagPills(s);
+    const courier = courierLabelOf(s);
+    const pills = flagPills(s, courier);
     const returnStage = returnStageOf(s);
+    const progress = returnProgressOf(s);
+    const progressText = returnProgressText(progress);
+    const fees = feesOf(s);
+    // The parcel is back: stock-in is the next step, so it leaves the menu for a button of its own
+    const receiveNow = s.actions.canReceive && returnStage === "to-receive";
     const busy = refresh.isPending || check.isPending;
 
     body = (
@@ -261,6 +277,12 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
             {s.actions.canResolve && canBook ? (
               <button type="button" className={PRIMARY} onClick={() => setResolving(true)}>Resolve</button>
             ) : null}
+            {receiveNow ? (
+              <button type="button" className={PRIMARY} onClick={() => setReturnModal("receive")}>
+                <TbPackageImport className="size-4" aria-hidden="true" />
+                Receive returned stock
+              </button>
+            ) : null}
             {canCheck ? (
               <button
                 type="button"
@@ -284,7 +306,7 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
                       Recall parcel
                     </OptionsMenuItem>
                   ) : null}
-                  {s.actions.canReceive ? (
+                  {s.actions.canReceive && !receiveNow ? (
                     <OptionsMenuItem icon={<TbPackageImport className="size-3.5" aria-hidden="true" />} onClick={run(() => setReturnModal("receive"))}>
                       Receive return
                     </OptionsMenuItem>
@@ -317,9 +339,9 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
         {s.error?.message ? (
           <Alert variant={s.status === "failed" ? "error" : "warning"} title={s.status === "failed" ? "Booking failed" : "Booking needs a check"} message={s.error.message} />
         ) : null}
-        {!settled ? <p className="text-sm text-gray-600 dark:text-gray-300">Checking with Steadfast. This finishes by itself.</p> : null}
+        {!settled ? <p className="text-sm text-gray-600 dark:text-gray-300">{`Checking with ${courier}. This finishes by itself.`}</p> : null}
         {s.serviceAlert?.message ? (
-          <p className="text-sm text-warning-700 dark:text-warning-400">Steadfast says: {s.serviceAlert.message}</p>
+          <p className="text-sm text-warning-700 dark:text-warning-400">{courier} says: {s.serviceAlert.message}</p>
         ) : null}
         {pills.length ? (
           <ul aria-label="Flags" className="flex flex-wrap gap-2">{pills.map((p) => <Pill key={p}>{p}</Pill>)}</ul>
@@ -330,14 +352,16 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
         ) : null}
         {s.flags.providerCancelRequest ? (
           <div className="space-y-1.5 rounded-xl border border-warning-200 bg-warning-50 p-3 text-sm text-warning-800 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-300">
-            <p className="font-medium">Steadfast cancel request</p>
-            <p>{s.flags.providerCancelRequest.reason ? `Reason: ${s.flags.providerCancelRequest.reason}` : "Steadfast asked to cancel this parcel."}</p>
+            <p className="font-medium">{`${courier} cancel request`}</p>
+            <p>{s.flags.providerCancelRequest.reason ? `Reason: ${s.flags.providerCancelRequest.reason}` : `${courier} asked to cancel this parcel.`}</p>
             {s.flags.providerCancelRequest.note ? <p>Note: {s.flags.providerCancelRequest.note}</p> : null}
-            <a href={STEADFAST_PORTAL_URL} target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-400">
-              <FiExternalLink className="size-3.5" aria-hidden="true" />
-              Answer in Steadfast portal<span className="sr-only"> (opens in a new tab)</span>
-            </a>
+            {s.provider === "steadfast" ? (
+              <a href={STEADFAST_PORTAL_URL} target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-400">
+                <FiExternalLink className="size-3.5" aria-hidden="true" />
+                Answer in Steadfast portal<span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            ) : null}
           </div>
         ) : null}
 
@@ -369,7 +393,7 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
                 className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-accent-600 underline-offset-2 hover:underline dark:text-accent-400"
               >
                 <FiExternalLink className="size-3.5" aria-hidden="true" />
-                Open in Steadfast<span className="sr-only"> (opens in a new tab)</span>
+                {`Open in ${courier}`}<span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : null}
           </div>
@@ -394,13 +418,33 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
           <Info label="Delivery type">{DELIVERY_LABELS[s.deliveryType] ?? s.deliveryType}</Info>
           <Info label="Cash on delivery">{takaRounded(s.codAmount)}</Info>
           <Info label="Collected">{s.codCollected === null ? "—" : takaRounded(s.codCollected)}</Info>
-          <Info label="Delivery charge">{s.deliveryCharge === null ? "— (reported on delivery)" : takaRounded(s.deliveryCharge)}</Info>
-          {returnStage ? <Info label="Return">{RETURN_STAGE_LABELS[returnStage]}</Info> : null}
+          <Info label="Delivery charge">
+            {fees.delivery === null ? "— (reported on delivery)" : takaRounded(fees.delivery)}
+            {fees.quoted !== null ? <span className="text-gray-500 dark:text-gray-400">{` (quoted ${takaRounded(fees.quoted)})`}</span> : null}
+            {fees.difference !== null ? <FeeGap difference={fees.difference} /> : null}
+          </Info>
+          {fees.cod !== null ? <Info label="COD fee">{takaRounded(fees.cod)}</Info> : null}
+          {s.payment?.invoiceId ? (
+            <Info label="Payment invoice"><span className="font-mono">{s.payment.invoiceId}</span></Info>
+          ) : null}
+          {s.payment?.invoiceId && s.payment.paidAt ? <Info label="Paid out"><DateTimeStamp iso={s.payment.paidAt} /></Info> : null}
+          {returnStage ? (
+            <Info label="Return">
+              {RETURN_STAGE_LABELS[returnStage]}
+              {progressText && returnStage !== "received" ? <span className="text-gray-500 dark:text-gray-400">{` · ${progressText}`}</span> : null}
+            </Info>
+          ) : null}
+          {progress?.returnType ? <Info label="Return type">{RETURN_TYPE_LABELS[progress.returnType] ?? progress.returnType}</Info> : null}
+          {progress?.returnConsignmentId ? (
+            <Info label="Return consignment"><span className="font-mono">{progress.returnConsignmentId}</span></Info>
+          ) : null}
+          {progress?.reason ? <Info label="Return reason" wide>{progress.reason}</Info> : null}
+          {progress?.at ? <Info label="Return updated"><DateTimeStamp iso={progress.at} /></Info> : null}
           <Info label="Booked by">{s.createdBy?.name ?? "—"}</Info>
           <Info label="Created"><DateTimeStamp iso={s.createdAt} /></Info>
         </dl>
 
-        <TrackingTimeline shipmentId={shipmentId} />
+        <TrackingTimeline shipmentId={shipmentId} courier={courier} />
       </div>
     );
   }

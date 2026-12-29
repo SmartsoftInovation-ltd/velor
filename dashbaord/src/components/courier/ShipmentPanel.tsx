@@ -15,7 +15,7 @@ import BookOrderModal from "./booking/BookOrderModal";
 import ShipmentDetailModal from "./ShipmentDetailModal";
 import { useShipmentParam } from "./useShipmentParam";
 import { QUIET_BUTTON } from "./courierUi";
-import { BOOKABLE_STATUSES, PILL, providerStatusLabel, shipmentStatusMeta } from "./shipmentMeta";
+import { BOOKABLE_STATUSES, PILL, courierLabelOf, feesOf, providerStatusLabel, shipmentStatusMeta } from "./shipmentMeta";
 
 const PRIMARY = "inline-flex h-9 items-center gap-2 rounded bg-accent-500 px-3 text-sm font-semibold text-white transition-[color,background-color,transform] hover:bg-accent-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500";
 
@@ -107,6 +107,8 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
     const consignment = unknown ? null : latest.consignmentId;
     const secondary = latest.providerStatus ? providerStatusLabel(latest.providerStatus) : null;
     const synced = latest.lastSyncedAt ? moment(latest.lastSyncedAt) : null;
+    const courier = courierLabelOf(latest);
+    const fees = feesOf(latest);
     status = (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -117,7 +119,7 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
           {secondary ? <span className="text-xs text-gray-500 dark:text-gray-400">{secondary}</span> : null}
         </div>
 
-        {unknown ? <p className="text-sm text-gray-600 dark:text-gray-300">Checking with Steadfast. This finishes by itself.</p> : null}
+        {unknown ? <p className="text-sm text-gray-600 dark:text-gray-300">{`Checking with ${courier}. This finishes by itself.`}</p> : null}
         {unknown && latest.error?.message ? <Notice tone="warning">{latest.error.message}</Notice> : null}
         {latest.status === "failed" && latest.error?.message ? <Notice tone="danger">{latest.error.message}</Notice> : null}
       </div>
@@ -125,7 +127,7 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
     body = (
       <div className="space-y-3">
         {latest.serviceAlert?.message ? (
-          <p className="text-sm text-warning-700 dark:text-warning-400">Steadfast says: {latest.serviceAlert.message}</p>
+          <p className="text-sm text-warning-700 dark:text-warning-400">{courier} says: {latest.serviceAlert.message}</p>
         ) : null}
 
         <dl>
@@ -146,7 +148,14 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
             />
           ) : null}
           <Field label="Cash on delivery" value={takaRounded(latest.codAmount)} />
-          {latest.deliveryCharge !== null ? <Field label="Delivery charge" value={takaRounded(latest.deliveryCharge)} /> : null}
+          {fees.delivery !== null ? (
+            <Field
+              label="Delivery charge"
+              value={fees.quoted !== null && fees.difference !== null
+                ? `${takaRounded(fees.delivery)} (quoted ${takaRounded(fees.quoted)})`
+                : takaRounded(fees.delivery)}
+            />
+          ) : null}
           {synced ? (
             <Field
               label="Last update"
@@ -162,7 +171,7 @@ const ShipmentPanel = ({ orderId, invoiceId, orderStatus, onPrintSticker }: Prop
             rel="noopener noreferrer"
             className="inline-block text-sm font-medium text-accent-600 underline-offset-2 hover:underline dark:text-accent-400"
           >
-            Open in Steadfast<span className="sr-only"> (opens in a new tab)</span>
+            {`Open in ${courier}`}<span className="sr-only"> (opens in a new tab)</span>
           </a>
         ) : null}
 
