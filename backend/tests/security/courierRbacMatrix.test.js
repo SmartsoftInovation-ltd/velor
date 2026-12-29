@@ -52,6 +52,7 @@ const EXPECTED = {
   "GET /api/v1/shipments/attention": [D, "edit"],
   "GET /api/v1/shipments/overview": [D, "view"],
   "GET /api/v1/shipments/health": [D, "view"],
+  "POST /api/v1/shipments/quote": [D, "add"],
   "GET /api/v1/shipments/couriers": [D, "view"],
   "GET /api/v1/shipments/couriers/:provider/stores": [D, "add"],
   "GET /api/v1/shipments/returns": [R, "view"],

@@ -7035,6 +7035,27 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+  "/shipments/quote":
+    post:
+      operationId: "post__shipments_quote"
+      tags: ["shipments"]
+      summary: "PH1: the courier's delivery charge for one booking (Pathao price plan), cached per store for an hour; codAmount is not part of the cache key and codFeeEstimate = codAmount x codPercentage (a fraction, 0.01 = 1%) is worked out on every call. 422 ACTION_NOT_SUPPORTED for a courier without quotes, 422 COURIER_VALIDATION_FAILED with fields storeId / destination.cityId / destination.zoneId / weightKg, 503 COURIER_RATE_LIMITED while the account is paused, 502 COURIER_UNAVAILABLE"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [provider], properties: { provider: { type: string }, storeId: { type: string, pattern: '^\d{1,12}$' }, itemType: { type: string, enum: [parcel, document] }, deliverySpeed: { type: string, enum: [normal, on_demand] }, weightKg: { type: number, minimum: 0, maximum: 10 }, cityId: { type: integer, minimum: 1 }, zoneId: { type: integer, minimum: 1 }, codAmount: { type: number, minimum: 0, maximum: 1000000 } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   "/shipments/ready":
     get:
       operationId: "get__shipments_ready"

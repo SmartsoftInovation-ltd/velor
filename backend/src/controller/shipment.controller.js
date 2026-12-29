@@ -22,6 +22,7 @@ const courierChoice = require("../service/couriers/courierChoice");
 const courierStoreList = require("../service/couriers/courierStores.service");
 const { getProvider } = require("../service/couriers/providers");
 const { getCourierContext } = require("../integrations/config");
+const courierQuote = require("../service/couriers/courierQuote.service");
 
 const can = (req) => (moduleName, action) => hasPermission(req.user, moduleName, action);
 const dto = (req, shipment, extra = {}) => toShipmentDto(shipment, { can: can(req), ...extra });
@@ -97,6 +98,13 @@ exports.preview = asynchandeler(async (req, res) => {
     provider: req.body.provider,
   });
   return apiResponse.sendSuccess(res, statusCodes.OK, "Booking preview", result);
+});
+
+// @desc  PH1: the courier's delivery charge for one booking (codFeeEstimate from codAmount)
+exports.quote = asynchandeler(async (req, res) => {
+  const { provider, ...input } = req.body;
+  const result = await courierQuote.quote(provider, input);
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Charge quote", result);
 });
 
 // The audit entry of one new booking. Shared by H3 and the legacy bulk proxy, so both

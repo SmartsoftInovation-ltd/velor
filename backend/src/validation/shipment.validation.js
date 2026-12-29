@@ -88,6 +88,18 @@ const receiveSchema = joi.object({
 const idParamSchema = joi.object({ id: objectId.required() });
 const providerParamSchema = joi.object({ provider: providerName.required() });
 const orderIdParamSchema = joi.object({ orderId: objectId.required() });
+// PH1: a charge quote. Joi checks the shape; a missing store, city or zone is the provider's
+// 422 COURIER_VALIDATION_FAILED (with its field keys), so the dashboard shows it under the field.
+const quoteSchema = joi.object({
+  provider: providerName.required(),
+  storeId: joi.string().pattern(/^\d{1,12}$/),
+  itemType: joi.string().valid("parcel", "document"),
+  deliverySpeed: joi.string().valid("normal", "on_demand"),
+  weightKg: joi.number().min(0).max(10),
+  cityId: posInt,
+  zoneId: posInt,
+  codAmount: joi.number().min(0).max(1000000).default(0),
+});
 // H4: up to 500 orders per batch (CourierBatch MAX_ORDERS, ADR-014)
 const bulkSchema = joi.object({ orderIds: joi.array().items(objectId).min(1).max(500).unique().required() });
 const batchIdParamSchema = joi.object({ batchId: objectId.required() });
@@ -144,7 +156,7 @@ const legacyBulkSchema = joi.object({
 });
 
 module.exports = {
-  bookOneSchema, previewSchema, retrySchema, resolveSchema, idParamSchema, providerParamSchema, providerName, orderIdParamSchema, readyQuerySchema,
+  bookOneSchema, previewSchema, quoteSchema, retrySchema, resolveSchema, idParamSchema, providerParamSchema, providerName, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema, listQuerySchema, countsQuerySchema,
   overviewQuerySchema, attentionQuerySchema, cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
 };

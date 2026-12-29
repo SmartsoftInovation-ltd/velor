@@ -6,7 +6,7 @@ const { authorize } = require("../../middleware/checkPermission.middleware");
 const validate = require("../../middleware/validate");
 const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const {
-  bookOneSchema, previewSchema, retrySchema, resolveSchema, idParamSchema, providerParamSchema, orderIdParamSchema, readyQuerySchema,
+  bookOneSchema, previewSchema, quoteSchema, retrySchema, resolveSchema, idParamSchema, providerParamSchema, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, listQuerySchema, countsQuerySchema, attentionQuerySchema,
   cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema, overviewQuerySchema,
 } = require("../../validation/shipment.validation");
@@ -29,6 +29,15 @@ _.route("/preview").post(
   validate(previewSchema),
   requireCourierV2,
   shipmentController.preview,
+);
+
+// PH1: the courier's delivery charge for one booking, cached per store for an hour (before /:id)
+_.route("/quote").post(
+  authGuard,
+  authorize("courier-delivery", "add"),
+  validate(quoteSchema),
+  requireCourierV2,
+  shipmentController.quote,
 );
 
 // H8: tab counts (before /:id)

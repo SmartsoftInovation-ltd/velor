@@ -228,6 +228,7 @@ const routeSpecs = (S) => {
     "POST /api/v1/hooks/steadfast/:webhookKey": { webhook: true },
     "GET /api/v1/shipments/ready": {},
     "POST /api/v1/shipments/preview": { body: { orderId: String(S.readyOrder._id) } },
+    "POST /api/v1/shipments/quote": { body: { provider: "pathao", cityId: 1, zoneId: 1 } },
     "GET /api/v1/shipments/counts": {},
     "GET /api/v1/shipments/attention": {},
     "GET /api/v1/shipments/overview": { query: { from: "2026-01-01T00:00:00Z", to: "2026-12-31T00:00:00Z" } },
