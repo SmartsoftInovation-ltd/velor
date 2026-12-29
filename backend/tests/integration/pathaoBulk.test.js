@@ -154,6 +154,33 @@ describe("Pathao bulk books one by one (Task 13)", () => {
     expect((await shipments()).map((x) => x.status)).toEqual(["booking", "booking"]);
   });
 
+  // Review L3: once the sweeper parks such a shipment (unknown_booking), its item moves to checking
+  // and the batch closes, so Retry failed is never stuck behind BATCH_RUNNING
+  it("a sending item whose shipment is parked unknown_booking moves to checking; the batch closes", async () => {
+    const shipmentService = require("../../src/service/couriers/shipment.service");
+    const { processReconcileJob } = require("../../src/workers/courier.worker");
+    const orders = await inT(() => makeOrders(2));
+    mockToken();
+    const sent = mockOrders();
+    jest.spyOn(shipmentService, "settleResult").mockRejectedValue(new Error("db down"));
+    const { batchId } = (await start(orders).expect(202)).body.data;
+    await run(batchId);
+    jest.restoreAllMocks();
+    expect((await loadBatch(batchId)).status).toBe("running");
+
+    const later = new Date(Date.now() + 10 * 60000);
+    for (const s of await shipments()) {
+      const out = await inT(() => processReconcileJob({ data: { shipmentId: String(s._id) } }, { now: () => later }));
+      expect(out.result).toBe("awaiting");
+    }
+    expect((await shipments()).map((x) => x.status)).toEqual(["unknown_booking", "unknown_booking"]);
+    const batch = await loadBatch(batchId);
+    expect(batch.items.map((i) => i.status)).toEqual(["checking", "checking"]);
+    expect(batch.counts).toMatchObject({ pending: 0, checking: 2 });
+    expect(["queued", "running"]).not.toContain(batch.status);
+    expect(sent).toHaveLength(2);
+  });
+
   it("takes the rate limiter once per item", async () => {
     const orders = await inT(() => makeOrders(4));
     mockToken();
