@@ -106,6 +106,14 @@ describe("resolve an unconfirmed Pathao booking (Task 11)", () => {
     return { order, shipment: await load(shipment._id) };
   };
 
+  // Review L6: Pathao is never checked by invoice; the timeline says it waits for Pathao's confirmation
+  it("the unknown-booking event says Pathao is waited for, not checked", async () => {
+    const { shipment } = await unconfirmed();
+    const all = await texts(shipment._id);
+    expect(all).toContain("Pathao did not answer while booking; waiting for Pathao to confirm it");
+    expect(all.join(" ")).not.toMatch(/checking whether the parcel exists/);
+  });
+
   describe("found it", () => {
     it("a consignment carrying this invoice books the shipment (200) and sets the order's courier", async () => {
       const { order, shipment } = await unconfirmed();

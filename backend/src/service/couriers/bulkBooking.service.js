@@ -171,7 +171,16 @@ const chainNextChunk = async (batchId, { chunk, round = 0 }) => {
   }
 };
 
-const firstFieldMessage = (fields) => Object.values(fields || {})[0] ?? "Steadfast can't accept these details.";
+// The first field's message, else a refusal naming the batch's courier (review L6)
+const firstFieldMessage = (fields, providerName) =>
+  Object.values(fields || {})[0] ?? `${labelOf(providerName)} can't accept these details.`;
+const labelOf = (name) => {
+  try {
+    return getProvider(name ?? "steadfast").label;
+  } catch {
+    return "The courier";
+  }
+};
 
 // The item a settled shipment stands for: failed, still checked by reconcile, or booked.
 const itemStatusOf = (shipment) => {
@@ -206,7 +215,7 @@ const lockItem = async (item, {
       // The same document and the stored invoice (ADR-003), exactly as a staff retry
       const { p, input, mapped } = await shipmentService.prepareRetry(failed, overrides, { suggest: false });
       if (!mapped.ok) {
-        return { outcome: { to: "failed", code: "COURIER_VALIDATION_FAILED", message: firstFieldMessage(mapped.fields) } };
+        return { outcome: { to: "failed", code: "COURIER_VALIDATION_FAILED", message: firstFieldMessage(mapped.fields, failed.provider) } };
       }
       const { shipment, lease } = await shipmentService.lockRetry(failed, { input, mapped, codOriginal: p.codOriginal }, opts);
       return { locked: { item, shipment, lease, input } };
@@ -216,7 +225,7 @@ const lockItem = async (item, {
     if (!p.eligible && heldByBatch(p.state?.activeShipment, batchId)) return { held: true };
     if (!p.eligible) return { outcome: { to: "skipped", code: p.reasons[0].code, message: p.reasons[0].message } };
     if (!p.mapped.ok) {
-      return { outcome: { to: "failed", code: "COURIER_VALIDATION_FAILED", message: firstFieldMessage(p.mapped.fields) } };
+      return { outcome: { to: "failed", code: "COURIER_VALIDATION_FAILED", message: firstFieldMessage(p.mapped.fields, provider) } };
     }
     const { shipment, lease } = await shipmentService.lockNew(p, opts);
     return { locked: { item, shipment, lease, input: p.input } };

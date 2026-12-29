@@ -339,8 +339,11 @@ const MARKS = {
     status: "unknown_booking",
     type: "booking",
     key: "booking:unknown",
-    // The staff reading the timeline need what is happening, not an internal code
-    text: (code, label) => `${label} did not answer while booking; checking whether the parcel exists`,
+    // The staff reading the timeline need what is happening, not an internal code. A courier with
+    // no invoice lookup (Pathao) is never checked: it is waited for (review L6)
+    text: (code, label, awaiting) => (awaiting
+      ? `${label} did not answer while booking; waiting for ${label} to confirm it`
+      : `${label} did not answer while booking; checking whether the parcel exists`),
   },
 };
 
@@ -375,7 +378,10 @@ const markState = async (kind, shipment, error = {}, {
   if (!updated) return Shipment.findById(shipment._id).lean();
   await ShipmentEvent.create(
     eventsFor(updated, [{
-      type: mark.type, status: mark.status, text: mark.text(code, labelOf(updated.provider)), dedupeKey: `${mark.key}:${randomUUID()}`,
+      type: mark.type,
+      status: mark.status,
+      text: mark.text(code, labelOf(updated.provider), awaiting),
+      dedupeKey: `${mark.key}:${randomUUID()}`,
     }], {
       actor, source, now: () => at,
     }),

@@ -276,6 +276,17 @@ describe("Pathao bulk books one by one (Task 13)", () => {
     expect(sent.map((b) => b.item_weight)).toEqual([0.5]);
   });
 
+  // Review L6: the fallback refusal names the batch's courier
+  it("a refused payload with no field message fails as \"Pathao can't accept these details.\"", async () => {
+    const orders = await inT(() => makeOrders(1));
+    mockToken();
+    const { batchId } = (await start(orders).expect(202)).body.data;
+    jest.spyOn(pathaoProvider, "toPayload").mockReturnValue({ ok: false, fields: {}, warnings: [] });
+    await run(batchId);
+    const batch = await loadBatch(batchId);
+    expect(batch.items[0]).toMatchObject({ status: "failed", code: "COURIER_VALIDATION_FAILED", message: "Pathao can't accept these details." });
+  });
+
   it("a weight above 10 kg in options is refused (400) and makes no batch", async () => {
     const orders = await inT(() => makeOrders(1));
     await start(orders, { options: { weightKg: 11 } }).expect(400);
