@@ -1,5 +1,5 @@
 // Pure helpers for the Create Variant form's per-block state. Kept out of the
-// component so Reset, Save & Duplicate and the error-to-section mapping can be
+// component so Reset, Add New Variant and the error-to-section mapping can be
 // tested without rendering the whole form.
 
 export type VariantFormData = {
@@ -104,7 +104,7 @@ export const emptyVariantForm = (): VariantFormState => ({
 export const resetVariantForms = (): VariantFormState[] => [emptyVariantForm()];
 
 /**
- * The next block after Add New Variant or Save & Duplicate: everything copied
+ * The next block after Add New Variant: everything copied
  * from the given variant except what must be unique per variant (barcode, SKU, thumbnail
  * and gallery). Errors and the half-typed tag box start clean.
  */

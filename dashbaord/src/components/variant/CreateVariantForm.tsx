@@ -12,7 +12,7 @@ import { PRICE_TYPES, SegmentedPicker } from "../form/SegmentedPicker";
 import axiosSecure from "../../hooks/useAxiosSecure";
 import useRemoteLookup from "../../hooks/useRemoteLookup";
 import toast from "react-hot-toast";
-import { FaTrashAlt, FaCloudUploadAlt, FaGlobe, FaRulerCombined, FaBarcode, FaSync, FaTimesCircle, FaInfoCircle, FaCubes, FaImages, FaUndoAlt, FaCopy } from "react-icons/fa";
+import { FaTrashAlt, FaCloudUploadAlt, FaGlobe, FaRulerCombined, FaBarcode, FaSync, FaTimesCircle, FaInfoCircle, FaCubes, FaImages, FaUndoAlt } from "react-icons/fa";
 import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
 import { MdDelete, MdOutlineQrCodeScanner } from "react-icons/md";
@@ -639,9 +639,8 @@ const CreateVariantForm = ({
   // the page scrolls to the first error once they have
   const [submitAttempt, setSubmitAttempt] = useState(0);
   // Part of each block's key: bumping it remounts the blocks, so Reset and
-  // Save & Duplicate also fold the sections back to their defaults
+  // a finished save also fold the sections back to their defaults
   const [blockKey, setBlockKey] = useState(0);
-  const [submitMode, setSubmitMode] = useState<"create" | "duplicate">("create");
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const formRootRef = useRef<HTMLDivElement>(null);
 
@@ -676,10 +675,7 @@ const CreateVariantForm = ({
     }
   };
 
-  // "duplicate" runs the very same submit; only what happens after a
-  // successful save differs
-  const handleSubmit = async (mode: "create" | "duplicate" = "create") => {
-    setSubmitMode(mode);
+  const handleSubmit = async () => {
     setIsLoading(true);
 
     try {
@@ -854,21 +850,10 @@ const CreateVariantForm = ({
         });
         await queryClient.invalidateQueries({ queryKey: ["variants"] });
 
-        if (mode === "duplicate") {
-          // One new block copied from the last variant saved, minus what must
-          // be unique (barcode, SKU, images); the seller scans the next code
-          const last = validatedForms[validatedForms.length - 1];
-          setVariantForms([buildDuplicateVariant(last)]);
-          setBlockKey((k) => k + 1);
-          setSubmitAttempt(0);
-          toast.success("Variant saved and duplicated. Scan the next barcode.");
-          window.setTimeout(() => focusBarcodeInput(0), 60);
-        } else {
-          toast.success("Variants created successfully!");
-          setVariantForms(resetVariantForms());
-          setBlockKey((k) => k + 1);
-          setSubmitAttempt(0);
-        }
+        toast.success("Variants created successfully!");
+        setVariantForms(resetVariantForms());
+        setBlockKey((k) => k + 1);
+        setSubmitAttempt(0);
       }
     } catch (error) {
       console.error("Submit error:", error);
@@ -904,9 +889,9 @@ const CreateVariantForm = ({
           <Button
             onClick={() => removeRow(formIndex)}
             aria-label={`Remove variant ${formIndex + 1}`}
-            className="size-10 shrink-0 p-0 !rounded border-none transition-all active:scale-90 !bg-error-50 !text-error-600 hover:!bg-error-100 dark:!bg-error-500/15 dark:!text-error-400 dark:hover:!bg-error-500/25"
+            className="size-11 shrink-0 !p-0 !rounded border-none transition-all active:scale-90 !bg-error-50 !text-error-600 hover:!bg-error-100 dark:!bg-error-500/15 dark:!text-error-400 dark:hover:!bg-error-500/25"
           >
-            <MdDelete className="size-5" />
+            <MdDelete className="size-7 shrink-0" />
           </Button>
         )}
       </div>
@@ -1499,11 +1484,11 @@ const CreateVariantForm = ({
       <MobileActionBar>
       <div className="flex flex-wrap gap-3">
         <Button
-          onClick={() => handleSubmit("create")}
+          onClick={handleSubmit}
           className="px-6 py-3 rounded-xl font-semibold uppercase tracking-wider text-xs transition-all !bg-accent-500 hover:!bg-accent-600 !text-white active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
           disabled={isLoading || (isUpdate && (gallery.length > 0 || selectedImages.length > 0))}
         >
-          {isLoading && submitMode === "create" ? (
+          {isLoading ? (
             <span className="flex items-center justify-center gap-2">
               <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
               {isUpdate ? "Updating..." : "Creating..."}
@@ -1514,26 +1499,6 @@ const CreateVariantForm = ({
             "Create Variants"
           )}
         </Button>
-
-        {!isUpdate && (
-          <Button
-            onClick={() => handleSubmit("duplicate")}
-            disabled={isLoading}
-            className="!border !border-accent-100 !bg-accent-50 hover:!bg-accent-100 !text-accent-600 dark:!border-accent-500/20 dark:!bg-accent-500/15 dark:!text-accent-400 px-6 py-3 !rounded-xl font-semibold uppercase tracking-wider text-xs flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
-          >
-            {isLoading && submitMode === "duplicate" ? (
-              <>
-                <span className="size-4 animate-spin rounded-full border-2 border-accent-500/30 border-t-accent-500" />
-                Saving...
-              </>
-            ) : (
-              <>
-                <FaCopy className="size-3.5" aria-hidden="true" />
-                Save &amp; Duplicate
-              </>
-            )}
-          </Button>
-        )}
 
         {isUpdate && (
           <Button

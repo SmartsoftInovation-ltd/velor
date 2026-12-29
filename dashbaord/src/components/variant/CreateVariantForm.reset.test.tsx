@@ -84,6 +84,7 @@ describe("Add New Variant", () => {
     expect(colors().map((i) => i.value)).toEqual(["Red", "Blue", "Blue"]);
     expect(barcodes().map((i) => i.value)).toEqual(["8801234567890", "", ""]);
     expect(post).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /duplicate/i })).not.toBeInTheDocument();
   });
 
   it("points at a copied name that was not changed, instead of sending it", async () => {
