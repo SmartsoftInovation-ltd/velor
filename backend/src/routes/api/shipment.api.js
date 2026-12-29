@@ -6,7 +6,7 @@ const { authorize } = require("../../middleware/checkPermission.middleware");
 const validate = require("../../middleware/validate");
 const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const {
-  bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
+  bookOneSchema, previewSchema, retrySchema, idParamSchema, providerParamSchema, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, listQuerySchema, countsQuerySchema, attentionQuerySchema,
   cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema, overviewQuerySchema,
 } = require("../../validation/shipment.validation");
@@ -64,6 +64,23 @@ _.route("/health").get(
   authorize("courier-delivery", "view"),
   requireCourierV2,
   shipmentController.health,
+);
+
+// The couriers this store can book with, for the Book modal (before /:id)
+_.route("/couriers").get(
+  authGuard,
+  authorize("courier-delivery", "view"),
+  requireCourierV2,
+  shipmentController.couriers,
+);
+
+// A courier's pickup stores for booking staff, who lack courier-merchant:view (before /:id)
+_.route("/couriers/:provider/stores").get(
+  authGuard,
+  authorize("courier-delivery", "add"),
+  validate(providerParamSchema, "params"),
+  requireCourierV2,
+  shipmentController.courierStores,
 );
 
 // H17: the returns list (before /:id)

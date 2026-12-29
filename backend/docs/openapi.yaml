@@ -6951,6 +6951,39 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shipments/couriers":
+    get:
+      operationId: "get__shipments_couriers"
+      tags: ["shipments"]
+      summary: "The couriers this store can book with: provider, label, capabilities, environment, isDefault and (couriers with pickup stores) the booking defaults; never a credential (no courier call)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/couriers/{provider}/stores":
+    get:
+      operationId: "get__shipments_couriers_provider_stores"
+      tags: ["shipments"]
+      summary: "A courier's pickup stores for the Book modal, read with courier-delivery:add; same list and 10-minute cache as GET /courier/settings/{courier}/stores. 422 ACTION_NOT_SUPPORTED for a courier without stores, 422 COURIER_NOT_CONFIGURED when it is not enabled"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "provider", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   "/shipments/health":
     get:
       operationId: "get__shipments_health"

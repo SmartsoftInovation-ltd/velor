@@ -263,6 +263,9 @@ const OVERRIDES = {
     '{ name: "from", in: query, required: true, schema: { type: string, format: date-time } }',
     '{ name: "to", in: query, required: true, schema: { type: string, format: date-time } }'] },
   "GET /shipments/health": { tag: "shipments", summary: "The integration health (auth status, pause, provider suspension, alerts) for the dashboard banner; readable with courier-delivery:view (no Steadfast call)" },
+  // Pathao Sprint 3: the courier for a booking and the booking-staff reads
+  "GET /shipments/couriers": { tag: "shipments", summary: "The couriers this store can book with: provider, label, capabilities, environment, isDefault and (couriers with pickup stores) the booking defaults; never a credential (no courier call)" },
+  "GET /shipments/couriers/{provider}/stores": { tag: "shipments", summary: "A courier's pickup stores for the Book modal, read with courier-delivery:add; same list and 10-minute cache as GET /courier/settings/{courier}/stores. 422 ACTION_NOT_SUPPORTED for a courier without stores, 422 COURIER_NOT_CONFIGURED when it is not enabled", extraResponses: ["422", "502"] },
   // Courier finance (Sprint 5 Task 9): balance, payouts, payout detail and the COD report
   "GET /courier-finance/steadfast/balance": { tag: "courier-finance", summary: "The Steadfast balance, cached per store for five minutes (a Steadfast failure is 502 COURIER_UNAVAILABLE)", extraResponses: ["502", "503"] },
   "GET /courier-finance/steadfast/payouts": { tag: "courier-finance", summary: "Payouts synced from Steadfast, newest first, with the time of the last sync (cursor)", query: [

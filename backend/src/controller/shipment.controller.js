@@ -18,6 +18,10 @@ const courierReturn = require("../service/couriers/courierReturn.service");
 const integrationState = require("../service/couriers/courierIntegrationState.service");
 const { createPauseStore } = require("../service/couriers/courierPauseStore");
 const { getTenantId } = require("../tenancy/context");
+const courierChoice = require("../service/couriers/courierChoice");
+const courierStoreList = require("../service/couriers/courierStores.service");
+const { getProvider } = require("../service/couriers/providers");
+const { getCourierContext } = require("../integrations/config");
 
 const can = (req) => (moduleName, action) => hasPermission(req.user, moduleName, action);
 const dto = (req, shipment, extra = {}) => toShipmentDto(shipment, { can: can(req), ...extra });
@@ -209,6 +213,23 @@ exports.health = asynchandeler(async (req, res) => {
   }
   const health = integrationState.toHealth(await integrationState.getState("steadfast"), { providerSuspended });
   return apiResponse.sendSuccess(res, statusCodes.OK, "Courier health", { health });
+});
+
+// @desc  The couriers this store can book with (label, capabilities, booking defaults; never a credential)
+exports.couriers = asynchandeler(async (req, res) => {
+  const items = await courierChoice.connectedCouriers();
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Couriers", { items });
+});
+
+// @desc  A courier's pickup stores for the Book modal. Same list and cache as the settings route
+//        (PS4), but read with courier-delivery:add, and only for an enabled, configured courier.
+exports.courierStores = asynchandeler(async (req, res) => {
+  const provider = getProvider(req.params.provider);
+  if (!provider.capabilities().stores) {
+    throw new customError(`Stores are not supported by ${provider.name}`, 422, "ACTION_NOT_SUPPORTED");
+  }
+  const ctx = await getCourierContext(provider.name);
+  return apiResponse.sendSuccess(res, statusCodes.OK, "Courier stores", await courierStoreList.listStores(provider, ctx));
 });
 
 // @desc  H18: shipments that need staff, each with its one reason

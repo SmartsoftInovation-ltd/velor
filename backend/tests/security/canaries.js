@@ -232,6 +232,8 @@ const routeSpecs = (S) => {
     "GET /api/v1/shipments/attention": {},
     "GET /api/v1/shipments/overview": { query: { from: "2026-01-01T00:00:00Z", to: "2026-12-31T00:00:00Z" } },
     "GET /api/v1/shipments/health": {},
+    "GET /api/v1/shipments/couriers": {},
+    "GET /api/v1/shipments/couriers/:provider/stores": { params: { provider: "steadfast" } },
     "GET /api/v1/shipments/returns": {},
     "GET /api/v1/shipments": {},
     "POST /api/v1/shipments": { body: { orderId: String(S.readyOrder._id) } },

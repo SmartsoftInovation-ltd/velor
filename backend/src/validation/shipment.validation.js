@@ -56,6 +56,9 @@ const receiveSchema = joi.object({
   return value;
 });
 const idParamSchema = joi.object({ id: objectId.required() });
+// A courier name as the provider registry spells it ("steadfast", "pathao")
+const providerName = joi.string().pattern(/^[a-z]{2,20}$/).messages({ "string.pattern.base": "Invalid courier" });
+const providerParamSchema = joi.object({ provider: providerName.required() });
 const orderIdParamSchema = joi.object({ orderId: objectId.required() });
 // H4: up to 500 orders per batch (CourierBatch MAX_ORDERS, ADR-014)
 const bulkSchema = joi.object({ orderIds: joi.array().items(objectId).min(1).max(500).unique().required() });
@@ -112,7 +115,7 @@ const legacyBulkSchema = joi.object({
 });
 
 module.exports = {
-  bookOneSchema, previewSchema, retrySchema, idParamSchema, orderIdParamSchema, readyQuerySchema,
+  bookOneSchema, previewSchema, retrySchema, idParamSchema, providerParamSchema, providerName, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema, listQuerySchema, countsQuerySchema,
   overviewQuerySchema, attentionQuerySchema, cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
 };
