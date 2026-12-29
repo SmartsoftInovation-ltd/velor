@@ -6,6 +6,8 @@ const SHIPMENT_KEYS = [
   "id", "orderId", "invoice", "provider", "status", "bucket", "providerStatus", "consignmentId", "trackingCode",
   "trackingUrl", "pendingConsignmentId", "recipient", "codAmount", "codCollected", "deliveryCharge", "deliveryType", "flags", "serviceAlert",
   "error", "actions", "returnReceivedAt", "lastSyncedAt", "createdAt", "createdBy",
+  // P4: provider-neutral fees, payout, return progress and the last signed webhook
+  "fees", "payout", "returnProgress", "lastWebhookAt",
 ].sort();
 
 const ID = "64b000000000000000000001";
@@ -60,7 +62,10 @@ describe("toShipmentDto", () => {
       createdBy: { id: USER, name: "Karim" },
     });
     expect(Object.keys(dto.recipient).sort()).toEqual(["address", "name", "phone"]);
-    expect(dto.flags).toEqual({ cancelRequested: false, providerCancelRequest: null, returnStatus: null, returnProgress: null, stale: false });
+    expect(dto.flags).toEqual({
+      cancelRequested: false, providerCancelRequest: null, returnStatus: null, returnProgress: null, stale: false,
+      deliveryFailed: false, exchange: false, awaitsReturn: false,
+    });
     // Steadfast's returnRequest capability is "recall", so a booked parcel can be recalled
     expect(dto.actions).toEqual({ canRefresh: true, canRetry: false, canCancelRequest: true, canRecall: true, canReceive: false, canCheck: false, canResolve: false });
   });
@@ -109,7 +114,7 @@ describe("toShipmentDto", () => {
     expect(toShipmentDto(shipment({ status: "booking" }), opts((m, a) => a === "add")).actions.canCheck).toBe(false);
   });
 
-  it("8c. a Pathao unknown_booking can be resolved (courier-delivery:add), never checked; a booked one is not refreshable yet", () => {
+  it("8c. a Pathao unknown_booking can be resolved (courier-delivery:add), never checked; a booked one is refreshable (P4)", () => {
     const { pathaoProvider } = require("../../src/service/couriers/providers/pathao/pathaoProvider");
     const unknown = shipment({ provider: "pathao", status: "unknown_booking", providerStatus: null, consignmentId: null });
     const dto = toShipmentDto(unknown, { provider: pathaoProvider, can: () => true });
@@ -118,14 +123,16 @@ describe("toShipmentDto", () => {
     expect(toShipmentDto(shipment({ provider: "pathao", status: "booking" }), { provider: pathaoProvider, can: () => true }).actions)
       .toMatchObject({ canCheck: false, canResolve: false });
     const booked = toShipmentDto(shipment({ provider: "pathao", providerStatus: "Pending" }), { provider: pathaoProvider, can: () => true });
-    expect(booked.actions.canRefresh).toBe(false);
+    // P4: every courier reads its status on demand (Pathao: order info)
+    expect(booked.actions.canRefresh).toBe(true);
+    expect(toShipmentDto(shipment({ provider: "pathao", providerStatus: "Pending" }), { provider: pathaoProvider, can: () => false }).actions.canRefresh).toBe(false);
   });
 
   // Review L5: an action a courier does not support is never offered for it
-  it("8d. a booked Pathao parcel offers no cancel request, refresh or recall, even with every permission", () => {
+  it("8d. a booked Pathao parcel offers no cancel request or recall, even with every permission; refresh it does (P4)", () => {
     const { pathaoProvider } = require("../../src/service/couriers/providers/pathao/pathaoProvider");
     const booked = toShipmentDto(shipment({ provider: "pathao", providerStatus: "Pending" }), { provider: pathaoProvider, can: () => true });
-    expect(booked.actions).toMatchObject({ canCancelRequest: false, canRefresh: false, canRecall: false });
+    expect(booked.actions).toMatchObject({ canCancelRequest: false, canRefresh: true, canRecall: false });
     // Steadfast keeps them
     expect(toShipmentDto(shipment(), { provider: steadfastProvider, can: () => true }).actions)
       .toMatchObject({ canCancelRequest: true, canRefresh: true, canRecall: true });
@@ -183,6 +190,9 @@ describe("toShipmentDto", () => {
       returnStatus: "pending",
       returnProgress: "cancelled_return_proccessing",
       stale: false,
+      deliveryFailed: false,
+      exchange: false,
+      awaitsReturn: false,
     });
     expect(dto.serviceAlert).toEqual({ code: "SA1", message: "Hub closed" });
     expect(dto.actions.canCancelRequest).toBe(false);
@@ -219,6 +229,11 @@ describe("sparse documents", () => {
     expect(dto.flags).toEqual({
       cancelRequested: false, returnStatus: null, returnProgress: null, stale: false,
       providerCancelRequest: { reason: "r", note: null, verifyStatus: null, requestedAt: null },
+      deliveryFailed: false, exchange: false, awaitsReturn: false,
+    });
+    expect(dto).toMatchObject({
+      fees: { quoted: null, quotedAt: null, codPercentage: null, actual: null, difference: null },
+      payout: null, lastWebhookAt: null,
     });
   });
 

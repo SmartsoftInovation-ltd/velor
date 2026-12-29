@@ -31,6 +31,8 @@ const DTO_KEYS = [
   "id", "orderId", "invoice", "provider", "status", "bucket", "providerStatus", "consignmentId", "trackingCode",
   "trackingUrl", "pendingConsignmentId", "recipient", "codAmount", "codCollected", "deliveryCharge", "deliveryType", "flags", "serviceAlert",
   "error", "actions", "returnReceivedAt", "lastSyncedAt", "createdAt", "createdBy",
+  // P4: provider-neutral fees, payout, return progress and the last signed webhook
+  "fees", "payout", "returnProgress", "lastWebhookAt",
 ].sort();
 
 describe("H7 / H8 / H18 and Check again", () => {
@@ -300,11 +302,13 @@ describe("H7 / H8 / H18 and Check again", () => {
 
       // An exception created 46 days ago is an exception, not stale
       const oldException = await make(inA, "exception", { ago: 46 * DAY });
-      // Review L5: an old booked Pathao parcel is not stale before its status sync exists (Sprint 4)
-      const oldPathao = await make(inA, "booked", { ago: 46 * DAY, provider: "pathao" });
-      expect(idsOf((await attention("?limit=100")).items)).not.toContain(String(oldPathao._id));
+      // P4: a booked Pathao parcel is stale once neither its webhook nor its poll moved it for 72 h;
+      // one its webhook spoke about within that window is not
+      const oldPathao = await make(inA, "booked", { ago: 4 * DAY, provider: "pathao" });
+      const heardPathao = await make(inA, "booked", { ago: 4 * DAY, provider: "pathao", sync: { lastWebhookAt: new Date(Date.now() - DAY) } });
+      expect(idsOf((await attention("?limit=100")).items)).not.toContain(String(heardPathao._id));
       const stale = await attention("?reason=stale");
-      expect(idsOf(stale.items)).toEqual([String(rows.bookedOld._id)]);
+      expect(idsOf(stale.items)).toEqual(sortedIds([rows.bookedOld, oldPathao]));
       expect(idsOf((await attention("?reason=exception")).items)).toContain(String(oldException._id));
 
       let total = 0;

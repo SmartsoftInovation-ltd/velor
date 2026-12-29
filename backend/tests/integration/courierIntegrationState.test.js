@@ -71,6 +71,7 @@ describe("courier integration state, pause logic and provider probe", () => {
       expect(s).toEqual({
         provider: P, authStatus: "unknown", lastAuthErrorAt: null, lastSuccessAt: null, lastWebhookAt: null,
         lastSignedWebhookAt: null, pausedUntil: null, pauseReason: null, consecutiveFailures: 0, lastError: null,
+        lastWebhookError: null,
       });
       await expect(inA(() => state.assertCanCall(P))).resolves.toBeUndefined();
     });

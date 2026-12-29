@@ -32,6 +32,8 @@ const DTO_KEYS = [
   "id", "orderId", "invoice", "provider", "status", "bucket", "providerStatus", "consignmentId", "trackingCode",
   "trackingUrl", "pendingConsignmentId", "recipient", "codAmount", "codCollected", "deliveryCharge", "deliveryType", "flags", "serviceAlert",
   "error", "actions", "returnReceivedAt", "lastSyncedAt", "createdAt", "createdBy",
+  // P4: provider-neutral fees, payout, return progress and the last signed webhook
+  "fees", "payout", "returnProgress", "lastWebhookAt",
 ].sort();
 
 const fixtureOrder = (over = {}) => ({

@@ -171,10 +171,13 @@ describe("COD report", () => {
     expect(page.items[1]).toMatchObject({ collected: null, deliveryCharge: null, payment: null, paidAt: null });
     const cursor = String(oid());
     await payout.codRows({ from: "2026-01-01", to: "2026-02-01", cursor, limit: 1 });
-    expect(Shipment.find.mock.calls[0][0]).toEqual({ provider: "steadfast", status: { $nin: ["booking", "unknown_booking", "failed"] } });
+    // P4: every courier unless ?provider names one
+    expect(Shipment.find.mock.calls[0][0]).toEqual({ status: { $nin: ["booking", "unknown_booking", "failed"] } });
     const filter = Shipment.find.mock.calls[1][0];
     expect(String(filter._id.$lt)).toBe(cursor);
     expect(filter.createdAt).toEqual({ $gte: new Date("2026-01-01"), $lte: new Date("2026-02-01") });
+    await payout.codRows({ provider: "pathao" });
+    expect(Shipment.find.mock.calls[2][0]).toEqual({ provider: "pathao", status: { $nin: ["booking", "unknown_booking", "failed"] } });
   });
 
   it("collects every page up to the cap and says when it cut", async () => {

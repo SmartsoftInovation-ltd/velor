@@ -232,6 +232,7 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
       paidOut: 400.25, // 0.25 + 400 (the ready payout is not paid)
       outstanding: 1160.5, // 1560.75 - 400.25
       deliveryCharges: 290.1, // 60 + 60 + 100 + 70.1
+      quotedCharges: 0, // P4: no parcel here carries a booking quote
       unreconciled: 0,
       counts: { booked: 7, delivered: 4, paidOut: 2 },
     });
@@ -253,16 +254,20 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
     const res = await asA().get("/courier-finance/cod-report?format=csv&from=2026-01-01T00:00:00Z&to=2030-01-01T00:00:00Z").buffer(true);
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toMatch(/^text\/csv; charset=utf-8/i);
-    expect(res.headers["content-disposition"]).toBe('attachment; filename="steadfast-cod-2026-01-01-2030-01-01.csv"');
+    // P4: the report covers every courier unless ?provider names one; the name says which
+    expect(res.headers["content-disposition"]).toBe('attachment; filename="courier-cod-2026-01-01-2030-01-01.csv"');
     expect(res.headers["x-truncated"]).toBeUndefined();
     const lines = res.text.split("\r\n").filter(Boolean);
-    expect(lines[0]).toBe("Invoice,Consignment,Status,COD,Collected,Delivery charge,Payment,Paid at");
+    // Courier and Quoted charge are appended, so the first eight columns keep their place
+    expect(lines[0]).toBe("Invoice,Consignment,Status,COD,Collected,Delivery charge,Payment,Paid at,Courier,Quoted charge");
     expect(lines).toHaveLength(3);
     const delivered = lines.find((l) => l.includes("HYPERLINK"));
     expect(delivered.startsWith("\"'=HYPERLINK(\"\"x\"\")\",")).toBe(true);
-    expect(delivered).toContain("\"1060.50\",\"1060.50\",\"100.00\",\"SFC-88213\",\"2026-09-19T10:31:07.000Z\"");
+    expect(delivered).toContain("\"1060.50\",\"1060.50\",\"100.00\",\"SFC-88213\",\"2026-09-19T10:31:07.000Z\",\"steadfast\",\"\"");
     const booked = lines.find((l) => l.includes("INV-PLAIN"));
-    expect(booked).toMatch(/^"INV-PLAIN","\d+","booked","700.00","","","",""$/);
+    expect(booked).toMatch(/^"INV-PLAIN","\d+","booked","700.00","","","","","steadfast",""$/);
+    const one = await asA().get("/courier-finance/cod-report?format=csv&provider=steadfast&from=2026-01-01T00:00:00Z&to=2030-01-01T00:00:00Z").buffer(true);
+    expect(one.headers["content-disposition"]).toBe('attachment; filename="steadfast-cod-2026-01-01-2030-01-01.csv"');
   });
 
   it("5b. a payout synced as ready is paid on the next sync: paidAt set, shipments updated, the summary moves it to paid out", async () => {
@@ -316,7 +321,7 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
     expect(`${res.headers["access-control-expose-headers"] ?? ""}`).toMatch(/X-Unreconciled/i);
     const lines = res.text.split("\r\n").filter(Boolean);
     expect(lines).toHaveLength(4); // header, 2 rows, note
-    expect(lines.at(-1)).toBe("Note,Excludes 5000.00 BDT from parcels delivered before payout tracking started,,,,,,");
+    expect(lines.at(-1)).toBe("Note,Excludes 5000.00 BDT from parcels delivered before payout tracking started,,,,,,,,");
     // The note sits after the data rows, so it is the only line starting with Note
     expect(lines.filter((l) => l.startsWith("Note,"))).toHaveLength(1);
 
@@ -331,9 +336,9 @@ describe("Task 9: payouts sync, balance, payouts, payout detail, COD report", ()
   it("T6 case 2: the filename days are the Asia/Dhaka days of from and to", async () => {
     // 18:30Z on 30 June is 00:30 on 1 July in Dhaka
     const res = await asA().get("/courier-finance/cod-report?format=csv&from=2025-12-31T18:30:00.000Z&to=2026-06-30T18:30:00.000Z").buffer(true);
-    expect(res.headers["content-disposition"]).toBe('attachment; filename="steadfast-cod-2026-01-01-2026-07-01.csv"');
+    expect(res.headers["content-disposition"]).toBe('attachment; filename="courier-cod-2026-01-01-2026-07-01.csv"');
     const open = await asA().get("/courier-finance/cod-report?format=csv&to=2026-06-30T18:30:00.000Z").buffer(true);
-    expect(open.headers["content-disposition"]).toBe('attachment; filename="steadfast-cod-all-2026-07-01.csv"');
+    expect(open.headers["content-disposition"]).toBe('attachment; filename="courier-cod-all-2026-07-01.csv"');
   });
 
   it("T6 case 3: a paused store gets its coded error, never a warm cached balance", async () => {

@@ -1,6 +1,8 @@
-// Sprint 3 Task 14: the Steadfast-pinned modules (status sync, refresh, tracking, poll scheduler,
-// cancel request, recall, returns list, nightly tracking) leave a Pathao shipment alone: nothing
-// is read from either courier for it and nothing about it changes. Every host is mocked (nock).
+// Sprint 3 Task 14: the Steadfast-pinned modules (tracking, cancel request, recall, returns list,
+// nightly tracking) leave a Pathao shipment alone: nothing is read from either courier for it and
+// nothing about it changes. Since P4 the status sync, the refresh and the poll scheduler are
+// provider-neutral: a Pathao parcel is read from Pathao only (order info), never from Steadfast,
+// and its answer moves it forward only (rank guard). Every host is mocked (nock).
 const nock = require("nock");
 const { useIntegrationApp } = require("../setup/integration");
 const { api } = require("../helpers/api");
@@ -121,20 +123,42 @@ describe("Steadfast-pinned modules leave Pathao shipments alone (Task 14)", () =
     expect(now.returnRequest ?? null).toBeNull();
   };
 
-  it("the poll scheduler queues the Steadfast parcel and not the Pathao one", async () => {
+  // P4: the safety-net poll covers a Pathao parcel too; each is queued for its own courier
+  it("the poll scheduler queues the Steadfast parcel and the Pathao one", async () => {
     const enqueue = jest.fn(async () => true);
     const out = await runPollScheduler({ redis: testRedis(), enqueue });
     expect(out.result).toBe("done");
     const queued = enqueue.mock.calls.map(([s]) => String(s._id));
     expect(queued).toContain(String(steadfast._id));
-    expect(queued).not.toContain(String(pathao._id));
+    expect(queued).toContain(String(pathao._id));
   });
 
-  it("POST /shipments/:id/refresh is 422 ACTION_NOT_SUPPORTED with no courier request", async () => {
-    const res = await as().post(`/shipments/${pathao._id}/refresh`).send().expect(422);
-    expect(res.body.code).toBe("ACTION_NOT_SUPPORTED");
-    expect(upstream).toEqual([]);
-    await unchanged();
+  // From here, Pathao's order info answers "Pending" and Steadfast must still never be asked
+  const pathaoAnswers = () => {
+    nock.cleanAll();
+    const record = (req) => upstream.push(`${req.method} ${req.path}`);
+    nock(HOST).post(/issue-token/).optionally().reply(200, loadFixture("token").body);
+    nock(HOST).persist().get(/\/orders\/[^/]+\/info$/).reply(function r() { record(this.req); return [200, loadFixture("order-info").body]; });
+    nock(STEADFAST_ORIGIN).persist().get(/.*/).reply(function r() { record(this.req); return [500, {}]; });
+    nock(STEADFAST_ORIGIN).persist().post(/.*/).reply(function r() { record(this.req); return [500, {}]; });
+  };
+  const onlyPathaoInfo = () => {
+    expect(upstream.length).toBeGreaterThan(0);
+    for (const call of upstream) expect(call).toMatch(/^GET \/aladdin\/api\/v1\/orders\/[^/]+\/info$/);
+  };
+  // An older status ("Pending") never moves an in-transit parcel back
+  const notMovedBack = async () => {
+    const now = await inT(() => Shipment.findById(pathao._id).lean());
+    expect(now.status).toBe("in_transit");
+    expect(now.cancelRequest ?? null).toBeNull();
+    expect(now.returnRequest ?? null).toBeNull();
+  };
+
+  it("POST /shipments/:id/refresh reads Pathao's order info only, and moves nothing back (P4)", async () => {
+    pathaoAnswers();
+    await as().post(`/shipments/${pathao._id}/refresh`).send().expect(200);
+    onlyPathaoInfo();
+    await notMovedBack();
   });
 
   it("cancel-request is 422 ACTION_NOT_SUPPORTED and records nothing", async () => {
@@ -152,13 +176,14 @@ describe("Steadfast-pinned modules leave Pathao shipments alone (Task 14)", () =
     await unchanged();
   });
 
-  it("a sync job for it is skipped: nothing read, nothing changed", async () => {
+  it("a sync job for it reads Pathao only and moves nothing back (P4)", async () => {
+    pathaoAnswers();
     const out = await inT(() => processCourierJob({ name: "sync", data: { shipmentId: String(pathao._id), reason: "poll" } }));
-    expect(out.result).toBe("skipped");
-    expect(upstream).toEqual([]);
+    expect(out.result).not.toBe("failed");
+    onlyPathaoInfo();
+    await notMovedBack();
     const now = await inT(() => Shipment.findById(pathao._id).lean());
-    expect(now.sync.nextPollAt).toEqual(PAST);
-    expect(now.sync?.lastPolledAt ?? null).toBeNull();
+    expect(now.sync.lastPolledAt).toBeInstanceOf(Date);
   });
 
   it("a tracking job and refreshTracking are skipped", async () => {
@@ -169,10 +194,12 @@ describe("Steadfast-pinned modules leave Pathao shipments alone (Task 14)", () =
     expect(upstream).toEqual([]);
   });
 
-  it("syncShipment from a webhook or a poll is skipped", async () => {
+  it("syncShipment from a webhook reads Pathao only and moves nothing back (P4)", async () => {
+    pathaoAnswers();
     const out = await inT(() => shipmentSync.syncShipment(pathao._id, { source: "webhook" }));
-    expect(out.result).toBe("skipped");
-    expect(upstream).toEqual([]);
+    expect(out.result).not.toBe("failed");
+    onlyPathaoInfo();
+    await notMovedBack();
   });
 
   it("the returns list counts and lists only Steadfast parcels", async () => {

@@ -148,6 +148,8 @@ describe("courier settings (/courier/settings/:courier)", () => {
       lastSuccessAt: null,
       lastWebhookAt: null,
       lastSignedWebhookAt: null,
+      // P4: the last failed webhook (code, fixed message, time), null when healthy
+      lastWebhookError: null,
       pausedUntil: null,
       pauseReason: null,
       providerSuspended: null,

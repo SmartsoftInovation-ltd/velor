@@ -6,7 +6,7 @@ jest.mock("../../src/tenancy/context", () => ({ runForTenant: jest.fn((id, fn) =
 jest.mock("../../src/queues/courier.queue", () => ({ enqueueTenantSync: jest.fn(), enqueuePayoutsSync: jest.fn(), enqueueTracking: jest.fn(), dhakaDaySlot: jest.fn(() => "2026-06-01") }));
 jest.mock("../../src/service/couriers/courierIntegrationState.service", () => ({ getState: jest.fn() }));
 jest.mock("../../src/jobs/cronLock", () => ({ acquireCronLock: jest.fn() }));
-jest.mock("../../src/jobs/courierPollScheduler.job", () => ({ callsAllowed: jest.fn(), pollEligibleTenants: jest.fn() }));
+jest.mock("../../src/jobs/courierPollScheduler.job", () => ({ callsAllowed: jest.fn(), pollEligibleTenants: jest.fn(), PROVIDERS: ["steadfast", "pathao"] }));
 
 const cron = require("node-cron");
 const Shipment = require("../../src/models/shipment.model");

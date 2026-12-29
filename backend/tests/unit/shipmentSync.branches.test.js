@@ -116,7 +116,10 @@ describe("a replayed tracking insert", () => {
     jest.spyOn(Shipment, "findById").mockReturnValue(lean({ ...SHIP, consignmentId: "1", invoice: "I", status: "booked", active: true }));
     jest.spyOn(shipmentService, "loadContext").mockResolvedValue({
       ctx: {},
-      provider: { getStatus: async () => ({ providerStatus: "in_review" }), getTracking: async () => [{ externalId: "e1", text: "t", occurredAt: "2026-01-01T00:00:00Z" }] },
+      // The real Steadfast provider with its calls stubbed: the sync reads its capabilities and mapper (P4)
+      provider: Object.assign(Object.create(require("../../src/service/couriers/providers/steadfast/steadfastProvider").steadfastProvider), {
+        getStatus: async () => ({ providerStatus: "in_review" }), getTracking: async () => [{ externalId: "e1", text: "t", occurredAt: "2026-01-01T00:00:00Z" }],
+      }),
     });
     jest.spyOn(shipmentService, "providerCtx").mockReturnValue({});
     jest.spyOn(require("../../src/service/couriers/courierIntegrationState.service"), "assertCanCall").mockResolvedValue();

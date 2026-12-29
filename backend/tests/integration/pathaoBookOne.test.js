@@ -110,7 +110,9 @@ describe("ShipmentService books with Pathao (Task 7)", () => {
       codOverride: null,
     });
     expect(s.destination).toMatchObject({ cityId: 1, zoneId: 1, areaId: 1, cityName: "Dhaka", source: "staff" });
-    expect(s.sync.nextPollAt).toBeNull();
+    // P4: the webhook courier's safety-net poll is scheduled at booking, at least a minute out
+    expect(s.sync.nextPollAt).toBeInstanceOf(Date);
+    expect(s.sync.nextPollAt.getTime()).toBeGreaterThanOrEqual(Date.now() + 50000);
 
     const fresh = await inT(() => Order.findById(order._id).lean());
     expect(fresh.courier).toMatchObject({ name: "pathao", consignmentId: "DL0000000001" });

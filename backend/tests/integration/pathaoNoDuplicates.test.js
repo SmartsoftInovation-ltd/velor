@@ -279,7 +279,7 @@ describe("an uncertain Pathao booking is never sent twice (Task 16)", () => {
     expectNoDuplicates();
   }, 30000);
 
-  it("(g) a sync and a reconcile job delivered again by BullMQ for Pathao shipments send nothing", async () => {
+  it("(g) a sync and a reconcile job delivered again by BullMQ for Pathao shipments book nothing and only read order info", async () => {
     const booked = await newOrder();
     const res = await book(booked._id);
     expect(res.status).toBe(201);
@@ -297,7 +297,11 @@ describe("an uncertain Pathao booking is never sent twice (Task 16)", () => {
       }
     }
     expect(creates).toEqual([ORDER_INVOICE, "ORD-TEST-0002"]);
-    expect(nonTokenCalls()).toEqual([]);
+    // P4: the booked parcel's safety-net poll reads its order info (read only, retried on a 500);
+    // the uncertain one has no consignment id and is never read. Nothing else is sent.
+    const calls = nonTokenCalls();
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) expect(call).toBe(`GET /aladdin/api/v1/orders/${res.body.data.consignmentId}/info`);
     expectNoDuplicates([ORDER_INVOICE, "ORD-TEST-0002"]);
   });
 

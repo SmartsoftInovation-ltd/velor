@@ -16,7 +16,10 @@ const NOW = new Date("2026-06-01T10:00:00Z");
 const now = () => NOW;
 const oid = () => new mongoose.Types.ObjectId();
 const ship = (over = {}) => ({ _id: oid(), order: oid(), status: "booked", providerStatus: "in_review", consignmentId: "100", invoice: "I-1", active: true, ...over });
-const provider = { getStatus: jest.fn(), getReturnProgress: jest.fn(), getTracking: jest.fn() };
+// The real Steadfast provider (capabilities, mapStatus, label) with its calls stubbed: since P4
+// the sync reads statusSource and the mapper from the loaded provider
+const { steadfastProvider } = require("../../src/service/couriers/providers/steadfast/steadfastProvider");
+const provider = Object.assign(Object.create(steadfastProvider), { getStatus: jest.fn(), getReturnProgress: jest.fn(), getTracking: jest.fn() });
 
 beforeEach(() => {
   jest.restoreAllMocks();
