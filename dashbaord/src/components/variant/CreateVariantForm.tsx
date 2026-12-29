@@ -21,7 +21,7 @@ import { scopedStorageKey } from "../../lib/session";
 import { Modal } from "../ui/modal";
 import {
   buildDuplicateVariant,
-  emptyVariantForm,
+  clashErrors,
   formHasData,
   resetVariantForms,
   sectionsWithErrors,
@@ -49,71 +49,12 @@ const quillModules = {
   ],
 };
 
-// --- IndexedDB Helpers for Draft Files ---
-const DB_NAME = "VariantDraftDB";
-const STORE_NAME = "draft_files";
-
-// The record key is namespaced per store: one IndexedDB database serves the
-// whole browser, so an unscoped key would restore one store's draft images
-// into the next store signed in on the same machine.
-const variantDraftFilesKey = () => scopedStorageKey("variant_draft_files_key");
-
-const openDB = (): Promise<IDBDatabase> => {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME);
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+// The form keeps nothing across a reload. Older versions saved a draft in this browser;
+// this removes what they left behind.
+const removeOldDraft = () => {
+  localStorage.removeItem(scopedStorageKey("variant_form_draft"));
+  if (typeof indexedDB !== "undefined") indexedDB.deleteDatabase("VariantDraftDB");
 };
-
-const saveDraftFiles = async (
-  filesMap: Array<{ image: File[]; thumbnail: File | null; ogImage: File | null }>
-) => {
-  try {
-    const db = await openDB();
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const store = tx.objectStore(STORE_NAME);
-    store.put(filesMap, variantDraftFilesKey());
-  } catch (e) {
-    console.error("Failed to save files to IndexedDB", e);
-  }
-};
-
-const getDraftFiles = async (): Promise<
-  Array<{ image: File[]; thumbnail: File | null; ogImage: File | null }> | null
-> => {
-  try {
-    const db = await openDB();
-    return new Promise((resolve) => {
-      const tx = db.transaction(STORE_NAME, "readonly");
-      const store = tx.objectStore(STORE_NAME);
-      const request = store.get(variantDraftFilesKey());
-      request.onsuccess = () => resolve(request.result || null);
-      request.onerror = () => resolve(null);
-    });
-  } catch (e) {
-    console.error("Failed to get files from IndexedDB", e);
-    return null;
-  }
-};
-
-const clearDraftFiles = async () => {
-  try {
-    const db = await openDB();
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const store = tx.objectStore(STORE_NAME);
-    store.delete(variantDraftFilesKey());
-  } catch (e) {
-    console.error("Failed to clear IndexedDB files", e);
-  }
-};
-
 
 const SectionCard = ({ icon, title, children, className = "" }: any) => (
   <div className={`bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm overflow-hidden ${className}`}>
@@ -382,34 +323,6 @@ const CreateVariantForm = ({
 
   const [variantForms, setVariantForms] = useState<VariantFormState[]
   >(() => {
-    // Attempt to load draft from localStorage for new variants
-    if (!isUpdate) {
-      try {
-        const savedDraft = localStorage.getItem(scopedStorageKey("variant_form_draft"));
-        if (savedDraft) {
-          const parsedDraft = JSON.parse(savedDraft);
-          if (Array.isArray(parsedDraft) && parsedDraft.length > 0) {
-            // Clean up files and blob previews from the loaded draft
-            return parsedDraft.map((form: any) => ({
-              ...form,
-              formData: {
-                ...form.formData,
-                image: [],
-                ogImage: null,
-                thumbnail: null,
-              },
-              imagePreview: [],
-              ogImagePreview: null,
-              thumbnailPreview: null,
-              errors: {}, // Reset validation errors on reload
-            }));
-          }
-        }
-      } catch (e) {
-        console.error("Failed to load draft from localStorage", e);
-      }
-    }
-
     const actualData = (initialData as any)?.variant || initialData;
 
     const productVal = actualData?.product 
@@ -484,89 +397,7 @@ const CreateVariantForm = ({
     ];
   });
 
-  // --- Draft Persistence Logic ---
-  const isRestored = useRef(false);
-
-  // Restore draft files and recreate preview URLs on mount
-  useEffect(() => {
-    if (!isUpdate) {
-      const restoreFiles = async () => {
-        try {
-          const savedFiles = await getDraftFiles();
-          if (savedFiles && savedFiles.length > 0) {
-            setVariantForms((prev) => {
-              // Only restore if the number of forms matches the saved draft forms length
-              if (prev.length !== savedFiles.length) return prev;
-
-              return prev.map((form, idx) => {
-                const fileData = savedFiles[idx];
-                if (!fileData) return form;
-
-                // Recreate URL previews
-                const imagePreviews = (fileData.image || []).map((file) =>
-                  URL.createObjectURL(file)
-                );
-                const thumbnailPreview = fileData.thumbnail
-                  ? URL.createObjectURL(fileData.thumbnail)
-                  : null;
-                const ogImagePreview = fileData.ogImage
-                  ? URL.createObjectURL(fileData.ogImage)
-                  : null;
-
-                return {
-                  ...form,
-                  formData: {
-                    ...form.formData,
-                    image: fileData.image || [],
-                    thumbnail: fileData.thumbnail || null,
-                    ogImage: fileData.ogImage || null,
-                  },
-                  imagePreview: imagePreviews,
-                  thumbnailPreview: thumbnailPreview,
-                  ogImagePreview: ogImagePreview,
-                };
-              });
-            });
-          }
-        } catch (e) {
-          console.error("Failed to restore files from IndexedDB", e);
-        } finally {
-          isRestored.current = true;
-        }
-      };
-      restoreFiles();
-    } else {
-      isRestored.current = true;
-    }
-  }, [isUpdate]);
-
-  // Save draft to localStorage and IndexedDB whenever forms change (after restoring is complete)
-  useEffect(() => {
-    if (!isUpdate && isRestored.current) {
-      // Save text fields to localStorage
-      const draftToSave = variantForms.map((form) => ({
-        ...form,
-        formData: {
-          ...form.formData,
-          image: [], // Don't save files in localStorage
-          ogImage: null,
-          thumbnail: null, // Don't save files
-        },
-        imagePreview: [],
-        ogImagePreview: null,
-        thumbnailPreview: null, // Don't save preview blob URLs
-      }));
-      localStorage.setItem(scopedStorageKey("variant_form_draft"), JSON.stringify(draftToSave));
-
-      // Save binary file objects to IndexedDB
-      const filesToSave = variantForms.map((form) => ({
-        image: form.formData.image || [],
-        thumbnail: form.formData.thumbnail || null,
-        ogImage: form.formData.ogImage || null,
-      }));
-      saveDraftFiles(filesToSave);
-    }
-  }, [variantForms, isUpdate]);
+  useEffect(removeOldDraft, []);
 
   // Manage and clean up Object URLs to prevent memory leaks
   const prevUrlsRef = useRef<Set<string>>(new Set());
@@ -775,7 +606,7 @@ const CreateVariantForm = ({
     );
   };
 
-  const validateForm = (formData: VariantFormData, _formIndex: number) => {
+  const validateForm = (formData: VariantFormData) => {
     const newErrors: Partial<Record<keyof VariantFormData, string>> = {};
 
     if (!formData.product) newErrors.product = "Product is required";
@@ -789,12 +620,19 @@ const CreateVariantForm = ({
     if (!formData.retailPrice || formData.retailPrice <= 0)
       newErrors.retailPrice =
         "Retail Price is required and must be greater than 0";
-    
-    return { errors: newErrors, isValid: Object.keys(newErrors).length === 0 };
+    // The API refuses a new variant without these
+    if (!isUpdate && !formData.barCode) newErrors.barCode = "Barcode is required";
+    if (!isUpdate && !formData.sku) newErrors.sku = "SKU is required";
+
+    return newErrors;
   };
 
+  // The new block starts as a copy of the last one; the seller scans its barcode
+  // and changes what differs. Nothing is saved until Create Variants.
   const addNewRow = () => {
-    setVariantForms((prev) => [...prev, emptyVariantForm()]);
+    const newIndex = variantForms.length;
+    setVariantForms((prev) => [...prev, buildDuplicateVariant(prev[prev.length - 1])]);
+    window.setTimeout(() => focusBarcodeInput(newIndex), 60);
   };
 
   // Bumped on every failed submit: sections holding an error open on it, and
@@ -822,8 +660,6 @@ const CreateVariantForm = ({
     setVariantForms(resetVariantForms());
     setBlockKey((k) => k + 1);
     setSubmitAttempt(0);
-    localStorage.removeItem(scopedStorageKey("variant_form_draft"));
-    clearDraftFiles();
   };
 
   const requestReset = () => {
@@ -848,13 +684,10 @@ const CreateVariantForm = ({
 
     try {
       // Validate all forms
+      const clashes = clashErrors(variantForms);
       const validatedForms = variantForms.map((form, index) => {
-        const validation = validateForm(form.formData, index);
-        return {
-          ...form,
-          errors: validation.errors,
-          isValid: validation.isValid,
-        };
+        const errors = { ...clashes[index], ...validateForm(form.formData) };
+        return { ...form, errors, isValid: Object.keys(errors).length === 0 };
       });
 
       setVariantForms(validatedForms);
@@ -1020,8 +853,6 @@ const CreateVariantForm = ({
           headers: { "Content-Type": "multipart/form-data" },
         });
         await queryClient.invalidateQueries({ queryKey: ["variants"] });
-        localStorage.removeItem(scopedStorageKey("variant_form_draft"));
-        clearDraftFiles();
 
         if (mode === "duplicate") {
           // One new block copied from the last variant saved, minus what must

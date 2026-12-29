@@ -347,6 +347,35 @@ describe("product and variant routes", () => {
     });
 
     // BUG-065: a bracketed field name reaches Object.prototype of the server process
+    // The form sends every block in one request: a bad one must not leave the others saved,
+    // or the seller's retry fails on "already exists"
+    it.each([
+      ["a missing colour", { color: undefined }, /Color is required/],
+      ["a barcode already in the shop", { barCode: "900900" }, /Barcode "900900" already exists/],
+      ["a name whose slug is already in the shop", { variantName: "Taken-Name" }, /already exists/],
+      ["the first block's name", { variantName: "polo red m" }, /Variant 2 has the same name as variant 1/],
+      ["the first block's barcode", { barCode: "777001" }, /Variant 2 has the same barcode as variant 1/],
+      ["the first block's SKU", { sku: "555001" }, /Variant 2 has the same SKU as variant 1/],
+    ])("POST /variant saves nothing when the second variant has %s", async (_name, second, message) => {
+      await f.variant.create({ product: product._id, variantName: "Taken Name", barCode: "900900", sku: "900901" });
+      const res = await as()
+        .post("/variant")
+        .send({ variants: [
+          variantPayload({ sku: "555001", barCode: "777001" }),
+          variantPayload({ variantName: "Polo Red L", sku: "555002", barCode: "777002", ...second }),
+        ] })
+        .expect(400);
+      expect(res.body.message).toMatch(message);
+      expect(await inTenant(() => Variant.countDocuments())).toBe(1);
+      const p = await inTenant(() => Product.findById(product._id).lean());
+      expect(p.variant || []).toHaveLength(0);
+    });
+
+    it("POST /variant refuses an empty barcode or SKU", async () => {
+      await as().post("/variant").send({ variants: [variantPayload({ barCode: "" })] }).expect(400);
+      await as().post("/variant").send({ variants: [variantPayload({ sku: "" })] }).expect(400);
+    });
+
     it("POST /variant cannot pollute Object.prototype through a field name [BUG-065]", async () => {
       try {
         await as().post("/variant").send({ "__proto__[apiPolluted]": "yes", variants: [variantPayload()] });

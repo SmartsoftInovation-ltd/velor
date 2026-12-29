@@ -1,4 +1,6 @@
 require("dotenv").config();
+const mongoose = require("mongoose");
+const slugify = require("slugify");
 const { apiResponse } = require("../utils/apiResponse");
 const variant = require("../models/variant.model");
 const product = require("../models/product.model");
@@ -67,7 +69,32 @@ const SERVER_COUNTERS = [
   "stockAdjustmentMinus",
 ];
 
-// @desc create variant controller (batch)
+// What no two variants may share. The name is compared by its slug, as the model does.
+const BATCH_UNIQUE = [
+  // A name with no Latin letters has an empty slug, so it is compared as typed
+  ["name", (v) => slugify(v.variantName, { lower: true, strict: true }) || v.variantName],
+  ["barcode", (v) => v.barCode],
+  ["SKU", (v) => v.sku],
+];
+
+const refuseClashWithinBatch = (list) => {
+  for (const [label, valueOf] of BATCH_UNIQUE) {
+    const firstAt = new Map();
+    list.forEach((v, i) => {
+      const value = valueOf(v);
+      if (!value) return;
+      if (firstAt.has(value)) {
+        throw new customError(
+          `Variant ${i + 1} has the same ${label} as variant ${firstAt.get(value) + 1}`,
+          statusCodes.BAD_REQUEST,
+        );
+      }
+      firstAt.set(value, i);
+    });
+  }
+};
+
+// @desc create variant controller (batch): every variant is saved, or none
 exports.createVariant = asynchandeler(async (req, res) => {
   const { variants } = expandBracketKeys(req.body);
   const allFiles = req.files || [];
@@ -79,7 +106,7 @@ exports.createVariant = asynchandeler(async (req, res) => {
     );
   }
 
-  const savedVariants = [];
+  const prepared = [];
   const jobs = [];
 
   for (let i = 0; i < variants.length; i++) {
@@ -140,8 +167,11 @@ exports.createVariant = asynchandeler(async (req, res) => {
       };
     }
 
-    const newVariant = new variant({
+    // Fixed here so the image jobs below can name the document before it is saved
+    const _id = new mongoose.Types.ObjectId();
+    prepared.push({
       ...validatedData,
+      _id,
       // Snapshot the creation-time stock — never touched again after this
       initialStock: validatedData.stockVariant,
       thumbnail: finalThumbnail
@@ -151,20 +181,13 @@ exports.createVariant = asynchandeler(async (req, res) => {
       seo: seoData,
     });
 
-    await newVariant.save();
-
-    // Attach to product
-    await product.findByIdAndUpdate(newVariant.product, {
-      $push: { variant: newVariant._id },
-    });
-
     // Enqueue jobs
     if (finalThumbnail) {
       jobs.push({
         name: "create-variant-thumbnail",
         data: {
           modelName: NS,
-          documentId: newVariant._id,
+          documentId: _id,
           localPath: finalThumbnail.path,
           fieldName: "thumbnail",
         },
@@ -176,7 +199,7 @@ exports.createVariant = asynchandeler(async (req, res) => {
         name: "add-product-image",
         data: {
           modelName: NS,
-          documentId: newVariant._id,
+          documentId: _id,
           localPath: file.path,
           fieldName: "image",
           index: index,
@@ -189,14 +212,34 @@ exports.createVariant = asynchandeler(async (req, res) => {
         name: "add-product-image",
         data: {
           modelName: NS,
-          documentId: newVariant._id,
+          documentId: _id,
           localPath: finalOgImage.path,
           fieldName: "seo.ogImage",
         },
       });
     }
+  }
 
-    savedVariants.push(newVariant);
+  refuseClashWithinBatch(prepared);
+
+  const session = await mongoose.startSession();
+  let savedVariants;
+  try {
+    await session.withTransaction(async () => {
+      savedVariants = []; // a retried transaction starts over
+      for (const data of prepared) {
+        const newVariant = new variant(data);
+        await newVariant.save({ session });
+        await product.findByIdAndUpdate(
+          newVariant.product,
+          { $push: { variant: newVariant._id } },
+          { session },
+        );
+        savedVariants.push(newVariant);
+      }
+    });
+  } finally {
+    await session.endSession();
   }
 
   if (jobs.length > 0) {

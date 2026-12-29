@@ -104,8 +104,8 @@ export const emptyVariantForm = (): VariantFormState => ({
 export const resetVariantForms = (): VariantFormState[] => [emptyVariantForm()];
 
 /**
- * The next block after Save & Duplicate: everything copied from the variant
- * just saved except what must be unique per variant (barcode, SKU, thumbnail
+ * The next block after Add New Variant or Save & Duplicate: everything copied
+ * from the given variant except what must be unique per variant (barcode, SKU, thumbnail
  * and gallery). Errors and the half-typed tag box start clean.
  */
 export const buildDuplicateVariant = (form: VariantFormState): VariantFormState => {
@@ -133,6 +133,31 @@ export const buildDuplicateVariant = (form: VariantFormState): VariantFormState 
     tagInput: "",
     colorInput: "",
   };
+};
+
+const UNIQUE_FIELDS: { field: "variantName" | "barCode" | "sku"; label: string }[] = [
+  { field: "variantName", label: "Name" },
+  { field: "barCode", label: "Barcode" },
+  { field: "sku", label: "SKU" },
+];
+
+/**
+ * Copied blocks start with the same name, and no two variants may share a name,
+ * barcode or SKU. One errors object per block, set on the later of the two.
+ */
+export const clashErrors = (forms: VariantFormState[]): VariantFormState["errors"][] => {
+  const out: VariantFormState["errors"][] = forms.map(() => ({}));
+  for (const { field, label } of UNIQUE_FIELDS) {
+    const firstAt = new Map<string, number>();
+    forms.forEach((form, i) => {
+      const value = (form.formData[field] || "").trim().toLowerCase();
+      if (!value) return;
+      const first = firstAt.get(value);
+      if (first === undefined) firstAt.set(value, i);
+      else out[i][field] = `${label} is the same as variant #${first + 1}`;
+    });
+  }
+  return out;
 };
 
 /** True when the seller has typed or picked anything in this block. */

@@ -27,6 +27,7 @@ import useDebouncedCallback from "../../hooks/useDebouncedCallback";
 import { invalidateStockQueries } from "../../utils/invalidateStock";
 import QuickCreateCustomerModal from "../customer/QuickCreateCustomerModal";
 import AccountSelect from "./AccountSelect";
+import { SalesSummaryPanel, SummaryRow } from "./SalesSummaryPanel";
 import SalesEmptyState from "./SalesEmptyState";
 import PickerSelect from "./PickerSelect";
 // Aliased: this file already has a local clearDraft() that resets the item
@@ -114,38 +115,6 @@ const inputCls =
     "border border-gray-300 dark:border-gray-600 rounded-md text-xs h-7 px-2 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none w-full box-border transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20";
 const readonlyInputCls =
     "border border-gray-200 dark:border-gray-700 rounded-md text-xs h-7 px-2 bg-gray-50 dark:bg-gray-700 outline-none w-full box-border text-gray-700 dark:text-gray-200 font-semibold";
-// Summary-column row heights, matched to the client's reference POS: the two
-// money totals get a taller 55px row, everything else a 43px row. The input
-// fills the row (the parent selector beats the inputs' own h-7).
-const rightRowHeight = {
-  md: "h-[43px] [&>input]:text-sm",
-  lg: "h-[55px] [&>input]:text-lg [&>input]:font-bold",
-} as const;
-const rightRowCls = "flex items-stretch gap-2 mb-1 flex-shrink-0 [&>input]:h-full";
-const rightLabelCls =
-  "text-[11px] font-bold uppercase w-28 flex-shrink-0 tracking-wide flex items-center";
-function RightRow({
-  label,
-  children,
-  emphasis,
-  size = "md",
-}: {
-  label: string;
-  children: React.ReactNode;
-  emphasis?: boolean;
-  size?: keyof typeof rightRowHeight;
-}) {
-  return (
-    <div className={`${rightRowCls} ${rightRowHeight[size]}`}>
-      <span
-        className={`${rightLabelCls} ${emphasis ? "text-accent-700" : "text-gray-500 dark:text-gray-400"}`}
-      >
-        {label}
-      </span>
-      {children}
-    </div>
-  );
-}
 
 interface EditSale {
     salesType?: string;
@@ -1146,7 +1115,7 @@ export default function CreateWholeSalesForm({
                                 defaultDate={date}
                                 onChange={(_selectedDates: Date[], dateStr: string) => setDate(dateStr)}
                                 isStatic={false}
-                                inputClassName={`border rounded-md text-xs h-9 px-2.5 pr-8 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none w-36 transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 ${date ? "border-gray-300 dark:border-gray-600" : "border-red-400 dark:border-red-500"
+                                inputClassName={`border rounded-md text-sm h-[43px] px-2.5 pr-8 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none w-36 transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 ${date ? "border-gray-300 dark:border-gray-600" : "border-red-400 dark:border-red-500"
                                     }`}
                             />
                         </div>
@@ -1161,7 +1130,7 @@ export default function CreateWholeSalesForm({
                                   defaultDate={deliveryDate}
                                   onChange={(_selectedDates: Date[], dateStr: string) => setDeliveryDate(dateStr)}
                                   isStatic={false}
-                                  inputClassName="border border-gray-300 dark:border-gray-600 rounded-md text-xs h-9 px-2.5 pr-8 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none w-36 transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+                                  inputClassName="border border-gray-300 dark:border-gray-600 rounded-md text-sm h-[43px] px-2.5 pr-8 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none w-36 transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
                               />
                           </div>
                         )}
@@ -1170,7 +1139,7 @@ export default function CreateWholeSalesForm({
                         <div className="relative flex-1" ref={customerDropdownRef}>
                             <button
                                 onClick={() => setCustomerDropdownOpen((prev) => !prev)}
-                                className={`w-full h-9 border rounded-md text-xs px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none text-left flex items-center justify-between transition-colors ${customerDropdownOpen ? "border-accent-500 ring-2 ring-accent-500/20" : "border-gray-300 dark:border-gray-600 hover:border-gray-400"}`}
+                                className={`w-full h-[43px] border rounded-md text-sm px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none text-left flex items-center justify-between transition-colors ${customerDropdownOpen ? "border-accent-500 ring-2 ring-accent-500/20" : "border-gray-300 dark:border-gray-600 hover:border-gray-400"}`}
                             >
                                 <span className={selectedCustomerId || isWalking ? "text-gray-800 dark:text-gray-100 font-medium" : "text-gray-400"}>
                                     {isWalking
@@ -1235,13 +1204,13 @@ export default function CreateWholeSalesForm({
                             placeholder="Customer Name"
                             value={customerName}
                             onChange={(e) => setCustomerName(e.target.value)}
-                            className="w-full sm:flex-1 sm:min-w-[140px] border border-gray-300 dark:border-gray-600 rounded-md text-base md:text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+                            className="w-full sm:flex-1 sm:min-w-[140px] border border-gray-300 dark:border-gray-600 rounded-md text-base md:text-sm h-[43px] px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
                         />
                         <input
                             placeholder={isWalking ? "Mobile Number *" : "Mobile Number"}
                             value={mobile}
                             onChange={(e) => setMobile(e.target.value)}
-                            className={`w-full sm:flex-1 sm:min-w-[140px] border rounded-md text-base md:text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 ${isWalking && !mobile.trim()
+                            className={`w-full sm:flex-1 sm:min-w-[140px] border rounded-md text-base md:text-sm h-[43px] px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 ${isWalking && !mobile.trim()
                                 ? "border-red-400 dark:border-red-500"
                                 : "border-gray-300 dark:border-gray-600"
                                 }`}
@@ -1250,21 +1219,21 @@ export default function CreateWholeSalesForm({
                             placeholder="youremail@gmail.com"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            className="w-full sm:flex-1 sm:min-w-[140px] border border-gray-300 dark:border-gray-600 rounded-md text-base md:text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+                            className="w-full sm:flex-1 sm:min-w-[140px] border border-gray-300 dark:border-gray-600 rounded-md text-base md:text-sm h-[43px] px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
                         />
                         <div className="flex w-full sm:contents gap-2">
                             <input
                                 placeholder="Enter Address Here"
                                 value={address}
                                 onChange={(e) => setAddress(e.target.value)}
-                                className="w-full sm:flex-[2] sm:min-w-[160px] border border-gray-300 dark:border-gray-600 rounded-md text-base md:text-xs h-8 px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+                                className="w-full sm:flex-[2] sm:min-w-[160px] border border-gray-300 dark:border-gray-600 rounded-md text-base md:text-sm h-[43px] px-2.5 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
                             />
                             <button
                                 title="Add new customer"
                                 onClick={() => setShowCreateCustomerModal(true)}
                                 type="button"
                 aria-label="Add new customer"
-                className="shine bg-accent-50 hover:bg-accent-100 text-accent-600 dark:bg-accent-500/15 dark:text-accent-400 active:scale-95 rounded w-8 h-8 cursor-pointer text-sm shrink-0 flex justify-center items-center transition-all shadow-sm"
+                className="shine bg-accent-50 hover:bg-accent-100 text-accent-600 dark:bg-accent-500/15 dark:text-accent-400 active:scale-95 rounded size-[43px] cursor-pointer text-base shrink-0 flex justify-center items-center transition-all shadow-sm"
                             >
                                 <IoPersonAddSharp size={16} />
                             </button>
@@ -1286,7 +1255,7 @@ export default function CreateWholeSalesForm({
                                 onBlur={handleSearchBlur}
                                 autoComplete="off"
                                 disabled={isScanning}
-                                className="w-full border border-gray-300 dark:border-gray-600 rounded-md h-9 pl-9 pr-8 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 disabled:bg-gray-100 dark:bg-gray-900 disabled:cursor-wait shadow-sm"
+                                className="w-full border border-gray-300 dark:border-gray-600 rounded-md !h-[43px] pl-9 pr-8 bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 disabled:bg-gray-100 dark:bg-gray-900 disabled:cursor-wait shadow-sm"
                             />
                             <button
                                 type="button"
@@ -1631,6 +1600,7 @@ export default function CreateWholeSalesForm({
                                     Sales Man
                                 </label>
                                 <PickerSelect
+                                    className="[&>button]:!h-[43px] [&>button]:!px-2.5 [&>button]:!text-sm"
                                     searchable
                                     options={employeeList.map((e) => ({
                                         value: e._id,
@@ -1651,6 +1621,7 @@ export default function CreateWholeSalesForm({
                                     Invoice Status
                                 </label>
                                 <PickerSelect
+                                    className="[&>button]:!h-[43px] [&>button]:!px-2.5 [&>button]:!text-sm"
                                     options={invoiceStatuses.map((st) => ({
                                         value: st,
                                         label: st,
@@ -1672,7 +1643,7 @@ export default function CreateWholeSalesForm({
                                     value={remarks}
                                     onChange={(e) => setRemarks(e.target.value)}
                                     placeholder="Optional note for this invoice"
-                                    className="h-7 w-full rounded-md border border-gray-300 bg-white px-2 text-base md:text-xs text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                                    className="h-[43px] w-full rounded-md border border-gray-300 bg-white px-2.5 text-base md:text-sm text-gray-700 outline-none transition-colors placeholder:text-gray-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
                                 />
                             </div>
 
@@ -1682,7 +1653,7 @@ export default function CreateWholeSalesForm({
                                 type="button"
                                 onClick={() => setSendSms(!sendSms)}
                                 aria-pressed={sendSms}
-                                className={`flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold transition-colors cursor-pointer ${
+                                className={`flex h-[43px] shrink-0 items-center gap-1.5 rounded-full border px-4 text-xs font-bold transition-colors cursor-pointer ${
                                     sendSms
                                         ? "border-accent-600 bg-accent-600 text-white"
                                         : "border-gray-300 bg-white text-gray-500 hover:border-gray-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400"
@@ -1706,19 +1677,22 @@ export default function CreateWholeSalesForm({
                 </div>
 
                 {/* ── Right Panel ── */}
-                <div className="w-full lg:w-64 rounded-2xl lg:rounded-none border border-gray-200 dark:border-gray-700 lg:border-0 lg:border-t-0 lg:border-l shadow-sm lg:shadow-[-1px_0_3px_rgba(0,0,0,0.03)] bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white p-3 lg:p-2.5 flex flex-col gap-0 flex-shrink-0 min-h-0 overflow-y-visible lg:overflow-y-auto">
-
-                    <RightRow label="TOTAL" size="lg">
+                <SalesSummaryPanel>
+                    <SummaryRow label="TOTAL" size="lg">
                         <input value={total.toFixed(2)} readOnly className={`${readonlyInputCls} flex-1 text-right`} />
-                    </RightRow>
+                    </SummaryRow>
 
-                    <div className={`${rightRowCls} ${rightRowHeight.md}`}>
-                        <span className={`${rightLabelCls} gap-1 whitespace-nowrap text-gray-500 dark:text-gray-400`}>
-                            DISCOUNT %
-                            <span className="text-[9px] font-semibold normal-case text-accent-600 dark:text-accent-400">
-                                (max {allowedDiscount}%)
-                            </span>
-                        </span>
+                    <SummaryRow
+                        invalid={isDiscountLimitExceeded}
+                        label={
+                            <>
+                                DISCOUNT %
+                                <span className="text-[9px] font-semibold normal-case text-accent-600 dark:text-accent-400">
+                                    (max {allowedDiscount}%)
+                                </span>
+                            </>
+                        }
+                    >
                         <input
                             type="number"
                             min={0}
@@ -1737,50 +1711,50 @@ export default function CreateWholeSalesForm({
                             }
                             className={`${inputCls} flex-1 text-right ${
                                 discountLocked ? "opacity-50 cursor-not-allowed" : ""
-                            } ${isDiscountLimitExceeded ? "!border-red-500 !text-red-600" : ""}`}
+                            } ${isDiscountLimitExceeded ? "!text-red-600" : ""}`}
                         />
-                    </div>
+                    </SummaryRow>
 
                     {/* Everything the bill takes off: line discounts (product
                         and seller), the discount % and less-taka. Display only. */}
-                    <RightRow label="DISCOUNT AMOUNT">
+                    <SummaryRow label="DISCOUNT AMOUNT">
                         <input value={discountAmount.toFixed(2)} readOnly className={`${readonlyInputCls} flex-1 text-right`} />
-                    </RightRow>
+                    </SummaryRow>
 
                     {isDiscountLimitExceeded && (
-                        <p className="text-[11px] font-bold text-red-600 dark:text-red-400 mb-1.5 text-right">
+                        <p className="text-[11px] font-bold text-red-600 dark:text-red-400 text-right">
                             Discount limit exceeded — {allowedDiscount}% allowed, {effectiveDiscountPercent.toFixed(1)}% applied.
                         </p>
                     )}
 
-                    <RightRow label="VAT %">
+                    <SummaryRow label="VAT %">
                         <input
                             type="number"
                             value={vat}
                             onChange={(e) => setVat(e.target.value)}
                             className={`${inputCls} flex-1 text-right`}
                         />
-                    </RightRow>
+                    </SummaryRow>
 
-                    <RightRow label="DELIVERY">
+                    <SummaryRow label="DELIVERY">
                         <input
                             type="number"
                             value={delivery}
                             onChange={(e) => setDelivery(e.target.value)}
                             className={`${inputCls} flex-1 text-right`}
                         />
-                    </RightRow>
+                    </SummaryRow>
 
-                    <RightRow label="LABOUR">
+                    <SummaryRow label="LABOUR">
                         <input
                             type="number"
                             value={labour}
                             onChange={(e) => setLabour(e.target.value)}
                             className={`${inputCls} flex-1 text-right`}
                         />
-                    </RightRow>
+                    </SummaryRow>
 
-                    <RightRow label="LESS TAKA">
+                    <SummaryRow label="LESS TAKA">
                         <input
                             type="number"
                             value={lessTaka}
@@ -1796,30 +1770,31 @@ export default function CreateWholeSalesForm({
                                 lessTakaLocked ? "opacity-50 cursor-not-allowed" : ""
                             }`}
                         />
-                    </RightRow>
+                    </SummaryRow>
 
-                    <div className={`${rightRowCls} ${rightRowHeight.md}`}>
-                        <span className={`${rightLabelCls} gap-1 text-gray-500 dark:text-gray-400`}>
-                            CAA Taka
-                            <input
-                                type="checkbox"
-                                checked={customerAdvance}
-                                onChange={(e) => handleCustomerAdvanceToggle(e.target.checked)}
-                                className="w-3.5 h-3.5 accent-accent-600 cursor-pointer"
-                            />
-                        </span>
+                    <SummaryRow
+                        label={
+                            <>
+                                CAA Taka
+                                <input
+                                    type="checkbox"
+                                    checked={customerAdvance}
+                                    onChange={(e) => handleCustomerAdvanceToggle(e.target.checked)}
+                                    className="w-3.5 h-3.5 accent-accent-600 cursor-pointer"
+                                />
+                            </>
+                        }
+                    >
                         <input
                             value={customerAdvance ? customerAdvanceAmount : ""}
                             readOnly
                             className={`${readonlyInputCls} flex-1 text-right`}
                         />
-                    </div>
+                    </SummaryRow>
 
-                    <hr className="border-gray-200 dark:border-gray-700 my-2" />
-
-                    <RightRow label="PAYABLE" emphasis size="lg">
+                    <SummaryRow label="PAYABLE" emphasis size="lg">
                         <input value={payable.toFixed(2)} readOnly className={`${readonlyInputCls} flex-1 !bg-accent-50 dark:bg-accent-500/15 !text-accent-800 !border-accent-200 text-right`} />
-                    </RightRow>
+                    </SummaryRow>
 
                     {/* PAID is the one field the cashier types on every sale, so it
                         gets the full column width and a large centred figure
@@ -1830,24 +1805,22 @@ export default function CreateWholeSalesForm({
                         placeholder="PAID 00.00"
                         value={paid}
                         onChange={(e) => setPaid(e.target.value)}
-                        className={`${inputCls} !h-[65px] mb-1 flex-shrink-0 text-center !text-[25px] font-bold placeholder:text-gray-400 dark:placeholder:text-gray-500`}
+                        className={`${inputCls} !h-[65px] text-center !text-[28px] font-bold placeholder:text-gray-400 dark:placeholder:text-gray-500`}
                     />
 
-                    <RightRow label="CHANGE">
+                    <SummaryRow label="CHANGE">
                         <input value={change.toFixed(2)} readOnly className={`${readonlyInputCls} flex-1 text-right`} />
-                    </RightRow>
+                    </SummaryRow>
 
-                    <RightRow label="PRES. DUES">
+                    <SummaryRow label="PRES. DUES">
                         <input value={presDues.toFixed(2)} readOnly className={`${readonlyInputCls} flex-1 text-right ${presDues > 0 ? "!text-red-600" : ""}`} />
-                    </RightRow>
+                    </SummaryRow>
 
-                    <RightRow label="PREV. DUES">
+                    <SummaryRow label="PREV. DUES">
                         <input value={prevDues.toFixed(2)} readOnly className={`${readonlyInputCls} flex-1 text-right ${prevDues > 0 ? "!text-red-600" : ""}`} />
-                    </RightRow>
+                    </SummaryRow>
 
-                    <hr className="border-gray-200 dark:border-gray-700 my-2" />
-
-                    <RightRow label="BALANCE" emphasis>
+                    <SummaryRow label="BALANCE" emphasis>
                         <input
                             value={balance.toFixed(2)}
                             readOnly
@@ -1856,16 +1829,16 @@ export default function CreateWholeSalesForm({
                                 : "!bg-gray-800 dark:bg-gray-200 !text-white !border-gray-800"
                                 }`}
                         />
-                    </RightRow>
+                    </SummaryRow>
 
                     {isDueLimitExceeded && (
-                        <p className="text-[11px] font-bold text-red-600 dark:text-red-400 mb-1.5 text-right">
+                        <p className="text-[11px] font-bold text-red-600 dark:text-red-400 text-right">
                             Due limit exceeded — ৳{dueLimit.toFixed(2)} allowed, ৳{(balance - dueLimit).toFixed(2)} over.
                         </p>
                     )}
 
                     {/* Single Pay / Multiple Pay Toggle */}
-                    <div className="flex gap-2 mt-2.5">
+                    <div className="flex gap-2 mt-1">
                         <button
                             onClick={() => setPaymentType("single")}
                             className={`flex-1 min-h-12 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${paymentType === "single"
@@ -1892,7 +1865,7 @@ export default function CreateWholeSalesForm({
 
                     {/* Single Payment Fields */}
                     {paymentType === "single" && (
-                        <div className="mt-2 flex flex-col gap-1">
+                        <div className="flex flex-col">
                             <div className="relative">
                                 <input
                                     type="number"
@@ -1903,13 +1876,15 @@ export default function CreateWholeSalesForm({
                                 />
                                 <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-accent-600 font-bold bg-accent-50 dark:bg-accent-500/15 px-1 rounded hidden">AUTO</span>
                             </div>
-                            <AccountSelect
-                                className="[&>button]:!h-[43px] [&>button]:!text-sm"
-                                accounts={accountList}
-                                value={singlePayment.paymentTo}
-                                onChange={(val) => setSinglePayment((p) => ({ ...p, paymentTo: val }))}
-                                placeholder="Payment To"
-                            />
+                            <SummaryRow label="Payment to">
+                                <AccountSelect
+                                    className="min-w-0 [&>button]:!h-full [&>button]:!rounded-none [&>button]:!border-0 [&>button]:!px-2.5 [&>button]:!text-sm [&>button]:!ring-0"
+                                    accounts={accountList}
+                                    value={singlePayment.paymentTo}
+                                    onChange={(val) => setSinglePayment((p) => ({ ...p, paymentTo: val }))}
+                                    placeholder="Select Mode"
+                                />
+                            </SummaryRow>
                             {/* <input
                 placeholder="Remark"
                 value={singlePayment.remark}
@@ -1920,7 +1895,7 @@ export default function CreateWholeSalesForm({
                     )}
 
                     {paymentType === "multiple" && (
-                        <div className="mt-2">
+                        <div>
                             <button
                                 onClick={() => {
                                     setTempMultiplePayments(multiplePayments);
@@ -1935,7 +1910,7 @@ export default function CreateWholeSalesForm({
 
                     {/* Save Buttons — sit right under the payment fields, not
                         pinned to the bottom of the column. */}
-                    <div className="flex gap-2 mt-3">
+                    <div className="flex gap-2 mt-1.5">
                         <button
                             onClick={() => handleSave(false)}
                             disabled={isDueLimitExceeded || isWalkingUnderpaid || isDiscountLimitExceeded || isSaving}
@@ -1977,12 +1952,12 @@ export default function CreateWholeSalesForm({
                     {/* A walking customer has no account to bill later, so the
                         counter has to collect the whole bill before saving. */}
                     {isWalkingUnderpaid && (
-                        <p className="mt-2 rounded-md bg-red-50 px-2.5 py-2 text-[11px] font-semibold leading-snug text-red-600 dark:bg-red-500/10 dark:text-red-400">
+                        <p className="rounded-md bg-red-50 px-2.5 py-2 text-[11px] font-semibold leading-snug text-red-600 dark:bg-red-500/10 dark:text-red-400">
                             Walking customer — no due allowed. Collect the full ৳{payable.toFixed(2)};
                             ৳{presDues.toFixed(2)} is still unpaid.
                         </p>
                     )}
-                </div>
+                </SalesSummaryPanel>
             </div>
 
             {/* Quick Create Customer Modal */}

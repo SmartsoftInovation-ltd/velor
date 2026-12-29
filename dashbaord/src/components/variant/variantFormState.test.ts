@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDuplicateVariant,
+  clashErrors,
   emptyVariantForm,
   formHasData,
   resetVariantForms,
@@ -143,5 +144,29 @@ describe("sectionsWithErrors", () => {
   it("maps errored fields to the collapsible section that holds them", () => {
     const s = sectionsWithErrors({ image: "Gallery is required", weight: "bad", variantName: "req", seo: "" });
     expect([...s].sort()).toEqual(["attributes", "images"]);
+  });
+});
+
+describe("clashErrors", () => {
+  const block = (variantName: string, barCode: string, sku: string) => {
+    const f = emptyVariantForm();
+    Object.assign(f.formData, { variantName, barCode, sku });
+    return f;
+  };
+
+  it("marks the later block for a repeated name, barcode or SKU", () => {
+    expect(clashErrors([block("Red L", "1", "11"), block("red l ", "1", "11"), block("Red M", "3", "33")])).toEqual([
+      {},
+      {
+        variantName: "Name is the same as variant #1",
+        barCode: "Barcode is the same as variant #1",
+        sku: "SKU is the same as variant #1",
+      },
+      {},
+    ]);
+  });
+
+  it("does not treat empty fields as repeated", () => {
+    expect(clashErrors([block("", "", ""), block("", "", "")])).toEqual([{}, {}]);
   });
 });

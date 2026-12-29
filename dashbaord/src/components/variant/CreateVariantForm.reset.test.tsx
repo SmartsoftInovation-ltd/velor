@@ -16,6 +16,8 @@ vi.mock("react-quill-new", () => ({
   ),
 }));
 
+import axiosSecure from "../../hooks/useAxiosSecure";
+import { scopedStorageKey } from "../../lib/session";
 import CreateVariantForm from "./CreateVariantForm";
 
 const renderForm = () =>
@@ -32,11 +34,6 @@ const nameInputs = () => screen.getAllByPlaceholderText("e.g. Blue Cotton Shirt 
 const variantNames = () => nameInputs().filter((_, i) => i % 2 === 0);
 
 describe("Create Variant Reset", () => {
-  // jsdom has no IndexedDB; the form logs and carries on without its draft files
-  beforeEach(() => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-  });
-
   it("asks first, then returns to one empty form", () => {
     renderForm();
     fireEvent.change(variantNames()[0], { target: { value: "Red Shirt" } });
@@ -58,5 +55,57 @@ describe("Create Variant Reset", () => {
     fireEvent.click(screen.getByRole("button", { name: /^reset$/i }));
     expect(screen.queryByText("Clear all variants?")).not.toBeInTheDocument();
     expect(screen.getAllByText("Create New Variant")).toHaveLength(1);
+  });
+});
+
+describe("Add New Variant", () => {
+  const post = vi.mocked(axiosSecure.post);
+  beforeEach(() => {
+    localStorage.clear();
+    post.mockReset().mockResolvedValue({ data: {} });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+
+  const barcodes = () => screen.getAllByPlaceholderText("Scan or type…") as HTMLInputElement[];
+  const colors = () => screen.getAllByPlaceholderText("e.g. Red, Blue, #FF0000") as HTMLInputElement[];
+  const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+  const addVariant = () => fireEvent.click(screen.getByRole("button", { name: "Add New Variant" }));
+
+  it("copies the last block, except its barcode and SKU, and saves nothing yet", () => {
+    renderForm();
+    type(variantNames()[0], "Red Shirt");
+    type(colors()[0], "Red");
+    type(barcodes()[0], "8801234567890");
+    addVariant();
+    type(colors()[1], "Blue");
+    addVariant();
+
+    expect(variantNames().map((i) => i.value)).toEqual(["Red Shirt", "Red Shirt", "Red Shirt"]);
+    expect(colors().map((i) => i.value)).toEqual(["Red", "Blue", "Blue"]);
+    expect(barcodes().map((i) => i.value)).toEqual(["8801234567890", "", ""]);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("points at a copied name that was not changed, instead of sending it", async () => {
+    renderForm();
+    type(variantNames()[0], "Red Shirt");
+    addVariant();
+    fireEvent.click(screen.getByRole("button", { name: "Create Variants" }));
+    expect(await screen.findByText("Name is the same as variant #1")).toBeInTheDocument();
+    expect(screen.getAllByText("Barcode is required")).toHaveLength(2);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("starts empty after a reload and drops a draft an older version left", () => {
+    const first = renderForm();
+    type(variantNames()[0], "Red Shirt");
+    addVariant();
+    first.unmount();
+    expect(Object.keys(localStorage).filter((k) => k.includes("variant_form_draft"))).toEqual([]);
+
+    localStorage.setItem(scopedStorageKey("variant_form_draft"), JSON.stringify([{ formData: { variantName: "Old" } }]));
+    renderForm();
+    expect(variantNames().map((i) => i.value)).toEqual([""]);
+    expect(localStorage.getItem(scopedStorageKey("variant_form_draft"))).toBeNull();
   });
 });
