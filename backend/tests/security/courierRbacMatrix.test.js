@@ -19,17 +19,13 @@ const M = "courier-merchant";
 // "METHOD fullPath" -> [slug, action] for a store staff route, "platform" or "webhook" for the rest.
 // Written out by hand on purpose: a route whose permission changes must change this table too.
 const EXPECTED = {
-  // Pathao and legacy Steadfast (unchanged since before Sprint 1)
+  // Pathao (unchanged since before Sprint 1)
   "POST /api/v1/courier/pathao-create-order": [D, "add"],
   "POST /api/v1/courier/pathao-bulk-create-orders": [D, "add"],
   "GET /api/v1/courier/order-shortinfo/:id": [D, "view"],
   "GET /api/v1/courier/cities": [D, "view"],
   "GET /api/v1/courier/zone/:cityId": [D, "view"],
   "GET /api/v1/courier/areas/:zoneId": [D, "view"],
-  "POST /api/v1/courier/steadfast-create-order": [D, "add"],
-  "POST /api/v1/courier/steadfast-bulk-create-orders": [D, "add"],
-  "POST /api/v1/courier-return/create-courier-return": [R, "add"],
-  "GET /api/v1/courier-return/get-all-courier-returns": [R, "view"],
   // S1-S5: the seller's connection, owned by courier-merchant
   "GET /api/v1/courier/settings/:courier": [M, "view"],
   "PATCH /api/v1/courier/settings/:courier": [M, "edit"],
@@ -88,8 +84,15 @@ const grantsOf = (pairs) => {
   return grants;
 };
 
-const routes = routeInventory().filter((r) => ROUTE_SCOPE.test(r.fullPath));
+// The removed legacy routes (legacyGone.api.js) answer 410 to everyone: no staff permission to check
+const SKIP = {
+  "POST /api/v1/courier/steadfast-create-order": "410 placeholder, no auth",
+  "POST /api/v1/courier/steadfast-bulk-create-orders": "410 placeholder, no auth",
+  "POST /api/v1/courier-return/create-courier-return": "410 placeholder, no auth",
+  "GET /api/v1/courier-return/get-all-courier-returns": "410 placeholder, no auth",
+};
 const key = (r) => `${r.method} ${r.fullPath}`;
+const routes = routeInventory().filter((r) => ROUTE_SCOPE.test(r.fullPath) && !SKIP[key(r)]);
 
 describe("courier RBAC matrix", () => {
   const ctx = useIntegrationApp({

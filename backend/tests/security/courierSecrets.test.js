@@ -46,8 +46,13 @@ const reply = (name) => {
 };
 const ROUTE_SCOPE = /^\/api\/v1\/(courier|shipments|courier-finance|hooks\/steadfast|platform\/tenants\/:tenantId\/(courier|settings))/;
 
-// A route that cannot be called safely goes here with the reason. Empty: every courier route is called.
-const SKIP = {};
+// A route that cannot be called safely goes here with the reason.
+const SKIP = {
+  "POST /api/v1/courier/steadfast-create-order": "410 placeholder, no auth",
+  "POST /api/v1/courier/steadfast-bulk-create-orders": "410 placeholder, no auth",
+  "POST /api/v1/courier-return/create-courier-return": "410 placeholder, no auth",
+  "GET /api/v1/courier-return/get-all-courier-returns": "410 placeholder, no auth",
+};
 
 // The shipment screens carry the recipient's phone and address by design (the booking staff read
 // them), and so does a payout's detail, which embeds the shipment each parcel matched; every other

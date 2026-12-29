@@ -190,16 +190,13 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
     expect(last.status).toBe(429);
   });
 
-  it("10. flag off: the legacy Bearer-only handler runs, stores no event, answers bad JSON with 400", async () => {
+  it("10. flag off: the hook does not exist for the store (404), stores no event, whatever the Bearer", async () => {
     await settings.updateSection(tenant._id, "steadfast", { courierV2: false });
     const body = JSON.stringify({ consignment_id: "none", status: "delivered" });
-    await request(ctx.server).post(url()).set("content-type", "application/json")
-      .set("authorization", `Bearer ${DEFAULT_TOKEN}`).send(body).expect(200);
-    await request(ctx.server).post(url()).set("content-type", "application/json")
-      .set("authorization", "Bearer wrong").send(body).expect(401);
-    const res = await request(ctx.server).post(url()).set("content-type", "application/json")
-      .set("authorization", `Bearer ${DEFAULT_TOKEN}`).send("{broken").expect(400);
-    expect(res.body).toEqual({ status: "error", message: "Invalid JSON" });
+    for (const auth of [`Bearer ${DEFAULT_TOKEN}`, "Bearer wrong"]) {
+      const res = await request(ctx.server).post(url()).set("content-type", "application/json").set("authorization", auth).send(body).expect(404);
+      expect(res.body).toEqual({ status: "error", message: "Not found" });
+    }
     expect(await events()).toHaveLength(0);
     expect(add).not.toHaveBeenCalled();
   });
@@ -338,6 +335,26 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
       expect(add).toHaveBeenCalledTimes(2);
     });
 
+    it("N1d. (final re-review, removal branch) a flag-off store's 404s charge its own failure budget, not the IP's: 429 once spent, and a v2 store on the same IP still gets 200", async () => {
+      await awayFromMinuteEdge();
+      process.env.COURIER_WEBHOOK_RATE_PER_MIN = "5";
+      process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "5";
+      const rateLimits = require("../../src/middleware/rateLimit.middleware");
+      const perIp = jest.spyOn(rateLimits, "unknownKeyBudget");
+      const perStore = jest.spyOn(rateLimits, "hookFailureBudget");
+      await settings.updateSection(tenant._id, "steadfast", { courierV2: false });
+      const statuses = [];
+      for (let i = 0; i < 6; i += 1) statuses.push((await signed(delivery, { idempotencyKey: `off-${i}` })).status);
+      expect(statuses).toEqual([404, 404, 404, 404, 404, 429]);
+      const limited = await signed(delivery, { idempotencyKey: "off-x" }).expect(429);
+      expect(limited.body).toEqual({ status: "error", message: "Too many requests" });
+      expect(perIp).not.toHaveBeenCalled();
+      expect(perStore).toHaveBeenCalledWith(tenant.webhookKey);
+      // a courierV2 store on the same IP is not held back
+      await signedTo(other, "other-webhook-token", "v2-after-off").expect(200);
+      expect(add).toHaveBeenCalledTimes(1);
+    });
+
     it("N1b. a cancelled store's key counts as unknown (404, then 429); a live store's key never touches the counter", async () => {
       process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP = "2";
       const rateLimits = require("../../src/middleware/rateLimit.middleware");
@@ -381,30 +398,6 @@ describe("Steadfast webhook receiver (W1) and token rotation (S4)", () => {
       await signedTo(tenant, DEFAULT_TOKEN, "after-flood").expect(200);
       expect((await events()).filter((r) => r.authOk === true)).toHaveLength(1);
     }, 120000);
-
-    it("T4-4b. (fix M2) a flag-off store's legacy hook keeps a per-IP limit at the global numbers", async () => {
-      await settings.updateSection(tenant._id, "steadfast", { courierV2: false });
-      process.env.RATE_LIMIT_MAX = "5";
-      const body = JSON.stringify({ consignment_id: "none", status: "delivered" });
-      const legacy = (token) => request(ctx.server).post(url()).set("content-type", "application/json").set("authorization", `Bearer ${token}`).send(body);
-      for (let i = 0; i < 3; i += 1) await legacy("wrong").expect(401);
-      await legacy(DEFAULT_TOKEN).expect(200);
-      await legacy(DEFAULT_TOKEN).expect(200);
-      const limited = await legacy(DEFAULT_TOKEN).expect(429);
-      expect(JSON.stringify(limited.body)).not.toContain(DEFAULT_TOKEN);
-      // a courierV2 store on the same IP is not held back by it
-      await signedTo(other, "other-webhook-token", "v2-ok").expect(200);
-    });
-
-    it("T4-4c. a failing legacy limiter is a server error through the error handler, not a pass", async () => {
-      await settings.updateSection(tenant._id, "steadfast", { courierV2: false });
-      const rateLimits = require("../../src/middleware/rateLimit.middleware");
-      jest.spyOn(rateLimits, "legacySteadfastHookLimiter").mockImplementation(async (req, res, next) => next(new Error("store down")));
-      const res = await request(ctx.server).post(url()).set("content-type", "application/json")
-        .set("authorization", `Bearer ${DEFAULT_TOKEN}`).send(JSON.stringify({ consignment_id: "none" }));
-      expect(res.status).toBeGreaterThanOrEqual(500);
-      expect(JSON.stringify(res.body)).not.toContain(DEFAULT_TOKEN);
-    });
 
     it("T4-3. the ceiling counts signed deliveries too: the 21st and later get 429; another store's key is separate", async () => {
       process.env.COURIER_WEBHOOK_CEILING_PER_MIN = "20";

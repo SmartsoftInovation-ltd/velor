@@ -31,7 +31,7 @@ Release: ______________  Date: ______________  Prepared by: ______________
 | FR | Requirement | Evidence | Result | Date |
 |---|---|---|---|---|
 | FR-MG-1 | One legacy shipment per Steadfast order; polling picks them up (`courier:check` `backfillMatches`) | | | |
-| FR-MG-2 | Legacy routes keep working through the transition (proxy, `Deprecation` header, 410 gate) | | | |
+| FR-MG-2 | Legacy routes keep working through the transition (proxy, `Deprecation` header, 410 gate). The code is removed at the legacy-removal merge; this holds only before it | | | |
 | FR-MG-3 | Merchant CRUD returns 410 for one release, then is removed; secrets purged (024) | | | |
 | FR-MG-4 | Pathao untouched; its tests pass unchanged | | | |
 

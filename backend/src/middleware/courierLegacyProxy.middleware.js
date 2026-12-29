@@ -1,11 +1,9 @@
-// Legacy POST /courier/steadfast-create-order and /courier/steadfast-bulk-create-orders
-// (FR-MG-2, internal-api-contracts "Legacy"). For a courierV2 store they book through
-// ShipmentService, the path that never writes orderStatus (BUG-073). Every other store,
-// and every store while COURIER_LEGACY_PROXY is "false" (the rollback switch), falls
-// through to the legacy SteadFastCourier handler untouched: no header, no Joi, no change.
-// The legacy Pathao routes (pathao-create-order, pathao-bulk-create-orders, order-shortinfo)
-// do the same with provider "pathao"; the city / zone / area lookups answer from the new
-// location handler for every store (they book nothing), in the legacy body shape.
+// The legacy Pathao routes (pathao-create-order, pathao-bulk-create-orders, order-shortinfo):
+// for a courierV2 store they book and read through ShipmentService with provider "pathao".
+// Every other store, and every store while COURIER_LEGACY_PROXY is "false" (the rollback switch),
+// falls through to the legacy Pathao handler untouched: no Joi, no change. The city / zone / area
+// lookups answer from the new location handler for every store (they book nothing), in the legacy
+// body shape. The legacy Steadfast routes were removed (they answer 410, routes/api/legacyGone.api.js).
 const { asynchandeler } = require("../lib/asyncHandeler");
 const { customError } = require("../lib/CustomError");
 const { apiResponse } = require("../utils/apiResponse");
@@ -20,10 +18,16 @@ const Shipment = require("../models/shipment.model");
 const { getProvider } = require("../service/couriers/providers");
 const { getCourierContext } = require("../integrations/config");
 
-// These are Steadfast's own legacy routes
-const LEGACY_PROVIDER = "steadfast";
 // The legacy Pathao routes book and read Pathao only
 const PATHAO = "pathao";
+
+// Set for every store, ahead of auth and validation, so a 401, a 400 or a 404 carries it too
+const deprecated = (successorPath) => (req, res, next) => {
+  const base = process.env.BASE_URL || "/api/v1";
+  res.set("Deprecation", "true");
+  res.set("Link", `<${base}${successorPath}>; rel="successor-version"`);
+  next();
+};
 
 // Read per request, so the switch works without a restart
 const legacyProxyEnabled = () => process.env.COURIER_LEGACY_PROXY !== "false";
@@ -71,8 +75,6 @@ const proxyBulk = (providerName, message) => asynchandeler(async (req, res, next
   return apiResponse.sendSuccess(res, statusCodes.CREATED, message, results);
 });
 
-const proxySteadfastCreate = proxyCreate(LEGACY_PROVIDER);
-const proxySteadfastBulk = proxyBulk(LEGACY_PROVIDER, "Steadfast bulk orders created");
 const proxyPathaoCreate = proxyCreate(PATHAO);
 const proxyPathaoBulk = proxyBulk(PATHAO, "Pathao bulk orders created");
 
@@ -133,9 +135,8 @@ const proxyPathaoShortInfo = asynchandeler(async (req, res, next) => {
 });
 
 module.exports = {
+  deprecated,
   legacyProxyEnabled,
-  proxySteadfastCreate,
-  proxySteadfastBulk,
   proxyPathaoCreate,
   proxyPathaoBulk,
   proxyPathaoLocations,

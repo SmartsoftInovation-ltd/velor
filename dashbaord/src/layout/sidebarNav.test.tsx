@@ -91,18 +91,12 @@ describe("sidebar order", () => {
     ]);
   });
 
-  it("groups Website Management as Web Order, Courier & Merchant and Website Settings", () => {
+  it("groups Website Management as Web Order and Website Settings, with no legacy courier group", () => {
     const { result } = renderHook(() => useSidebarSections());
     const items = result.current.find((s) => s.label === "Website Management")?.items.map((i) => i.name);
-    expect(items).toEqual(["Web Order", "Courier & Merchant", "Website Settings", "Flash Sale"]);
+    expect(items).toEqual(["Web Order", "Website Settings", "Flash Sale"]);
     expect(links("Web Order")).toEqual(["Create Web Order", "Web Order List", "Incomplete Order List"]);
-    // Only pages that exist: there is no Courier Delivery List or Create Courier Return page yet
-    expect(links("Courier & Merchant")).toEqual([
-      "Create Courier Merchant",
-      "Courier Merchant List",
-      "Create Courier Delivery",
-      "Courier Return List",
-    ]);
+    expect(links("Courier & Merchant")).toBeUndefined();
     expect(links("Website Settings")).toEqual([
       "Create Website Info",
       "Website Info List",
@@ -132,7 +126,6 @@ describe("sidebar order", () => {
       .map((s) => s.path);
     for (const path of [
       "/create-order", "/order-list", "/incomplete-order-list",
-      "/courier", "/courier-merchant-list", "/create-courier-delivery", "/courier-return-list",
       "/add-site-info", "/site-info-list", "/add-outlet", "/outlet-list",
       "/add-banner", "/banner-list", "/add-discount", "/discount-banner-list",
       "/create-sizechart", "/sizechart-list", "/create-delivery-charge", "/delivery-charge-list",
@@ -231,19 +224,35 @@ describe("Courier group (courierV2)", () => {
   const pages = (group: string) =>
     websiteItems().find((i) => i.name === group)?.subItems?.map((s) => [s.name, s.path]);
 
-  const legacy = [
-    ["Create Courier Merchant", "/courier"],
-    ["Courier Merchant List", "/courier-merchant-list"],
-    ["Create Courier Delivery", "/create-courier-delivery"],
-    ["Courier Return List", "/courier-return-list"],
-  ];
+  const allNames = () => websiteItems().flatMap((i) => [i.name, ...(i.subItems ?? []).map((s) => s.name)]);
 
-  it("keeps Courier & Merchant when courierV2 is false or missing", () => {
+  it("has no Courier & Merchant group and no merchant or return-list entries, whatever the flag", () => {
+    for (const features of [{ courierV2: false }, {}, { courierV2: true }]) {
+      auth.value = { ...ownerAuth, features };
+      expect(websiteItems().map((i) => i.name)).not.toContain("Courier & Merchant");
+      for (const gone of ["Create Courier Merchant", "Courier Merchant List", "Courier Return List", "Create Courier Delivery"]) {
+        expect(allNames()).not.toContain(gone);
+      }
+    }
+  });
+
+  it("shows the Courier group only on courierV2", () => {
     for (const features of [{ courierV2: false }, {}]) {
       auth.value = { ...ownerAuth, features };
-      expect(pages("Courier & Merchant")).toEqual(legacy);
       expect(websiteItems().map((i) => i.name)).not.toContain("Courier");
     }
+  });
+
+  it("shows Pathao delivery (add permission) only when Pathao is on", () => {
+    auth.value = { ...ownerAuth, features: { couriers: { pathao: false, steadfast: true } } };
+    expect(websiteItems().map((i) => i.name)).not.toContain("Pathao delivery");
+    auth.value = { ...ownerAuth, features: { couriers: { pathao: true, steadfast: false } } };
+    const item = websiteItems().find((i) => i.name === "Pathao delivery");
+    expect(item?.path).toBe("/create-courier-delivery");
+    expect(item?.module).toBe("courier-delivery");
+    expect(item?.action).toBe("add");
+    auth.value = { ...ownerAuth, isSuperAdmin: false, isOwner: false, features: { couriers: { pathao: true, steadfast: false } }, can: (m: string, a: string) => m === "courier-delivery" && a === "view" };
+    expect(websiteItems().map((i) => i.name)).not.toContain("Pathao delivery");
   });
 
   it("swaps in the Courier group for an owner on courierV2", () => {

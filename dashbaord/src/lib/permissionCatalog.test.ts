@@ -141,7 +141,9 @@ describe("permission catalog", () => {
     it("names the group Courier and keeps the modules and their actions", () => {
       expect(group("Courier")).toEqual(["Courier Merchant", "Courier Delivery", "Courier Return"]);
       expect(group("Courier & Merchant")).toEqual([]);
-      for (const m of group("Courier")) expect(actionsForModule(m)).toEqual(["view", "add", "edit", "delete"]);
+      expect(actionsForModule("Courier Merchant")).toEqual(["view", "edit"]);
+      expect(actionsForModule("Courier Delivery")).toEqual(["view", "add", "edit"]);
+      expect(actionsForModule("Courier Return")).toEqual(["view", "add", "edit"]);
     });
 
     it("gives every hinted module a place in the group, and only actions it offers", () => {
@@ -153,8 +155,8 @@ describe("permission catalog", () => {
 
     it("words the hints in plain language", () => {
       expect(ACTION_HINTS["Courier Merchant"]).toEqual({
-        view: "See courier settings, logs and the merchant list",
-        edit: "Save keys, test, webhook token; edit merchants",
+        view: "See courier settings and logs",
+        edit: "Save keys, test, make a webhook token",
       });
       expect(ACTION_HINTS["Courier Delivery"]?.add).toBe("Book parcels");
       expect(ACTION_HINTS["Courier Return"]?.edit).toBe("Confirm returned items (adds stock)");

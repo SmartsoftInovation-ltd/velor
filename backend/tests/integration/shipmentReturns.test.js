@@ -436,17 +436,16 @@ describe("H17 returns list, H16 receive and the no-double-restock guard", () => 
     });
   });
 
-  it("final I3: the legacy create-courier-return refuses a courierV2 store (404) and adds no stock; a flag-off store still reaches it", async () => {
-    const res = await asA().post("/courier-return/create-courier-return").send({ orderId: String(order._id) });
-    expect(res.status).toBe(404);
-    expectErrorEnvelope(res.body, 404);
+  it("final I3: the legacy create-courier-return is gone (410) for every store and adds no stock", async () => {
+    for (const courierV2 of [true, false]) {
+      await settings.updateSection(A._id, "steadfast", { courierV2 });
+      settings.clearSettingsCache();
+      const res = await asA().post("/courier-return/create-courier-return").send({ orderId: String(order._id) });
+      expect(res.status).toBe(410);
+      expectErrorEnvelope(res.body, 410);
+      expect((await asA().get("/courier-return/get-all-courier-returns")).status).toBe(410);
+    }
     expect(await variantNow()).toMatchObject({ stockVariant: 7 });
     expect(await capNow()).toMatchObject({ stock: 20 });
-    expect((await asA().get("/courier-return/get-all-courier-returns")).status).toBe(200);
-
-    await settings.updateSection(A._id, "steadfast", { courierV2: false });
-    settings.clearSettingsCache();
-    const legacy = await asA().post("/courier-return/create-courier-return").send({ orderId: String(order._id) });
-    expect(legacy.status).not.toBe(404);
   });
 });

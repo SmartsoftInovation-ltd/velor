@@ -69,7 +69,6 @@ module.exports = {
     "./src/workers/courier.worker.js": { lines: 90, branches: 85 }, // the require.main boot block is not run by tests
     "./src/jobs/cronLock.js": { lines: 100, branches: 100 },
     "./src/jobs/courierReconcileSweep.job.js": { lines: 95, branches: 85 },
-    "./src/middleware/courierLegacyProxy.middleware.js": { lines: 95, branches: 90 },
     // Courier (Sprint 4): bulk, refresh, list
     "./src/service/couriers/bulkBooking.service.js": { lines: 99, branches: 86 },
     "./src/service/couriers/shipmentSync.service.js": { lines: 100, branches: 98 },
@@ -88,12 +87,12 @@ module.exports = {
     "./src/migrations/022-backfill-steadfast-shipments.js": { lines: 95, branches: 85 },
     // Courier (Sprint 6): hardening, alerts, legacy gate, rollout
     "./src/middleware/redisRateStore.js": { lines: 100, branches: 95 },
-    "./src/middleware/legacyCourier.middleware.js": { lines: 100, branches: 100 },
     "./src/jobs/courierBatchSweep.job.js": { lines: 95, branches: 85 },
     "./src/service/couriers/courierAlertMail.js": { lines: 100, branches: 90 },
     "./src/service/couriers/courierRollout.service.js": { lines: 90, branches: 80 },
     "./src/migrations/024-purge-merchant-secrets.js": { lines: 100, branches: 100 },
     "./src/migrations/025-repair-legacy-shipments.js": { lines: 95, branches: 85 },
+    "./src/routes/api/legacyGone.api.js": { lines: 100 },
     // Sprint 6 final fixes
     "./src/migrations/cliArgs.js": { lines: 100, branches: 100 },
     "./src/service/couriers/liveShipment.js": { lines: 100, branches: 100 },

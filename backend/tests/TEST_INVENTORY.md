@@ -128,8 +128,6 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | GET | `/api/v1/courier/settings/:courier/stores` | staff | courier-merchant:view | — | courierSettingsController.listCourierStores (courierSettings.controller.js) | — |
 | POST | `/api/v1/courier/settings/:courier/test` | staff | courier-merchant:edit | courierTestLimiter | courierSettingsController.testCourierSettings (courierSettings.controller.js) | — |
 | POST | `/api/v1/courier/settings/:courier/webhook-token` | staff | courier-merchant:edit | requireCourierV2 | courierSettingsController.rotateWebhookToken (courierSettings.controller.js) | audit |
-| POST | `/api/v1/courier/steadfast-bulk-create-orders` | staff | courier-delivery:add | deprecated("/shipments/bulk"), retireGate, proxySteadfastBulk | courierController.bulkSteadFastOrder (courier.controller.js) | — |
-| POST | `/api/v1/courier/steadfast-create-order` | staff | courier-delivery:add | deprecated("/shipments"), retireGate, proxySteadfastCreate | courierController.createSteadFastOrder (courier.controller.js) | — |
 | GET | `/api/v1/courier/zone/:cityId` | staff | courier-delivery:view | deprecated("/courier-locations/pathao/cities/:cityId/zones"), proxyPathaoLocations("zone", "cityId") | courierController.getPathaoZonesByCity (courier.controller.js) | — |
 
 ## api/courierFinance.api.js
@@ -148,13 +146,6 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | GET | `/api/v1/courier-locations/:provider/cities` | staff | courier-delivery:view | validate(citiesParams, "params") | controller.listCities (courierLocations.controller.js) | — |
 | GET | `/api/v1/courier-locations/:provider/cities/:cityId/zones` | staff | courier-delivery:view | validate(zonesParams, "params") | controller.listZones (courierLocations.controller.js) | — |
 | GET | `/api/v1/courier-locations/:provider/zones/:zoneId/areas` | staff | courier-delivery:view | validate(areasParams, "params") | controller.listAreas (courierLocations.controller.js) | — |
-
-## api/courierReturn.api.js
-
-| Method | Path | Auth | Permission | Middleware | Handler | Effects |
-|---|---|---|---|---|---|---|
-| POST | `/api/v1/courier-return/create-courier-return` | staff | courier-return:add | deprecated("/shipments/returns"), retireGate, refuseCourierV2 | courierReturnController.createCourierReturn (curierReturn.controller.js) | models: orderModel, productModel, variantModel |
-| GET | `/api/v1/courier-return/get-all-courier-returns` | staff | courier-return:view | deprecated("/shipments/returns"), retireGate | courierReturnController.getAllCourierReturns (curierReturn.controller.js) | — |
 
 ## api/createTransaction.api.js
 
@@ -332,6 +323,20 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | POST | `/api/v1/invoice/transaction-report` | staff | transaction-report:view | — | invoiceController.getTransactionReport (invoice.controller.js) | models: createTransactionModel |
 | POST | `/api/v1/invoice/transaction-summary` | staff | transaction-summary:view | — | invoiceController.getTransactionSummaryByDate (invoice.controller.js) | models: createTransactionModel |
 
+## api/legacyGone.api.js
+
+| Method | Path | Auth | Permission | Middleware | Handler | Effects |
+|---|---|---|---|---|---|---|
+| POST | `/api/v1/courier-return/create-courier-return` | public | — | — | gone | — |
+| GET | `/api/v1/courier-return/get-all-courier-returns` | public | — | — | gone | — |
+| POST | `/api/v1/courier/steadfast-bulk-create-orders` | public | — | — | gone | — |
+| POST | `/api/v1/courier/steadfast-create-order` | public | — | — | gone | — |
+| POST | `/api/v1/merchant/create-merchant` | public | — | — | gone | — |
+| DELETE | `/api/v1/merchant/delete-merchant/:id` | public | — | — | gone | — |
+| GET | `/api/v1/merchant/get-all-merchants` | public | — | — | gone | — |
+| GET | `/api/v1/merchant/get-merchant/:id` | public | — | — | gone | — |
+| PUT | `/api/v1/merchant/update-merchant/:id` | public | — | — | gone | — |
+
 ## api/limitedOffer.api.js
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
@@ -340,16 +345,6 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | POST | `/api/v1/limited-offer` | staff | limited-offer:add | validateBody(addLimitedOfferSchema) | controller.add (limitedOffer.controller.js) | bump: <module NS>; models: LimitedOffer, Product, Variant |
 | PATCH | `/api/v1/limited-offer/:id` | staff | limited-offer:edit | validateBody(updateLimitedOfferSchema) | controller.update (limitedOffer.controller.js) | bump: <module NS>; models: LimitedOffer |
 | DELETE | `/api/v1/limited-offer/:id` | staff | limited-offer:delete | — | controller.remove (limitedOffer.controller.js) | bump: <module NS>; models: LimitedOffer |
-
-## api/merchant.api.js
-
-| Method | Path | Auth | Permission | Middleware | Handler | Effects |
-|---|---|---|---|---|---|---|
-| POST | `/api/v1/merchant/create-merchant` | staff | courier-merchant:add | ...retiring | merchantController.createMerchant (marchant.controller.js) | — |
-| DELETE | `/api/v1/merchant/delete-merchant/:id` | staff | courier-merchant:delete | ...retiring | merchantController.deleteMerchantById (marchant.controller.js) | models: Merchant |
-| GET | `/api/v1/merchant/get-all-merchants` | staff | courier-merchant:view | ...retiring | merchantController.getAllMerchants (marchant.controller.js) | models: Merchant |
-| GET | `/api/v1/merchant/get-merchant/:id` | staff | courier-merchant:view | ...retiring | merchantController.getMerchantById (marchant.controller.js) | models: Merchant |
-| PUT | `/api/v1/merchant/update-merchant/:id` | staff | courier-merchant:edit | ...retiring | merchantController.updateMerchantById (marchant.controller.js) | models: Merchant |
 
 ## api/moneyTransfer.api.js
 
@@ -1398,7 +1393,6 @@ No repeatable BullMQ jobs exist.
 | Cloudinary | `helpers/cloudinary.js` | nock (`api.cloudinary.com`) |
 | SSLCommerz | `integrations/sslcommerz.js` (`sslcommerz-lts` → node-fetch) | nock (`sandbox.sslcommerz.com`) |
 | Pathao | `service/couriers/PathaoCourier.js`, `courierCityZone.js` | nock |
-| Steadfast | `service/couriers/steadFast/SteadFastCourier.js` | nock |
 | DNS (domain verification) | `service/domainVerification.service.js` | existing tests stub the resolver |
 
 ## Risk ranking

@@ -384,20 +384,6 @@ const unknownKeyBudget = async (ip, { now = Date.now(), client } = {}) => {
   }
 };
 
-// The legacy (courierV2 off) Steadfast hook: the global per-IP limiter skips /hooks/steadfast/
-// for every store (it runs before the store is known), so the Bearer-only legacy handler gets the
-// same per-IP limit back here, at the global numbers (fix M2)
-const legacySteadfastHookLimiter = rateLimit({
-  store: newStore(),
-  windowMs: 15 * 60 * 1000,
-  limit: () => Number(process.env.RATE_LIMIT_MAX) || 1000,
-  standardHeaders: true,
-  legacyHeaders: false,
-  statusCode: statusCodes.TOO_MANY_REQUESTS,
-  keyGenerator: (req) => `legacy-steadfast-hook:${clientIp(req)}`,
-  handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
-});
-
 const resetRateLimitCounters = () => stores.forEach((store) => store.resetAll());
 
 // Product search is public (the storefront calls it without a token), so it
@@ -538,7 +524,6 @@ module.exports = {
   hookFailureBudget,
   unknownKeyBudget,
   clientIp,
-  legacySteadfastHookLimiter,
   domainVerifyLimiter,
   platformLoginLimiter,
   platformOtpLimiter,

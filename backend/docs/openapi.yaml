@@ -1357,39 +1357,32 @@ paths:
     post:
       operationId: "post__courier_return_create_courier_return"
       tags: ["courier-return"]
-      summary: "Deprecated: replaced by POST /shipments/{id}/return-request"
+      summary: "Removed (always 410): use POST /shipments/{id}/return-request"
       deprecated: true
-      security: [{ staffBearer: [] }]
-      x-permission: "courier-return:add"
+      security: []
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
         content: { application/json: { schema: { type: object } } }
       responses:
-        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "201": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "403": { $ref: "#/components/responses/Error" }
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "410": { description: "LEGACY_RETIRED: removed. This screen was replaced by Steadfast shipping. Use Courier → Ready to ship.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/courier-return/get-all-courier-returns":
     get:
       operationId: "get__courier_return_get_all_courier_returns"
       tags: ["courier-return"]
-      summary: "Deprecated: replaced by GET /shipments/returns"
+      summary: "Removed (always 410): use GET /shipments/returns"
       deprecated: true
-      security: [{ staffBearer: [] }]
-      x-permission: "courier-return:view"
+      security: []
       parameters:
         - $ref: "#/components/parameters/Tenant"
       responses:
-        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "403": { $ref: "#/components/responses/Error" }
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "410": { description: "LEGACY_RETIRED: removed. This screen was replaced by Steadfast shipping. Use Courier → Ready to ship.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/courier/areas/{zoneId}":
     get:
       operationId: "get__courier_areas_zoneId_"
@@ -1484,7 +1477,7 @@ paths:
         "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "409": { description: "SHIPMENT_EXISTS: the order already has a live courier shipment; it is not booked again", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "409": { description: "SHIPMENT_EXISTS: the order already has a live courier shipment, or Pathao already has it (a stored Pathao tracking id); it is not booked again with Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "422": { description: "COURIER_NOT_CONFIGURED: the store has not set up Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "502": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
@@ -1603,47 +1596,34 @@ paths:
     post:
       operationId: "post__courier_steadfast_bulk_create_orders"
       tags: ["courier"]
-      summary: "Deprecated: with courierV2 on, books up to 100 orders one by one through the shipment service; with it off, the legacy flow runs unchanged"
+      summary: "Removed (always 410): use POST /shipments/bulk"
       deprecated: true
-      security: [{ staffBearer: [] }]
-      x-permission: "courier-delivery:add"
+      security: []
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object, required: [orderIds], properties: { orderIds: { type: array, maxItems: 100, items: { type: string } }, merchantId: {} } } } }
+        content: { application/json: { schema: { type: object } } }
       responses:
-        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "201": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "403": { $ref: "#/components/responses/Error" }
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "410": { description: "LEGACY_RETIRED: removed. This screen was replaced by Steadfast shipping. Use Courier → Ready to ship.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/courier/steadfast-create-order":
     post:
       operationId: "post__courier_steadfast_create_order"
       tags: ["courier"]
-      summary: "Deprecated: with courierV2 on, books one order through the shipment service (same answer as POST /shipments); with it off, the legacy flow runs unchanged"
+      summary: "Removed (always 410): use POST /shipments"
       deprecated: true
-      security: [{ staffBearer: [] }]
-      x-permission: "courier-delivery:add"
+      security: []
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, merchantId: {} } } } }
+        content: { application/json: { schema: { type: object } } }
       responses:
-        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "201": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "202": { $ref: "#/components/responses/Success" }
-        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "403": { $ref: "#/components/responses/Error" }
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "422": { $ref: "#/components/responses/Error" }
-        "502": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
-        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "410": { description: "LEGACY_RETIRED: removed. This screen was replaced by Steadfast shipping. Use Courier → Ready to ship.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/courier/zone/{cityId}":
     get:
       operationId: "get__courier_zone_cityId_"
@@ -3181,7 +3161,7 @@ paths:
     post:
       operationId: "post__hooks_steadfast_webhookKey_"
       tags: ["hooks"]
-      summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; others keep the Bearer-only handler). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key"
+      summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; a store without courierV2 answers 404). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key"
       security: []
       x-rate-limit: ["steadfastHookLimiter"]
       parameters:
@@ -3196,7 +3176,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
-        "429": { description: "Over the per-key ceiling, unauthenticated requests over the failure budget, or (a key that matches no live store) the caller IP over the unknown-key budget", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "429": { description: "Over the per-key ceiling, unauthenticated requests (or a courierV2-off store's 404s) over the store's failure budget, or (a key that matches no live store) the caller IP over the unknown-key budget", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/invoice/buyreturn-invoice":
     post:
       operationId: "post__invoice_buyreturn_invoice"
@@ -3604,95 +3584,79 @@ paths:
     post:
       operationId: "post__merchant_create_merchant"
       tags: ["merchant"]
-      summary: "Deprecated: replaced by PATCH /courier/settings/{courier}"
+      summary: "Removed (always 410): use PATCH /courier/settings/{courier}"
       deprecated: true
-      security: [{ staffBearer: [] }]
-      x-permission: "courier-merchant:add"
+      security: []
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
         content: { application/json: { schema: { type: object } } }
       responses:
-        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "201": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "403": { $ref: "#/components/responses/Error" }
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "410": { description: "LEGACY_RETIRED: removed. This screen was replaced by Steadfast shipping. Use Courier → Ready to ship.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/merchant/delete-merchant/{id}":
     delete:
       operationId: "delete__merchant_delete_merchant_id_"
       tags: ["merchant"]
-      summary: "Deprecated: replaced by PATCH /courier/settings/{courier}"
+      summary: "Removed (always 410): use PATCH /courier/settings/{courier}"
       deprecated: true
-      security: [{ staffBearer: [] }]
-      x-permission: "courier-merchant:delete"
+      security: []
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "id", in: path, required: true, schema: { type: string } }
       responses:
-        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "403": { $ref: "#/components/responses/Error" }
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "410": { description: "LEGACY_RETIRED: removed. This screen was replaced by Steadfast shipping. Use Courier → Ready to ship.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/merchant/get-all-merchants":
     get:
       operationId: "get__merchant_get_all_merchants"
       tags: ["merchant"]
-      summary: "Deprecated: replaced by GET /courier/settings/{courier}"
+      summary: "Removed (always 410): use GET /courier/settings/{courier}"
       deprecated: true
-      security: [{ staffBearer: [] }]
-      x-permission: "courier-merchant:view"
+      security: []
       parameters:
         - $ref: "#/components/parameters/Tenant"
       responses:
-        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "403": { $ref: "#/components/responses/Error" }
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "410": { description: "LEGACY_RETIRED: removed. This screen was replaced by Steadfast shipping. Use Courier → Ready to ship.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/merchant/get-merchant/{id}":
     get:
       operationId: "get__merchant_get_merchant_id_"
       tags: ["merchant"]
-      summary: "Deprecated: replaced by GET /courier/settings/{courier}"
+      summary: "Removed (always 410): use GET /courier/settings/{courier}"
       deprecated: true
-      security: [{ staffBearer: [] }]
-      x-permission: "courier-merchant:view"
+      security: []
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "id", in: path, required: true, schema: { type: string } }
       responses:
-        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "403": { $ref: "#/components/responses/Error" }
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "410": { description: "LEGACY_RETIRED: removed. This screen was replaced by Steadfast shipping. Use Courier → Ready to ship.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/merchant/update-merchant/{id}":
     put:
       operationId: "put__merchant_update_merchant_id_"
       tags: ["merchant"]
-      summary: "Deprecated: replaced by PATCH /courier/settings/{courier}"
+      summary: "Removed (always 410): use PATCH /courier/settings/{courier}"
       deprecated: true
-      security: [{ staffBearer: [] }]
-      x-permission: "courier-merchant:edit"
+      security: []
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "id", in: path, required: true, schema: { type: string } }
       requestBody:
         content: { application/json: { schema: { type: object } } }
       responses:
-        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
-        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
-        "403": { $ref: "#/components/responses/Error" }
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "410": { description: "LEGACY_RETIRED: removed. This screen was replaced by Steadfast shipping. Use Courier → Ready to ship.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/moneytransfer/all-moneytransfer":
     get:
       operationId: "get__moneytransfer_all_moneytransfer"

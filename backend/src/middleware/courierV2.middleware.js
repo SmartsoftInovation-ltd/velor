@@ -13,13 +13,4 @@ const requireCourierV2 = asynchandeler(async (req, res, next) => {
   next();
 });
 
-// The other way round, for a legacy screen the v2 flow replaces: the old "create courier return"
-// puts stock back without a CourierReturn row, so on a v2 store it could restock a parcel H16
-// receives as well (final review I3). 404 for courierV2 stores until Sprint 6 removes it.
-const refuseCourierV2 = asynchandeler(async (req, res, next) => {
-  const values = (await settings.getSettings(getTenantId())).steadfast;
-  if (values?.courierV2 === true) throw new customError("Not found", statusCodes.NOT_FOUND);
-  next();
-});
-
-module.exports = { requireCourierV2, refuseCourierV2 };
+module.exports = { requireCourierV2 };

@@ -164,7 +164,7 @@ const attentionQuerySchema = joi.object({
   limit: joi.number().integer().min(1).max(100).default(25),
 });
 
-// The legacy /courier/steadfast-* bodies, checked inside the proxy (courierV2 stores only).
+// The legacy /courier/pathao-* bodies, checked inside the proxy (courierV2 stores only).
 // merchantId is accepted and ignored: the store's own Courier Settings are used.
 const legacyCreateSchema = joi.object({ orderId: objectId.required(), merchantId: joi.any() });
 const legacyBulkSchema = joi.object({

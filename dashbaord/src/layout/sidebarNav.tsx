@@ -271,37 +271,6 @@ const navItems: NavItem[] = [
     ],
   },
   {
-    name: "Courier & Merchant",
-    icon: <MdOutlineLocalShipping />,
-    subItems: [
-      {
-        name: "Create Courier Merchant",
-        path: "/courier",
-        module: PERMISSIONS.COURIER_MERCHANT,
-        pro: false,
-      },
-      {
-        name: "Courier Merchant List",
-        path: "/courier-merchant-list",
-        module: PERMISSIONS.COURIER_MERCHANT,
-        pro: false,
-      },
-      {
-        name: "Create Courier Delivery",
-        path: "/create-courier-delivery",
-        module: PERMISSIONS.COURIER_DELIVERY,
-        action: "add",
-        pro: false,
-      },
-      {
-        name: "Courier Return List",
-        path: "/courier-return-list",
-        module: PERMISSIONS.COURIER_RETURN,
-        pro: false,
-      },
-    ],
-  },
-  {
     name: "Website Settings",
     icon: <TbWorld />,
     subItems: [
@@ -858,7 +827,7 @@ const discountManagementItems = navItems.filter(
   (item) => item.name === "Discount & Coupon",
 );
 const stockManagementItems = navItems.filter((item) => item.name === "Stock");
-// Stores on the shipment service get one Courier group in place of "Courier & Merchant"
+// Stores on the shipment service get the Courier group
 const courierV2Item = (attention = 0): NavItem => ({
   name: "Courier",
   icon: <MdOutlineLocalShipping />,
@@ -876,10 +845,17 @@ const courierV2Item = (attention = 0): NavItem => ({
     { name: "Courier Settings", path: "/courier/settings", module: PERMISSIONS.COURIER_MERCHANT, pro: false },
   ],
 });
+// Pathao is the one courier still booked from its own page
+const pathaoDeliveryItem: NavItem = {
+  name: "Pathao delivery",
+  icon: <MdOutlineLocalShipping />,
+  path: "/create-courier-delivery",
+  module: PERMISSIONS.COURIER_DELIVERY,
+  action: "add",
+};
 const websiteManagementItems: NavItem[] = navItems.filter(
   (item) =>
     item.name === "Web Order" ||
-    item.name === "Courier & Merchant" ||
     item.name === "Website Settings" ||
     item.name === "Limited Offer" ||
     item.name === "Flash Sale",
@@ -953,6 +929,7 @@ export type SidebarSection = {
 export const useSidebarSections = (): SidebarSection[] => {
   const { can, isSuperAdmin, isOwner, isLoading, features } = useAuth();
   const courierV2 = isFeatureEnabled(features, "courierV2");
+  const pathao = isFeatureEnabled(features, "couriers.pathao");
   // The Needs Attention badge: only for people who can act on it. The socket invalidates it.
   const canSeeAttention = courierV2 && !isLoading && (isSuperAdmin || can(PERMISSIONS.COURIER_DELIVERY, "edit"));
   const { data: shipmentCounts } = useQuery({
@@ -1032,7 +1009,6 @@ export const useSidebarSections = (): SidebarSection[] => {
         item.name !== "Purchase" &&
         item.name !== "Discount & Coupon" &&
         item.name !== "Stock" &&
-        item.name !== "Courier & Merchant" &&
         item.name !== "Website Settings" &&
         item.name !== "Limited Offer" &&
         item.name !== "Flash Sale" &&
@@ -1047,9 +1023,15 @@ export const useSidebarSections = (): SidebarSection[] => {
   );
   const visibleStockManagementItems = filterNavItems(stockManagementItems);
   const visibleWebsiteManagementItems = filterNavItems(
-    courierV2
-      ? websiteManagementItems.map((item) => (item.name === "Courier & Merchant" ? courierV2Item(attention) : item))
-      : websiteManagementItems,
+    websiteManagementItems.flatMap((item) =>
+      item.name === "Web Order"
+        ? [
+            item,
+            ...(courierV2 ? [courierV2Item(attention)] : []),
+            ...(pathao ? [pathaoDeliveryItem] : []),
+          ]
+        : [item],
+    ),
   );
   const visibleProfileItems = filterNavItems(profileItems);
   const visibleAccountManagementItems = filterNavItems(accountManagementItems);
