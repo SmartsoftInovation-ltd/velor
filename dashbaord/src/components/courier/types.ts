@@ -87,7 +87,8 @@ export type Paged<T> = { items: T[]; nextCursor: string | null };
 export type BookOverrides = { codAmount?: number; codReason?: string; note?: string; deliveryType?: DeliveryType; address?: string; phone?: string;
   /** Pathao only */
   storeId?: string; weightKg?: number; itemType?: PathaoItemType; deliverySpeed?: PathaoDeliverySpeed; itemQuantity?: number;
-  destination?: PathaoDestination };
+  /** null: none, Pathao matches the address */
+  destination?: PathaoDestination | null };
 export type BookingPreview = { eligible: boolean; reasons: EligibilityReason[]; invoice: string | null; codAmount: number | null;
   codOriginal: number | null; payload: Record<string, unknown> | null; fields: FieldErrors; warnings: string[];
   /** The failed booking to retry, when RETRY_EXISTING blocks the order */

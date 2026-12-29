@@ -101,6 +101,35 @@ describe("Pathao preview, Ready to Ship and request shape (Task 8)", () => {
     });
   });
 
+  // Review M2: the suggestion shown is the destination booked; the preview payload is the booked one
+  it("with no override, the suggested destination is in the preview payload and in the booked create_order", async () => {
+    const earlier = await newOrder({ invoiceId: "ORD-EARLIER" });
+    await inT(() => Shipment.create({
+      order: earlier._id, provider: "pathao", invoice: "ORD-EARLIER", status: "booked", active: false, consignmentId: "DL1",
+      recipient: { name: "Test Recipient", phone: "01712345678", address: "House 1, Road 2, Dhanmondi, Dhaka" }, codAmount: 100,
+      destination: { cityId: 1, zoneId: 298, areaId: 5, cityName: "Dhaka", zoneName: "Dhanmondi", areaName: "Road 2", source: "staff" },
+    }));
+    const o = await newOrder();
+    const shown = (await preview({ orderId: String(o._id), provider: "pathao" }).expect(200)).body.data;
+    expect(shown.payload).toMatchObject({ recipient_city: 1, recipient_zone: 298, recipient_area: 5 });
+
+    let sent = null;
+    nock(HOST).post(/issue-token/).optionally().reply(200, loadFixture("token").body);
+    nock(HOST).post("/aladdin/api/v1/orders", (body) => { sent = body; return true; }).reply(200, loadFixture("create-order").body);
+    await as().post("/shipments").send({ orderId: String(o._id), provider: "pathao" }).expect(201);
+    expect(sent).toEqual(shown.payload);
+    const [booked] = await inT(() => Shipment.find({ order: o._id }).lean());
+    expect(booked.destination).toMatchObject({ cityId: 1, zoneId: 298, areaId: 5 });
+  });
+
+  it("an explicit null destination books with none (Pathao matches the address)", async () => {
+    const o = await newOrder();
+    mockCities();
+    const shown = (await preview({ orderId: String(o._id), provider: "pathao", overrides: { destination: null } }).expect(200)).body.data;
+    expect(shown.booking.destination).toBeNull();
+    expect(shown.payload.recipient_city).toBeUndefined();
+  });
+
   it("an unknown city and no history: destination null", async () => {
     const o = await newOrder({ shippingInfo: { ...order().shippingInfo, city: "Atlantis" } });
     mockCities();

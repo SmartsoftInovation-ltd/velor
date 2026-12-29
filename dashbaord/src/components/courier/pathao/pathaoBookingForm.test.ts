@@ -54,19 +54,27 @@ describe("pathaoErrors", () => {
 });
 
 describe("pathaoOverrides", () => {
-  it("an unchanged form sends nothing", () => {
-    expect(pathaoOverrides(initial, initial)).toEqual({});
-    expect(pathaoOverrides(form({ weightKg: "0.50" }), initial)).toEqual({});
+  // Review M2: the destination shown (even the suggestion) is always sent, so it is what is booked
+  it("an unchanged form sends only the destination it shows", () => {
+    expect(pathaoOverrides(initial, initial)).toEqual({ destination: defaults.destination });
+    expect(pathaoOverrides(form({ weightKg: "0.50" }), initial)).toEqual({ destination: defaults.destination });
+    const none = form({ destination: null });
+    expect(pathaoOverrides(none, none)).toEqual({});
+  });
+
+  it("a cleared suggestion is sent as null (Pathao matches the address)", () => {
+    expect(pathaoOverrides(form({ destination: null }), initial)).toEqual({ destination: null });
   });
 
   it("sends only the changed keys, as numbers where the server wants numbers", () => {
-    expect(pathaoOverrides(form({ weightKg: "2" }), initial)).toEqual({ weightKg: 2 });
+    const shown = { destination: defaults.destination };
+    expect(pathaoOverrides(form({ weightKg: "2" }), initial)).toEqual({ weightKg: 2, ...shown });
     expect(pathaoOverrides(form({ itemQuantity: "3", itemType: "document", deliverySpeed: "on_demand", storeId: "7" }), initial))
-      .toEqual({ itemQuantity: 3, itemType: "document", deliverySpeed: "on_demand", storeId: "7" });
+      .toEqual({ itemQuantity: 3, itemType: "document", deliverySpeed: "on_demand", storeId: "7", ...shown });
   });
 
   it("sends a weight under 0.5 as typed (the server raises it)", () => {
-    expect(pathaoOverrides(form({ weightKg: "0.3" }), initial)).toEqual({ weightKg: 0.3 });
+    expect(pathaoOverrides(form({ weightKg: "0.3" }), initial)).toEqual({ weightKg: 0.3, destination: defaults.destination });
   });
 
   it("sends a changed destination with source staff", () => {

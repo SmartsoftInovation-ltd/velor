@@ -163,6 +163,19 @@ const ordersWithReturns = async (orderIds) =>
 // Each Steadfast-side cancel frees the order for a rebook with a new invoice (FR-SH-10).
 const nextAttempt = async (orderId) => 1 + (await Shipment.countDocuments({ order: orderId, status: "cancelled" }));
 
+// The destination a booking sends when staff gave none: the suggestion (history, city match), for
+// a courier with locations only. Best effort: a failed suggestion books without one.
+const withSuggestedDestination = async (overrides, { order, provider, ctx }) => {
+  if (overrides.destination !== undefined || !provider.capabilities().locations) return overrides;
+  let suggested = null;
+  try {
+    suggested = await suggestDestination({ order, provider, ctx });
+  } catch {
+    console.warn("[Courier:destination] suggestion failed");
+  }
+  return suggested ? { ...overrides, destination: suggested } : overrides;
+};
+
 /**
  * Everything a booking needs, without calling the courier.
  * opts.attempt: the attempt to build for (retry passes shipment.attempt so the invoice stays the same);
@@ -171,7 +184,10 @@ const nextAttempt = async (orderId) => 1 + (await Shipment.countDocuments({ orde
  * Returns { order, ctx, provider, state, attempt, reasons, eligible, input, codOriginal, mapped }
  * where provider is the instance and input/mapped are null when the order is not eligible.
  */
-const prepareBooking = async (orderId, overrides = {}, { attempt, ignoreFailed = false, provider: providerName = PROVIDER } = {}) => {
+// opts.suggest: false leaves a missing destination empty (a bulk item: Pathao matches the address)
+const prepareBooking = async (orderId, overrides = {}, {
+  attempt, ignoreFailed = false, provider: providerName = PROVIDER, suggest = true,
+} = {}) => {
   const { ctx, provider } = await loadContext(providerName);
   const order = await Order.findById(orderId).lean();
   if (!order) throw new customError("Order not found", 404);
@@ -192,7 +208,11 @@ const prepareBooking = async (orderId, overrides = {}, { attempt, ignoreFailed =
   let codOriginal = null;
   let mapped = null;
   if (eligible) {
-    ({ input, codOriginal } = buildBookingInput(order, ctx.options, overrides, {
+    // Review M2: with no destination from staff the suggestion the preview shows is the one sent,
+    // so the preview payload is the booked payload. An explicit null means none (Pathao matches
+    // the address).
+    const effective = suggest ? await withSuggestedDestination(overrides, { order, provider, ctx }) : overrides;
+    ({ input, codOriginal } = buildBookingInput(order, ctx.options, effective, {
       attempt: resolvedAttempt, capabilities: provider.capabilities(),
     }));
     // The provider's mapper is the only source of the create_order body
@@ -203,9 +223,9 @@ const prepareBooking = async (orderId, overrides = {}, { attempt, ignoreFailed =
 
 // The booking block of a preview for a courier with pickup stores (Pathao): what will be sent
 // unless staff change it. The destination is staff's, else the suggestion (history, city match).
-const bookingDefaults = async (p, overrides) => {
-  const destination = overrides.destination
-    ?? (await suggestDestination({ order: p.order, provider: p.provider, ctx: p.ctx }));
+const bookingDefaults = (p) => {
+  // prepareBooking already put staff's destination, else the suggestion, on the input (M2)
+  const destination = p.input.destination ?? null;
   const storeId = p.input.storeId ?? p.ctx.storeId ?? null;
   return {
     storeId: storeId == null || storeId === "" ? null : String(storeId),
@@ -274,7 +294,7 @@ const previewBooking = async (orderId, overrides = {}, { shipmentId = null, prov
     fields: p.mapped.ok ? {} : p.mapped.fields,
     warnings: p.mapped.warnings,
     ...courier,
-    ...(capabilities.stores ? { booking: await bookingDefaults(p, overrides) } : {}),
+    ...(capabilities.stores ? { booking: bookingDefaults(p) } : {}),
   };
 };
 
@@ -674,8 +694,10 @@ const lockNew = async (p, {
  * shipment holds it: 409; otherwise the reasons). Returns { p, input, mapped }; the caller
  * checks mapped.ok.
  */
-const prepareRetry = async (shipment, overrides = {}) => {
-  const p = await prepareBooking(shipment.order, overrides, { attempt: shipment.attempt, ignoreFailed: true, provider: shipment.provider });
+const prepareRetry = async (shipment, overrides = {}, { suggest = true } = {}) => {
+  const p = await prepareBooking(shipment.order, overrides, {
+    attempt: shipment.attempt, ignoreFailed: true, provider: shipment.provider, suggest,
+  });
   if (!p.eligible) {
     if (p.state.activeShipment) throw shipmentExists(p.state.activeShipment._id, p.state.activeShipment.status);
     throw notEligible(p.reasons);

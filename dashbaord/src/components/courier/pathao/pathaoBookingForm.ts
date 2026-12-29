@@ -42,10 +42,7 @@ export const pathaoErrors = (f: PathaoForm): FieldErrors => {
   return errors;
 };
 
-const samePlace = (a: PathaoDestination | null, b: PathaoDestination | null) =>
-  (a?.cityId ?? null) === (b?.cityId ?? null) && (a?.zoneId ?? null) === (b?.zoneId ?? null) && (a?.areaId ?? null) === (b?.areaId ?? null);
-
-// Only what staff changed; "0.50" and "0.5" are the same weight
+// Only what staff changed, plus the destination; "0.50" and "0.5" are the same weight
 export const pathaoOverrides = (f: PathaoForm, initial: PathaoForm): BookOverrides => {
   const out: BookOverrides = {};
   if (f.storeId.trim() !== initial.storeId.trim() && f.storeId.trim()) out.storeId = f.storeId.trim();
@@ -55,8 +52,10 @@ export const pathaoOverrides = (f: PathaoForm, initial: PathaoForm): BookOverrid
   if (f.deliverySpeed !== initial.deliverySpeed) out.deliverySpeed = f.deliverySpeed;
   const quantity = toQuantity(f.itemQuantity);
   if (quantity !== null && quantity !== toQuantity(initial.itemQuantity)) out.itemQuantity = quantity;
-  // a cleared destination is not sent: the server then uses Pathao's address matching
-  if (f.destination && !samePlace(f.destination, initial.destination)) out.destination = f.destination;
+  // The destination shown is always sent, the suggestion too, so what staff saw is what is booked
+  // (review M2). A cleared suggestion is sent as null: the server then uses Pathao's address matching.
+  if (f.destination) out.destination = f.destination;
+  else if (initial.destination) out.destination = null;
   return out;
 };
 

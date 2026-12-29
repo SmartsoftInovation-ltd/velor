@@ -549,7 +549,7 @@ describe("BookOrderModal with Pathao", () => {
     expect(api.book).not.toHaveBeenCalled();
   });
 
-  it("books with provider pathao and only what changed", async () => {
+  it("books with provider pathao: what changed, plus the destination shown (review M2)", async () => {
     const { user } = setup({ provider: "pathao" });
     await waitForPathao();
     const weight = screen.getByLabelText("Weight");
@@ -557,7 +557,11 @@ describe("BookOrderModal with Pathao", () => {
     await user.type(weight, "2");
     api.book.mockResolvedValue(booked(201, { provider: "pathao", consignmentId: "DL121224VS8TTJ", trackingCode: "DL121224VS8TTJ" }));
     await user.click(bookButton());
-    expect(api.book).toHaveBeenCalledWith(ORDER, { weightKg: 2 }, "pathao");
+    // The suggested destination the form showed is sent as is, so it is what Pathao gets
+    expect(api.book).toHaveBeenCalledWith(ORDER, {
+      weightKg: 2,
+      destination: { cityId: 1, zoneId: null, areaId: null, cityName: "Dhaka", zoneName: null, areaName: null, source: "auto" },
+    }, "pathao");
     expect(await screen.findByRole("heading", { name: /Booked/ })).toBeInTheDocument();
   });
 

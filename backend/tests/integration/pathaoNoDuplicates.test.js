@@ -138,7 +138,8 @@ describe("an uncertain Pathao booking is never sent twice (Task 16)", () => {
     expect(Math.max(0, ...Object.values(counts))).toBeLessThanOrEqual(1);
     sent.forEach((id) => expect(counts[id]).toBe(1));
   };
-  const nonTokenCalls = () => others.filter((c) => !c.includes("issue-token"));
+  // The token and the city list (the suggested destination of a single booking, review M2) are reads
+  const nonTokenCalls = () => others.filter((c) => !c.includes("issue-token") && !c.includes("/city-list"));
   const newOrder = (over) => inT(() => Order.create(matchingOrder(over)));
   const load = (id) => inT(() => Shipment.findById(id).lean());
   const jobs = async (name) =>

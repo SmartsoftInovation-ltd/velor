@@ -204,7 +204,7 @@ const lockItem = async (item, {
         return { outcome: SHIPMENT_EXISTS };
       }
       // The same document and the stored invoice (ADR-003), exactly as a staff retry
-      const { p, input, mapped } = await shipmentService.prepareRetry(failed, overrides);
+      const { p, input, mapped } = await shipmentService.prepareRetry(failed, overrides, { suggest: false });
       if (!mapped.ok) {
         return { outcome: { to: "failed", code: "COURIER_VALIDATION_FAILED", message: firstFieldMessage(mapped.fields) } };
       }
@@ -212,7 +212,7 @@ const lockItem = async (item, {
       return { locked: { item, shipment, lease, input } };
     }
 
-    const p = await shipmentService.prepareBooking(item.order, overrides, { provider });
+    const p = await shipmentService.prepareBooking(item.order, overrides, { provider, suggest: false });
     if (!p.eligible && heldByBatch(p.state?.activeShipment, batchId)) return { held: true };
     if (!p.eligible) return { outcome: { to: "skipped", code: p.reasons[0].code, message: p.reasons[0].message } };
     if (!p.mapped.ok) {
