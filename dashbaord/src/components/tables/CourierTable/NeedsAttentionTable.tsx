@@ -10,13 +10,16 @@ import { getApiErrorMessage } from "../../../utils/apiError";
 import ListEmptyState from "../../common/ListEmptyState";
 import MobileCardList from "../../common/MobileCardList";
 import BookOrderModal from "../../courier/booking/BookOrderModal";
+import ResolveBookingDialog from "../../courier/booking/ResolveBookingDialog";
 import ShipmentDetailModal from "../../courier/ShipmentDetailModal";
 import DateTimeStamp from "../../courier/DateTimeStamp";
 import { useShipmentParam } from "../../courier/useShipmentParam";
 import { courierApi, courierErrorOf } from "../../courier/api";
 import { ck } from "../../courier/queryKeys";
-import { REFRESH_GAP_MS, checkText, courierErrorText, problemText, providerStatusLabel, retryAtOf } from "../../courier/shipmentMeta";
-import type { AttentionItem, AttentionReason } from "../../courier/types";
+import {
+  REFRESH_GAP_MS, checkText, courierErrorText, problemText, providerStatusLabel, retryAtOf, unknownBookingLabel,
+} from "../../courier/shipmentMeta";
+import type { AttentionItem, AttentionReason, Shipment } from "../../courier/types";
 
 const PAGE_SIZE = 50;
 const PORTAL_URL = "https://steadfast.com.bd/login";
@@ -69,6 +72,15 @@ const useCooldowns = () => {
 
 const metaOf = (reason: AttentionReason) => REASONS.find((r) => r.reason === reason)!;
 
+// An unconfirmed booking is named after its own courier ("Checking with Pathao")
+const rowLabel = (item: AttentionItem) => (item.reason === "unknown" ? unknownBookingLabel(item.provider) : metaOf(item.reason).label);
+// A group of one courier's unconfirmed bookings says which; a mixed group stays neutral
+const groupLabel = (reason: AttentionReason, items: AttentionItem[]) => {
+  if (reason !== "unknown") return metaOf(reason).label;
+  const providers = new Set(items.map((i) => i.provider));
+  return providers.size === 1 ? unknownBookingLabel(items[0].provider) : "Checking with the courier";
+};
+
 const Why = ({ item }: { item: AttentionItem }) => {
   const sub = "text-xs text-gray-500 dark:text-gray-400";
   switch (item.reason) {
@@ -113,10 +125,11 @@ type RowActionsProps = {
   onCheck: (item: AttentionItem) => void;
   onRefresh: (item: AttentionItem) => void;
   onRetry: (item: AttentionItem) => void;
+  onResolve: (item: AttentionItem) => void;
   onOpen: (id: string) => void;
 };
 
-const RowActions = ({ item, canRetry, busy, secondsLeft, onCheck, onRefresh, onRetry, onOpen }: RowActionsProps) => {
+const RowActions = ({ item, canRetry, busy, secondsLeft, onCheck, onRefresh, onRetry, onResolve, onOpen }: RowActionsProps) => {
   const label = item.invoice;
   const wait = (action: string, text: string) => {
     const s = secondsLeft(`${action}:${item.id}`);
@@ -168,8 +181,22 @@ const RowActions = ({ item, canRetry, busy, secondsLeft, onCheck, onRefresh, onR
         </>
       );
     case "stalled":
-    case "unknown":
       return <>{check()}{open}</>;
+    case "unknown":
+      // A courier that can't be asked about an invoice (Pathao) is resolved by staff instead of checked;
+      // an answer from before these flags existed keeps Check again
+      return (
+        <>
+          {canRetry && item.actions.canResolve ? (
+            <button type="button" className={MAIN} aria-label={`Resolve ${label}`} onClick={() => onResolve(item)}>
+              <FiCheckCircle className="size-3.5" aria-hidden="true" />
+              Resolve
+            </button>
+          ) : null}
+          {item.actions.canCheck !== false ? check() : null}
+          {open}
+        </>
+      );
     case "exception":
     case "stale":
       return <>{refresh()}{open}</>;
@@ -196,12 +223,11 @@ const SkeletonGroups = () => (
 );
 
 // count is the group's real total (attentionByReason), not the rows loaded so far; undefined until it arrives
-const Group = ({ reason, count, children }: { reason: AttentionReason; count: number | undefined; children: ReactNode }) => {
+const Group = ({ label, count, children }: { label: string; count: number | undefined; children: ReactNode }) => {
   const id = useId();
-  const meta = metaOf(reason);
   return (
     <section aria-labelledby={id} className="space-y-2">
-      <h2 id={id} className="text-sm font-semibold text-gray-800 dark:text-white/90">{count === undefined ? meta.label : `${meta.label} (${count})`}</h2>
+      <h2 id={id} className="text-sm font-semibold text-gray-800 dark:text-white/90">{count === undefined ? label : `${label} (${count})`}</h2>
       {children}
     </section>
   );
@@ -210,14 +236,13 @@ const Group = ({ reason, count, children }: { reason: AttentionReason; count: nu
 // The desktop list is one table: a header row, then a rowgroup per reason whose first row holds the group's heading
 const ATTENTION_GRID = "grid grid-cols-[minmax(0,10rem)_minmax(0,12rem)_minmax(0,1fr)_auto] items-center gap-4";
 
-const GroupRows = ({ reason, count, children }: { reason: AttentionReason; count: number | undefined; children: ReactNode }) => {
+const GroupRows = ({ label, count, children }: { label: string; count: number | undefined; children: ReactNode }) => {
   const id = useId();
-  const meta = metaOf(reason);
   return (
     <div role="rowgroup" aria-labelledby={id} className="divide-y divide-gray-100 border-b border-gray-100 last:border-b-0 dark:divide-white/[0.06] dark:border-white/[0.06]">
       <div role="row" className="bg-gray-50 px-4 py-2 dark:bg-white/[0.02]">
         <div role="cell" aria-colspan={4}>
-          <h2 id={id} className="text-sm font-semibold text-gray-800 dark:text-white/90">{count === undefined ? meta.label : `${meta.label} (${count})`}</h2>
+          <h2 id={id} className="text-sm font-semibold text-gray-800 dark:text-white/90">{count === undefined ? label : `${label} (${count})`}</h2>
         </div>
       </div>
       {children}
@@ -264,6 +289,7 @@ export default function NeedsAttentionTable() {
 
   const [note, setNote] = useState<Note | null>(null);
   const [booking, setBooking] = useState<Booking | null>(null);
+  const [resolving, setResolving] = useState<AttentionItem | null>(null);
   // Row ids with a call in flight: a second click is ignored until the first answers
   const inFlight = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState<string[]>([]);
@@ -316,6 +342,7 @@ export default function NeedsAttentionTable() {
     onCheck,
     onRefresh,
     onRetry: (item: AttentionItem) => setBooking({ orderId: item.orderId, invoice: item.invoice, shipmentId: item.id }),
+    onResolve: setResolving,
     onOpen: open,
   };
 
@@ -327,7 +354,7 @@ export default function NeedsAttentionTable() {
         <article aria-label={`Shipment ${item.invoice}`} className="space-y-3">
           <div className="flex items-start justify-between gap-3">
             <p className="truncate font-mono text-sm font-semibold text-gray-800 dark:text-white/90">{item.invoice}</p>
-            <span className={`${CHIP} ${meta.chip}`}>{meta.label}</span>
+            <span className={`${CHIP} ${meta.chip}`}>{rowLabel(item)}</span>
           </div>
           <p className="text-sm text-gray-700 dark:text-gray-300">{item.recipient.name || "—"}</p>
           <Why item={item} />
@@ -367,7 +394,7 @@ export default function NeedsAttentionTable() {
     isMobile ? (
       <div className="space-y-6">
         {groups.map((g) => (
-          <Group key={g.reason} reason={g.reason} count={totals?.attentionByReason?.[g.reason]}>
+          <Group key={g.reason} label={groupLabel(g.reason, g.items)} count={totals?.attentionByReason?.[g.reason]}>
             <MobileCardList items={g.items} getKey={(i) => i.id} renderCard={row} />
           </Group>
         ))}
@@ -380,7 +407,7 @@ export default function NeedsAttentionTable() {
             <span role="columnheader" className="text-right">Action</span>
           </div>
           {groups.map((g) => (
-            <GroupRows key={g.reason} reason={g.reason} count={totals?.attentionByReason?.[g.reason]}>
+            <GroupRows key={g.reason} label={groupLabel(g.reason, g.items)} count={totals?.attentionByReason?.[g.reason]}>
               {g.items.map((item) => <Fragment key={item.id}>{row(item)}</Fragment>)}
             </GroupRows>
           ))}
@@ -458,6 +485,17 @@ export default function NeedsAttentionTable() {
           onBooked={() => setNote({ text: `${booking.invoice}: Booked`, bad: false })}
           onClose={() => {
             setBooking(null);
+            settled();
+          }}
+        />
+      ) : null}
+      {resolving ? (
+        <ResolveBookingDialog
+          shipment={resolving}
+          onClose={() => setResolving(null)}
+          onResolved={(next: Shipment) => {
+            const text = next.status === "booking" || next.status === "unknown_booking" ? unknownBookingLabel(next.provider) : "Booked";
+            setNote({ text: `${resolving.invoice}: ${text}`, bad: false });
             settled();
           }}
         />

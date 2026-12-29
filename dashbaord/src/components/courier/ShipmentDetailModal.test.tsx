@@ -33,6 +33,11 @@ vi.mock("./returns/CancelRequestModal", () => ({
   ),
 }));
 vi.mock("./returns/RecallModal", () => ({ default: () => <div role="dialog" aria-label="recall-modal" /> }));
+vi.mock("./booking/ResolveBookingDialog", () => ({
+  default: (p: { shipment: { id: string }; onResolved: (s: unknown) => void }) => (
+    <div role="dialog" aria-label="resolve-dialog" data-id={p.shipment.id} />
+  ),
+}));
 vi.mock("./returns/ReceiveReturnModal", () => ({ default: () => <div role="dialog" aria-label="receive-modal" /> }));
 
 const api = vi.mocked(courierApi);
@@ -189,6 +194,17 @@ describe("ShipmentDetailModal", () => {
     const { user } = setup();
     await user.click(await screen.findByRole("button", { name: "Check again" }));
     expect(await screen.findByRole("status", { name: "Result" })).toHaveTextContent("Booked");
+  });
+
+  it("a Pathao shipment awaiting confirmation offers Resolve, not Check again", async () => {
+    api.shipment.mockResolvedValue(shipment({ provider: "pathao", status: "unknown_booking", bucket: null,
+      actions: { ...NO_ACTIONS, canCheck: false, canResolve: true } }));
+    const { user } = setup();
+    const dialog = await screen.findByRole("dialog", { name: "Shipment SL-1001" });
+    expect(within(dialog).getByText("Checking with Pathao")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Resolve" }));
+    expect(screen.getByRole("dialog", { name: "resolve-dialog" })).toHaveAttribute("data-id", ID);
   });
 
   it("has no Check again without edit permission", async () => {

@@ -13,6 +13,7 @@ import { courierApi, courierErrorOf } from "./api";
 import { useCopyCode } from "./hooks/useCopyCode";
 import { ck } from "./queryKeys";
 import BookOrderModal from "./booking/BookOrderModal";
+import ResolveBookingDialog from "./booking/ResolveBookingDialog";
 import TrackingTimeline from "./TrackingTimeline";
 import DateTimeStamp from "./DateTimeStamp";
 import { MENU_ICON, MENU_LINK, QUIET_BUTTON } from "./courierUi";
@@ -20,7 +21,7 @@ import { useFocusTrap } from "./useFocusTrap";
 import Alert from "../ui/alert/Alert";
 import {
   PILL, REFRESH_GAP_MS, RETURN_STAGE_LABELS, STEADFAST_PORTAL_URL, checkText, problemText, retryAtOf, providerStatusLabel,
-  returnProgressLabel, returnStageOf, shipmentStatusMeta,
+  returnProgressLabel, returnStageOf, shipmentStatusMeta, unknownBookingLabel,
 } from "./shipmentMeta";
 import CancelRequestModal from "./returns/CancelRequestModal";
 import RecallModal from "./returns/RecallModal";
@@ -135,6 +136,7 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   const { note: copyNote, copy } = useCopyCode();
   const [retrying, setRetrying] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [returnModal, setReturnModal] = useState<"cancel" | "recall" | "receive" | null>(null);
   const refreshWait = useCountdown();
   const checkWait = useCountdown();
@@ -223,7 +225,8 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
     );
   } else {
     const secondary = s.providerStatus ? providerStatusLabel(s.providerStatus) : null;
-    const canCheck = canEdit && !settled;
+    // A courier that can't be asked about an invoice (Pathao) is resolved by staff instead (absent flag: as before)
+    const canCheck = canEdit && !settled && s.actions.canCheck !== false;
     const pills = flagPills(s);
     const returnStage = returnStageOf(s);
     const busy = refresh.isPending || check.isPending;
@@ -235,7 +238,7 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
             {meta ? (
               <span className={`${PILL} ${meta.pill}`}>
                 <span className={`size-1.5 rounded-full ${meta.dot}`} aria-hidden="true" />
-                {meta.label}
+                {s.status === "unknown_booking" ? unknownBookingLabel(s.provider) : meta.label}
               </span>
             ) : null}
             {secondary ? <span className="text-xs text-gray-500 dark:text-gray-400">{secondary}</span> : null}
@@ -254,6 +257,9 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
             ) : null}
             {s.actions.canRetry && canBook ? (
               <button type="button" className={PRIMARY} onClick={() => setRetrying(true)}>Retry</button>
+            ) : null}
+            {s.actions.canResolve && canBook ? (
+              <button type="button" className={PRIMARY} onClick={() => setResolving(true)}>Resolve</button>
             ) : null}
             {canCheck ? (
               <button
@@ -415,6 +421,17 @@ function Detail({ shipmentId, titleId, onClose }: Props & { titleId: string }) {
         if (returnModal === "recall") return <RecallModal shipment={s} onClose={close} onDone={done} restoreFocus={restoreFocus} />;
         return <ReceiveReturnModal shipment={s} onClose={close} onDone={done} restoreFocus={restoreFocus} />;
       })() : null}
+      {resolving && s ? (
+        <ResolveBookingDialog
+          shipment={s}
+          onClose={() => setResolving(false)}
+          onResolved={(next) => {
+            settle(next);
+            setProblem(null);
+            setResult(next.status === "booking" || next.status === "unknown_booking" ? unknownBookingLabel(next.provider) : "Booked");
+          }}
+        />
+      ) : null}
       {retrying && s ? (
         <BookOrderModal
           orderId={s.orderId}

@@ -34,6 +34,14 @@ vi.mock("../../courier/booking/BookOrderModal", () => ({
   },
 }));
 
+const resolveProps = vi.hoisted(() => vi.fn());
+vi.mock("../../courier/booking/ResolveBookingDialog", () => ({
+  default: (props: { shipment: { id: string; invoice: string }; onClose: () => void; onResolved: (s: unknown) => void }) => {
+    resolveProps(props);
+    return <div role="dialog" aria-label={`Resolve ${props.shipment.invoice}`} />;
+  },
+}));
+
 vi.mock("../../courier/ShipmentDetailModal", () => ({
   default: (props: { shipmentId: string; onClose: () => void }) => (
     <div role="dialog" aria-label={`Shipment ${props.shipmentId}`}>
@@ -425,5 +433,47 @@ describe("NeedsAttentionTable table semantics", () => {
         expect(["cell", "columnheader"]).toContain(child.getAttribute("role"));
       }
     }
+  });
+});
+
+describe("NeedsAttentionTable unconfirmed Pathao bookings", () => {
+  const pathaoUnknown = () => item("unknown", {
+    id: "s-p", invoice: "INV-P1", provider: "pathao", status: "unknown_booking",
+    actions: { canRefresh: false, canRetry: false, canCancelRequest: false, canRecall: false, canReceive: false, canCheck: false, canResolve: true },
+  });
+
+  it("a Pathao row says Checking with Pathao and offers Resolve, not Check again", async () => {
+    api.attention.mockResolvedValue(page([pathaoUnknown()]));
+    api.counts.mockResolvedValue(countsOf({ unknown: 1 }));
+    setup();
+    expect(await screen.findByRole("heading", { name: "Checking with Pathao (1)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Check again/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resolve INV-P1" }));
+    expect(screen.getByRole("dialog", { name: "Resolve INV-P1" })).toBeInTheDocument();
+    expect(resolveProps).toHaveBeenLastCalledWith(expect.objectContaining({ shipment: expect.objectContaining({ id: "s-p" }) }));
+  });
+
+  it("the mobile card names the courier on its chip", async () => {
+    mobile.value = true;
+    api.attention.mockResolvedValue(page([pathaoUnknown()]));
+    setup();
+    const card = await screen.findByRole("article", { name: "Shipment INV-P1" });
+    expect(within(card).getByText("Checking with Pathao")).toBeInTheDocument();
+  });
+
+  it("no Resolve without add permission", async () => {
+    perms.add = false;
+    api.attention.mockResolvedValue(page([pathaoUnknown()]));
+    setup();
+    await screen.findByText("INV-P1");
+    expect(screen.queryByRole("button", { name: /^Resolve/ })).toBeNull();
+  });
+
+  it("a Steadfast unknown row is unchanged: Check again, no Resolve", async () => {
+    api.attention.mockResolvedValue(page([unknown()]));
+    setup();
+    expect(await screen.findByRole("button", { name: /^Check again/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Resolve/ })).toBeNull();
+    expect(screen.getByRole("heading", { name: /^Checking with Steadfast/ })).toBeInTheDocument();
   });
 });
