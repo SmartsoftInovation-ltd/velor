@@ -1,7 +1,6 @@
 "use strict";
 
 const cron = require("node-cron");
-const { isCourierEnabled } = require("../config/courier.config");
 const CourierBatch = require("../models/courierBatch.model");
 const { runForTenant } = require("../tenancy/context");
 const { courierQueue, bulkChunkJobId, enqueueBulkChunk } = require("../queues/courier.queue");
@@ -101,8 +100,6 @@ async function runBatchSweep({ now = new Date(), redis, queue = courierQueue } =
 function scheduleBatchSweep() {
   const expr = process.env.COURIER_BATCH_SWEEP_CRON || "*/10 * * * *";
   if (expr === "off") return;
-  // COURIER_ENABLED kill switch: no courier cron while courier is off
-  if (!isCourierEnabled()) return;
   cron.schedule(expr, () => runBatchSweep(), { timezone: "Asia/Dhaka" });
   console.log(`[Courier:batch-sweep] Scheduler registered — cron "${expr}"`);
 }

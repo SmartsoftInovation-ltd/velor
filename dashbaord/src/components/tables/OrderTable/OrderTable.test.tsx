@@ -30,7 +30,7 @@ vi.mock("../../../hooks/useIsMobile", () => ({ default: () => flags.mobile }));
 vi.mock("../../../hooks/usePermission", () => ({
   usePermission: (resource: string, action: string) => (resource === "courier-delivery" && action === "add" ? flags.canBook : true),
 }));
-vi.mock("../../routes/FeatureGate", () => ({ useFeature: (name: string) => name === "courierEnabled" || (name === "courierV2" && flags.courierV2) }));
+vi.mock("../../routes/FeatureGate", () => ({ useFeature: (name: string) => name === "courierV2" && flags.courierV2 }));
 vi.mock("../../courier/booking/BookOrderModal", () => ({
   default: (props: { orderId: string; invoiceId?: string; onClose: () => void }) => (
     <div data-testid="book-modal">{props.orderId}|{props.invoiceId}</div>

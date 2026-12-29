@@ -1,7 +1,6 @@
 import { lazy, type ReactNode } from "react";
 import { Route } from "react-router";
 import ProtectedRoute from "../components/routes/ProtectedRoute";
-import CourierEnabledRoute from "../components/routes/CourierEnabledRoute";
 import FeatureGate, { useFeature } from "../components/routes/FeatureGate";
 import LegacyCourierRoute from "../components/routes/LegacyCourierRoute";
 
@@ -25,53 +24,43 @@ export const legacyCourierRoutes = (
     <Route
       path="/courier"
       element={
-        <CourierEnabledRoute>
-          <LegacyCourierRoute to="/courier/settings">
-            <ProtectedRoute module="courier-merchant" action="view">
-              <Courier />
-            </ProtectedRoute>
-          </LegacyCourierRoute>
-        </CourierEnabledRoute>
+        <LegacyCourierRoute to="/courier/settings">
+          <ProtectedRoute module="courier-merchant" action="view">
+            <Courier />
+          </ProtectedRoute>
+        </LegacyCourierRoute>
       }
     />
     <Route
       path="/update-merchant/:id"
       element={
-        <CourierEnabledRoute>
-          <LegacyCourierRoute to="/courier/settings">
-            <CourierUpdate />
-          </LegacyCourierRoute>
-        </CourierEnabledRoute>
+        <LegacyCourierRoute to="/courier/settings">
+          <CourierUpdate />
+        </LegacyCourierRoute>
       }
     />
     <Route
       path="/courier-merchant-list"
       element={
-        <CourierEnabledRoute>
-          <LegacyCourierRoute to="/courier/settings">
-            <CourierMerchantList />
-          </LegacyCourierRoute>
-        </CourierEnabledRoute>
+        <LegacyCourierRoute to="/courier/settings">
+          <CourierMerchantList />
+        </LegacyCourierRoute>
       }
     />
     <Route
       path="/create-courier-delivery"
       element={
-        <CourierEnabledRoute>
-          <KeepForPathao>
-            <FeatureGate feature="couriers" label="Courier delivery"><CreateCourierDelivery /></FeatureGate>
-          </KeepForPathao>
-        </CourierEnabledRoute>
+        <KeepForPathao>
+          <FeatureGate feature="couriers" label="Courier delivery"><CreateCourierDelivery /></FeatureGate>
+        </KeepForPathao>
       }
     />
     <Route
       path="/courier-return-list"
       element={
-        <CourierEnabledRoute>
-          <LegacyCourierRoute to="/courier/returns">
-            <CourierReturnList />
-          </LegacyCourierRoute>
-        </CourierEnabledRoute>
+        <LegacyCourierRoute to="/courier/returns">
+          <CourierReturnList />
+        </LegacyCourierRoute>
       }
     />
   </>

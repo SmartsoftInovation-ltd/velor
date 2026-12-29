@@ -25,7 +25,6 @@ const {
   stopCourierEventsBridge,
 } = require("./src/service/couriers/courierEvents");
 const { onShutdown } = require("./src/lib/gracefulShutdown");
-const { isCourierEnabled } = require("./src/config/courier.config");
 
 // Before anything listens: a weak or missing token secret makes every tenant
 // boundary forgeable, so in production this exits rather than serving traffic.
@@ -45,15 +44,10 @@ dbConnect()
     startSettingsInvalidationListener().catch((err) =>
       console.error("Settings invalidation listener failed:", err.message),
     );
-    // Fixed text only: a Redis error message can carry the host or credentials.
-    // The courier crons above check COURIER_ENABLED themselves; the bridge is skipped here.
-    if (isCourierEnabled()) {
-      startCourierEventsBridge().catch(() =>
-        console.error("[Courier:events] bridge failed to start"),
-      );
-    } else {
-      console.log("[Courier] COURIER_ENABLED is not \"true\": courier management is off");
-    }
+    // Fixed text only: a Redis error message can carry the host or credentials
+    startCourierEventsBridge().catch(() =>
+      console.error("[Courier:events] bridge failed to start"),
+    );
     const PORT = process.env.PORT || 3000;
     server.listen(PORT, () => {
       console.log(`🚀 Server is running on http://localhost:${PORT}`);

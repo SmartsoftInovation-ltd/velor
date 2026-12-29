@@ -27,8 +27,6 @@ import type {
   SectionSchema,
   SectionValues,
 } from "../Settings/StoreSettings/types";
-import { INTEGRATIONS, isIntegrationVisible } from "../Settings/StoreSettings/integrationMeta";
-import { isCourierEnabled } from "../../components/routes/FeatureGate";
 import CourierHealthCard from "./CourierHealthCard";
 import OwnerPasswordCard from "./OwnerPasswordCard";
 import SellerBillingCard from "./SellerBillingCard";
@@ -315,9 +313,7 @@ const IntegrationsTab = ({ tenantId }: { tenantId: string }) => {
   const sections = schema.data as unknown as SectionSchema[];
   const values = current.data.settings as Record<string, SectionValues>;
   const features = current.data.features as unknown as Features;
-  // Courier cards are hidden while the platform's courier switch (COURIER_ENABLED) is off
-  const courierOn = isCourierEnabled(features);
-  const total = sections.filter((s) => s.key !== "general" && (s.key in INTEGRATIONS ? isIntegrationVisible(s.key, features) : true)).length;
+  const total = sections.filter((s) => s.key !== "general").length;
   const connected = countConnected(sections, features);
 
   return (
@@ -364,7 +360,7 @@ const IntegrationsTab = ({ tenantId }: { tenantId: string }) => {
         }}
         onTest={(section) => settingsApi.test(tenantId, section.path)}
       />
-      {courierOn && <CourierHealthCard tenantId={tenantId} />}
+      <CourierHealthCard tenantId={tenantId} />
     </div>
   );
 };
@@ -412,20 +408,10 @@ const WebhooksTab = ({ tenantId }: { tenantId: string }) => {
     queryKey: ["platform", "webhooks", tenantId],
     queryFn: () => settingsApi.webhooks(tenantId),
   });
-  // Same query as the Integrations tab: its features carry the courier switch
-  const current = useQuery({
-    queryKey: ["platform", "settings", tenantId],
-    queryFn: () => settingsApi.get(tenantId),
-  });
-  if (!data || current.isLoading) return <div className={`${cardClass} h-48 animate-pulse`} />;
-  const courierOn = isCourierEnabled(current.data?.features as unknown as Features | undefined);
+  if (!data) return <div className={`${cardClass} h-48 animate-pulse`} />;
   const rows: [string, string][] = [
-    ...(courierOn
-      ? ([
-          ["Pathao", data.pathao],
-          ["Steadfast", data.steadfast],
-        ] as [string, string][])
-      : []),
+    ["Pathao", data.pathao],
+    ["Steadfast", data.steadfast],
     ...Object.entries(data.sslcommerz).map(([name, url]): [string, string] => [
       `SSLCommerz ${name}`,
       url,

@@ -37,11 +37,6 @@ export interface Features {
   cloudinary: boolean;
   /** The store books couriers through the shipment service (Steadfast V2 screens) */
   courierV2?: boolean;
-  /**
-   * The platform's courier kill switch (backend COURIER_ENABLED). Anything but `true`
-   * hides every courier screen, menu, card and order action.
-   */
-  courierEnabled?: boolean;
 }
 
 export interface AuthUser {

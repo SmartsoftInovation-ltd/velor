@@ -5,7 +5,6 @@ const incompleteOrderController = require("../../controller/incompleteOrder.cont
 const posOrderController = require("../../controller/posOrder.controller");
 const { authGuard } = require("../../middleware/authMiddleware");
 const { authorize } = require("../../middleware/checkPermission.middleware");
-const { requireCourierEnabled } = require("../../middleware/courierEnabled.middleware");
 
 const webOrderNotification = require("../../controller/webOrderNotification.controller");
 
@@ -35,12 +34,12 @@ _.route("/order-delete/:id").delete(authGuard, authorize("order", "delete"), ord
 _.route("/filterorderbydate").get(authGuard, authorize("order", "view"), orderController.filterOrderdatewise);
 _.route("/track-order/:invoiceid").get(authGuard, authorize("order", "view"), orderController.trackOrder);
 _.route("/delete-Order/:id").delete(authGuard, authorize("order", "delete"), orderController.deleteOrder);
-_.route("/getallcourierpendingorder").get(requireCourierEnabled, authGuard, authorize("order", "view"), orderController.getAllPendingOrders);
+_.route("/getallcourierpendingorder").get(authGuard, authorize("order", "view"), orderController.getAllPendingOrders);
 _.route("/getorderbyid").get(authGuard, authorize("order", "view"), orderController.searchOrder);
 _.route("/getorderstatus").get(authGuard, authorize("order", "view"), orderController.getOrderStatusCount);
 _.route("/getordercountandamount").get(authGuard, authorize("order", "view"), orderController.getOrderCountAndAmount);
 _.route("/datewiseordersummary").get(authGuard, authorize("order", "view"), orderController.getTodayOrderCountAndAmount);
-_.route("/getcourierinfo").get(requireCourierEnabled, authGuard, authorize("order", "view"), orderController.getCourierInfo);
-_.route("/couriersendedorders").get(requireCourierEnabled, authGuard, authorize("order", "view"), orderController.getDeliveryBoyOrders);
+_.route("/getcourierinfo").get(authGuard, authorize("order", "view"), orderController.getCourierInfo);
+_.route("/couriersendedorders").get(authGuard, authorize("order", "view"), orderController.getDeliveryBoyOrders);
 
 module.exports = _;

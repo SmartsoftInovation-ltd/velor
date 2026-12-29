@@ -6,7 +6,6 @@ const { storeSecret, readSecret, hasSecret, maskSecret } = require("./secret");
 const { customError } = require("../lib/CustomError");
 const { statusCodes } = require("../constant/constant");
 const { runAsPlatform } = require("../tenancy/context");
-const { isCourierEnabled } = require("../config/courier.config");
 
 const INVALIDATION_CHANNEL = "tenant-settings:invalidate";
 const CACHE_TTL_MS = Number(process.env.SETTINGS_CACHE_TTL_MS) || 60_000;
@@ -192,20 +191,13 @@ const getSettingsVersion = async (tenantId) => (await loadRaw(tenantId))?.versio
 const getFeatures = async (tenantId) => {
   const settings = await getSettings(tenantId);
   const configured = (key) => isSectionConfigured(SECTIONS[key], settings[key]);
-  // COURIER_ENABLED off: every courier feature reads as off, whatever the store saved,
-  // so getCourierConfig/getCourierContext refuse and the dashboard hides courier screens
-  const courierEnabled = isCourierEnabled();
   return {
     sms: configured("sms"),
     email: configured("email"),
     sslcommerz: configured("sslcommerz"),
-    couriers: {
-      pathao: courierEnabled && configured("pathao"),
-      steadfast: courierEnabled && configured("steadfast"),
-    },
+    couriers: { pathao: configured("pathao"), steadfast: configured("steadfast") },
     cloudinary: configured("cloudinary"),
-    courierV2: courierEnabled && settings.steadfast?.courierV2 === true,
-    courierEnabled,
+    courierV2: settings.steadfast?.courierV2 === true,
   };
 };
 

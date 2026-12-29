@@ -1,7 +1,6 @@
 "use strict";
 
 const cron = require("node-cron");
-const { isCourierEnabled } = require("../config/courier.config");
 const Shipment = require("../models/shipment.model");
 const { runAsPlatform, runForTenant } = require("../tenancy/context");
 const { courierQueue, reconcileJobId, scheduleReconcile } = require("../queues/courier.queue");
@@ -118,8 +117,6 @@ async function sweepReconcile({
 function scheduleReconcileSweep() {
   const expr = process.env.COURIER_RECONCILE_SWEEP_CRON || "*/5 * * * *";
   if (expr === "off") return;
-  // COURIER_ENABLED kill switch: no courier cron while courier is off
-  if (!isCourierEnabled()) return;
   cron.schedule(expr, () => sweepReconcile(), { timezone: "Asia/Dhaka" });
   console.log(`[Courier:sweep] Scheduler registered — cron "${expr}"`);
 }

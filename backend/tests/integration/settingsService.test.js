@@ -170,7 +170,6 @@ describe("settings.service", () => {
         couriers: { pathao: false, steadfast: false },
         cloudinary: true,
         courierV2: false,
-        courierEnabled: true,
       });
     });
   });

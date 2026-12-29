@@ -18,7 +18,7 @@ const renderHook = <T,>(fn: () => T) =>
 const auth = vi.hoisted(() => ({
   value: {} as Record<string, unknown>,
 }));
-const ownerAuth = { isSuperAdmin: true, isOwner: true, isLoading: false, can: () => true, features: { courierEnabled: true }, tenant: "shop" };
+const ownerAuth = { isSuperAdmin: true, isOwner: true, isLoading: false, can: () => true, features: {}, tenant: "shop" };
 vi.mock("../context/AuthContext", () => ({ useAuth: () => auth.value }));
 beforeEach(() => {
   auth.value = ownerAuth;
@@ -239,7 +239,7 @@ describe("Courier group (courierV2)", () => {
   ];
 
   it("keeps Courier & Merchant when courierV2 is false or missing", () => {
-    for (const features of [{ courierEnabled: true, courierV2: false }, { courierEnabled: true }]) {
+    for (const features of [{ courierV2: false }, {}]) {
       auth.value = { ...ownerAuth, features };
       expect(pages("Courier & Merchant")).toEqual(legacy);
       expect(websiteItems().map((i) => i.name)).not.toContain("Courier");
@@ -247,7 +247,7 @@ describe("Courier group (courierV2)", () => {
   });
 
   it("swaps in the Courier group for an owner on courierV2", () => {
-    auth.value = { ...ownerAuth, features: { courierEnabled: true, courierV2: true } };
+    auth.value = { ...ownerAuth, features: { courierV2: true } };
     expect(websiteItems().map((i) => i.name)).toEqual(["Web Order", "Courier", "Website Settings", "Flash Sale"]);
     expect(pages("Courier")).toEqual([
       ["Overview", "/courier/overview"],
@@ -268,7 +268,7 @@ describe("Courier group (courierV2)", () => {
       ...ownerAuth,
       isSuperAdmin: false,
       isOwner: false,
-      features: { courierEnabled: true, courierV2: true },
+      features: { courierV2: true },
       can: (m: string, a: string) => m === "courier-merchant" && a === "view",
     };
     expect(pages("Courier")).toEqual([
@@ -282,7 +282,7 @@ describe("Courier group (courierV2)", () => {
       ...ownerAuth,
       isSuperAdmin: false,
       isOwner: false,
-      features: { courierEnabled: true, courierV2: true },
+      features: { courierV2: true },
       can: (m: string, a: string) => m === "courier-delivery" && a === "view",
     };
     expect(pages("Courier")).toEqual([
@@ -295,7 +295,7 @@ describe("Courier group (courierV2)", () => {
 
   it("shows Returns only with courier-return:view", () => {
     auth.value = {
-      ...ownerAuth, isSuperAdmin: false, isOwner: false, features: { courierEnabled: true, courierV2: true },
+      ...ownerAuth, isSuperAdmin: false, isOwner: false, features: { courierV2: true },
       can: (m: string, a: string) => m === "courier-return" && a === "view",
     };
     expect(pages("Courier")).toEqual([["Returns", "/courier/returns"]]);
@@ -307,7 +307,7 @@ describe("Courier group (courierV2)", () => {
         ...ownerAuth,
         isSuperAdmin: false,
         isOwner: false,
-        features: { courierEnabled: true, courierV2: true },
+        features: { courierV2: true },
         can: (m: string, a: string) => m === "courier-delivery" && (a === "view" || (canEdit && a === "edit")),
       };
     };
@@ -318,13 +318,13 @@ describe("Courier group (courierV2)", () => {
   });
 
   it("shows no Needs Attention link without courierV2", () => {
-    auth.value = { ...ownerAuth, features: { courierEnabled: true, courierV2: false } };
+    auth.value = { ...ownerAuth, features: { courierV2: false } };
     const all = websiteItems().flatMap((i) => i.subItems ?? []).map((s) => s.path);
     expect(all).not.toContain("/courier/attention");
   });
 
   it("shows no Shipments link without courierV2", () => {
-    auth.value = { ...ownerAuth, features: { courierEnabled: true, courierV2: false } };
+    auth.value = { ...ownerAuth, features: { courierV2: false } };
     const all = websiteItems().flatMap((i) => i.subItems ?? []).map((s) => s.path);
     expect(all).not.toContain("/courier/shipments");
   });
@@ -334,7 +334,7 @@ describe("Courier group (courierV2)", () => {
       ...ownerAuth,
       isSuperAdmin: false,
       isOwner: false,
-      features: { courierEnabled: true, courierV2: true },
+      features: { courierV2: true },
       can: () => false,
     };
     expect(websiteItems().map((i) => i.name)).not.toContain("Courier");
@@ -350,7 +350,7 @@ describe("Needs Attention badge", () => {
   const badgeOf = (result: ReturnType<typeof attentionItem>) =>
     result.current.flatMap((s) => s.items).flatMap((i) => i.subItems ?? []).find((s) => s.name === "Needs Attention")?.badgeCount;
   const editor = (edit: boolean) => ({
-    ...ownerAuth, isSuperAdmin: false, isOwner: false, features: { courierEnabled: true, courierV2: true },
+    ...ownerAuth, isSuperAdmin: false, isOwner: false, features: { courierV2: true },
     can: (m: string, a: string) => m === "courier-delivery" && (a === "view" || (edit && a === "edit")),
   });
 
@@ -372,7 +372,7 @@ describe("Needs Attention badge", () => {
   it("makes no request without courier-delivery:edit, or without courierV2", async () => {
     auth.value = editor(false);
     attentionItem();
-    auth.value = { ...ownerAuth, features: { courierEnabled: true, courierV2: false } };
+    auth.value = { ...ownerAuth, features: { courierV2: false } };
     attentionItem();
     await new Promise((r) => setTimeout(r, 20));
     expect(counts).not.toHaveBeenCalled();

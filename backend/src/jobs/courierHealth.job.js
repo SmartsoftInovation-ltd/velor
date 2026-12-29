@@ -1,7 +1,6 @@
 "use strict";
 
 const cron = require("node-cron");
-const { isCourierEnabled } = require("../config/courier.config");
 const TenantSettings = require("../models/platform/tenantSettings.model");
 const Shipment = require("../models/shipment.model");
 const ShipmentEvent = require("../models/shipmentEvent.model");
@@ -113,8 +112,6 @@ async function fanOutHealth() {
 function scheduleCourierHealth() {
   const expr = process.env.COURIER_HEALTH_CRON || "*/15 * * * *";
   if (expr === "off") return;
-  // COURIER_ENABLED kill switch: no courier cron while courier is off
-  if (!isCourierEnabled()) return;
   cron.schedule(expr, () => runCourierHealth(), { timezone: "Asia/Dhaka" });
   console.log(`[Courier:health] Scheduler registered — cron "${expr}"`);
 }

@@ -3,7 +3,7 @@ import { FiX } from "react-icons/fi";
 import { TbAppWindow, TbLayoutSidebarRight } from "react-icons/tb";
 import type { Features } from "../../../context/AuthContext";
 import IntegrationForm from "./IntegrationForm";
-import { GROUP_ORDER, INTEGRATIONS, isIntegrationVisible } from "./integrationMeta";
+import { GROUP_ORDER, INTEGRATIONS } from "./integrationMeta";
 import type { SectionSchema, SectionValues, TestResult } from "./types";
 import { scopedStorageKey } from "../../../lib/session";
 
@@ -178,7 +178,7 @@ const IntegrationGrid = ({
   }, []);
   const closePanel = useCallback(() => setOpenKey(null), []);
 
-  const sections = schema.filter((section) => isIntegrationVisible(section.key, features));
+  const sections = schema.filter((section) => INTEGRATIONS[section.key]);
   const openSection = sections.find((section) => section.key === openKey);
   const data = { features };
 
@@ -268,7 +268,7 @@ const IntegrationGrid = ({
 };
 
 export const countConnected = (schema: SectionSchema[], features: Features) =>
-  schema.filter((section) => isIntegrationVisible(section.key, features) && INTEGRATIONS[section.key].connected(features))
+  schema.filter((section) => INTEGRATIONS[section.key]?.connected(features))
     .length;
 
 export default IntegrationGrid;

@@ -7,7 +7,7 @@ import type { SectionSchema } from "./types";
 const schema: SectionSchema[] = [
   { key: "sms", path: "sms", testable: true, fields: [{ name: "enabled", type: "boolean", required: false, default: false }] },
 ];
-const features = { sms: false, email: false, sslcommerz: false, couriers: { pathao: false, steadfast: false }, cloudinary: false, ai: false, courierEnabled: true };
+const features = { sms: false, email: false, sslcommerz: false, couriers: { pathao: false, steadfast: false }, cloudinary: false, ai: false };
 
 const renderGrid = () =>
   render(
