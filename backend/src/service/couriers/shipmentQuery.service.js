@@ -16,11 +16,19 @@ const FINAL = Shipment.FINAL_STATUSES;
 const { ATTENTION_REASONS } = require("./attentionReasons");
 const { listProviders, getProvider } = require("./providers");
 
-// "Stale" means our status sync has not moved a parcel for 45 days. A courier with no status sync
-// yet (Pathao's webhook sync arrives in Sprint 4) would make every one of its parcels stale, so
-// only couriers we poll are judged (review L5).
-const unsyncedProviders = () =>
-  listProviders().filter((name) => getProvider(name).capabilities().statusSource !== "poll");
+// "Stale" for a polled courier (Steadfast) means our status sync has not moved a parcel for 45
+// days. A webhook courier (Pathao) is judged by what it last told us instead: a booked parcel that
+// has had no webhook and no status change from its safety-net poll (sync.lastStatusAt) for
+// COURIER_WEBHOOK_QUIET_HOURS (72 h by default) has gone quiet and needs a look in its portal.
+const webhookProviders = () =>
+  listProviders().filter((name) => getProvider(name).capabilities().statusSource === "webhook");
+const quietAfterMs = () => {
+  const hours = Number(process.env.COURIER_WEBHOOK_QUIET_HOURS);
+  return (Number.isFinite(hours) && hours > 0 ? hours : 72) * 3600000;
+};
+// No consignment yet: reconcile and the webhook deadline own these, not the quiet rule
+const NOT_BOOKED = ["booking", "unknown_booking", "failed"];
+const olderOrMissing = (field, cut) => ({ $or: [{ [field]: null }, { [field]: { $lt: cut } }] });
 // A request Steadfast approved or rejected, or one that left its list ("closed"), needs no one
 const DONE_CANCEL_VERIFY = ["approved", "rejected", "closed"];
 
@@ -103,10 +111,22 @@ const attentionArms = (now) => ({
     "providerCancelRequest.verifyStatus": { $nin: DONE_CANCEL_VERIFY },
   },
   stale: {
-    active: true,
-    status: { $nin: FINAL },
-    createdAt: { $lt: before(now, STALE_AFTER_MS) },
-    provider: { $nin: unsyncedProviders() },
+    $or: [
+      {
+        active: true,
+        status: { $nin: FINAL },
+        createdAt: { $lt: before(now, STALE_AFTER_MS) },
+        provider: { $nin: webhookProviders() },
+      },
+      {
+        active: true,
+        status: { $nin: [...FINAL, ...NOT_BOOKED] },
+        provider: { $in: webhookProviders() },
+        consignmentId: { $type: "string" },
+        createdAt: { $lt: before(now, quietAfterMs()) },
+        $and: [olderOrMissing("sync.lastWebhookAt", before(now, quietAfterMs())), olderOrMissing("sync.lastStatusAt", before(now, quietAfterMs()))],
+      },
+    ],
   },
 });
 
@@ -136,8 +156,14 @@ const attentionReasonOf = (s, now = new Date()) => {
       && (!s.awaitingWebhookUntil || new Date(s.awaitingWebhookUntil) <= now),
     exception: () => s.status === "exception",
     "provider-cancel-request": () => typeof pcr?.externalId === "string" && !DONE_CANCEL_VERIFY.includes(pcr.verifyStatus),
-    stale: () => s.active === true && !FINAL.includes(s.status) && olderThan(STALE_AFTER_MS)
-      && !unsyncedProviders().includes(s.provider ?? "steadfast"),
+    stale: () => {
+      if (s.active !== true || FINAL.includes(s.status)) return false;
+      if (!webhookProviders().includes(s.provider ?? "steadfast")) return olderThan(STALE_AFTER_MS);
+      const quietCut = before(now, quietAfterMs());
+      const quiet = (d) => !d || new Date(d) < quietCut;
+      return !NOT_BOOKED.includes(s.status) && typeof s.consignmentId === "string" && olderThan(quietAfterMs())
+        && quiet(s.sync?.lastWebhookAt) && quiet(s.sync?.lastStatusAt);
+    },
   };
   return ATTENTION_REASONS.find((r) => tests[r]()) ?? null;
 };
