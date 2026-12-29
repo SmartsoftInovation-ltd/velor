@@ -22,6 +22,8 @@ const codReportQuerySchema = joi.object({
   cursor: objectId,
   limit: joi.number().integer().min(1).max(100).default(25),
   format: joi.string().valid("json", "csv").default("json"),
+  // One courier's parcels only; every courier's when left out
+  provider: joi.string().valid("steadfast", "pathao"),
 });
 
 module.exports = { payoutsQuerySchema, paymentIdParamSchema, codReportQuerySchema };

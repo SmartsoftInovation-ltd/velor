@@ -264,7 +264,8 @@ const overview = async ({ from, to, now = new Date() }) => {
     avgHoursToDeliver: avg.length ? round1(avg[0].ms / 3600000) : null,
     cod: {
       booked: cod.booked, awaitingApproval: cod.awaitingApproval, delivered: cod.delivered,
-      paidOut: cod.paidOut, outstanding: cod.outstanding, deliveryCharges: cod.deliveryCharges, unreconciled: cod.unreconciled,
+      paidOut: cod.paidOut, outstanding: cod.outstanding, deliveryCharges: cod.deliveryCharges, quotedCharges: cod.quotedCharges,
+      unreconciled: cod.unreconciled,
     },
     daily: dhakaDays(from, to).map((date) => ({ date, booked: b[date] ?? 0, delivered: d[date] ?? 0, cancelled: c[date] ?? 0 })),
     attention,

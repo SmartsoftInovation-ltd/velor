@@ -1,7 +1,8 @@
-// Steadfast payouts (FR-MN-1..4): the nightly and payment_request sync, the cached balance, and the
-// COD reconciliation report with its CSV. Runs inside a tenant. COD that counts as delivered is only
-// what Steadfast confirmed: an approval-pending parcel is never in it (ADR-016). Nothing here logs a
-// body, a key or an error object.
+// Steadfast payouts (FR-MN-1..4): the nightly and payment_request sync and the cached balance; and
+// the COD reconciliation report with its CSV for every courier (PFR-MN1: Pathao's delivery fee,
+// collected amount and payment invoice id come from its webhook). Runs inside a tenant. COD that
+// counts as delivered is only what the courier confirmed: an approval-pending parcel is never in it
+// (ADR-016). Nothing here logs a body, a key or an error object.
 const mongoose = require("mongoose");
 const Shipment = require("../../models/shipment.model");
 const CourierPayout = require("../../models/courierPayout.model");
@@ -25,7 +26,8 @@ const CONFIRMED = ["delivered", "partially_delivered"];
 // Errors that say the whole integration cannot call Steadfast right now. Same account stops as
 // ACCOUNT_CODES in shipmentSync.service.js and RELEASE_CODES in courierReturn.service.js; keep all in step
 const STOP_CODES = ["COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_RATE_LIMITED", "COURIER_SUSPENDED", "COURIER_NOT_CONFIGURED"];
-const CSV_HEADER = ["Invoice", "Consignment", "Status", "COD", "Collected", "Delivery charge", "Payment", "Paid at"];
+// Courier and Quoted charge go last, so the first eight columns keep their place for old sheets
+const CSV_HEADER = ["Invoice", "Consignment", "Status", "COD", "Collected", "Delivery charge", "Payment", "Paid at", "Courier", "Quoted charge"];
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const redis = () => require("../../config/redis.config").cache;
@@ -205,13 +207,16 @@ const balance = async ({ now = () => new Date() } = {}) => {
 
 // ---- F4 COD report ----------------------------------------------------------------------------
 
-const baseMatch = ({ from, to } = {}) => {
+// Every courier's parcels unless `provider` names one
+const baseMatch = ({ from, to, provider = null } = {}) => {
   const range = dateRangeMatch({ from, to });
-  return { provider: PROVIDER, status: { $nin: UNBOOKED }, ...(range ? { createdAt: range } : {}) };
+  return { ...(provider ? { provider } : {}), status: { $nin: UNBOOKED }, ...(range ? { createdAt: range } : {}) };
 };
 
-// What Steadfast confirmed collecting on a delivered parcel
+// What the courier confirmed collecting on a delivered parcel
 const collectedOf = (s) => (CONFIRMED.includes(s.status) ? s.codCollected ?? s.codAmount : null);
+// Paid by the courier: a Steadfast payout marked paid, or a Pathao payment invoice (order.paid)
+const paidAtOf = (s) => s.payout?.paidAt ?? s.payment?.paidAt ?? null;
 
 /**
  * Sums over the shipments created in [from, to]; every figure rounded to 2 decimals. Outstanding
@@ -219,17 +224,17 @@ const collectedOf = (s) => (CONFIRMED.includes(s.status) ? s.codCollected ?? s.c
  * payout-sync window ago and was never matched to a paid payout: payout sync only re-reads that
  * window, so its money cannot be reconciled. That amount is returned as `unreconciled`.
  */
-const codSummary = async ({ from, to, now = new Date() } = {}) => {
+const codSummary = async ({ from, to, provider = null, now = new Date() } = {}) => {
   // Payout sync re-reads unpaid payouts of the last UNPAID_WINDOW_MS only: a parcel that finished
   // before that window opened predates payout sync and can never be matched now
   const syncedSince = new Date(now.getTime() - UNPAID_WINDOW_MS);
   const groups = await Shipment.aggregate([
-    { $match: baseMatch({ from, to }) },
+    { $match: baseMatch({ from, to, provider }) },
     {
       $group: {
         _id: {
           status: "$status",
-          paid: { $ne: [{ $ifNull: ["$payout.paidAt", null] }, null] },
+          paid: { $ne: [{ $ifNull: ["$payout.paidAt", { $ifNull: ["$payment.paidAt", null] }] }, null] },
           imported: {
             $and: [
               { $eq: [{ $ifNull: ["$importedFinal", false] }, true] },
@@ -242,16 +247,18 @@ const codSummary = async ({ from, to, now = new Date() } = {}) => {
         cod: { $sum: "$codAmount" },
         collected: { $sum: { $ifNull: ["$codCollected", "$codAmount"] } },
         charges: { $sum: "$deliveryCharge" },
+        quoted: { $sum: "$quote.finalPrice" },
       },
     },
   ]);
-  const sum = { booked: 0, awaitingApproval: 0, delivered: 0, paidOut: 0, deliveryCharges: 0, unreconciled: 0 };
+  const sum = { booked: 0, awaitingApproval: 0, delivered: 0, paidOut: 0, deliveryCharges: 0, quotedCharges: 0, unreconciled: 0 };
   const counts = { booked: 0, delivered: 0, paidOut: 0 };
   for (const g of groups) {
     const { status, paid, imported } = g._id;
     sum.booked += g.cod;
     counts.booked += g.count;
     sum.deliveryCharges += g.charges;
+    sum.quotedCharges += g.quoted;
     if (status === "awaiting_approval") sum.awaitingApproval += g.cod;
     if (CONFIRMED.includes(status)) {
       sum.delivered += g.collected;
@@ -272,6 +279,8 @@ const codSummary = async ({ from, to, now = new Date() } = {}) => {
     paidOut: round2(sum.paidOut),
     outstanding: round2(round2(sum.delivered) - round2(sum.paidOut) - round2(sum.unreconciled)),
     deliveryCharges: round2(sum.deliveryCharges),
+    // What the quotes said before booking, over the parcels that had one (Pathao)
+    quotedCharges: round2(sum.quotedCharges),
     // Delivered COD left out of outstanding because it predates payout sync (the dashboard says so)
     unreconciled: round2(sum.unreconciled),
     counts,
@@ -286,13 +295,16 @@ const rowOf = (s) => ({
   cod: round2(s.codAmount),
   collected: collectedOf(s) === null ? null : round2(collectedOf(s)),
   deliveryCharge: s.deliveryCharge === null || s.deliveryCharge === undefined ? null : round2(s.deliveryCharge),
-  payment: s.payout?.paymentId ?? null,
-  paidAt: s.payout?.paidAt ?? null,
+  quotedCharge: typeof s.quote?.finalPrice === "number" ? round2(s.quote.finalPrice) : null,
+  // Steadfast's payout id, else Pathao's payment invoice id
+  payment: s.payout?.paymentId ?? s.payment?.invoiceId ?? null,
+  paidAt: paidAtOf(s),
+  provider: s.provider ?? PROVIDER,
 });
 
 /** One keyset page of report rows, newest first. */
-const codRows = async ({ from, to, cursor, limit = 25 } = {}) => {
-  const match = baseMatch({ from, to });
+const codRows = async ({ from, to, provider = null, cursor, limit = 25 } = {}) => {
+  const match = baseMatch({ from, to, provider });
   if (cursor) match._id = { $lt: new mongoose.Types.ObjectId(String(cursor)) };
   const rows = await Shipment.find(match).sort({ _id: -1 }).limit(limit + 1).lean();
   const items = rows.slice(0, limit);
@@ -300,11 +312,11 @@ const codRows = async ({ from, to, cursor, limit = 25 } = {}) => {
 };
 
 /** Every row for the CSV, up to the cap. truncated is true when more were left out. */
-const codRowsAll = async ({ from, to, cap = CSV_CAP } = {}) => {
+const codRowsAll = async ({ from, to, provider = null, cap = CSV_CAP } = {}) => {
   const rows = [];
   let cursor;
   for (;;) {
-    const page = await codRows({ from, to, cursor, limit: Math.min(CSV_PAGE, cap - rows.length) });
+    const page = await codRows({ from, to, provider, cursor, limit: Math.min(CSV_PAGE, cap - rows.length) });
     rows.push(...page.items);
     if (!page.nextCursor) return { rows, truncated: false };
     if (rows.length >= cap) return { rows, truncated: true };
@@ -329,7 +341,7 @@ const toCsv = (rows, { truncatedAt = null, unreconciled = 0 } = {}) => {
   for (const r of rows) {
     lines.push([
       cell(r.invoice), cell(r.consignmentId), cell(r.status), cell(money(r.cod), NUM), cell(money(r.collected), NUM),
-      cell(money(r.deliveryCharge), NUM), cell(r.payment), cell(when(r.paidAt)),
+      cell(money(r.deliveryCharge), NUM), cell(r.payment), cell(when(r.paidAt)), cell(r.provider), cell(money(r.quotedCharge), NUM),
     ].join(","));
   }
   if (truncatedAt) lines.push(cell(`Truncated at ${truncatedAt} rows, narrow the date range`));

@@ -96,22 +96,25 @@ exports.payout = asynchandeler(async (req, res) => {
 // The store's day, not UTC: a range ending 00:30 on 1 July in Dhaka is named for 1 July
 const dayOf = (d) => (d ? dhakaDay(d) : "all");
 
-// @desc  F4: the COD reconciliation, as JSON or as a CSV download
+// @desc  F4: the COD reconciliation (every courier, or `provider`), as JSON or as a CSV download
 exports.codReport = asynchandeler(async (req, res) => {
-  const { from, to, cursor, limit, format } = req.query;
+  const { from, to, cursor, limit, format, provider = null } = req.query;
   if (format === "csv") {
     const cap = Number(process.env.COURIER_COD_CSV_CAP) || payoutService.CSV_CAP;
     const [{ rows, truncated }, { unreconciled }] = await Promise.all([
-      payoutService.codRowsAll({ from, to, cap }),
-      payoutService.codSummary({ from, to }),
+      payoutService.codRowsAll({ from, to, provider, cap }),
+      payoutService.codSummary({ from, to, provider }),
     ]);
     res.status(statusCodes.OK);
     res.set("Content-Type", "text/csv; charset=utf-8");
-    res.set("Content-Disposition", `attachment; filename="steadfast-cod-${dayOf(from)}-${dayOf(to)}.csv"`);
+    res.set("Content-Disposition", `attachment; filename="${provider ?? "courier"}-cod-${dayOf(from)}-${dayOf(to)}.csv"`);
     if (truncated) res.set("X-Truncated", "true");
     if (unreconciled > 0) res.set("X-Unreconciled", unreconciled.toFixed(2));
     return res.send(payoutService.toCsv(rows, { truncatedAt: truncated ? cap : null, unreconciled }));
   }
-  const [summary, page] = await Promise.all([payoutService.codSummary({ from, to }), payoutService.codRows({ from, to, cursor, limit })]);
+  const [summary, page] = await Promise.all([
+    payoutService.codSummary({ from, to, provider }),
+    payoutService.codRows({ from, to, provider, cursor, limit }),
+  ]);
   return apiResponse.sendSuccess(res, statusCodes.OK, "COD report", { summary, items: page.items, nextCursor: page.nextCursor });
 });
