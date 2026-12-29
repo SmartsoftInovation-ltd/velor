@@ -22,6 +22,6 @@ Notes:
 | P0 hotfix | ✅ Done | `6b9a6dc`, `e079fcf` (token/body logs, sandbox literals) |
 | P1 pure provider | ✅ Done | client, token manager, mapper, status, webhook parser, fixtures |
 | P2 settings, stores, locations | ✅ Done 2026-12-29 | Tasks 1–25 on developement; Task 26 gate green for every Pathao check (unit 3×872, integration+security+contract 3025, dashboard tsc + 417 vitest). Full suite: only pre-existing failures and load timeouts that pass alone |
-| P3 booking and bulk | ⏳ In progress | Plan: [12-development/sprint-03-tasks.md](12-development/sprint-03-tasks.md) (27 tasks) |
+| P3 booking and bulk | ✅ Done 2026-12-29 | [Plan](12-development/sprint-03-tasks.md) Tasks 1–26 + credential scrub + 11 code-review fixes (H1 bulk at default rate limit, H2 pending consignment kept, M1 uncertain failure blocks both couriers, M2 suggested destination booked, L1–L6). Gate: dashboard tsc + 1046 vitest; backend full suite only pre-existing failures and load timeouts that pass alone |
 | P4 webhook, sync, returns, money | ⬜ Not started | |
 | P5 hardening, pilot, retirement | ⬜ Not started | Legacy removal depends on Steadfast S6 (branch `sprint-06-legacy-removal`, not merged) |
