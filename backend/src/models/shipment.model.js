@@ -168,6 +168,9 @@ const shipmentSchema = new mongoose.Schema(
           stale: { type: Boolean, default: false },
           // When the parcel reached a final status; the poll stops a week later
           finalAt: { type: Date, default: null },
+          // When a poll (or refresh) last changed the status, the return stage or the courier's
+          // status text. With lastWebhookAt it tells a webhook courier's quiet parcel (Needs attention)
+          lastStatusAt: { type: Date, default: null },
         },
         { _id: false },
       ),
