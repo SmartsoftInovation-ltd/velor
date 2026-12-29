@@ -101,6 +101,59 @@ function thrownResult(err) {
 
 const given = (v) => v != null && v !== "";
 
+// The default call hooks, resolved on first use (they write Mongo and need the tenant, which this
+// file never touches directly): one API log row per HTTP attempt and the store's last success.
+function defaultHooks() {
+  const { createCallRecorder } = require("../../courierApiLog.service");
+  const integrationState = require("../../courierIntegrationState.service");
+  const { getTenantId } = require("../../../../tenancy/context");
+  return { createCallRecorder, recordSuccess: () => integrationState.recordSuccess("pathao"), getTenantId };
+}
+
+// Every Pathao call feeds the API log and "last success" (so NO_SUCCESS_2H works for Pathao).
+// ctx.onCall / ctx.onSuccess replace the defaults (a caller with its own recorder, a test); null
+// turns one off. Outside a tenant nothing is recorded (the models are tenant-scoped). Each hook
+// is guarded: a failure never changes the call.
+function callObserver(ctx) {
+  let hooks = null;
+  const resolve = () => {
+    if (!hooks) {
+      try {
+        hooks = defaultHooks();
+      } catch {
+        hooks = {};
+      }
+    }
+    return hooks;
+  };
+  const inTenant = () => {
+    const h = resolve();
+    return typeof h.getTenantId === "function" && Boolean(h.getTenantId());
+  };
+  const onCall = ctx.onCall !== undefined
+    ? ctx.onCall
+    : (entry) => (inTenant() ? resolve().createCallRecorder({ shipmentId: ctx.shipmentId ?? null })(entry) : undefined);
+  const onSuccess = ctx.onSuccess !== undefined
+    ? ctx.onSuccess
+    : () => (inTenant() ? resolve().recordSuccess() : undefined);
+  return async (entry) => {
+    if (typeof onCall === "function") {
+      try {
+        await onCall(entry);
+      } catch {
+        // ignored: the call result stands
+      }
+    }
+    if (entry && entry.ok && typeof onSuccess === "function") {
+      try {
+        await onSuccess();
+      } catch {
+        // ignored: the call result stands
+      }
+    }
+  };
+}
+
 // Tells the caller (ctx.onAccountEvent, e.g. the integration state) about an account stop. A
 // listener that throws or rejects never changes the call's result.
 function reportAccount(ctx, event) {
@@ -281,6 +334,7 @@ class PathaoProvider extends CourierProvider {
       tokenManager: this.shared("tokenManager"),
       pauseStore: this.shared("pauseStore"),
       rateLimiter: ctx.background ? { acquire: (hash) => limiter.acquire(hash, { background: true }) } : limiter,
+      onCall: callObserver(ctx),
       now: this.now,
     };
     if (this.sleep) opts.sleep = this.sleep;

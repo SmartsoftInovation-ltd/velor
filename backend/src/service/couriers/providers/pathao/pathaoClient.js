@@ -182,6 +182,9 @@ function createPathaoClient({
   tokenManager,
   pauseStore,
   rateLimiter = NO_LIMIT,
+  // Watches every HTTP attempt (the API log, the integration state's last success). It only
+  // watches: a throw or rejection never changes the call's result.
+  onCall = null,
   timeouts,
   now = () => Date.now(),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -222,6 +225,15 @@ function createPathaoClient({
     return scrubSecrets([token, ...cachedTokens, c.clientId, c.clientSecret, c.username, c.password]);
   }
 
+  async function observe(entry) {
+    if (typeof onCall !== "function") return;
+    try {
+      await onCall(entry);
+    } catch {
+      // ignored on purpose
+    }
+  }
+
   async function call({ operation, method, path, kind, params, body }) {
     await checkPause();
     await rateLimiter.acquire(hash);
@@ -244,6 +256,22 @@ function createPathaoClient({
       });
       const env = raw.ok ? raw : scrubEnvelope(raw, await knownSecrets(token));
       logCall({ provider: PROVIDER, operation, httpStatus: env.httpStatus, ms: Date.now() - t0, shipmentId, errorCode: env.error?.code, attempt });
+      // Before any throw below, so a 401 or a lockout still leaves a trace. The request body is
+      // ours (the log hides personal fields); the answer is the normalised, scrubbed envelope.
+      await observe({
+        provider: PROVIDER,
+        operation,
+        method: method.toUpperCase(),
+        path,
+        params: params || null,
+        request: body ?? null,
+        response: env.ok ? (env.data ?? null) : { error: env.error ?? null },
+        httpStatus: env.httpStatus,
+        ok: env.ok,
+        durationMs: Date.now() - t0,
+        errorCode: env.error?.code ?? null,
+        attempt,
+      });
       const code = env.error?.code;
 
       // 401: the token was revoked or expired early. Drop it and repeat once (writes too: A-P4,
