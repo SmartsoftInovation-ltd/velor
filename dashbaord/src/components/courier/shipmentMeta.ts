@@ -1,7 +1,8 @@
 import { PILL } from "../tables/OrderTable/orderMeta";
 import type { CourierError } from "./api";
 import type {
-  CheckResult, CourierErrorCode, Shipment, ShipmentBucket, ShipmentStatus, SteadfastReturnStatus, SteadfastStatus,
+  CheckResult, CourierErrorCode, ReturnProgress, ReturnProgressStage, Shipment, ShipmentBucket, ShipmentStatus, SteadfastReturnStatus,
+  SteadfastStatus,
 } from "./types";
 
 export { PILL };
@@ -57,6 +58,10 @@ export const PROVIDER_NAMES: Record<Shipment["provider"], string> = { steadfast:
 export const providerName = (provider?: string | null): string =>
   has(PROVIDER_NAMES, provider) ? PROVIDER_NAMES[provider as Shipment["provider"]] : "the courier";
 
+/** The courier's name for one shipment: the server's label first, else ours for its provider */
+export const courierLabelOf = (s: { provider?: string | null; label?: string | null }): string =>
+  (typeof s.label === "string" && s.label.trim()) || providerName(s.provider);
+
 /** The unknown_booking text with the provider injected (SHIPMENT_STATUS_LABELS keeps the Steadfast default) */
 export const unknownBookingLabel = (provider?: string | null): string => `Checking with ${providerName(provider)}`;
 
@@ -105,6 +110,48 @@ export const RETURN_PROGRESS_LABELS: Record<SteadfastReturnStatus, string> = {
   partial_delivered_return_received: "Partial return received: confirm stock-in",
 };
 
+// Pathao's webhook events (stored as providerStatus); the 24 portal events, worded for staff
+export const PATHAO_STATUS_LABELS: Record<string, string> = {
+  "order.created": "Order created",
+  "order.updated": "Order updated",
+  "order.pickup-requested": "Pickup requested",
+  "order.assigned-for-pickup": "Assigned for pickup",
+  "order.picked": "Picked up",
+  "order.pickup-failed": "Pickup failed",
+  "order.pickup-cancelled": "Pickup cancelled",
+  "order.at-the-sorting-hub": "At the sorting hub",
+  "order.in-transit": "In transit",
+  "order.received-at-last-mile-hub": "Received at last mile hub",
+  "order.assigned-for-delivery": "Assigned for delivery",
+  "order.delivered": "Delivered",
+  "order.partial-delivery": "Partly delivered",
+  "order.returned": "Returned by the customer",
+  "order.delivery-failed": "Delivery failed",
+  "order.on-hold": "On hold",
+  "order.paid": "Payment invoice issued",
+  "order.paid-return": "Paid return",
+  "order.exchanged": "Exchanged",
+  "order.return-id-created": "Return ID created",
+  "order.return-in-transit": "Return in transit",
+  "order.returned-to-merchant": "Returned to you",
+  Pending: "With Pathao",
+};
+
+/** The shared return stages, as Pathao reports them */
+export const RETURN_PROGRESS_STAGE_LABELS: Record<ReturnProgressStage, string> = {
+  created: "Return ID created",
+  processing: "Return processing",
+  in_transit: "Return in transit",
+  received: "Returned to you: confirm stock-in",
+};
+
+export const RETURN_TYPE_LABELS: Record<string, string> = {
+  return: "Return",
+  "paid-return": "Paid return",
+  exchange: "Exchange",
+  "partial-delivery": "Partial delivery",
+};
+
 /** Where staff finish a cancel or answer a Steadfast cancel request (the backend sends the same pair after a cancel request) */
 export const STEADFAST_PORTAL_URL = "https://steadfast.com.bd/login";
 export const STEADFAST_PORTAL_PHONE = "09678045045";
@@ -117,11 +164,42 @@ export const RETURN_STAGE_LABELS: Record<ReturnStage, string> = {
   received: "Received",
 };
 
+/**
+ * The shipment's return progress in one provider-neutral shape, or null when nothing is on its way back.
+ * Reads the top-level `returnProgress` (Pathao Sprint 4) and `flags.returnProgress`, which is a Steadfast word on
+ * older answers and may be the object on newer ones; the top level wins field by field.
+ */
+export const returnProgressOf = (s: Pick<Shipment, "flags"> & { returnProgress?: ReturnProgress | null }): ReturnProgress | null => {
+  const raw = s.flags?.returnProgress;
+  const fromFlags: ReturnProgress | null =
+    typeof raw === "string" ? (raw ? { providerStatus: raw } : null) : raw && typeof raw === "object" ? raw : null;
+  const top = s.returnProgress && typeof s.returnProgress === "object" ? s.returnProgress : null;
+  if (!fromFlags && !top) return null;
+  const merged: ReturnProgress = { ...fromFlags };
+  for (const [key, value] of Object.entries(top ?? {})) {
+    if (value !== null && value !== undefined && value !== "") (merged as Record<string, unknown>)[key] = value;
+  }
+  return merged.stage || merged.providerStatus || merged.returnConsignmentId ? merged : null;
+};
+
+/** Parcel is back with the seller, waiting for stock-in */
+const progressReceived = (p: ReturnProgress): boolean =>
+  p.stage === "received" || (typeof p.providerStatus === "string" && p.providerStatus.endsWith("_return_received"));
+
+/** One line for the return progress: Steadfast's own word when it sent one, else the shared stage */
+export const returnProgressText = (p: ReturnProgress | null): string | null => {
+  if (!p) return null;
+  if (has(RETURN_PROGRESS_LABELS, p.providerStatus)) return RETURN_PROGRESS_LABELS[p.providerStatus as SteadfastReturnStatus];
+  if (has(RETURN_PROGRESS_STAGE_LABELS, p.stage)) return RETURN_PROGRESS_STAGE_LABELS[p.stage as ReturnProgressStage];
+  return p.returnConsignmentId ? "Return under way" : null;
+};
+
 /** Where a parcel is on its way back, from what the shipment carries (the Returns list sends its own `stage`) */
-export const returnStageOf = (s: Pick<Shipment, "flags" | "returnReceivedAt">): ReturnStage | null => {
+export const returnStageOf = (s: Pick<Shipment, "flags" | "returnReceivedAt"> & { returnProgress?: ReturnProgress | null }): ReturnStage | null => {
   if (s.returnReceivedAt) return "received";
-  const { returnProgress, returnStatus } = s.flags;
-  if (returnProgress) return returnProgress.endsWith("_return_received") ? "to-receive" : "coming-back";
+  const { returnStatus } = s.flags;
+  const progress = returnProgressOf(s);
+  if (progress) return progressReceived(progress) ? "to-receive" : "coming-back";
   if (returnStatus === "completed") return "to-receive";
   if (returnStatus === "approved" || returnStatus === "processing") return "coming-back";
   if (returnStatus === "pending") return "requested";
@@ -192,11 +270,29 @@ export const bucketMeta = (bucket?: string | null): Meta => {
   return build(SHIPMENT_BUCKET_LABELS[b], SHIPMENT_BUCKET_TONES[b]);
 };
 
-export const providerStatusLabel = (s?: string | null): string =>
-  has(PROVIDER_STATUS_LABELS, s) ? PROVIDER_STATUS_LABELS[s as SteadfastStatus] : "Needs attention";
+export const providerStatusLabel = (s?: string | null): string => {
+  if (has(PROVIDER_STATUS_LABELS, s)) return PROVIDER_STATUS_LABELS[s as SteadfastStatus];
+  if (has(PATHAO_STATUS_LABELS, s)) return PATHAO_STATUS_LABELS[s as string];
+  return "Needs attention";
+};
 
 export const returnProgressLabel = (s?: string | null): string | null =>
   has(RETURN_PROGRESS_LABELS, s) ? RETURN_PROGRESS_LABELS[s as SteadfastReturnStatus] : null;
+
+export type FeesView = { quoted: number | null; delivery: number | null; cod: number | null;
+  /** Actual delivery charge minus the quote, when both are known and they differ by at least ৳1 */
+  difference: number | null };
+
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** Quoted vs actual: `fees` when the server sends it, the older `deliveryCharge` for the actual charge otherwise */
+export const feesOf = (s: Pick<Shipment, "deliveryCharge"> & { fees?: Shipment["fees"] }): FeesView => {
+  const quoted = num(s.fees?.quoted);
+  const delivery = num(s.fees?.delivery) ?? num(s.deliveryCharge);
+  const cod = num(s.fees?.cod);
+  const gap = quoted !== null && delivery !== null ? delivery - quoted : null;
+  return { quoted, delivery, cod, difference: gap !== null && Math.abs(gap) >= 1 ? gap : null };
+};
 
 /** provider: the courier the error came from. Our texts are Steadfast's; for another courier its own
  *  name is put in, and an account stop (auth, restricted, not configured) uses the server's message, which

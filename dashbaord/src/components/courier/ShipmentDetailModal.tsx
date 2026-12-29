@@ -21,7 +21,7 @@ import { useFocusTrap } from "./useFocusTrap";
 import Alert from "../ui/alert/Alert";
 import {
   PILL, REFRESH_GAP_MS, RETURN_STAGE_LABELS, STEADFAST_PORTAL_URL, checkText, problemText, retryAtOf, providerStatusLabel,
-  returnProgressLabel, returnStageOf, shipmentStatusMeta, unknownBookingLabel,
+  returnProgressOf, returnProgressText, returnStageOf, shipmentStatusMeta, unknownBookingLabel,
 } from "./shipmentMeta";
 import CancelRequestModal from "./returns/CancelRequestModal";
 import RecallModal from "./returns/RecallModal";
@@ -74,7 +74,7 @@ const flagPills = (s: Shipment): string[] => {
   const pills: string[] = [];
   if (s.flags.cancelRequested) pills.push("Cancel requested");
   if (s.flags.providerCancelRequest) pills.push("Steadfast asked to cancel");
-  const progress = returnProgressLabel(s.flags.returnProgress);
+  const progress = returnProgressText(returnProgressOf(s));
   if (progress) pills.push(progress);
   else if (s.flags.returnStatus) pills.push(`Return ${s.flags.returnStatus}`);
   if (s.flags.stale) pills.push("Not updated for a while");

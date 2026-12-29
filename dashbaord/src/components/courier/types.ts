@@ -18,9 +18,20 @@ export type ShipmentActions = { canRefresh: boolean; canRetry: boolean; canCance
   /** Pathao Sprint 3: "Check again" and the found-it / book-again choice on an unconfirmed booking (absent on older answers) */
   canCheck?: boolean; canResolve?: boolean };
 export type ProviderCancelRequest = { reason: string | null; note: string | null; verifyStatus: string | null; requestedAt: string | null };
+/** The shared return stages (Pathao fills `stage`; Steadfast only has its own providerStatus word) */
+export type ReturnProgressStage = "created" | "processing" | "in_transit" | "received";
+export type ReturnType = "return" | "paid-return" | "exchange" | "partial-delivery";
+/** Provider-neutral return progress. Every field may be missing: older answers and Steadfast carry only providerStatus */
+export type ReturnProgress = { stage?: ReturnProgressStage | null; providerStatus?: SteadfastReturnStatus | string | null;
+  returnConsignmentId?: string | null; returnType?: ReturnType | string | null; reason?: string | null; at?: string | null };
 export type ShipmentFlags = { cancelRequested: boolean; providerCancelRequest: ProviderCancelRequest | null;
   returnStatus: "pending" | "approved" | "processing" | "completed" | "cancelled" | null;
-  returnProgress: SteadfastReturnStatus | null; stale: boolean };
+  /** A Steadfast return word (as sent until Pathao Sprint 4) or the provider-neutral object; read it with returnProgressOf */
+  returnProgress: SteadfastReturnStatus | string | ReturnProgress | null; stale: boolean;
+  /** Pathao Sprint 4 status-table flags (absent on Steadfast and older answers) */
+  deliveryFailed?: boolean; exchange?: boolean; awaitsReturn?: boolean };
+/** Money the courier reported, in taka: quoted when booked, the actual delivery charge and the COD fee. Each may be missing */
+export type ShipmentFees = { quoted?: number | null; delivery?: number | null; cod?: number | null; currency?: string | null };
 export type ShipmentError = { code: string; message: string; fields?: Record<string, string | string[]> | null };
 export type Shipment = {
   id: string; orderId: string; invoice: string; provider: ShipmentProvider; status: ShipmentStatus; bucket: ShipmentBucket | null;
@@ -33,6 +44,11 @@ export type Shipment = {
   pendingConsignmentId?: string | null;
   /** When staff confirmed the returned parcel back in stock */
   returnReceivedAt: string | null;
+  /** Pathao Sprint 4, all optional: the courier's display name, fees, return progress and payment invoice */
+  label?: string | null;
+  fees?: ShipmentFees | null;
+  returnProgress?: ReturnProgress | null;
+  payment?: { invoiceId: string | null; paidAt: string | null } | null;
   /** Checked by the single-shipment read (H9) and the returns list (H17); other lists leave it out */
   orderDeleted?: boolean;
 };
@@ -73,7 +89,13 @@ export type CourierHealth = { authStatus: "unknown" | "ok" | "failed" | "restric
   lastWebhookAt: string | null; lastSignedWebhookAt: string | null; pausedUntil: string | null;
   pauseReason: "auth" | "restricted" | "lockout" | "manual" | null; providerSuspended: string | null;
   /** At most four, newest state of each kind */
-  alerts: HealthAlert[] };
+  alerts: HealthAlert[];
+  /** Pathao Sprint 4 webhook health, all optional: the server's verdict, the last rejected delivery and the 24 h rejections */
+  webhookHealthy?: boolean | null;
+  lastWebhookError?: WebhookHealthError | string | null;
+  lastWebhookEvent?: string | null;
+  rejected24h?: number | null };
+export type WebhookHealthError = { code?: string | null; message?: string | null; at?: string | null };
 
 // Sprint 3 dashboard client (api.ts / queryKeys.ts / useCourierSocket)
 export type EligibilityReason = { code: string; message: string };
@@ -138,7 +160,9 @@ export type ShipmentCounts = { all: number; byStatus: Record<ShipmentStatus, num
 export type AttentionItem = Shipment & { reason: AttentionReason; since: string; tries: number };
 export type AttentionQuery = { reason?: AttentionReason; cursor?: string; limit?: number };
 export type ShipmentEvent = { id: string; type: string; source: "dashboard" | "bulk" | "webhook" | "poll" | "tracking" | "system" | "staff";
-  status: string | null; providerStatus: string | null; text: string | null; occurredAt: string; actor: { id: string | null; name: string | null } | null };
+  status: string | null; providerStatus: string | null; text: string | null; occurredAt: string; actor: { id: string | null; name: string | null } | null;
+  /** The courier's own reason (Pathao webhooks: on hold, delivery failed, returns); often missing */
+  reason?: string | null };
 export type EventsView = { items: ShipmentEvent[]; trackingFetchedAt: string | null };
 export type RefreshResult = { shipment: Shipment; eventsAdded: number; trackingFetchedAt: string | null };
 export type CheckResult = { result: string; shipment?: Shipment; httpStatus: 200 | 202; message: string };
