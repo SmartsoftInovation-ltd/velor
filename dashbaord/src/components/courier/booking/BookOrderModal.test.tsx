@@ -8,11 +8,14 @@ import toast from "react-hot-toast";
 import BookOrderModal from "./BookOrderModal";
 import { courierApi } from "../api";
 import { ck } from "../queryKeys";
-import type { BookingPreview, Shipment } from "../types";
+import type { BookingPreview, ConnectedCourier, CourierCapabilities, Shipment } from "../types";
 
 vi.mock("../api", async (importActual) => {
   const actual = await importActual<typeof import("../api")>();
-  return { ...actual, courierApi: { preview: vi.fn(), book: vi.fn(), retry: vi.fn() } };
+  return {
+    ...actual,
+    courierApi: { preview: vi.fn(), book: vi.fn(), retry: vi.fn(), couriers: vi.fn(), courierStores: vi.fn(), locations: vi.fn(), quote: vi.fn() },
+  };
 });
 const perms = vi.hoisted(() => ({ edit: false }));
 vi.mock("../../../hooks/usePermission", () => ({
@@ -59,6 +62,22 @@ const booked = (httpStatus: 200 | 201 | 202 = 201, over: Partial<Shipment> = {})
 const apiError = (status: number, code: string, data: Record<string, unknown> | null = null, message = "error") =>
   Object.assign(new Error(message), { response: { status, data: { statusCode: status, message, code, data } } });
 
+const caps = (over: Partial<CourierCapabilities> = {}): CourierCapabilities => ({
+  cancel: true, sandbox: false, bulk: "async", bulkMax: 500, returnRequest: "recall", chargeQuote: false, balance: true, payouts: true,
+  webhookAuth: "urlToken", weightUnit: null, statusSource: "poll", locations: false, stores: false, invoiceLookup: true, ...over,
+});
+const PATHAO_CAPS = caps({
+  cancel: false, bulk: "queued", bulkMax: 200, returnRequest: "none", chargeQuote: true, balance: false, payouts: false,
+  webhookAuth: "sharedSecret", weightUnit: "kg", statusSource: "webhook", locations: true, stores: true, invoiceLookup: false,
+});
+const steadfastCourier: ConnectedCourier = {
+  provider: "steadfast", label: "Steadfast", capabilities: caps(), environment: null, isDefault: true, defaults: null,
+};
+const pathaoCourier: ConnectedCourier = {
+  provider: "pathao", label: "Pathao", capabilities: PATHAO_CAPS, environment: "live", isDefault: false,
+  defaults: { storeId: "130820", weightKg: 0.5, itemType: "parcel", deliverySpeed: "normal" },
+};
+
 type Props = Partial<React.ComponentProps<typeof BookOrderModal>>;
 const setup = (props: Props = {}) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -85,6 +104,8 @@ describe("BookOrderModal", () => {
     vi.clearAllMocks();
     perms.edit = false;
     api.preview.mockResolvedValue(preview());
+    // Pathao not connected: Steadfast is the only courier, so the modal names none
+    api.couriers.mockResolvedValue([steadfastCourier]);
   });
 
   it("previews, books with no overrides, shows the tracking code and invalidates the order caches", async () => {
@@ -442,5 +463,143 @@ describe("BookOrderModal", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sticker two" }));
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Sticker one" }));
+  });
+});
+
+describe("BookOrderModal with Pathao", () => {
+  const pathaoPreview = (over: Partial<BookingPreview> = {}): BookingPreview => preview({
+    provider: "pathao", label: "Pathao", capabilities: PATHAO_CAPS,
+    payload: {
+      merchant_order_id: "INV-1001", recipient_name: "Rahima Akter", recipient_phone: "01711000000",
+      recipient_address: "House 12, Road 5, Mirpur 10, Dhaka", amount_to_collect: 1060, item_quantity: 2,
+    },
+    booking: {
+      storeId: "130820", weightKg: 0.5, itemType: "parcel", deliverySpeed: "normal", itemQuantity: 1,
+      destination: { cityId: 1, zoneId: null, areaId: null, cityName: "Dhaka", zoneName: null, areaName: null, source: "auto" },
+    },
+    ...over,
+  });
+  const store = { storeId: 130820, name: "Main Warehouse", address: "Mirpur 10", active: true, cityId: 1, zoneId: 298,
+    isDefault: true, isDefaultReturn: true };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    perms.edit = true;
+    localStorage.clear();
+    api.couriers.mockResolvedValue([steadfastCourier, pathaoCourier]);
+    api.preview.mockImplementation(async (_o, _ov, _s, provider) => (provider === "pathao" ? pathaoPreview() : preview()));
+    api.courierStores.mockResolvedValue({ stores: [store], cachedAt: "2026-12-29T07:00:00.000Z" });
+    api.locations.mockImplementation(async (_p, level) => {
+      if (level === "city") return [{ id: 1, name: "Dhaka" }];
+      if (level === "zone") return [{ id: 298, name: "Mirpur 10" }];
+      return [];
+    });
+    api.quote.mockResolvedValue({
+      finalPrice: 70, price: 70, discount: 0, promoDiscount: 0, additionalCharge: 0, codPercentage: 0.01, codEnabled: true,
+      planId: 1, codFeeEstimate: 10.6, cachedAt: "2026-12-29T07:00:00.000Z",
+    });
+  });
+
+  const waitForPathao = async () => {
+    await screen.findByRole("heading", { name: "Book with Pathao — INV-1001" });
+    await screen.findByRole("option", { name: "Main Warehouse — Mirpur 10" });
+  };
+
+  it("renders store, city, zone, area, weight, quantity, item type and speed from the preview's defaults", async () => {
+    setup({ provider: "pathao" });
+    await waitForPathao();
+    expect(api.preview).toHaveBeenCalledWith(ORDER, undefined, null, "pathao");
+    expect(api.courierStores).toHaveBeenCalledWith("pathao");
+    expect(screen.getByLabelText("Pickup store")).toHaveValue("130820");
+    expect(screen.getByLabelText("City")).toHaveValue("1");
+    expect(screen.getByLabelText("Zone")).toHaveValue("");
+    expect(screen.getByLabelText("Area (optional)")).toBeDisabled();
+    expect(screen.getByText("Matched from “Dhaka”")).toBeInTheDocument();
+    expect(screen.getByLabelText("Weight")).toHaveValue("0.5");
+    expect(screen.getByLabelText("Quantity")).toHaveValue("1");
+    expect(screen.getByRole("radio", { name: "Parcel" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Normal (48 h)" })).toBeChecked();
+    expect(screen.getByText("2 items")).toBeInTheDocument();
+    // Steadfast's delivery choice is not Pathao's
+    expect(screen.queryByRole("radio", { name: "Home delivery" })).not.toBeInTheDocument();
+    expect(screen.getByText("Quote shows after you pick a zone. Pathao can also match the zone from the address.")).toBeInTheDocument();
+  });
+
+  it("shows the quote once a zone is picked", async () => {
+    const { user } = setup({ provider: "pathao" });
+    await waitForPathao();
+    await screen.findByRole("option", { name: "Mirpur 10" });
+    await user.selectOptions(screen.getByLabelText("Zone"), "298");
+    expect(await screen.findByText("Delivery charge ৳70 · COD fee ~৳10.60 (1%)", undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(api.quote).toHaveBeenCalledWith({
+      provider: "pathao", storeId: "130820", itemType: "parcel", deliverySpeed: "normal", weightKg: 0.5, cityId: 1, zoneId: 298,
+      codAmount: 1060,
+    });
+  });
+
+  it("a weight over 10 kg shows its error under the weight and sends nothing", async () => {
+    const { user } = setup({ provider: "pathao" });
+    await waitForPathao();
+    const weight = screen.getByLabelText("Weight");
+    await user.clear(weight);
+    await user.type(weight, "12");
+    expect(weight).toHaveAccessibleDescription(/Pathao takes up to 10 kg per parcel/);
+    expect(bookButton()).toBeDisabled();
+    await user.click(bookButton());
+    expect(api.book).not.toHaveBeenCalled();
+  });
+
+  it("books with provider pathao and only what changed", async () => {
+    const { user } = setup({ provider: "pathao" });
+    await waitForPathao();
+    const weight = screen.getByLabelText("Weight");
+    await user.clear(weight);
+    await user.type(weight, "2");
+    api.book.mockResolvedValue(booked(201, { provider: "pathao", consignmentId: "DL121224VS8TTJ", trackingCode: "DL121224VS8TTJ" }));
+    await user.click(bookButton());
+    expect(api.book).toHaveBeenCalledWith(ORDER, { weightKg: 2 }, "pathao");
+    expect(await screen.findByRole("heading", { name: /Booked/ })).toBeInTheDocument();
+  });
+
+  it("a 422 on weightKg shows the server's message under the weight", async () => {
+    const { user } = setup({ provider: "pathao" });
+    await waitForPathao();
+    api.book.mockRejectedValue(apiError(422, "COURIER_VALIDATION_FAILED", { fields: { weightKg: "Weight must be at least 0.5 kg" } }));
+    await user.click(bookButton());
+    await vi.waitFor(() => expect(screen.getByLabelText("Weight")).toHaveAccessibleDescription(/Weight must be at least 0.5 kg/));
+    expect(screen.queryByRole("alert", { name: "Fix the shipping info first" })).not.toBeInTheDocument();
+  });
+
+  it("on 202 says Checking with Pathao, stays open and keeps Book disabled", async () => {
+    const { user, onClose, onBooked } = setup({ provider: "pathao" });
+    await waitForPathao();
+    api.book.mockResolvedValue(booked(202, { provider: "pathao", status: "unknown_booking", trackingCode: null, consignmentId: null }));
+    await user.click(bookButton());
+    expect(await screen.findByRole("heading", { name: "Checking with Pathao" })).toBeInTheDocument();
+    expect(toast).toHaveBeenCalledWith("Pathao is slow to answer; we'll wait for it to confirm the booking");
+    expect(bookButton()).toBeDisabled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onBooked).not.toHaveBeenCalled();
+  });
+
+  it("says what the COD was before Pathao rounded it", async () => {
+    api.preview.mockResolvedValue(pathaoPreview({ codAmount: 1250, codOriginal: 1249.5 }));
+    setup({ provider: "pathao" });
+    await waitForPathao();
+    expect(screen.getByText("Rounded from ৳1,249.50")).toBeInTheDocument();
+  });
+
+  it("offers both couriers and refetches the preview when staff switch", async () => {
+    const { user } = setup();
+    expect(await screen.findByRole("heading", { name: "Book with Steadfast" })).toBeInTheDocument();
+    await screen.findByText("Rahima Akter · 01711000000");
+    expect(api.preview).toHaveBeenLastCalledWith(ORDER, undefined, null, "steadfast");
+    expect(screen.getByRole("radio", { name: "Steadfast" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Home delivery" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Pathao" }));
+    await waitForPathao();
+    expect(api.preview).toHaveBeenLastCalledWith(ORDER, undefined, null, "pathao");
+    expect(screen.queryByRole("radio", { name: "Home delivery" })).not.toBeInTheDocument();
   });
 });

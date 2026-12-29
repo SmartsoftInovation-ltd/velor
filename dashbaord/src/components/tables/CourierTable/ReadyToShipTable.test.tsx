@@ -9,7 +9,10 @@ import type { ReadyOrder } from "../../courier/types";
 import { courierV2Routes } from "../../../routes/courierV2Routes";
 import { AppWrapper } from "../../common/PageMeta";
 
-vi.mock("../../courier/api", () => ({ courierApi: { ready: vi.fn(), settings: vi.fn(() => new Promise(() => {})) } }));
+// couriers: no answer by default (one courier, as before Pathao); the courier case sets two
+vi.mock("../../courier/api", () => ({
+  courierApi: { ready: vi.fn(), settings: vi.fn(() => new Promise(() => {})), couriers: vi.fn(() => Promise.reject(new Error("none"))) },
+}));
 
 const perms = vi.hoisted(() => ({ add: true }));
 vi.mock("../../../hooks/usePermission", () => ({
@@ -463,5 +466,33 @@ describe("ReadyToShipTable table semantics", () => {
       .toEqual(["Invoice", "Customer", "Phone", "Address", "COD", "Items", "Action"]);
     const first = within(table).getAllByRole("row")[1];
     expect(within(first).getAllByRole("cell")).toHaveLength(7);
+  });
+});
+
+describe("ReadyToShipTable courier choice", () => {
+  const caps = { cancel: false, sandbox: true, bulk: "queued", bulkMax: 200, returnRequest: "none", chargeQuote: true, balance: false,
+    payouts: false, webhookAuth: "sharedSecret", weightUnit: "kg", statusSource: "webhook", locations: true, stores: true, invoiceLookup: false } as const;
+  beforeEach(() => {
+    localStorage.clear();
+    api.couriers.mockResolvedValue([
+      { provider: "steadfast", label: "Steadfast", capabilities: { ...caps, bulk: "async", bulkMax: 500, locations: false, stores: false, invoiceLookup: true }, environment: null, isDefault: true, defaults: null },
+      { provider: "pathao", label: "Pathao", capabilities: caps, environment: "sandbox", isDefault: false,
+        defaults: { storeId: "130820", weightKg: 0.5, itemType: "parcel", deliverySpeed: "normal" } },
+    ]);
+  });
+  afterEach(() => {
+    api.couriers.mockReset();
+    api.couriers.mockImplementation(() => Promise.reject(new Error("none")));
+  });
+
+  it("checks the list against the chosen courier and books with it", async () => {
+    api.ready.mockResolvedValue(page([row()]));
+    setup();
+    const pathao = await screen.findByRole("radio", { name: /Pathao/ });
+    await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ provider: "steadfast" })));
+    fireEvent.click(pathao);
+    await waitFor(() => expect(lastQuery()).toEqual(expect.objectContaining({ provider: "pathao" })));
+    fireEvent.click(await screen.findByRole("button", { name: "Book INV-1001" }));
+    expect(modalProps).toHaveBeenLastCalledWith(expect.objectContaining({ orderId: "o1", provider: "pathao" }));
   });
 });

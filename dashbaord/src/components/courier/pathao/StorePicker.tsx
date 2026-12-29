@@ -5,19 +5,29 @@ import { courierErrorOf } from "../api";
 import { ck } from "../queryKeys";
 import type { PathaoStore } from "../types";
 
-type Props = { value: string; onChange: (storeId: string) => void; disabled?: boolean };
+type Props = {
+  value: string;
+  onChange: (storeId: string) => void;
+  disabled?: boolean;
+  /** Booking staff read the stores through /shipments/couriers/:provider/stores; settings keep the default */
+  queryKey?: readonly unknown[];
+  queryFn?: () => Promise<{ stores: PathaoStore[] }>;
+  /** A form or server message about the chosen store */
+  error?: string | null;
+};
 
 const optionText = (s: PathaoStore) => {
   const label = [s.name, s.address].filter(Boolean).join(" — ") || `Store ${s.storeId}`;
   return s.active ? label : `${label} (awaiting approval)`;
 };
 
-const StorePicker = ({ value, onChange, disabled }: Props) => {
+const StorePicker = ({ value, onChange, disabled, queryKey, queryFn, error: fieldError = null }: Props) => {
   const id = useId();
   const noteId = `${id}-note`;
+  const errorId = `${id}-error`;
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ck.pathaoStores(),
-    queryFn: pathaoApi.stores,
+    queryKey: queryKey ?? ck.pathaoStores(),
+    queryFn: queryFn ?? pathaoApi.stores,
     retry: false,
   });
 
@@ -47,7 +57,8 @@ const StorePicker = ({ value, onChange, disabled }: Props) => {
         id={id}
         value={value}
         aria-busy={isPending || (isFetching && !data)}
-        aria-describedby={noteId}
+        aria-describedby={fieldError ? `${noteId} ${errorId}` : noteId}
+        aria-invalid={fieldError ? true : undefined}
         disabled={disabled || isPending || failed || empty}
         onChange={(e) => onChange(e.target.value)}
         className="h-11 w-full rounded-lg border border-gray-300 bg-transparent px-4 text-sm text-gray-800 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
@@ -59,6 +70,7 @@ const StorePicker = ({ value, onChange, disabled }: Props) => {
           </option>
         ))}
       </select>
+      {fieldError && <p id={errorId} className="mt-1.5 text-xs text-error-600 dark:text-error-400">{fieldError}</p>}
       <div id={noteId} aria-live="polite" className="mt-1.5 space-y-1 text-sm text-gray-500 dark:text-gray-400">
         {note && (
           <p className={failed && !notConfigured ? "text-error-700 dark:text-error-400" : undefined}>

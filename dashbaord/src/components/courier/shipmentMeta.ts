@@ -198,10 +198,17 @@ export const providerStatusLabel = (s?: string | null): string =>
 export const returnProgressLabel = (s?: string | null): string | null =>
   has(RETURN_PROGRESS_LABELS, s) ? RETURN_PROGRESS_LABELS[s as SteadfastReturnStatus] : null;
 
-export const courierErrorText = (code?: string | null, fallback?: string): string =>
-  has(COURIER_ERROR_TEXT, code)
-    ? COURIER_ERROR_TEXT[code as CourierErrorCode]
-    : fallback ?? "Something went wrong with the courier. Try again.";
+/** provider: the courier the error came from. Our texts are Steadfast's; for another courier its own
+ *  name is put in, and an account stop (auth, restricted, not configured) uses the server's message, which
+ *  the provider wrote (the steps differ per courier) */
+const SERVER_WORDED = new Set(["COURIER_AUTH_FAILED", "COURIER_ACCOUNT_RESTRICTED", "COURIER_NOT_CONFIGURED", "COURIER_SUSPENDED"]);
+export const courierErrorText = (code?: string | null, fallback?: string, provider?: string | null): string => {
+  if (!has(COURIER_ERROR_TEXT, code)) return fallback ?? "Something went wrong with the courier. Try again.";
+  const text = COURIER_ERROR_TEXT[code as CourierErrorCode];
+  if (!provider || provider === "steadfast") return text;
+  if (SERVER_WORDED.has(code) && fallback) return fallback;
+  return text.replace(/Steadfast/g, providerName(provider));
+};
 
 // Order statuses a shipment can be booked from (mirrors the backend's BOOKABLE_ORDER_STATUSES)
 export const BOOKABLE_STATUSES = ["Confirmed", "Packaging", "CourierPending"] as const;

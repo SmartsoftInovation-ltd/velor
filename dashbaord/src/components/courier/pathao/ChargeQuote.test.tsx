@@ -38,7 +38,8 @@ const live = () => screen.getByRole("status");
 describe("ChargeQuote", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // No shouldAdvanceTime: real time passing under load must not fire the 500 ms debounce early
+    vi.useFakeTimers();
     api.quote.mockResolvedValue(quote());
   });
   afterEach(() => vi.useRealTimers());
@@ -51,7 +52,8 @@ describe("ChargeQuote", () => {
     await tick(1);
     expect(api.quote).toHaveBeenCalledTimes(1);
     expect(api.quote).toHaveBeenCalledWith(input());
-    expect(await screen.findByText("Delivery charge ৳70 · COD fee ~৳12.50 (1%)")).toBeInTheDocument();
+    await tick(0);
+    expect(screen.getByText("Delivery charge ৳70 · COD fee ~৳12.50 (1%)")).toBeInTheDocument();
     expect(live()).toHaveAttribute("aria-live", "polite");
   });
 
@@ -69,7 +71,8 @@ describe("ChargeQuote", () => {
   it("leaves the COD part out when there is no cash to collect", async () => {
     setup(input({ codAmount: 0 }));
     await tick(500);
-    expect(await screen.findByText("Delivery charge ৳70")).toBeInTheDocument();
+    await tick(0);
+    expect(screen.getByText("Delivery charge ৳70")).toBeInTheDocument();
     expect(live()).not.toHaveTextContent("COD fee");
   });
 
@@ -77,14 +80,16 @@ describe("ChargeQuote", () => {
     api.quote.mockResolvedValue(quote({ codEnabled: false }));
     setup(input());
     await tick(500);
-    expect(await screen.findByText("Delivery charge ৳70")).toBeInTheDocument();
+    await tick(0);
+    expect(screen.getByText("Delivery charge ৳70")).toBeInTheDocument();
   });
 
   it("says Quote unavailable when the quote fails", async () => {
     api.quote.mockRejectedValue(Object.assign(new Error("down"), { response: { status: 503, data: { code: "COURIER_UNAVAILABLE" } } }));
     setup(input());
     await tick(500);
-    expect(await screen.findByText("Quote unavailable")).toBeInTheDocument();
+    await tick(0);
+    expect(screen.getByText("Quote unavailable")).toBeInTheDocument();
   });
 
   it("without a zone shows the hint and asks nothing", async () => {

@@ -18,6 +18,8 @@ import BookOrderModal from "../../courier/booking/BookOrderModal";
 import BulkBookBar from "../../courier/bulk/BulkBookBar";
 import BulkConfirmModal, { type BulkProblem } from "../../courier/bulk/BulkConfirmModal";
 import BulkProgressModal from "../../courier/bulk/BulkProgressModal";
+import CourierPicker from "../../courier/booking/CourierPicker";
+import { useCouriers } from "../../courier/hooks/useCouriers";
 import { courierApi, courierErrorOf } from "../../courier/api";
 import { ck } from "../../courier/queryKeys";
 import { BOOKABLE_STATUSES, courierErrorText } from "../../courier/shipmentMeta";
@@ -296,12 +298,19 @@ export default function ReadyToShipTable() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlQ]);
 
+  // The courier the list is checked against and Book / bulk book with. With one courier none is named and the
+  // server uses its default, exactly as before couriers were choosable.
+  const { couriers, defaultProvider } = useCouriers();
+  const [chosenProvider, setChosenProvider] = useState<string | null>(null);
+  const provider = couriers.length > 1 ? chosenProvider ?? defaultProvider : null;
+
   const query: ReadyQuery = useMemo(() => ({
     ...(urlQ && { q: urlQ }),
     ...dateRangeParams(dates),
     ...(status && { status }),
     ...(payment && { payment }),
-  }), [urlQ, dates, status, payment]);
+    ...(provider && { provider }),
+  }), [urlQ, dates, status, payment, provider]);
 
   const {
     data, isPending, isError, error, refetch, isFetching, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, isPlaceholderData,
@@ -449,6 +458,12 @@ export default function ReadyToShipTable() {
 
   return (
     <div className="space-y-4">
+      {provider ? (
+        <div className="max-w-md">
+          <CourierPicker value={provider} onChange={setChosenProvider} couriers={couriers} />
+        </div>
+      ) : null}
+
       {/* Toolbar */}
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="group relative w-full xl:max-w-sm">
@@ -689,6 +704,7 @@ export default function ReadyToShipTable() {
           orderId={booking.orderId}
           invoiceId={booking.invoiceId}
           retryShipmentId={booking.retryShipmentId}
+          provider={provider}
           onClose={() => setBooking(null)}
           onPrintSticker={(orderId) => {
             setBooking(null);

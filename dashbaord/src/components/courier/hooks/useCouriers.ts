@@ -32,7 +32,7 @@ export const pickDefaultProvider = (couriers: ConnectedCourier[], remembered: st
 const EMPTY: ConnectedCourier[] = [];
 
 export function useCouriers() {
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, failureCount } = useQuery({
     queryKey: ck.couriers(),
     queryFn: courierApi.couriers,
     staleTime: 5 * 60_000,
@@ -42,6 +42,8 @@ export function useCouriers() {
     couriers,
     defaultProvider: pickDefaultProvider(couriers, rememberedProvider()),
     isLoading,
+    // Known, or failed at least once: a caller waiting to pick a courier stops waiting on a failing list
+    settled: data !== undefined || failureCount > 0 || Boolean(error),
     error: error ?? null,
   };
 }

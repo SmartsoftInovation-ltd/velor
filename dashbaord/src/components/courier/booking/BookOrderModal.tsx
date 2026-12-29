@@ -10,9 +10,16 @@ import { takaRounded } from "../money";
 import { courierApi, courierErrorOf } from "../api";
 import { useCopyCode } from "../hooks/useCopyCode";
 import { ck } from "../queryKeys";
-import { courierErrorText } from "../shipmentMeta";
+import { courierErrorText, providerName, unknownBookingLabel } from "../shipmentMeta";
 import { useFocusTrap } from "../useFocusTrap";
-import type { BookOverrides, BookResult, BookingPreview, DeliveryType, EligibilityReason, FieldErrors, Shipment } from "../types";
+import { useCouriers } from "../hooks/useCouriers";
+import PathaoBookingFields from "../pathao/PathaoBookingFields";
+import { codRoundingNote, initialPathaoForm, pathaoErrors, pathaoOverrides } from "../pathao/pathaoBookingForm";
+import type { PathaoForm } from "../pathao/pathaoBookingForm";
+import type {
+  BookOverrides, BookResult, BookingPreview, DeliveryType, EligibilityReason, FieldErrors, PathaoBookingDefaults, Shipment,
+} from "../types";
+import CourierPicker from "./CourierPicker";
 import {
   ADDRESS_MAX, NOTE_MAX, clientErrors, codChanged, fieldMessage, initialForm, overridesFrom,
 } from "./bookingForm";
@@ -25,15 +32,27 @@ type Props = {
   onClose: () => void;
   onBooked?: (s: Shipment) => void;
   onPrintSticker?: (orderId: string) => void;
+  /** The courier chosen outside (Ready to Ship); without one the modal picks, or the server books its default */
+  provider?: string | null;
 };
 
 // Our own limiter, not a Steadfast state, so it is not a CourierErrorCode (Ruling: local copy)
 const LOCAL_LIMIT_TEXT = "Too many bookings at once. Try again in a few seconds.";
-const SLOW_TEXT = "Steadfast is slow to answer; we'll finish this automatically";
+// A courier that can look an invoice up settles a slow booking itself; one that can't waits for its own confirmation
+const slowText = (label: string) => `${label} is slow to answer; we'll finish this automatically`;
+const waitText = (label: string) => `${label} is slow to answer; we'll wait for it to confirm the booking`;
 
 // Field errors these keys belong to show under their own control; every other key
 // (name, phone, address, invoice) has no input here and goes in the shipping list.
-const INPUT_KEYS = ["codAmount", "codReason", "note", "deliveryType"];
+const BASE_INPUT_KEYS = ["codAmount", "codReason", "note"];
+const STEADFAST_INPUT_KEYS = [...BASE_INPUT_KEYS, "deliveryType"];
+const LOCATION_INPUT_KEYS = [...BASE_INPUT_KEYS, "storeId", "weightKg", "itemQuantity", "itemType", "deliverySpeed",
+  "destination", "destination.cityId", "destination.zoneId", "destination.areaId"];
+
+// A preview for a courier with locations that came without its booking block: Pathao's own defaults
+const PATHAO_FALLBACK: PathaoBookingDefaults = {
+  storeId: null, weightKg: 0.5, itemType: "parcel", deliverySpeed: "normal", itemQuantity: 1, destination: null,
+};
 
 const DELIVERY: { value: DeliveryType; label: string }[] = [
   { value: "home", label: "Home delivery" },
@@ -61,6 +80,7 @@ const softClass =
 type Mode = { kind: "book" } | { kind: "retry"; shipmentId: string };
 type Outcome =
   | { kind: "booked"; shipment: Shipment }
+  | { kind: "checking"; shipment: Shipment }
   | { kind: "failedExists"; shipmentId: string }
   | { kind: "activeExists" }
   | { kind: "notEligible"; reasons: EligibilityReason[] };
@@ -73,17 +93,19 @@ const reasonsOf = (data: Record<string, unknown> | null): EligibilityReason[] =>
       Boolean(r) && typeof (r as EligibilityReason).message === "string")
     : [];
 
-const problemFor = (status: number | null, code: string | null, message: string, data: Record<string, unknown> | null): ApiProblem => {
+const problemFor = (
+  status: number | null, code: string | null, message: string, data: Record<string, unknown> | null, provider: string,
+): ApiProblem => {
   if (code === "RATE_LIMITED_LOCAL") return { text: LOCAL_LIMIT_TEXT, blocks: false };
   const blocks = status === 502 || status === 503;
   if (code === "COURIER_RATE_LIMITED") {
     const at = typeof data?.retryAt === "string" ? hhmm(data.retryAt) : null;
-    return { text: `${courierErrorText(code)}${at ? ` Booking resumes at ${at}` : ""}`, blocks };
+    return { text: `${courierErrorText(code, undefined, provider)}${at ? ` Booking resumes at ${at}` : ""}`, blocks };
   }
   if (code === "COURIER_SUSPENDED" && typeof data?.alert === "string" && data.alert) {
-    return { text: `Steadfast has paused bookings: ${data.alert}. We'll try again automatically.`, blocks };
+    return { text: `${providerName(provider)} has paused bookings: ${data.alert}. We'll try again automatically.`, blocks };
   }
-  return { text: courierErrorText(code, message), blocks };
+  return { text: courierErrorText(code, message, provider), blocks };
 };
 
 export default function BookOrderModal(props: Props) {
@@ -116,7 +138,9 @@ export default function BookOrderModal(props: Props) {
 
 type FlowProps = Props & { orderId: string; titleId: string; busyRef: MutableRefObject<boolean>; onCancel: () => void };
 
-function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, onPrintSticker, titleId, busyRef, onCancel }: FlowProps) {
+function BookingFlow({
+  orderId, retryShipmentId, invoiceId, onClose, onBooked, onPrintSticker, titleId, busyRef, onCancel, provider: givenProvider,
+}: FlowProps) {
   const queryClient = useQueryClient();
   const canEditCod = usePermission("courier-delivery", "edit");
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -135,15 +159,34 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
   // Retry mode previews the failed shipment's re-send (same invoice, the store's current
   // defaults), so the form confirms exactly what the retry will send
   const retryId = mode.kind === "retry" ? mode.shipmentId : null;
+
+  // The courier: staff's pick here, else the one chosen outside, else (with a choice to make) the remembered or
+  // default one. With one courier none is sent and the server books its default, as before couriers were choosable.
+  const { couriers, defaultProvider, settled: couriersKnown } = useCouriers();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const pickable = couriers.length > 1;
+  const provider = chosen ?? givenProvider ?? (pickable ? defaultProvider : null);
+
+  // A retry books with the failed shipment's own courier, so it names none
   const previewQuery = useQuery({
-    queryKey: retryId ? [...ck.preview(orderId), "retry", retryId] : ck.preview(orderId),
-    queryFn: () => (retryId ? courierApi.preview(orderId, undefined, retryId) : courierApi.preview(orderId)),
+    queryKey: retryId ? [...ck.preview(orderId), "retry", retryId] : provider ? [...ck.preview(orderId), provider] : ck.preview(orderId),
+    queryFn: () => {
+      if (retryId) return courierApi.preview(orderId, undefined, retryId);
+      return provider ? courierApi.preview(orderId, undefined, null, provider) : courierApi.preview(orderId);
+    },
+    // Wait for the courier list only while it decides which courier to preview
+    enabled: Boolean(retryId || provider) || couriersKnown,
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
   const preview = previewQuery.data;
+  // An answer from before couriers were choosable names none: that was Steadfast
+  const courier = preview?.provider ?? (retryId ? null : provider) ?? "steadfast";
+  const label = preview?.label ?? couriers.find((c) => c.provider === courier)?.label ?? providerName(courier);
+  const withLocations = Boolean(preview?.capabilities?.locations);
 
   const [edits, setEdits] = useState<BookingForm | null>(null);
+  const [pathaoEdits, setPathaoEdits] = useState<PathaoForm | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const [serverFields, setServerFields] = useState<FieldErrors>({});
@@ -151,6 +194,11 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
 
   const initial = useMemo(() => (preview ? initialForm(preview) : null), [preview]);
   const form = edits ?? initial;
+  const pathaoInitial = useMemo(
+    () => (preview?.capabilities?.locations ? initialPathaoForm(preview.booking ?? PATHAO_FALLBACK) : null),
+    [preview],
+  );
+  const pathaoForm = pathaoEdits ?? pathaoInitial;
 
   const invalidate = () => {
     for (const queryKey of [ck.readyAll(), ck.byOrder(orderId), ["order", orderId], ["orders"]]) {
@@ -159,12 +207,22 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
   };
 
   const mutation = useMutation({
-    mutationFn: (overrides: BookOverrides): Promise<BookResult> =>
-      mode.kind === "retry" ? courierApi.retry(mode.shipmentId, overrides) : courierApi.book(orderId, overrides),
+    mutationFn: (overrides: BookOverrides): Promise<BookResult> => {
+      if (mode.kind === "retry") return courierApi.retry(mode.shipmentId, overrides);
+      return provider ? courierApi.book(orderId, overrides, provider) : courierApi.book(orderId, overrides);
+    },
     onSuccess: (result) => {
       if (result.httpStatus === 202) {
-        // Steadfast took the request but has not confirmed it; the reconcile job settles it
-        toast(SLOW_TEXT);
+        if (preview?.capabilities?.invoiceLookup === false) {
+          // Nothing can ask this courier about the invoice: the booking waits for its confirmation, and booking
+          // again now could make a second parcel (PFR-SH5), so the modal stays on a notice with Book off
+          toast(waitText(label));
+          setOutcome({ kind: "checking", shipment: result.shipment });
+          setAnnounce(unknownBookingLabel(courier));
+          return;
+        }
+        // The courier took the request but has not confirmed it; the reconcile job settles it
+        toast(slowText(label));
         onClose();
         return;
       }
@@ -186,10 +244,10 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
       if (code === "COURIER_VALIDATION_FAILED") {
         const fields = data?.fields && typeof data.fields === "object" ? (data.fields as FieldErrors) : {};
         setServerFields(fields);
-        setAnnounce(courierErrorText(code));
+        setAnnounce(courierErrorText(code, undefined, courier));
         return;
       }
-      const next = problemFor(status, code, message, data);
+      const next = problemFor(status, code, message, data, courier);
       setProblem(next);
       setAnnounce(next.text);
     },
@@ -211,9 +269,13 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
     (stateHeadingRef.current ?? titleRef.current)?.focus();
   }, [stateKey]);
 
-  const errors = form && initial ? clientErrors(form, initial) : {};
+  const errors: FieldErrors = {
+    ...(form && initial ? clientErrors(form, initial) : {}),
+    ...(pathaoForm ? pathaoErrors(pathaoForm) : {}),
+  };
+  const inputKeys = withLocations ? LOCATION_INPUT_KEYS : STEADFAST_INPUT_KEYS;
   const fields: FieldErrors = { ...(preview?.fields ?? {}), ...serverFields };
-  const shippingIssues = Object.keys(fields).filter((key) => !INPUT_KEYS.includes(key))
+  const shippingIssues = Object.keys(fields).filter((key) => !inputKeys.includes(key))
     .map((key) => fieldMessage(fields, key)).filter((m): m is string => Boolean(m));
   const messageFor = (key: string) => fieldMessage(errors, key) ?? fieldMessage(fields, key);
 
@@ -226,8 +288,11 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
     inFlight.current = true;
     busyRef.current = true;
     setProblem(null);
-    setAnnounce("Booking with Steadfast…");
-    mutation.mutate(overridesFrom(form, initial));
+    setAnnounce(`Booking with ${label}…`);
+    mutation.mutate({
+      ...overridesFrom(form, initial),
+      ...(pathaoForm && pathaoInitial ? pathaoOverrides(pathaoForm, pathaoInitial) : {}),
+    });
   };
 
   const set = (patch: Partial<BookingForm>) => {
@@ -241,6 +306,29 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
     });
   };
 
+  const setPathao = (patch: Partial<PathaoForm>) => {
+    if (!pathaoForm) return;
+    setPathaoEdits({ ...pathaoForm, ...patch });
+    setServerFields((prev) => {
+      const next = { ...prev };
+      for (const key of Object.keys(prev)) {
+        if (Object.keys(patch).some((k) => key === k || key.startsWith(`${k}.`))) delete next[key];
+      }
+      return next;
+    });
+  };
+
+  // Another courier previews afresh: its own defaults, nothing typed for the last one carries over
+  const chooseCourier = (next: string) => {
+    if (next === provider) return;
+    setChosen(next);
+    setEdits(null);
+    setPathaoEdits(null);
+    setServerFields({});
+    setProblem(null);
+    setOutcome(null);
+  };
+
   const switchToRetry = (shipmentId: string) => {
     setMode({ kind: "retry", shipmentId });
     setOutcome(null);
@@ -248,6 +336,7 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
     setServerFields({});
     // The retry preview brings its own starting values
     setEdits(null);
+    setPathaoEdits(null);
   };
 
   const { note: copyNote, copy } = useCopyCode();
@@ -266,7 +355,9 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewRetryId]);
 
-  const title = mode.kind === "retry" ? "Retry booking" : "Book with Steadfast";
+  // A current server names the courier; then the title carries the invoice too (wireframe §2)
+  const titleInvoice = preview?.provider ? preview.invoice ?? invoiceId ?? null : null;
+  const title = mode.kind === "retry" ? "Retry booking" : `Book with ${label}${titleInvoice ? ` — ${titleInvoice}` : ""}`;
   const failedId = retryShipmentId ?? preview?.retryShipmentId ?? null;
 
   let body: ReactNode;
@@ -289,7 +380,7 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
     const e = courierErrorOf(previewQuery.error);
     body = (
       <Notice tone="danger" heading="Couldn't load the preview" headingRef={stateHeadingRef}>
-        {courierErrorText(e.code, e.message)}
+        {courierErrorText(e.code, e.message, courier)}
       </Notice>
     );
     footer = closeButton();
@@ -320,7 +411,7 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
         </div>
         {s.serviceAlert?.message && (
           <p className="rounded-xl bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">
-            Booked. Steadfast says: {s.serviceAlert.message.replace(/\.$/, "")}.
+            Booked. {label} says: {s.serviceAlert.message.replace(/\.$/, "")}.
           </p>
         )}
       </div>
@@ -335,10 +426,22 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
         )}
       </>
     );
+  } else if (outcome?.kind === "checking") {
+    body = (
+      <Notice tone="warning" heading={unknownBookingLabel(courier)} headingRef={stateHeadingRef}>
+        {`We sent this order to ${label} but have no answer yet. Don't book it again: ${label} usually confirms within a few minutes. If it doesn't within 30 minutes, the order shows in Needs attention.`}
+      </Notice>
+    );
+    footer = (
+      <>
+        {closeButton()}
+        <button type="button" className={primaryClass} disabled>Book</button>
+      </>
+    );
   } else if (outcome?.kind === "failedExists") {
     body = (
       <Notice tone="warning" heading="This order has a failed booking" headingRef={stateHeadingRef}>
-        Retry it with the same invoice, so Steadfast can't book the parcel twice.
+        {`Retry it with the same invoice, so ${label} can't book the parcel twice.`}
       </Notice>
     );
     footer = (
@@ -350,7 +453,7 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
   } else if (outcome?.kind === "activeExists") {
     body = (
       <Notice tone="neutral" heading="Already booked" headingRef={stateHeadingRef}>
-        This order already has an active Steadfast shipment.{" "}
+        {`This order already has an active ${label} shipment.`}{" "}
         <Link to={`/orderdetails/${orderId}`} className="font-medium text-accent-700 underline underline-offset-2 dark:text-accent-400">
           Open the order
         </Link>
@@ -390,6 +493,18 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
         onChange={set}
         shippingIssues={shippingIssues}
         problem={problem}
+        showDelivery={!withLocations}
+        codNote={withLocations ? codRoundingNote(preview.codOriginal ?? preview.codAmount ?? 0) : null}
+        courierFields={pathaoForm ? (
+          <PathaoBookingFields
+            provider={courier}
+            form={pathaoForm}
+            onChange={setPathao}
+            messageFor={messageFor}
+            codAmount={form.codAmount.trim() === "" || !Number.isFinite(Number(form.codAmount)) ? null : Number(form.codAmount)}
+            disabled={pending}
+          />
+        ) : null}
       />
     );
     footer = (
@@ -408,6 +523,11 @@ function BookingFlow({ orderId, retryShipmentId, invoiceId, onClose, onBooked, o
         {title}
       </h2>
       <p role="status" aria-live="polite" className="sr-only">{announce}</p>
+      {pickable && mode.kind === "book" && !outcome && provider && (
+        <div className="mt-6">
+          <CourierPicker value={provider} onChange={chooseCourier} couriers={couriers} disabled={pending} />
+        </div>
+      )}
       <div className="mt-6">{body}</div>
       <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">{footer}</div>
     </div>
@@ -443,16 +563,26 @@ type FieldsProps = {
   onChange: (patch: Partial<BookingForm>) => void;
   shippingIssues: string[];
   problem: ApiProblem | null;
+  /** Home delivery / Hub pick-up: Steadfast's choice; a courier with locations asks for the place instead */
+  showDelivery?: boolean;
+  /** The courier's own controls (Pathao: store, location, weight, quote), shown above the COD */
+  courierFields?: ReactNode;
+  /** Said under the COD, e.g. the amount before a courier rounded it to whole taka */
+  codNote?: string | null;
 };
 
-function BookingFields({ preview, invoiceId, form, initial, canEditCod, disabled, messageFor, onChange, shippingIssues, problem }: FieldsProps) {
+function BookingFields({
+  preview, invoiceId, form, initial, canEditCod, disabled, messageFor, onChange, shippingIssues, problem, showDelivery = true,
+  courierFields = null, codNote = null,
+}: FieldsProps) {
   const id = useId();
   const payload = preview.payload ?? {};
   const str = (key: string) => (typeof payload[key] === "string" ? (payload[key] as string) : null);
   const name = str("recipient_name");
   const phone = str("recipient_phone");
   const address = str("recipient_address");
-  const items = typeof payload.total_lot === "number" ? payload.total_lot : null;
+  const items = typeof payload.total_lot === "number" ? payload.total_lot
+    : typeof payload.item_quantity === "number" ? payload.item_quantity : null;
   const computed = preview.codOriginal ?? preview.codAmount;
   const changed = codChanged(form, initial);
 
@@ -490,6 +620,8 @@ function BookingFields({ preview, invoiceId, form, initial, canEditCod, disabled
         </div>
       )}
 
+      {courierFields}
+
       <div>
         {canEditCod ? (
           <>
@@ -509,12 +641,14 @@ function BookingFields({ preview, invoiceId, form, initial, canEditCod, disabled
               className={`${inputClass} tabular-nums`}
             />
             <p id={`${id}-cod-hint`} className={hintClass}>{`computed ${takaRounded(computed)}`}</p>
+            {codNote && <p className={hintClass}>{codNote}</p>}
             {codError && <p id={`${id}-cod-error`} className={errorClass}>{codError}</p>}
           </>
         ) : (
           <>
             <p className={labelClass}>Cash to collect (COD)</p>
             <p className="text-base font-medium text-gray-900 tabular-nums dark:text-white/90">{form.codAmount.trim() === "" ? "—" : takaRounded(Number(form.codAmount))}</p>
+            {codNote && <p className={hintClass}>{codNote}</p>}
           </>
         )}
       </div>
@@ -556,7 +690,7 @@ function BookingFields({ preview, invoiceId, form, initial, canEditCod, disabled
         {noteError && <p id={`${id}-note-error`} className={errorClass}>{noteError}</p>}
       </div>
 
-      <div>
+      {showDelivery && <div>
         <p id={`${id}-delivery`} className={labelClass}>Delivery</p>
         <div role="radiogroup" aria-labelledby={`${id}-delivery`} aria-describedby={deliveryError ? `${id}-delivery-error` : undefined} className="grid grid-cols-2 gap-3">
           {DELIVERY.map((d) => (
@@ -582,7 +716,7 @@ function BookingFields({ preview, invoiceId, form, initial, canEditCod, disabled
           ))}
         </div>
         {deliveryError && <p id={`${id}-delivery-error`} className={errorClass}>{deliveryError}</p>}
-      </div>
+      </div>}
 
       {problem && (
         <p role="alert" className="flex gap-2 rounded-xl bg-error-50 px-4 py-3 text-sm text-error-700 dark:bg-error-500/15 dark:text-error-400">
