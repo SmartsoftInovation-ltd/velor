@@ -1,6 +1,7 @@
 import { lazy } from "react";
 import { Route } from "react-router";
 import ProtectedRoute from "../components/routes/ProtectedRoute";
+import CourierEnabledRoute from "../components/routes/CourierEnabledRoute";
 import FeatureGate from "../components/routes/FeatureGate";
 
 const ReadyToShip = lazy(() => import("../pages/Courier/ReadyToShip"));
@@ -20,65 +21,81 @@ export const courierV2Routes = (
     <Route
       path="/courier/ready"
       element={
-        <ProtectedRoute module="courier-delivery" action="view">
-          <FeatureGate feature="courierV2" label="Steadfast shipping"><ReadyToShip /></FeatureGate>
-        </ProtectedRoute>
+        <CourierEnabledRoute>
+          <ProtectedRoute module="courier-delivery" action="view">
+            <FeatureGate feature="courierV2" label="Steadfast shipping"><ReadyToShip /></FeatureGate>
+          </ProtectedRoute>
+        </CourierEnabledRoute>
       }
     />
     <Route
       path="/courier/shipments"
       element={
-        <ProtectedRoute module="courier-delivery" action="view">
-          <FeatureGate feature="courierV2" label="Steadfast shipping"><Shipments /></FeatureGate>
-        </ProtectedRoute>
+        <CourierEnabledRoute>
+          <ProtectedRoute module="courier-delivery" action="view">
+            <FeatureGate feature="courierV2" label="Steadfast shipping"><Shipments /></FeatureGate>
+          </ProtectedRoute>
+        </CourierEnabledRoute>
       }
     />
     <Route
       path="/courier/attention"
       element={
-        <ProtectedRoute module="courier-delivery" action="edit">
-          <FeatureGate feature="courierV2" label="Steadfast shipping"><NeedsAttention /></FeatureGate>
-        </ProtectedRoute>
+        <CourierEnabledRoute>
+          <ProtectedRoute module="courier-delivery" action="edit">
+            <FeatureGate feature="courierV2" label="Steadfast shipping"><NeedsAttention /></FeatureGate>
+          </ProtectedRoute>
+        </CourierEnabledRoute>
       }
     />
     <Route
       path="/courier/returns"
       element={
-        <ProtectedRoute module="courier-return" action="view">
-          <FeatureGate feature="courierV2" label="Steadfast shipping"><Returns /></FeatureGate>
-        </ProtectedRoute>
+        <CourierEnabledRoute>
+          <ProtectedRoute module="courier-return" action="view">
+            <FeatureGate feature="courierV2" label="Steadfast shipping"><Returns /></FeatureGate>
+          </ProtectedRoute>
+        </CourierEnabledRoute>
       }
     />
     <Route
       path="/courier/overview"
       element={
-        <ProtectedRoute module="courier-delivery" action="view">
-          <FeatureGate feature="courierV2" label="Steadfast shipping"><Overview /></FeatureGate>
-        </ProtectedRoute>
+        <CourierEnabledRoute>
+          <ProtectedRoute module="courier-delivery" action="view">
+            <FeatureGate feature="courierV2" label="Steadfast shipping"><Overview /></FeatureGate>
+          </ProtectedRoute>
+        </CourierEnabledRoute>
       }
     />
     <Route
       path="/courier/payouts"
       element={
-        <ProtectedRoute module="courier-delivery" action="view">
-          <FeatureGate feature="courierV2" label="Steadfast shipping"><Payouts /></FeatureGate>
-        </ProtectedRoute>
+        <CourierEnabledRoute>
+          <ProtectedRoute module="courier-delivery" action="view">
+            <FeatureGate feature="courierV2" label="Steadfast shipping"><Payouts /></FeatureGate>
+          </ProtectedRoute>
+        </CourierEnabledRoute>
       }
     />
     <Route
       path="/courier/settings"
       element={
-        <ProtectedRoute module="courier-merchant" action="view">
-          <FeatureGate feature="courierV2" label="Steadfast shipping"><CourierSettingsPage /></FeatureGate>
-        </ProtectedRoute>
+        <CourierEnabledRoute>
+          <ProtectedRoute module="courier-merchant" action="view">
+            <FeatureGate feature="courierV2" label="Steadfast shipping"><CourierSettingsPage /></FeatureGate>
+          </ProtectedRoute>
+        </CourierEnabledRoute>
       }
     />
     <Route
       path="/courier/logs"
       element={
-        <ProtectedRoute module="courier-merchant" action="view">
-          <FeatureGate feature="courierV2" label="Steadfast shipping"><IntegrationLogs /></FeatureGate>
-        </ProtectedRoute>
+        <CourierEnabledRoute>
+          <ProtectedRoute module="courier-merchant" action="view">
+            <FeatureGate feature="courierV2" label="Steadfast shipping"><IntegrationLogs /></FeatureGate>
+          </ProtectedRoute>
+        </CourierEnabledRoute>
       }
     />
   </>

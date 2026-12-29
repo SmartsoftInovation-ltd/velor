@@ -14,9 +14,21 @@ Tools used below:
 
 `courier:check` fields: `legacyOrders`, `legacyShipments`, `orphanLegacyShipments`, `backfillMatches`, `bookedWithoutConsignment`, `ordersWithTwoActive`, `ordersWithTwoLiveParcels`, `duplicateConsignments`, `ok`. `legacyShipments` counts only legacy parcels whose order still exists and is still a Steadfast order. `orphanLegacyShipments` is informational and not part of `ok`: legacy parcels whose order was deleted or is no longer Steadfast. Of the rest, everything except `legacyOrders` must be 0 or true. `ordersWithTwoLiveParcels` is the "duplicate parcels" number: a cancelled or failed first attempt followed by a booked second attempt is a legitimate rebook and does not count.
 
+## 0. Global switch (`COURIER_ENABLED`)
+
+Courier management exists only where `COURIER_ENABLED=true` (any case). Unset, or any other value, means off, so the same build ships to every branch and the env decides.
+
+Off:
+
+- Every courier HTTP surface answers 404 `Not found`, before auth: `/courier/*`, `/shipments/*`, `/courier-return/*`, `/courier-finance/*`, `/courier-locations/*`, `/merchant/*`, the Steadfast and Pathao webhooks under `/hooks`, the order screens' courier lists (`/order/getcourierinfo`, `/order/getallcourierpendingorder`, `/order/couriersendedorders`), `/invoice/courier-sendinfo`, and the platform console's `/platform/tenants/:id/courier/*` and courier settings sections.
+- No courier cron registers (poll, batch sweep, health and alert mail, nightly, provider probe, reconcile sweep), the API does not start the courier events bridge, and `npm run worker:courier` exits without starting a worker.
+- `getFeatures` reports `courierEnabled: false`, `couriers.pathao/steadfast: false` and `courierV2: false` whatever the store saved; the dashboard hides every courier menu, page, Store Settings card, Platform Console courier control and order action from that one flag.
+
+On: everything below applies unchanged. Turning it on for production: set `COURIER_ENABLED=true` on the API and the courier worker, then restart both. Turning it back off is the same with the variable removed. Stored courier settings and shipments are kept either way.
+
 ## 1. Deploy order
 
-1. Deploy the API with every store's `courierV2` off. Check `/healthz` is green.
+1. Deploy the API with `COURIER_ENABLED=true` (section 0) and every store's `courierV2` off. Check `/healthz` is green.
 2. Deploy the courier worker as its own service, same image, command `npm run worker:courier` (Dokploy). Without it nothing is polled, booked in bulk or synced.
 3. Re-run `createTenantIndexes` (migration 003's function; `npm run migrate` does it) so the Sprint 4 to 6 indexes exist, including the partial poll indexes on Shipment.
 4. Restart the API and the courier worker together. The Redis channel name from `courierEvents.channel()` changed in Sprint 6 (Task 8): an API and a worker on different builds do not hear each other, so live updates and settings invalidation would stop until both run the new build.

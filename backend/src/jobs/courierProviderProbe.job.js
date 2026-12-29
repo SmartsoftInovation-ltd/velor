@@ -1,6 +1,7 @@
 "use strict";
 
 const cron = require("node-cron");
+const { isCourierEnabled } = require("../config/courier.config");
 const TenantSettings = require("../models/platform/tenantSettings.model");
 const { acquireCronLock } = require("./cronLock");
 const { runAsPlatform, runForTenant } = require("../tenancy/context");
@@ -117,6 +118,8 @@ async function probeProviderSuspension({
 function scheduleProviderProbe() {
   const expr = process.env.COURIER_PROBE_CRON || "*/10 * * * *";
   if (expr === "off") return;
+  // COURIER_ENABLED kill switch: no courier cron while courier is off
+  if (!isCourierEnabled()) return;
   cron.schedule(expr, () => probeProviderSuspension(), { timezone: "Asia/Dhaka" });
   console.log(`[Courier:probe] Scheduler registered — cron "${expr}"`);
 }

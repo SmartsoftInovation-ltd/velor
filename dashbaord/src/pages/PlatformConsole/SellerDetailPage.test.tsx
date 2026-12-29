@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import SellerDetailPage from "./SellerDetailPage";
 
 const tenant = { _id: "t1", name: "Pizza Shop", slug: "pizzashop", status: "active", plan: "standard", limits: { maxStaff: 5 }, webhookKey: "K", createdAt: "2026-09-17T00:00:00Z" };
-const features = { sms: true, email: false, sslcommerz: false, couriers: { pathao: false, steadfast: false }, cloudinary: true, ai: false };
+const features = { sms: true, email: false, sslcommerz: false, couriers: { pathao: false, steadfast: false }, cloudinary: true, ai: false, courierEnabled: true };
 
 const tenants = {
   get: vi.fn(async () => tenant),

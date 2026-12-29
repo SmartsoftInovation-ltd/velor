@@ -191,7 +191,7 @@ const CourierCell = ({ order }: { order: Order }) => {
 // Shipment states that leave the order free to book (or retry) again
 const FREE_SHIPMENT_STATUSES = ["failed", "cancelled"];
 
-const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit, onBook, courierV2 }: { order: Order; canDelete: boolean; onDelete: (id: string) => void; onSticker: (id: string) => void; onFraud: (order: Order) => void; onEdit?: (order: Order) => void; onBook?: (order: Order) => void; courierV2?: boolean }) => {
+const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit, onBook, courierV2 }: { order: Order; canDelete: boolean; onDelete: (id: string) => void; onSticker: (id: string) => void; onFraud?: (order: Order) => void; onEdit?: (order: Order) => void; onBook?: (order: Order) => void; courierV2?: boolean }) => {
   const navigate = useNavigate();
   // Booking only from a bookable status, before a tracking code exists, and while the order
   // holds no live shipment (one adopted without a tracking code yet still blocks a booking;
@@ -214,9 +214,11 @@ const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit, onBoo
                 Edit Info
               </OptionsMenuItem>
             )}
-            <OptionsMenuItem icon={<TbShieldSearch className="size-4" />} onClick={run(() => onFraud(order))}>
-              Fraud Check
-            </OptionsMenuItem>
+            {onFraud && (
+              <OptionsMenuItem icon={<TbShieldSearch className="size-4" />} onClick={run(() => onFraud(order))}>
+                Fraud Check
+              </OptionsMenuItem>
+            )}
             <OptionsMenuSeparator />
             <OptionsMenuItem icon={<TbSticker2 className="size-4" />} onClick={run(() => onSticker(order._id))}>
               Print Sticker
@@ -268,6 +270,8 @@ export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChan
   const canDelete = usePermission("order", "delete");
   const canEdit = usePermission("order", "edit");
   const courierV2 = useFeature("courierV2");
+  // COURIER_ENABLED off: the courier-history fraud check goes too (courierV2 is already off)
+  const courierEnabled = useFeature("courierEnabled");
   const canBook = usePermission("courier-delivery", "add") && courierV2;
   // The Courier column belongs to the shipment service; other stores keep their table as it was
   const columns = useMemo(() => COLUMNS.filter((c) => c !== "Courier" || courierV2), [courierV2]);
@@ -438,7 +442,7 @@ export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChan
                 </div>
               ) : null}
               <div className="border-t border-gray-100 pt-3 dark:border-white/[0.05]">
-                <Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} onEdit={canEdit ? setEditOrder : undefined} onBook={canBook ? setBookingOrder : undefined} courierV2={courierV2} />
+                <Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={courierEnabled ? setFraudOrder : undefined} onEdit={canEdit ? setEditOrder : undefined} onBook={canBook ? setBookingOrder : undefined} courierV2={courierV2} />
               </div>
             </div>
           )}
@@ -487,7 +491,7 @@ export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChan
                         <TableCell className={CELL}><ChannelTag channel={order.channel} source={order.orderFrom} /></TableCell>
                         <TableCell className={CELL}><StatusPill order={order} onStatus={canEdit ? setStatusOrder : undefined} /></TableCell>
                         {courierV2 ? <TableCell className={CELL}><CourierCell order={order} /></TableCell> : null}
-                        <TableCell className={`${CELL} ${STICKY_ACTIONS} !overflow-visible`}><Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} onEdit={canEdit ? setEditOrder : undefined} onBook={canBook ? setBookingOrder : undefined} courierV2={courierV2} /></TableCell>
+                        <TableCell className={`${CELL} ${STICKY_ACTIONS} !overflow-visible`}><Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={courierEnabled ? setFraudOrder : undefined} onEdit={canEdit ? setEditOrder : undefined} onBook={canBook ? setBookingOrder : undefined} courierV2={courierV2} /></TableCell>
                       </TableRow>
                       {expanded.has(order._id) ? (
                         <TableRow className="bg-gray-50/70 dark:bg-white/[0.02]">

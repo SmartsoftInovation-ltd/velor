@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import FeatureGate, { isFeatureEnabled } from "./FeatureGate";
 
-const features = { sms: true, email: true, sslcommerz: false, couriers: { pathao: false, steadfast: true }, cloudinary: false, ai: false };
+const features = { sms: true, email: true, sslcommerz: false, couriers: { pathao: false, steadfast: true }, cloudinary: false, ai: false, courierEnabled: true };
 let current: typeof features | null = features;
 vi.mock("../../context/AuthContext", () => ({ useAuth: () => ({ features: current }) }));
 
@@ -27,6 +27,20 @@ describe("FeatureGate", () => {
     expect(isFeatureEnabled(features, "courierV2")).toBe(false);
     expect(isFeatureEnabled({ ...features, courierV2: false }, "courierV2")).toBe(false);
     expect(isFeatureEnabled(null, "courierV2")).toBe(false);
+  });
+
+  it("the courier switch (courierEnabled) turns every courier flag off unless it is exactly true", () => {
+    const on = { ...features, courierV2: true, couriers: { pathao: true, steadfast: true } };
+    for (const off of [{ ...on, courierEnabled: false }, { ...on, courierEnabled: undefined }]) {
+      expect(isFeatureEnabled(off, "courierEnabled")).toBe(false);
+      expect(isFeatureEnabled(off, "couriers")).toBe(false);
+      expect(isFeatureEnabled(off, "couriers.steadfast")).toBe(false);
+      expect(isFeatureEnabled(off, "courierV2")).toBe(false);
+      expect(isFeatureEnabled(off, "sms")).toBe(true);
+    }
+    expect(isFeatureEnabled(null, "courierEnabled")).toBe(false);
+    expect(isFeatureEnabled(on, "courierEnabled")).toBe(true);
+    expect(isFeatureEnabled(on, "courierV2")).toBe(true);
   });
 
   it("renders the page when the integration is configured", () => {

@@ -1,5 +1,7 @@
 const express = require("express");
 const _ = express.Router();
+// COURIER_ENABLED kill switch: every route below answers 404 while courier is off
+_.use(require("../../middleware/courierEnabled.middleware").requireCourierEnabled);
 const shipmentController = require("../../controller/shipment.controller");
 const { authGuard } = require("../../middleware/authMiddleware");
 const { authorize } = require("../../middleware/checkPermission.middleware");

@@ -18,7 +18,7 @@ const flags = vi.hoisted(() => ({ add: true, courierV2: true }));
 vi.mock("../../hooks/usePermission", () => ({
   usePermission: (_m: string, action: string) => (action === "add" ? flags.add : true),
 }));
-vi.mock("../routes/FeatureGate", () => ({ useFeature: () => flags.courierV2 }));
+vi.mock("../routes/FeatureGate", () => ({ useFeature: (name: string) => name === "courierEnabled" || flags.courierV2 }));
 vi.mock("./booking/BookOrderModal", () => ({
   default: (p: { orderId: string; retryShipmentId?: string; onBooked?: () => void; onClose: () => void }) => (
     <div role="dialog" aria-label="book-modal" data-order={p.orderId} data-retry={p.retryShipmentId ?? ""}>

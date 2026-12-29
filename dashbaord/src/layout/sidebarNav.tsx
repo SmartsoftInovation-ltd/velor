@@ -24,7 +24,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
 import { courierApi } from "../components/courier/api";
 import { ck } from "../components/courier/queryKeys";
-import { isFeatureEnabled } from "../components/routes/FeatureGate";
+import { isCourierEnabled, isFeatureEnabled } from "../components/routes/FeatureGate";
 import { usePlatformAuth } from "../platform/PlatformAuthContext";
 import {
   canSeePlatformConsole,
@@ -952,6 +952,8 @@ export type SidebarSection = {
 // search looks through it, so neither can offer a page the other hides.
 export const useSidebarSections = (): SidebarSection[] => {
   const { can, isSuperAdmin, isOwner, isLoading, features } = useAuth();
+  // COURIER_ENABLED off: no courier group of either kind, and no attention count poll
+  const courierEnabled = isCourierEnabled(features);
   const courierV2 = isFeatureEnabled(features, "courierV2");
   // The Needs Attention badge: only for people who can act on it. The socket invalidates it.
   const canSeeAttention = courierV2 && !isLoading && (isSuperAdmin || can(PERMISSIONS.COURIER_DELIVERY, "edit"));
@@ -1047,9 +1049,11 @@ export const useSidebarSections = (): SidebarSection[] => {
   );
   const visibleStockManagementItems = filterNavItems(stockManagementItems);
   const visibleWebsiteManagementItems = filterNavItems(
-    courierV2
-      ? websiteManagementItems.map((item) => (item.name === "Courier & Merchant" ? courierV2Item(attention) : item))
-      : websiteManagementItems,
+    !courierEnabled
+      ? websiteManagementItems.filter((item) => item.name !== "Courier & Merchant")
+      : courierV2
+        ? websiteManagementItems.map((item) => (item.name === "Courier & Merchant" ? courierV2Item(attention) : item))
+        : websiteManagementItems,
   );
   const visibleProfileItems = filterNavItems(profileItems);
   const visibleAccountManagementItems = filterNavItems(accountManagementItems);

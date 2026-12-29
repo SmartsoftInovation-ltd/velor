@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { FiCloud, FiCreditCard, FiMail, FiMessageSquare, FiTruck } from "react-icons/fi";
 import type { Features } from "../../../context/AuthContext";
+import { isCourierEnabled } from "../../../components/routes/FeatureGate";
 import type { SectionValues } from "./types";
 
 export interface FieldMeta {
@@ -21,6 +22,8 @@ export interface IntegrationMeta {
   icon: ReactNode;
   connected: (features: Features) => boolean;
   fields: Record<string, FieldMeta>;
+  /** A courier account: shown only while the platform's courier switch is on */
+  courier?: boolean;
 }
 
 const smtpOnly = (values: SectionValues) => values.mode === "smtp";
@@ -103,6 +106,7 @@ export const INTEGRATIONS: Record<string, IntegrationMeta> = {
     group: "Delivery",
     icon: <FiTruck />,
     connected: (f) => f.couriers.pathao,
+    courier: true,
     fields: {
       enabled: { label: "Enable Pathao" },
       environment: { label: "Environment", options: { live: "Live", sandbox: "Sandbox" }, help: "Use Sandbox to try without real parcels." },
@@ -127,6 +131,7 @@ export const INTEGRATIONS: Record<string, IntegrationMeta> = {
     group: "Delivery",
     icon: <FiTruck />,
     connected: (f) => f.couriers.steadfast,
+    courier: true,
     fields: {
       enabled: { label: "Enable Steadfast" },
       baseUrl: { label: "API base URL", placeholder: "https://portal.packzy.com/api/v1" },
@@ -148,6 +153,13 @@ export const INTEGRATIONS: Record<string, IntegrationMeta> = {
       apiSecret: { label: "API secret" },
     },
   },
+};
+
+// COURIER_ENABLED off: the courier cards are not offered at all
+export const isIntegrationVisible = (key: string, features: Features | null | undefined): boolean => {
+  const meta = INTEGRATIONS[key];
+  if (!meta) return false;
+  return !meta.courier || isCourierEnabled(features);
 };
 
 export const GROUP_ORDER: IntegrationMeta["group"][] = ["Messaging", "Payments", "Delivery", "Media"];

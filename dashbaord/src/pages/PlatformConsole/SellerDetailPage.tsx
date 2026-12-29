@@ -27,6 +27,8 @@ import type {
   SectionSchema,
   SectionValues,
 } from "../Settings/StoreSettings/types";
+import { INTEGRATIONS, isIntegrationVisible } from "../Settings/StoreSettings/integrationMeta";
+import { isCourierEnabled } from "../../components/routes/FeatureGate";
 import CourierHealthCard from "./CourierHealthCard";
 import OwnerPasswordCard from "./OwnerPasswordCard";
 import SellerBillingCard from "./SellerBillingCard";
@@ -313,7 +315,9 @@ const IntegrationsTab = ({ tenantId }: { tenantId: string }) => {
   const sections = schema.data as unknown as SectionSchema[];
   const values = current.data.settings as Record<string, SectionValues>;
   const features = current.data.features as unknown as Features;
-  const total = sections.filter((s) => s.key !== "general").length;
+  // Courier cards are hidden while the platform's courier switch (COURIER_ENABLED) is off
+  const courierOn = isCourierEnabled(features);
+  const total = sections.filter((s) => s.key !== "general" && (s.key in INTEGRATIONS ? isIntegrationVisible(s.key, features) : true)).length;
   const connected = countConnected(sections, features);
 
   return (
@@ -360,7 +364,7 @@ const IntegrationsTab = ({ tenantId }: { tenantId: string }) => {
         }}
         onTest={(section) => settingsApi.test(tenantId, section.path)}
       />
-      <CourierHealthCard tenantId={tenantId} />
+      {courierOn && <CourierHealthCard tenantId={tenantId} />}
     </div>
   );
 };
@@ -408,10 +412,20 @@ const WebhooksTab = ({ tenantId }: { tenantId: string }) => {
     queryKey: ["platform", "webhooks", tenantId],
     queryFn: () => settingsApi.webhooks(tenantId),
   });
-  if (!data) return <div className={`${cardClass} h-48 animate-pulse`} />;
+  // Same query as the Integrations tab: its features carry the courier switch
+  const current = useQuery({
+    queryKey: ["platform", "settings", tenantId],
+    queryFn: () => settingsApi.get(tenantId),
+  });
+  if (!data || current.isLoading) return <div className={`${cardClass} h-48 animate-pulse`} />;
+  const courierOn = isCourierEnabled(current.data?.features as unknown as Features | undefined);
   const rows: [string, string][] = [
-    ["Pathao", data.pathao],
-    ["Steadfast", data.steadfast],
+    ...(courierOn
+      ? ([
+          ["Pathao", data.pathao],
+          ["Steadfast", data.steadfast],
+        ] as [string, string][])
+      : []),
     ...Object.entries(data.sslcommerz).map(([name, url]): [string, string] => [
       `SSLCommerz ${name}`,
       url,

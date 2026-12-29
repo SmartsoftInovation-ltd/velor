@@ -48,7 +48,7 @@ vi.mock("../../../context/AuthContext", async (importActual) => {
   return {
     ...actual,
     useAuth: () => ({
-      features: { courierV2: auth.courierV2, couriers: { pathao: false, steadfast: true } },
+      features: { courierEnabled: true, courierV2: auth.courierV2, couriers: { pathao: false, steadfast: true } },
       isSuperAdmin: false,
       isLoading: false,
       user: { _id: "u1" },

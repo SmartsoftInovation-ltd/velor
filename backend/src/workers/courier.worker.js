@@ -20,6 +20,7 @@ const { queuePrefix } = require("@/queues/prefix");
 const { dbConnect } = require("@/database/db");
 const { onShutdown } = require("@/lib/gracefulShutdown");
 const { customError } = require("@/lib/CustomError");
+const { isCourierEnabled } = require("@/config/courier.config");
 const Shipment = require("@/models/shipment.model");
 const shipmentService = require("@/service/couriers/shipment.service");
 const shipmentSync = require("@/service/couriers/shipmentSync.service");
@@ -37,8 +38,14 @@ function bootCourierWorker(overrides) {
     startWorker: () => startCourierWorker(),
     registerShutdown: onShutdown,
     exit: (code) => process.exit(code),
+    enabled: isCourierEnabled,
     ...overrides,
   };
+  // COURIER_ENABLED kill switch: no courier jobs run while courier is off
+  if (!deps.enabled()) {
+    console.log('[Courier:worker] COURIER_ENABLED is not "true": worker not started');
+    return Promise.resolve();
+  }
   return deps
     .connectDb()
     .then(() => {

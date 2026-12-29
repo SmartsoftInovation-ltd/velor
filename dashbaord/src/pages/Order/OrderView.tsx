@@ -26,6 +26,8 @@ const OrderView = () => {
   const navigate = useNavigate();
   const [stickerOpen, setStickerOpen] = useState(false);
   const courierV2 = useFeature("courierV2");
+  // COURIER_ENABLED off: no courier fields at all
+  const courierEnabled = useFeature("courierEnabled");
 
   const { data: order, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["order", id],
@@ -163,7 +165,7 @@ const OrderView = () => {
             <dl>
               <Field label="Option" value={order.deliveryCharge?.name} />
               <Field label="Charge" value={order.deliveryCharge ? `৳${order.deliveryCharge.deliveryCharge}` : undefined} />
-              {courierV2 ? null : (
+              {courierV2 || !courierEnabled ? null : (
                 <>
                   <Field label="Courier" value={order.courier?.name} />
                   <Field label="Tracking ID" value={order.courier?.trackingId} mono />

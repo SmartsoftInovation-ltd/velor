@@ -1,6 +1,7 @@
 "use strict";
 
 const cron = require("node-cron");
+const { isCourierEnabled } = require("../config/courier.config");
 const Shipment = require("../models/shipment.model");
 const { runForTenant } = require("../tenancy/context");
 const { enqueueTenantSync, enqueuePayoutsSync, enqueueTracking, dhakaDaySlot } = require("../queues/courier.queue");
@@ -90,6 +91,8 @@ async function runCourierNightly({
 function scheduleCourierNightly() {
   const expr = process.env.COURIER_NIGHTLY_CRON || "30 2 * * *";
   if (expr === "off") return;
+  // COURIER_ENABLED kill switch: no courier cron while courier is off
+  if (!isCourierEnabled()) return;
   cron.schedule(expr, () => runCourierNightly(), { timezone: "Asia/Dhaka" });
   console.log(`[Courier:nightly] Scheduler registered — cron "${expr}"`);
 }

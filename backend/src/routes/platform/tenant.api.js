@@ -19,6 +19,7 @@ const { domainVerifyLimiter } = require("../../middleware/rateLimit.middleware")
 
 const courierController = require("../../controller/platform/tenantCourier.controller");
 const { logsQuerySchema } = require("../../validation/courierLogs.validation");
+const { requireCourierEnabled } = require("../../middleware/courierEnabled.middleware");
 
 const _ = express.Router();
 const superadmin = requirePlatformRole("superadmin");
@@ -45,17 +46,20 @@ _.get("/:tenantId/logo", logoController.forTenant, logoController.getLogo);
 _.put("/:tenantId/logo", superadmin, logoController.forTenant, singleFileUpload("image"), logoController.updateLogo);
 
 // A store's Steadfast health and integration logs (read only, any platform role)
-_.get("/:tenantId/courier/health", courierController.getCourierHealth);
-_.get("/:tenantId/courier/logs", validateQuery(logsQuerySchema), courierController.getCourierLogs);
+_.get("/:tenantId/courier/health", requireCourierEnabled, courierController.getCourierHealth);
+_.get("/:tenantId/courier/logs", requireCourierEnabled, validateQuery(logsQuerySchema), courierController.getCourierLogs);
 
 _.get("/:tenantId/audit", controller.listTenantAudit);
 _.get("/:tenantId/settings", settingsController.getSettings);
 _.get("/:tenantId/settings/webhooks", settingsController.getWebhooks);
 const { hasTester } = require("../../settings/testers");
+// Courier sections (couriers/*) exist only while COURIER_ENABLED is on
+const COURIER_SECTIONS = new Set(["pathao", "steadfast"]);
 for (const [key, { path }] of Object.entries(SECTIONS)) {
-  _.patch(`/:tenantId/settings/${path}`, superadmin, settingsController.updateSection(key));
+  const gate = COURIER_SECTIONS.has(key) ? [requireCourierEnabled] : [];
+  _.patch(`/:tenantId/settings/${path}`, ...gate, superadmin, settingsController.updateSection(key));
   if (hasTester(key)) {
-    _.post(`/:tenantId/settings/${path}/test`, superadmin, settingsController.testSection(key));
+    _.post(`/:tenantId/settings/${path}/test`, ...gate, superadmin, settingsController.testSection(key));
   }
 }
 _.patch("/:tenantId/settings/*", superadmin, (req, res, next) => {

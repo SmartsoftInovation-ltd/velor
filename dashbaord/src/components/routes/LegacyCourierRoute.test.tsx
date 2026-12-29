@@ -8,7 +8,7 @@ const flags = vi.hoisted(() => ({ courierV2: false, pathao: true }));
 
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({
-    features: { courierV2: flags.courierV2, couriers: { pathao: flags.pathao, steadfast: true } },
+    features: { courierEnabled: true, courierV2: flags.courierV2, couriers: { pathao: flags.pathao, steadfast: true } },
   }),
 }));
 vi.mock("../../hooks/usePermission", () => ({ usePermission: () => true }));
