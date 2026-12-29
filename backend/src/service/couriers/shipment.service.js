@@ -404,12 +404,20 @@ const finalizeBooked = async (shipment, result, {
   actor = null, source = "dashboard", now = () => new Date(), guard = null,
 } = {}) => {
   const provider = getProvider(shipment.provider);
-  // Only a polled courier gets its first status poll now; a webhook courier's comes later (Sprint 4)
+  // A polled courier gets its first status poll in 30 minutes. A webhook courier's webhook is the
+  // truth; its safety-net poll is first due once the webhook has been quiet for a while
+  // (provider.nextPollDelay), and the poll only reads statuses, never books.
   const polled = provider.capabilities().statusSource === "poll";
+  const firstPollAt = (at) => {
+    if (polled) return new Date(at.getTime() + 30 * 60000);
+    const delay = provider.nextPollDelay({ ...shipment, createdAt: shipment.createdAt ?? at }, null);
+    return typeof delay === "number" && Number.isFinite(delay) ? new Date(at.getTime() + Math.max(delay, 60000)) : null;
+  };
   const { doc, changed } = await inTransaction(async (session) => {
     const at = now();
     const mapped = provider.mapStatus(result.providerStatus);
-    const status = mapped.recognised ? mapped.status : "booked";
+    // A recognised answer with no status of its own (a Pathao return event) books as "booked"
+    const status = mapped.recognised && mapped.status ? mapped.status : "booked";
     const updated = await Shipment.findOneAndUpdate(
       { _id: shipment._id, status: { $in: SETTLEABLE }, ...(guard ?? {}) },
       {
@@ -426,7 +434,7 @@ const finalizeBooked = async (shipment, result, {
           // A booking found (by its webhook, a reconcile or staff) waits for nothing any more
           awaitingWebhookUntil: null,
           pendingBooking: null,
-          "sync.nextPollAt": polled ? new Date(at.getTime() + 30 * 60000) : null,
+          "sync.nextPollAt": firstPollAt(at),
           ...(result.deliveryFee != null ? { deliveryCharge: result.deliveryFee } : {}),
         },
       },
@@ -656,10 +664,20 @@ const releaseOnThrow = async (shipmentId, lease, work) => {
  * create_order (or a bulk chunk's request) is in flight, and nextAt gives the sweeper the same
  * grace. Returns { shipment, lease }; the caller releases the lease once it has settled.
  */
+// The charge quote staff saw (cache only, no courier call); kept beside the actual charge
+// (deliveryCharge) so the shipment shows quote vs actual. undefined when there is none, so a
+// courier without quotes never gets the field.
+const quoteAtBooking = async (provider, ctx, input) => {
+  // Required here: courierQuote.service requires this file
+  const { cachedQuote } = require("./courierQuote.service");
+  return (await cachedQuote(provider, ctx, input)) ?? undefined;
+};
+
 const lockNew = async (p, {
   overrides = {}, actor = null, source = "dashboard", batch = null, now = () => new Date(), leaseKind = "single",
 } = {}) => {
   const { input, codOriginal } = p;
+  const quote = await quoteAtBooking(p.provider, p.ctx, input);
   const startedAt = now();
   const lease = new Date(startedAt.getTime() + leaseMs(leaseKind));
   let shipment;
@@ -673,6 +691,7 @@ const lockNew = async (p, {
       active: true,
       ...p.provider.snapshot(p.mapped.payload, input),
       codOverride: codOverrideFor(codOriginal, overrides, actor, p.mapped),
+      ...(quote ? { quote } : {}),
       source,
       batch,
       createdBy: actor?.id ?? null,
@@ -726,7 +745,7 @@ const prepareRetry = async (shipment, overrides = {}, { suggest = true } = {}) =
  * update is conditional on "failed", so of two retries only one flips. batch: a bulk retry
  * stamps its batch; without it the stored batch is left alone. Returns { shipment, lease }.
  */
-const lockRetry = async (shipment, { input, mapped, codOriginal }, {
+const lockRetry = async (shipment, { p = null, input, mapped, codOriginal }, {
   overrides = {}, actor = null, source = "dashboard", batch = null, now = () => new Date(), leaseKind = "single",
 } = {}) => {
   // A retried document is old and its nextAt is null, so the sweeper would take it for a
@@ -735,6 +754,8 @@ const lockRetry = async (shipment, { input, mapped, codOriginal }, {
   const startedAt = now();
   const lease = new Date(startedAt.getTime() + leaseMs(leaseKind));
   const provider = getProvider(shipment.provider);
+  // A retry may go out with a new weight or destination: the quote is the one for what is sent now
+  const quote = p?.ctx ? await quoteAtBooking(provider, p.ctx, input) : undefined;
   let flipped;
   try {
     flipped = await Shipment.findOneAndUpdate(
@@ -751,6 +772,7 @@ const lockRetry = async (shipment, { input, mapped, codOriginal }, {
           "reconcile.nextAt": lease,
           ...provider.snapshot(mapped.payload, input),
           codOverride: codOverrideFor(codOriginal, overrides, actor, mapped),
+          ...(quote ? { quote } : {}),
           ...(batch != null ? { batch } : {}),
         },
       },
@@ -1085,7 +1107,7 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
   const { p, input, mapped } = await prepareRetry(shipment, overrides);
   if (!mapped.ok) throw refusedLocally(p.provider, mapped.fields, { shipmentId: String(shipment._id) });
 
-  const { shipment: flipped, lease } = await lockRetry(shipment, { input, mapped, codOriginal: p.codOriginal }, { overrides, actor, now });
+  const { shipment: flipped, lease } = await lockRetry(shipment, { p, input, mapped, codOriginal: p.codOriginal }, { overrides, actor, now });
   let settled;
   try {
     settled = await sendAndSettle(flipped, input, ctx, { actor, source: "dashboard", now });

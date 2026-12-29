@@ -100,4 +100,35 @@ const quote = async (providerName, body = {}) => {
   };
 };
 
-module.exports = { quote, inputHash, TTL_SECONDS };
+/**
+ * The quote staff saw for this booking, read from the cache only (never a courier call, so
+ * booking is never slowed or blocked by it): { finalPrice, codPercentage, planId, at } or null
+ * when the courier has no quotes or nothing was quoted for these inputs within the hour. Stored
+ * on the shipment as `quote`, beside the actual charge the courier reports (deliveryCharge).
+ */
+const cachedQuote = async (provider, ctx, input = {}) => {
+  try {
+    if (!provider.capabilities().chargeQuote) return null;
+    const key = keyFor(provider.name, inputHash(provider, ctx, {
+      storeId: input.storeId ?? undefined,
+      itemType: input.itemType,
+      deliverySpeed: input.deliverySpeed,
+      weightKg: input.weightKg,
+      cityId: input.destination?.cityId ?? undefined,
+      zoneId: input.destination?.zoneId ?? undefined,
+    }));
+    const cached = await readCache(key);
+    if (!cached || typeof cached.finalPrice !== "number") return null;
+    return {
+      finalPrice: cached.finalPrice,
+      codPercentage: typeof cached.codPercentage === "number" ? cached.codPercentage : null,
+      planId: typeof cached.planId === "number" ? cached.planId : null,
+      at: cached.cachedAt ? new Date(cached.cachedAt) : new Date(),
+    };
+  } catch {
+    cacheWarn();
+    return null;
+  }
+};
+
+module.exports = { quote, inputHash, cachedQuote, TTL_SECONDS };
