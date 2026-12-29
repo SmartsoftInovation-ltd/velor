@@ -1153,3 +1153,117 @@ describe("Sprint 3 provider contract", () => {
     await expect(broken.suggestCity(CTX, "Dhaka")).resolves.toBeNull();
   });
 });
+
+describe("Sprint 3: account stops reported through ctx.onAccountEvent", () => {
+  const withEvents = () => {
+    const events = [];
+    return { events, ctx: { ...CTX, onAccountEvent: (e) => events.push(e) } };
+  };
+
+  it("book: both token grants refused (401) → one auth_failed event and COURIER_AUTH_FAILED", async () => {
+    jest.spyOn(courierEvents, "publish").mockResolvedValue(true);
+    nock(TEST_BASE_URL).post(`${P}/issue-token`).times(2).reply(401, { message: "Unauthenticated" });
+    const { events, ctx } = withEvents();
+    await expect(provider.book(ctx, input())).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
+    expect(events).toEqual([{ type: "auth_failed" }]);
+  });
+
+  it("book: a 403 envelope → restricted event, outcome rejected", async () => {
+    mockToken();
+    nock(TEST_BASE_URL).post(`${P}/orders`).reply(403, { message: "Forbidden" });
+    const { events, ctx } = withEvents();
+    const r = await provider.book(ctx, input());
+    expect(r.outcome).toBe("rejected");
+    expect(r.error.code).toBe("COURIER_ACCOUNT_RESTRICTED");
+    expect(events).toEqual([{ type: "restricted" }]);
+  });
+
+  it("book: a thrown COURIER_ACCOUNT_RESTRICTED → restricted event and rethrown", async () => {
+    const createOrder = async () => { throw new customError("Pathao refused this account", 403, "COURIER_ACCOUNT_RESTRICTED"); };
+    const p = new PathaoProvider({ redis, clientFactory: () => ({ createOrder }) });
+    const { events, ctx } = withEvents();
+    await expect(p.book(ctx, input())).rejects.toMatchObject({ code: "COURIER_ACCOUNT_RESTRICTED" });
+    expect(events).toEqual([{ type: "restricted" }]);
+  });
+
+  it("book: a 429 → lockout event with an ISO until", async () => {
+    mockToken();
+    nock(TEST_BASE_URL).post(`${P}/orders`).reply(429, { message: "Too many" }, { "Retry-After": "30" });
+    const { events, ctx } = withEvents();
+    const err = await provider.book(ctx, input()).catch((e) => e);
+    expect(err.code).toBe("COURIER_RATE_LIMITED");
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe("lockout");
+    expect(events[0].until).toBe(err.data.retryAt);
+    expect(new Date(events[0].until).toISOString()).toBe(events[0].until);
+  });
+
+  it("a rate limit without retryAt reports nothing", async () => {
+    const createOrder = async () => { throw new customError("slow down", 503, "COURIER_RATE_LIMITED"); };
+    const p = new PathaoProvider({ redis, clientFactory: () => ({ createOrder }) });
+    const { events, ctx } = withEvents();
+    await expect(p.book(ctx, input())).rejects.toMatchObject({ code: "COURIER_RATE_LIMITED" });
+    expect(events).toEqual([]);
+  });
+
+  it("an onAccountEvent that throws never changes the outcome", async () => {
+    mockToken();
+    nock(TEST_BASE_URL).post(`${P}/orders`).reply(403, { message: "Forbidden" });
+    const ctx = { ...CTX, onAccountEvent: () => { throw new Error("listener broke"); } };
+    const r = await provider.book(ctx, input());
+    expect(r).toMatchObject({ outcome: "rejected", error: { code: "COURIER_ACCOUNT_RESTRICTED" } });
+
+    const createOrder = async () => { throw new customError("Pathao refused the login", 401, "COURIER_AUTH_FAILED"); };
+    const p = new PathaoProvider({ redis, clientFactory: () => ({ createOrder }) });
+    const rejecting = { ...CTX, onAccountEvent: async () => { throw new Error("async listener broke"); } };
+    await expect(p.book(rejecting, input())).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
+  });
+
+  it("bookMany reports through book, once for a stopped batch", async () => {
+    const createOrder = jest.fn(async () => ({ ok: false, httpStatus: 403, error: { code: "COURIER_ACCOUNT_RESTRICTED", message: "Forbidden" }, uncertain: false }));
+    const p = new PathaoProvider({ redis, clientFactory: () => ({ createOrder }) });
+    const { events, ctx } = withEvents();
+    await p.bookMany(ctx, ["INV-1", "INV-2", "INV-3"].map((invoice) => input({ invoice })));
+    expect(events.length).toBeGreaterThanOrEqual(1);
+    expect(events.length).toBe(createOrder.mock.calls.length);
+    expect(events.every((e) => e.type === "restricted")).toBe(true);
+  });
+
+  it("getStatus: a 403 envelope → restricted event; a thrown auth failure → auth_failed", async () => {
+    mockToken();
+    nock(TEST_BASE_URL).get(`${P}/orders/DL403/info`).reply(403, { message: "Forbidden" });
+    const { events, ctx } = withEvents();
+    await expect(provider.getStatus(ctx, { consignmentId: "DL403" })).rejects.toMatchObject({ code: "COURIER_ACCOUNT_RESTRICTED" });
+    const orderInfo = async () => { throw new customError("Pathao refused the login", 401, "COURIER_AUTH_FAILED"); };
+    const p = new PathaoProvider({ redis, clientFactory: () => ({ orderInfo }) });
+    await expect(p.getStatus(ctx, { consignmentId: "DL1" })).rejects.toMatchObject({ code: "COURIER_AUTH_FAILED" });
+    expect(events).toEqual([{ type: "restricted" }, { type: "auth_failed" }]);
+  });
+
+  it("quoteCharge: a 403 envelope → restricted; a 429 → lockout", async () => {
+    const pricePlan = async () => ({ ok: false, httpStatus: 403, error: { code: "COURIER_ACCOUNT_RESTRICTED" } });
+    const p = new PathaoProvider({ redis, clientFactory: () => ({ pricePlan }) });
+    const q = { destination: { cityId: 1, zoneId: 2 } };
+    const { events, ctx } = withEvents();
+    await expect(p.quoteCharge(ctx, q)).rejects.toMatchObject({ code: "COURIER_ACCOUNT_RESTRICTED" });
+    const limited = new customError("slow down", 503, "COURIER_RATE_LIMITED");
+    limited.data = { retryAt: "2026-12-29T10:00:00.000Z" };
+    const p2 = new PathaoProvider({ redis, clientFactory: () => ({ pricePlan: async () => { throw limited; } }) });
+    await expect(p2.quoteCharge(ctx, q)).rejects.toBe(limited);
+    expect(events).toEqual([{ type: "restricted" }, { type: "lockout", until: "2026-12-29T10:00:00.000Z" }]);
+  });
+
+  it("getStatus returns the consignment id and merchant order id from order info", async () => {
+    mockToken();
+    nock(TEST_BASE_URL).get(`${P}/orders/DL0000000001/info`).reply(200, fx("order-info").body);
+    const r = await provider.getStatus(CTX, { consignmentId: "DL0000000001" });
+    expect(r).toMatchObject({ merchantOrderId: "ORD-TEST-0001", consignmentId: "DL0000000001" });
+  });
+
+  it("book on create-order.json keeps deliveryFee 80", async () => {
+    mockToken();
+    nock(TEST_BASE_URL).post(`${P}/orders`).reply(200, fx("create-order").body);
+    const r = await provider.book(CTX, input());
+    expect(r.deliveryFee).toBe(80);
+  });
+});

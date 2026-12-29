@@ -100,6 +100,38 @@ function thrownResult(err) {
 }
 
 const given = (v) => v != null && v !== "";
+
+// Tells the caller (ctx.onAccountEvent, e.g. the integration state) about an account stop. A
+// listener that throws or rejects never changes the call's result.
+function reportAccount(ctx, event) {
+  const listener = ctx && ctx.onAccountEvent;
+  if (typeof listener !== "function") return;
+  try {
+    const out = listener(event);
+    if (out && typeof out.catch === "function") out.catch(() => {});
+  } catch {
+    // ignored: the booking result stands
+  }
+}
+
+function reportThrown(ctx, err) {
+  const code = err && err.code;
+  if (code === "COURIER_AUTH_FAILED") reportAccount(ctx, { type: "auth_failed" });
+  else if (code === "COURIER_ACCOUNT_RESTRICTED") reportAccount(ctx, { type: "restricted" });
+  else if (code === "COURIER_RATE_LIMITED" && err.data && typeof err.data.retryAt === "string") {
+    reportAccount(ctx, { type: "lockout", until: err.data.retryAt });
+  }
+}
+
+// Runs fn; a thrown account error is reported, then rethrown unchanged.
+async function reporting(ctx, fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    reportThrown(ctx, err);
+    throw err;
+  }
+}
 const ITEM_TYPE_NAME = Object.freeze({ 1: "document", 2: "parcel" });
 const DELIVERY_SPEED_NAME = Object.freeze({ 48: "normal", 12: "on_demand" });
 const ACCOUNT_MESSAGES = Object.freeze({
@@ -366,8 +398,11 @@ class PathaoProvider extends CourierProvider {
   async book(ctx, input) {
     const mapped = this.toPayload(input, ctx);
     if (!mapped.ok) return rejectedLocally(mapped.fields);
-    const env = await this.client(ctx).createOrder(mapped.payload);
-    if (!env.ok) return failedResult(env);
+    const env = await reporting(ctx, () => this.client(ctx).createOrder(mapped.payload));
+    if (!env.ok) {
+      if (isRestricted(env)) reportAccount(ctx, { type: "restricted" });
+      return failedResult(env);
+    }
     const d = env.data;
     const result = {
       outcome: "booked",
@@ -443,12 +478,15 @@ class PathaoProvider extends CourierProvider {
   async getStatus(ctx, ref) {
     const cid = ref && ref.consignmentId;
     if (cid == null || cid === "") throw validationError("Pathao status needs a consignment id");
-    const env = await this.client(ctx).orderInfo(cid);
+    const env = await reporting(ctx, () => this.client(ctx).orderInfo(cid));
     if (!env.ok) {
       if (env.error && env.error.code === "COURIER_NOT_FOUND") {
         throw new customError("Pathao does not know this consignment", 404, "COURIER_NOT_FOUND");
       }
-      if (isRestricted(env)) throw accountRestricted();
+      if (isRestricted(env)) {
+        reportAccount(ctx, { type: "restricted" });
+        throw accountRestricted();
+      }
       throw unavailable("Pathao status unavailable");
     }
     const d = env.data || {};
@@ -459,6 +497,8 @@ class PathaoProvider extends CourierProvider {
       statusText: textOrNull(d.order_status),
       updatedAt: textOrNull(d.updated_at),
       invoiceId: idText(d.invoice_id),
+      consignmentId: idText(d.consignment_id),
+      merchantOrderId: textOrNull(d.merchant_order_id),
     };
   }
 
@@ -537,16 +577,19 @@ class PathaoProvider extends CourierProvider {
     else if (w > WEIGHT.max) fields.weightKg = "Pathao takes up to 10 kg per parcel";
     if (Object.keys(fields).length) throw validationError("A quote needs a store, city, zone and a valid weight", fields);
 
-    const env = await this.client(ctx).pricePlan({
+    const env = await reporting(ctx, () => this.client(ctx).pricePlan({
       store_id: storeId,
       item_type: ITEM_TYPE[kind],
       delivery_type: DELIVERY_TYPE[speed],
       item_weight: Math.max(WEIGHT.min, Math.round(w * 100) / 100),
       recipient_city: city,
       recipient_zone: zone,
-    });
+    }));
     if (!env.ok) {
-      if (isRestricted(env)) throw accountRestricted();
+      if (isRestricted(env)) {
+        reportAccount(ctx, { type: "restricted" });
+        throw accountRestricted();
+      }
       throw unavailable("Pathao quote unavailable");
     }
     const d = env.data || {};
