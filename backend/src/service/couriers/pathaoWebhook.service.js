@@ -19,6 +19,7 @@ const { getProvider } = require("./providers");
 const { mapEvent, shouldApply } = require("./providers/pathao/pathaoStatus");
 const shipmentService = require("./shipment.service");
 const { applyAutoStatus } = require("./courierOrderStatus");
+const { currentRank } = require("./shipmentSync.service");
 
 const PROVIDER = "pathao";
 const DUPLICATE_KEY = 11000;
@@ -212,6 +213,7 @@ const applyCharge = async (shipment, p, at) => {
 
 // The rank and time a status write is conditional on (the values it was decided from)
 const rankGuard = (shipment) => ({
+  status: shipment.status,
   statusRank: shipment.statusRank ?? null,
   "sync.providerUpdatedAt": shipment.sync?.providerUpdatedAt ?? null,
 });
@@ -233,9 +235,13 @@ const returnProgressOf = (shipment, mapped, p, at) => ({
 const applyRanked = async (event, p, shipment, mapped, now) => {
   const at = now();
   const incoming = { rank: mapped.rank, timestamp: p.occurredAt ? p.occurredAt.toISOString() : null };
-  const current = shipment.statusRank == null
+  // A shipment saved without a rank (booked before ranks, a migrated parcel) counts at the lowest
+  // rank its status implies, the rule the safety-net poll shares: order.created never moves an
+  // in-transit parcel back to booked
+  const rank = currentRank(shipment);
+  const current = rank == null
     ? null
-    : { rank: shipment.statusRank, timestamp: shipment.sync?.providerUpdatedAt ? new Date(shipment.sync.providerUpdatedAt).toISOString() : null };
+    : { rank, timestamp: shipment.sync?.providerUpdatedAt ? new Date(shipment.sync.providerUpdatedAt).toISOString() : null };
   if (!shouldApply(current, incoming)) {
     // The event that set the current rank, re-run after its timeline row failed: write the row
     if (shipment.providerStatus === p.event && shipment.statusRank === mapped.rank) {
