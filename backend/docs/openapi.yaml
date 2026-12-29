@@ -1393,82 +1393,100 @@ paths:
     get:
       operationId: "get__courier_areas_zoneId_"
       tags: ["courier"]
+      summary: "Deprecated: a zone's Pathao areas from the shared location cache, in the legacy body {data: {data: [{area_id, area_name, home_delivery_available, pickup_available}]}}"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:view"
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "zoneId", in: path, required: true, schema: { type: string } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   "/courier/cities":
     get:
       operationId: "get__courier_cities"
       tags: ["courier"]
+      summary: "Deprecated: Pathao's cities from the shared location cache (same as GET /courier-locations/pathao/cities), in the legacy body {data: {data: [{city_id, city_name}]}}"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:view"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   "/courier/order-shortinfo/{id}":
     get:
       operationId: "get__courier_order_shortinfo_id_"
       tags: ["courier"]
+      summary: "Deprecated: with courierV2 on, Pathao's order info for the stored Pathao shipment with this consignment id ({consignment_id, merchant_order_id, order_status, order_status_slug, updated_at}; 404 when none); otherwise the legacy flow"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:view"
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "id", in: path, required: true, schema: { type: string } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   "/courier/pathao-bulk-create-orders":
     post:
       operationId: "post__courier_pathao_bulk_create_orders"
       tags: ["courier"]
+      summary: "Deprecated: with courierV2 on, books up to 100 orders with Pathao one by one through the shipment service (one row per order); with it off, or COURIER_LEGACY_PROXY=false, the legacy flow runs unchanged"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:add"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object } } }
+        content: { application/json: { schema: { type: object, required: [orderIds], properties: { orderIds: { type: array, maxItems: 100, items: { type: string } }, merchantId: {} } } } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "201": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   "/courier/pathao-create-order":
     post:
       operationId: "post__courier_pathao_create_order"
       tags: ["courier"]
+      summary: "Deprecated: with courierV2 on, books one order with Pathao through the shipment service (same answer as POST /shipments with provider pathao); with it off, or COURIER_LEGACY_PROXY=false, the legacy flow runs unchanged"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:add"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object } } }
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, merchantId: {} } } } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "201": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "409": { description: "SHIPMENT_EXISTS: the order already has a live courier shipment, or Pathao already has it (a stored Pathao tracking id); it is not booked again with Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "409": { description: "SHIPMENT_EXISTS: the order already has a live courier shipment; it is not booked again", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "422": { description: "COURIER_NOT_CONFIGURED: the store has not set up Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   "/courier/settings/{courier}":
     patch:
       operationId: "patch__courier_settings_courier_"
@@ -1629,17 +1647,21 @@ paths:
     get:
       operationId: "get__courier_zone_cityId_"
       tags: ["courier"]
+      summary: "Deprecated: a city's Pathao zones from the shared location cache, in the legacy body {data: {data: [{zone_id, zone_name}]}}"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:view"
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "cityId", in: path, required: true, schema: { type: string } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   "/create-role":
     post:
       operationId: "post__create_role"

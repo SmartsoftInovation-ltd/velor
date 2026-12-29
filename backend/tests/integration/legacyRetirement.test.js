@@ -167,8 +167,9 @@ describe("legacy courier retirement (Deprecation headers and the 410 gate)", () 
       expect(hook.headers.deprecation).toBeUndefined();
 
       const pathao = await asOff().post("/courier/pathao-create-order").send({});
+      // Pathao's legacy routes are deprecated (Pathao Sprint 3 Task 15) but never retired here
       expect(pathao.status).not.toBe(410);
-      expect(pathao.headers.deprecation).toBeUndefined();
+      expect(pathao.headers.deprecation).toBe("true");
     });
 
     it("unsetting the env restores normal answers on the next request, no restart", async () => {

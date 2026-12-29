@@ -117,11 +117,11 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 
 | Method | Path | Auth | Permission | Middleware | Handler | Effects |
 |---|---|---|---|---|---|---|
-| GET | `/api/v1/courier/areas/:zoneId` | staff | courier-delivery:view | — | courierController.getPathaoAreasByZone (courier.controller.js) | — |
-| GET | `/api/v1/courier/cities` | staff | courier-delivery:view | — | courierController.getPathaoCities (courier.controller.js) | — |
-| GET | `/api/v1/courier/order-shortinfo/:id` | staff | courier-delivery:view | — | courierController.getPathaoOrderShortInfo (courier.controller.js) | — |
-| POST | `/api/v1/courier/pathao-bulk-create-orders` | staff | courier-delivery:add | — | courierController.bulkPathaoOrder (courier.controller.js) | — |
-| POST | `/api/v1/courier/pathao-create-order` | staff | courier-delivery:add | — | courierController.createPathaoOrder (courier.controller.js) | — |
+| GET | `/api/v1/courier/areas/:zoneId` | staff | courier-delivery:view | deprecated("/courier-locations/pathao/zones/:zoneId/areas"), proxyPathaoLocations("area", "zoneId") | courierController.getPathaoAreasByZone (courier.controller.js) | — |
+| GET | `/api/v1/courier/cities` | staff | courier-delivery:view | deprecated("/courier-locations/pathao/cities"), proxyPathaoLocations("city") | courierController.getPathaoCities (courier.controller.js) | — |
+| GET | `/api/v1/courier/order-shortinfo/:id` | staff | courier-delivery:view | deprecated("/shipments/:id"), proxyPathaoShortInfo | courierController.getPathaoOrderShortInfo (courier.controller.js) | — |
+| POST | `/api/v1/courier/pathao-bulk-create-orders` | staff | courier-delivery:add | deprecated("/shipments/bulk"), proxyPathaoBulk | courierController.bulkPathaoOrder (courier.controller.js) | — |
+| POST | `/api/v1/courier/pathao-create-order` | staff | courier-delivery:add | deprecated("/shipments"), proxyPathaoCreate | courierController.createPathaoOrder (courier.controller.js) | — |
 | PATCH | `/api/v1/courier/settings/:courier` | staff | courier-merchant:edit | — | courierSettingsController.saveCourierSettings (courierSettings.controller.js) | audit; models: TenantSettings |
 | GET | `/api/v1/courier/settings/:courier` | staff | courier-merchant:view | — | courierSettingsController.getCourierSettings (courierSettings.controller.js) | — |
 | GET | `/api/v1/courier/settings/:courier/logs` | staff | courier-merchant:view | validate(logsQuerySchema, "query"), requireCourierV2 | courierSettingsController.listLogs (courierSettings.controller.js) | — |
@@ -130,7 +130,7 @@ Legend — auth: `staff` (authGuard, staff audience), `shopper` (shopperGuard), 
 | POST | `/api/v1/courier/settings/:courier/webhook-token` | staff | courier-merchant:edit | requireCourierV2 | courierSettingsController.rotateWebhookToken (courierSettings.controller.js) | audit |
 | POST | `/api/v1/courier/steadfast-bulk-create-orders` | staff | courier-delivery:add | deprecated("/shipments/bulk"), retireGate, proxySteadfastBulk | courierController.bulkSteadFastOrder (courier.controller.js) | — |
 | POST | `/api/v1/courier/steadfast-create-order` | staff | courier-delivery:add | deprecated("/shipments"), retireGate, proxySteadfastCreate | courierController.createSteadFastOrder (courier.controller.js) | — |
-| GET | `/api/v1/courier/zone/:cityId` | staff | courier-delivery:view | — | courierController.getPathaoZonesByCity (courier.controller.js) | — |
+| GET | `/api/v1/courier/zone/:cityId` | staff | courier-delivery:view | deprecated("/courier-locations/pathao/cities/:cityId/zones"), proxyPathaoLocations("zone", "cityId") | courierController.getPathaoZonesByCity (courier.controller.js) | — |
 
 ## api/courierFinance.api.js
 

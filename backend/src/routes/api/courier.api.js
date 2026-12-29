@@ -9,37 +9,53 @@ const validate = require("../../middleware/validate");
 const { logsQuerySchema } = require("../../validation/courierLogs.validation");
 const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const { deprecated, retireGate } = require("../../middleware/legacyCourier.middleware");
-const { proxySteadfastCreate, proxySteadfastBulk } = require("../../middleware/courierLegacyProxy.middleware");
+const {
+  proxySteadfastCreate, proxySteadfastBulk, proxyPathaoCreate, proxyPathaoBulk, proxyPathaoLocations, proxyPathaoShortInfo,
+} = require("../../middleware/courierLegacyProxy.middleware");
 
-// Pathao Routes
+// Pathao Routes. Deprecated: every answer names its successor (Deprecation + Link, even a 401).
+// A courierV2 store books and reads through ShipmentService; the lookups answer from the new
+// location handler for every store. COURIER_LEGACY_PROXY=false reaches the legacy handlers.
 _.route("/pathao-create-order").post(
+  deprecated("/shipments"),
   authGuard,
   authorize("courier-delivery", "add"),
+  proxyPathaoCreate,
   courierController.createPathaoOrder,
 );
 _.route("/pathao-bulk-create-orders").post(
+  deprecated("/shipments/bulk"),
   authGuard,
   authorize("courier-delivery", "add"),
+  proxyPathaoBulk,
   courierController.bulkPathaoOrder,
 );
 _.route("/order-shortinfo/:id").get(
+  deprecated("/shipments/:id"),
   authGuard,
   authorize("courier-delivery", "view"),
+  proxyPathaoShortInfo,
   courierController.getPathaoOrderShortInfo,
 );
 _.route("/cities").get(
+  deprecated("/courier-locations/pathao/cities"),
   authGuard,
   authorize("courier-delivery", "view"),
+  proxyPathaoLocations("city"),
   courierController.getPathaoCities,
 );
 _.route("/zone/:cityId").get(
+  deprecated("/courier-locations/pathao/cities/:cityId/zones"),
   authGuard,
   authorize("courier-delivery", "view"),
+  proxyPathaoLocations("zone", "cityId"),
   courierController.getPathaoZonesByCity,
 );
 _.route("/areas/:zoneId").get(
+  deprecated("/courier-locations/pathao/zones/:zoneId/areas"),
   authGuard,
   authorize("courier-delivery", "view"),
+  proxyPathaoLocations("area", "zoneId"),
   courierController.getPathaoAreasByZone,
 );
 
