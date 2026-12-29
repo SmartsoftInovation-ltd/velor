@@ -89,7 +89,7 @@ export type PathaoBookingDefaults = { storeId: string | null; weightKg: number; 
   deliverySpeed: PathaoDeliverySpeed; itemQuantity: number; destination: PathaoDestination | null };
 /** Store-wide choices for every order of a Pathao bulk batch */
 export type BulkOptions = { storeId?: string; weightKg?: number; itemType?: PathaoItemType; deliverySpeed?: PathaoDeliverySpeed };
-export type HealthAlert = { code: "NO_SUCCESS_2H" | "BULK_FAILURE_RATE" | "WEBHOOK_UNSIGNED" | "WEBHOOK_SILENT"; at: string };
+export type HealthAlert = { code: "NO_SUCCESS_2H" | "BULK_FAILURE_RATE" | "WEBHOOK_UNSIGNED" | "WEBHOOK_SILENT" | "UNKNOWN_BOOKING_24H"; at: string };
 export type CourierHealth = { authStatus: "unknown" | "ok" | "failed" | "restricted"; lastSuccessAt: string | null;
   lastWebhookAt: string | null; lastSignedWebhookAt: string | null; pausedUntil: string | null;
   pauseReason: "auth" | "restricted" | "lockout" | "manual" | null; providerSuspended: string | null;

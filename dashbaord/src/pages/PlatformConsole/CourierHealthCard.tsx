@@ -13,6 +13,7 @@ const ALERT_TEXT: Record<HealthAlert["code"], string> = {
   BULK_FAILURE_RATE: "Many orders in the last bulk booking failed.",
   WEBHOOK_UNSIGNED: "Steadfast's last webhooks failed the signature check, so generate a new token and paste it into Steadfast.",
   WEBHOOK_SILENT: "No signed webhooks for 24 hours, so polling is keeping statuses current.",
+  UNKNOWN_BOOKING_24H: "A Pathao booking has been unconfirmed for over 24 hours, so staff need to check the Pathao portal.",
 };
 
 const AUTH_LABEL: Record<CourierHealth["authStatus"], string> = {

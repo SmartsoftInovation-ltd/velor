@@ -23,6 +23,7 @@ const lockedUntil = (h: CourierHealth): string | null =>
 const ALERT_TEXT: Partial<Record<HealthAlert["code"], string>> = {
   NO_SUCCESS_2H: "No answer from Steadfast for 2 hours, so tracking may be out of date.",
   BULK_FAILURE_RATE: "Many orders in the last bulk booking failed, so check Needs Attention.",
+  UNKNOWN_BOOKING_24H: "A Pathao booking has been unconfirmed for over 24 hours, so resolve it in Needs Attention.",
 };
 
 // Steadfast's own words are not ours to bound; the banner shows the first 160 characters and the whole text on hover

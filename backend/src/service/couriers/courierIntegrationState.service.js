@@ -14,7 +14,8 @@ const { getProvider } = require("./providers");
 // A healthy store makes many calls in a row; one write per half minute is enough.
 const SUCCESS_DEBOUNCE_MS = 30000;
 
-const ALERT_CODES = ["NO_SUCCESS_2H", "BULK_FAILURE_RATE", "WEBHOOK_UNSIGNED", "WEBHOOK_SILENT"];
+// UNKNOWN_BOOKING_24H (Pathao): a booking still unconfirmed a day later needs staff to check the portal
+const ALERT_CODES = ["NO_SUCCESS_2H", "BULK_FAILURE_RATE", "WEBHOOK_UNSIGNED", "WEBHOOK_SILENT", "UNKNOWN_BOOKING_24H"];
 
 const defaults = (provider) => ({
   provider,

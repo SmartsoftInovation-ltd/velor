@@ -23,6 +23,7 @@ const HOUR = 3600000;
 // One or two failed signatures are a typo or a stray request; three in a day is a wrong token
 const UNSIGNED_THRESHOLD = 3;
 const OPEN_STATUSES = ["booked", "in_transit", "on_hold", "awaiting_approval"];
+const UNKNOWN_BOOKING_AFTER_MS = 24 * HOUR;
 
 async function checkTenant(tenantId, now) {
   const tally = { raised: 0, cleared: 0, reenqueued: 0 };
@@ -61,19 +62,28 @@ async function checkTenant(tenantId, now) {
 }
 
 // Pathao (every store with Pathao on): "no success for 2 hours" while Pathao parcels are open, fed
-// by every Pathao call (pathaoProvider.client). No owner mail: the mail texts name Steadfast. Its
+// by every Pathao call (pathaoProvider.client), and unknown_booking older than 24 h. No owner
+// mail: the mail texts name Steadfast. Its
 // stored-but-unqueued webhook events are re-queued here too (a Pathao-only store is not in the
 // Steadfast list above).
+// Sprint 5 daily check, run on every pass: a Pathao booking left unknown_booking for over a day
+// (D3: Pathao has no lookup by our invoice) raises UNKNOWN_BOOKING_24H until staff resolve it.
 async function checkPathaoTenant(now) {
   const tally = { raised: 0, cleared: 0, reenqueued: 0 };
+  const apply = async (code, on) => {
+    if (on ? await setAlert(PATHAO, code, { now }) : await clearAlert(PATHAO, code)) tally[on ? "raised" : "cleared"] += 1;
+  };
   const state = await getState(PATHAO);
   const open = await Shipment.exists({ provider: PATHAO, active: true, status: { $in: OPEN_STATUSES } });
   const quiet = !state.lastSuccessAt || new Date(state.lastSuccessAt).getTime() < now.getTime() - 2 * HOUR;
-  if (Boolean(open) && quiet) {
-    if (await setAlert(PATHAO, "NO_SUCCESS_2H", { now })) tally.raised += 1;
-  } else if (await clearAlert(PATHAO, "NO_SUCCESS_2H")) {
-    tally.cleared += 1;
-  }
+  await apply("NO_SUCCESS_2H", Boolean(open) && quiet);
+
+  const unknown = await Shipment.exists({
+    provider: PATHAO,
+    status: "unknown_booking",
+    createdAt: { $lt: new Date(now.getTime() - UNKNOWN_BOOKING_AFTER_MS) },
+  });
+  await apply("UNKNOWN_BOOKING_24H", Boolean(unknown));
   tally.reenqueued = await reenqueueUnprocessed({ now });
   return tally;
 }
