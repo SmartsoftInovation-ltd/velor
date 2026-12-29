@@ -86,7 +86,8 @@ const reconcileCheck = async () => {
   // fail the check: they cannot be fixed by a backfill.
   const { expected, matched: legacyShipments } = await expectedLegacyShipments();
   const backfillMatches = legacyShipments === expected;
-  const orphanLegacyShipments = (await Shipment.countDocuments({ source: "legacy" })) - legacyShipments;
+  // Steadfast only: 028's Pathao imports are source "legacy" too
+  const orphanLegacyShipments = (await Shipment.countDocuments({ provider: "steadfast", source: "legacy" })) - legacyShipments;
   // A legacy parcel imported without Steadfast's raw answer has no consignment by design
   const bookedWithoutConsignment = await Shipment.countDocuments({
     status: { $in: WITH_CONSIGNMENT },

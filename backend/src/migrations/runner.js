@@ -33,6 +33,7 @@ const MIGRATIONS = [
   require("./025-repair-legacy-shipments"),
   require("./026-pathao-settings-v2"),
   require("./027-pathao-shipment-indexes"),
+  require("./028-backfill-pathao-shipments"),
 ];
 
 // Never run by default. Applied only by `--only <name>`; irreversible ones also need confirmation.
@@ -44,7 +45,9 @@ const records = () => mongoose.connection.collection("migrations");
  * Moves the existing single-tenant data into the given tenant.
  * Each migration runs once per tenant (recorded in the `migrations` collection).
  */
-const runMigrations = ({ tenantSlug, force = false, only = null, confirmIrreversible = false } = {}) =>
+// dryRun: only with `only`, and only for a migration that declares supportsDryRun. It writes
+// nothing (the migration counts what it would do) and is never recorded as applied.
+const runMigrations = ({ tenantSlug, force = false, only = null, confirmIrreversible = false, dryRun = false } = {}) =>
   runAsPlatform(async () => {
     // Before any query: findOne({ slug: undefined }) would match the first store
     assertMigrateOptions({ tenantSlug, only });
@@ -59,6 +62,11 @@ const runMigrations = ({ tenantSlug, force = false, only = null, confirmIrrevers
         throw new Error(`${picked.name} is irreversible: add --confirm-irreversible after a backup`);
       }
       list = [picked];
+    }
+    if (dryRun) {
+      if (!only) throw new Error("--dry-run needs --only <migration>");
+      if (!list[0].supportsDryRun) throw new Error(`${list[0].name} has no dry run`);
+      return [{ name: list[0].name, status: "dry-run", result: await list[0].up({ tenant, dryRun: true }) }];
     }
 
     const report = [];

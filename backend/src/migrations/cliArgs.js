@@ -39,11 +39,13 @@ const parseMigrateArgs = (args) => {
     force: flag("force"),
     only: flag("only") ? value("only") : null,
     confirmIrreversible: flag("confirm-irreversible"),
+    dryRun: flag("dry-run"),
   };
   if (audit || cutover) return options;
 
   if (!options.tenantSlug) throw usageError("--tenant needs a store slug, e.g. --tenant velor");
   if (flag("only") && !options.only) throw usageError("--only needs a migration name, e.g. --only 021-courier-indexes");
+  if (options.dryRun && !options.only) throw usageError("--dry-run needs --only <migration>, e.g. --only 028-backfill-pathao-shipments");
   return options;
 };
 

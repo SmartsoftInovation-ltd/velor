@@ -3,6 +3,8 @@
 //   npm run migrate -- --tenant velor --force  re-run every step
 //   npm run migrate -- --tenant velor --only 024-purge-merchant-secrets --confirm-irreversible
 //                                              opt-in, irreversible: take a backup first
+//   npm run migrate -- --tenant velor --only 028-backfill-pathao-shipments --dry-run
+//                                              counts only, writes and records nothing
 //   npm run migrate:cutover                    drop global unique indexes (after migrate)
 //   npm run migrate:audit                      read-only: is this database ready for strict mode?
 require("module-alias/register");
@@ -31,6 +33,7 @@ const { parseMigrateArgs } = require("./cliArgs");
           force: opts.force,
           only: opts.only,
           confirmIrreversible: opts.confirmIrreversible,
+          dryRun: opts.dryRun,
         });
       console.log(JSON.stringify(result, null, 2));
     }

@@ -655,6 +655,8 @@ module.exports = {
   refreshTracking,
   REFRESH_WINDOW_MS, MIN_GAP_MS, INTERVAL_MS, refreshKey, checkKey, takeSlot, releaseSlot, tooSoon,
   isStaleUpdate, nextPollAt, failureRetryMs, legacyFinalAt, applyProviderStatus, syncShipment, refreshShipment,
+  // Migration 028 schedules its first polls with the same health the poll job reads
+  webhookHealthyNow,
   // The rank rule a webhook courier's poll shares with its webhook worker
   currentRank, outranks, STATUS_RANK_FLOOR,
 };

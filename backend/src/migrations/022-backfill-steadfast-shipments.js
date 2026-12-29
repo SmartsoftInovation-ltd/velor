@@ -8,7 +8,7 @@ const { computeCodAmount } = require("../service/couriers/providers/steadfast/st
 const BATCH = 500;
 const NOTE = "Imported from the old courier screen";
 const DOWN =
-  "Delete the Shipments with source: \"legacy\" (only this migration writes it) and their ShipmentEvents, then $unset order.courier.shipmentId / consignmentId on those orders";
+  "Delete the Steadfast Shipments with source: \"legacy\" (028 writes Pathao's) and their ShipmentEvents, then $unset order.courier.shipmentId / consignmentId on those orders";
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 const validDate = (value) => {
@@ -194,7 +194,8 @@ const backfill = async ({ now = new Date() } = {}) => {
 const down = async ({ tenant }) =>
   runForTenant(tenant._id, async () => {
     const out = { deletedShipments: 0, deletedEvents: 0, unlinkedOrders: 0 };
-    const ids = (await Shipment.find({ source: "legacy" }).select("_id").lean()).map((s) => s._id);
+    // provider: 028 writes source "legacy" Pathao shipments too; they are not this migration's
+    const ids = (await Shipment.find({ provider: "steadfast", source: "legacy" }).select("_id").lean()).map((s) => s._id);
     for (let i = 0; i < ids.length; i += BATCH) {
       const slice = ids.slice(i, i + BATCH);
       out.deletedEvents += (await ShipmentEvent.deleteMany({ shipment: { $in: slice } })).deletedCount;
@@ -205,7 +206,7 @@ const down = async ({ tenant }) =>
           { timestamps: false },
         )
       ).modifiedCount;
-      out.deletedShipments += (await Shipment.deleteMany({ _id: { $in: slice }, source: "legacy" })).deletedCount;
+      out.deletedShipments += (await Shipment.deleteMany({ _id: { $in: slice }, provider: "steadfast", source: "legacy" })).deletedCount;
     }
     return out;
   });
