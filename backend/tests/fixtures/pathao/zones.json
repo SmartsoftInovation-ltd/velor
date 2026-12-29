@@ -1,0 +1,17 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "body": {
+    "message": "Zone list fetched.",
+    "type": "success",
+    "code": 200,
+    "data": {
+      "data": [
+        {
+          "zone_id": 298,
+          "zone_name": "60 feet"
+        }
+      ]
+    }
+  }
+}

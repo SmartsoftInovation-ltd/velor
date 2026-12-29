@@ -1,0 +1,14 @@
+{
+  "source": "S4",
+  "body": {
+    "invoice": "SL-1A2B3C4D",
+    "recipient_name": "Rahim Uddin",
+    "recipient_phone": "01712345678",
+    "recipient_address": "House 12, Road 5, Dhanmondi, Dhaka-1209",
+    "cod_amount": 1060,
+    "note": "Call before delivery",
+    "item_description": "2x T-Shirt (L)",
+    "total_lot": 2,
+    "delivery_type": 0
+  }
+}

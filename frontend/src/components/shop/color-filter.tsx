@@ -1,5 +1,5 @@
 import { PaletteIcon } from "@/components/ui/icons-filter";
-import Link from "next/link";
+import { ShopLink } from "@/components/shop/shop-link";
 import { buildShopHref, toggleValue } from "@/lib/catalog/query-params";
 import type { ColorOption, ShopQuery } from "@/lib/catalog/types";
 import { cn } from "@/lib/cn";
@@ -15,7 +15,7 @@ export function ColorFilter({ query, colors }: { query: ShopQuery; colors: Color
           const checked = selected.includes(color.id);
           return (
             <li key={color.id}>
-              <Link
+              <ShopLink
                 href={buildShopHref(query, {
                   colors: toggleValue(query.colors, color.id),
                 })}
@@ -34,7 +34,7 @@ export function ColorFilter({ query, colors }: { query: ShopQuery; colors: Color
                   className="size-6 rounded-full border border-black/10"
                   style={{ backgroundColor: color.swatch }}
                 />
-              </Link>
+              </ShopLink>
             </li>
           );
         })}

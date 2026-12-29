@@ -13,6 +13,8 @@ interface Props {
   canEdit: boolean;
   onSave: (patch: Record<string, unknown>) => Promise<void>;
   onTest: () => Promise<TestResult>;
+  /** When set, Test is disabled and this text says why (e.g. a provider lock-out) */
+  testBlockedReason?: string | null;
 }
 
 const toDraft = (schema: SectionSchema, values: SectionValues): Draft =>
@@ -64,7 +66,7 @@ const Toggle = ({ id, label, checked, disabled, onChange }: {
   </button>
 );
 
-const IntegrationForm = ({ schema, values, canEdit, onSave, onTest }: Props) => {
+const IntegrationForm = ({ schema, values, canEdit, onSave, onTest, testBlockedReason }: Props) => {
   const meta = INTEGRATIONS[schema.key];
   const initial = useMemo(() => toDraft(schema, values), [schema, values]);
   const [draft, setDraft] = useState<Draft>(initial);
@@ -356,7 +358,7 @@ const IntegrationForm = ({ schema, values, canEdit, onSave, onTest }: Props) => 
 
         {testResult && (
           <div
-            role="status"
+            role={testResult.ok ? "status" : "alert"}
             className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${
               testResult.ok
                 ? "border-accent-200 bg-accent-25 text-accent-800 dark:border-accent-500/30 dark:bg-accent-500/10 dark:text-accent-400"
@@ -367,7 +369,7 @@ const IntegrationForm = ({ schema, values, canEdit, onSave, onTest }: Props) => 
               {testResult.ok ? <FiCheckCircle className="size-4" /> : <FiAlertCircle className="size-4" />}
             </span>
             <span className="pt-1">
-              <span className="block font-semibold">{testResult.ok ? "Connection works." : "Connection failed"}</span>
+              <span className="block font-semibold">{testResult.message ?? (testResult.ok ? "Connection works." : "Connection failed")}</span>
               {!testResult.ok && <span className="block">{testResult.error}</span>}
             </span>
           </div>
@@ -386,8 +388,9 @@ const IntegrationForm = ({ schema, values, canEdit, onSave, onTest }: Props) => 
               <button
                 type="button"
                 onClick={test}
-                disabled={dirty || testing}
-                title={dirty ? "Save your changes to test the connection" : undefined}
+                disabled={dirty || testing || Boolean(testBlockedReason)}
+                title={dirty && !testBlockedReason ? "Save your changes to test the connection" : undefined}
+                aria-describedby={testBlockedReason ? `${schema.key}-test-blocked` : undefined}
                 className="inline-flex h-11 items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 shadow-theme-xs transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-white/5"
               >
                 {testing ? <FiLoader className="size-4 animate-spin" /> : <FiZap className="size-4 text-accent-600" />}
@@ -411,7 +414,13 @@ const IntegrationForm = ({ schema, values, canEdit, onSave, onTest }: Props) => 
               </button>
             </div>
           </div>
-          {dirty && schema.testable && (
+          {schema.testable && testBlockedReason && (
+            <p id={`${schema.key}-test-blocked`} className="mt-2 flex items-start gap-1.5 text-xs text-warning-700 dark:text-warning-400">
+              <FiLock aria-hidden className="mt-0.5 size-3 shrink-0" />
+              {testBlockedReason}
+            </p>
+          )}
+          {dirty && schema.testable && !testBlockedReason && (
             <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Save your changes to test the connection.</p>
           )}
         </div>

@@ -1,0 +1,12 @@
+{
+  "source": "S4",
+  "httpStatus": 400,
+  "body": {
+    "status": 400,
+    "errors": {
+      "recipient_phone": [
+        "The recipient phone format is invalid."
+      ]
+    }
+  }
+}

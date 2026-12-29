@@ -1,0 +1,12 @@
+{
+  "source": "S4",
+  "body": {
+    "event": "store.updated",
+    "store_id": 130820,
+    "store_name": "Test Store",
+    "store_address": "House 1, Road 1, Test Area, Dhaka",
+    "is_active": 1,
+    "updated_at": "2026-01-01 18:00:00",
+    "timestamp": "2026-01-01T12:00:00+00:00"
+  }
+}

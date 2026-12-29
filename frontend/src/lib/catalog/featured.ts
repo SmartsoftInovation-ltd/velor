@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/store-api";
+import { apiFetchShared } from "@/lib/store-api";
 import { type ApiProduct, toCatalogProduct } from "./storefront";
 import type { CatalogProduct } from "./types";
 
@@ -11,7 +11,7 @@ import type { CatalogProduct } from "./types";
 export async function getLimitedOffers(tenantHost: string): Promise<CatalogProduct[]> {
   if (!tenantHost) return [];
   try {
-    const data = await apiFetch<{ products: ApiProduct[] }>(tenantHost, "/shop/limited-offers");
+    const data = await apiFetchShared<{ products: ApiProduct[] }>(tenantHost, "/shop/limited-offers");
     return data.products.map(toCatalogProduct);
   } catch {
     return [];
@@ -24,7 +24,7 @@ export type FlashSale = { title: string; endsAt: string; products: CatalogProduc
 export async function getFlashSale(tenantHost: string): Promise<FlashSale | null> {
   if (!tenantHost) return null;
   try {
-    const data = await apiFetch<{ sale: { title: string; endsAt: string } | null; products: ApiProduct[] }>(
+    const data = await apiFetchShared<{ sale: { title: string; endsAt: string } | null; products: ApiProduct[] }>(
       tenantHost,
       "/shop/flash-sale",
     );
@@ -41,7 +41,7 @@ export type PromoBanner = { title: string; headLine: string; description: string
 export async function getPromoBanner(tenantHost: string): Promise<PromoBanner | null> {
   if (!tenantHost) return null;
   try {
-    const data = await apiFetch<{ banner: PromoBanner | null }>(tenantHost, "/shop/promo-banner");
+    const data = await apiFetchShared<{ banner: PromoBanner | null }>(tenantHost, "/shop/promo-banner");
     return data.banner;
   } catch {
     return null;

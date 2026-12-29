@@ -431,8 +431,8 @@ const CreateOrder = () => {
             ) : (
               <ul className="divide-y divide-gray-100 dark:divide-gray-800">
                 {lines.map((line) => (
-                  <li key={line.key} className="flex items-center gap-3 px-5 py-3.5">
-                    <div className="min-w-0 flex-1">
+                  <li key={line.key} className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:flex-nowrap sm:px-5">
+                    <div className="min-w-0 flex-1 max-sm:basis-full">
                       <p className="truncate text-sm font-medium text-gray-800 dark:text-white/90">{line.name}</p>
                       <p className="text-xs text-gray-500">{money(line.retailPrice)} each</p>
                     </div>
@@ -462,7 +462,7 @@ const CreateOrder = () => {
                       </button>
                     </div>
 
-                    <p className="w-20 shrink-0 text-right text-sm font-semibold text-gray-900 tabular-nums dark:text-white/90">
+                    <p className="w-20 shrink-0 text-right text-sm font-semibold text-gray-900 tabular-nums max-sm:ml-auto dark:text-white/90">
                       {money(line.retailPrice * line.quantity)}
                     </p>
 

@@ -1,0 +1,23 @@
+{
+  "source": "steadfastStatus.mapStatus",
+  "statuses": {
+    "in_review": "booked",
+    "pending": "in_transit",
+    "hold": "on_hold",
+    "delivered_approval_pending": "awaiting_approval",
+    "partial_delivered_approval_pending": "awaiting_approval",
+    "cancelled_approval_pending": "awaiting_approval",
+    "unknown_approval_pending": "exception",
+    "delivered": "delivered",
+    "partial_delivered": "partially_delivered",
+    "cancelled": "cancelled",
+    "exceptional": "exception",
+    "unknown": "exception",
+    "partial_delivered_return_proccessing": "partially_delivered",
+    "partial_delivered_return_rider_assigned": "partially_delivered",
+    "partial_delivered_return_received": "partially_delivered",
+    "cancelled_return_proccessing": "cancelled",
+    "cancelled_return_rider_assigned": "cancelled",
+    "cancelled_return_received": "cancelled"
+  }
+}

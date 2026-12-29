@@ -1,5 +1,6 @@
 const Merchant = require("../models/marchant.model");
 const settings = require("../settings/settings.service");
+const { environmentFor } = require("./026-pathao-settings-v2");
 
 // Copies the single-tenant .env configuration and courier Merchant documents
 // into the tenant's settings. Sections the tenant already has are left alone.
@@ -42,7 +43,7 @@ const sectionPatches = async (env) => {
     // Legacy Pathao data has no merchant login (username/password): imported disabled
     pathao: pathao
       ? {
-          baseUrl: pathao.baseURL,
+          environment: environmentFor(pathao.baseURL).environment,
           clientId: pathao.merchantID,
           clientSecret: pathao.merchantSecret,
           ...(pathao.store_id ? { storeId: String(pathao.store_id) } : {}),

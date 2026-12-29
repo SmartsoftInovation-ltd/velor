@@ -29,6 +29,7 @@ import AccountSelect from "./AccountSelect";
 import SalesEmptyState from "./SalesEmptyState";
 import PickerSelect from "./PickerSelect";
 import { useFormDraft, loadDraft, clearDraft } from "../../hooks/useFormDraft";
+import { useSaleDiscount, clampTyped } from "../../hooks/useSaleDiscount";
 import { showApiError } from "../../utils/apiError";
 
 // The subset of the form worth surviving a reload: what the user typed or
@@ -550,12 +551,6 @@ export default function CreateRetailSalesForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editSale]);
 
-  // Gross line value, before any item-level discount. Kept separate because the
-  // seller's discount-limit check measures discounts as a % of gross.
-  const grossTotal = tableProducts.reduce(
-    (sum, p) => sum + p.salesRate * p.qty,
-    0,
-  );
   // What the rows actually add up to. Each row is rounded exactly as the table
   // renders it, so the invoice total always equals the sum of the visible
   // SUB TOTAL cells rather than a separately-rounded figure.
@@ -595,36 +590,6 @@ export default function CreateRetailSalesForm({
   // be settled in full at the counter: paid has to cover the payable exactly.
   const isWalkingUnderpaid = isWalking && presDues > 0;
 
-  // ── Seller discount-limit guard ─────────────────────────────────────────
-  // A product/variant that already carries its own discount marks its row
-  // isDiscountReadOnly. When any such item is in the cart, the invoice-level
-  // discount and less-taka fields are locked so the seller can't stack a
-  // second discount on top of the product's own (double discount).
-  const hasItemDiscount = tableProducts.some(
-    (p) => p.isDiscountReadOnly || Number(p.dis) > 0,
-  );
-
-  // Discount and less-taka are mutually exclusive: giving one locks the other,
-  // so a seller can't stack two invoice-level discounts. A product-level
-  // discount (hasItemDiscount) locks both.
-  const discountLocked = hasItemDiscount || (parseFloat(lessTaka) || 0) > 0;
-  const lessTakaLocked = hasItemDiscount || (parseFloat(discount) || 0) > 0;
-
-  // One discount per invoice. An item discount wins, so the invoice discount and
-  // less-taka are dropped the moment a discounted item is in the cart — a
-  // customer's regular discount would otherwise stay behind the locked field
-  // and be saved on top. With no item discount, the invoice percent wins over
-  // less-taka. The API rejects a sale that carries more than one.
-  useEffect(() => {
-    if (hasItemDiscount) {
-      if (discount) setDiscount("");
-      if (lessTaka) setLessTaka("");
-    } else if ((parseFloat(discount) || 0) > 0 && (parseFloat(lessTaka) || 0) > 0) {
-      setLessTaka("");
-    }
-  }, [hasItemDiscount, discount, lessTaka]);
-
-
   // A listed customer's regular discount is set by the store, not the
   // seller, so the seller's limit never blocks it: the seller may give up to
   // whichever is higher. 0 = no limit. The API applies the same rule.
@@ -633,33 +598,43 @@ export default function CreateRetailSalesForm({
     : Number(customerList.find((c) => c.id === selectedCustomerId)?.regularDiscountPercent || 0);
   const allowedDiscount = discountLimit > 0 ? Math.max(discountLimit, customerRegularDiscount) : 0;
 
-  // The invoice discount % can never be typed above the seller's own limit.
-  // 0 = no limit. Item-level product discounts are separate (they lock this
-  // field entirely via hasItemDiscount instead of being summed in here).
-  const handleDiscountChange = (raw: string) => {
-    if (raw === "") return setDiscount("");
-    let n = parseFloat(raw);
-    if (isNaN(n)) return;
-    if (n < 0) n = 0;
-    const ceiling = allowedDiscount > 0 ? allowedDiscount : 100;
-    if (n > ceiling) n = ceiling;
-    setDiscount(String(n));
-  };
+  // ── Seller discount rules ───────────────────────────────────────────────
+  // Lock flags, the limit check and the per-field ceilings live in one hook
+  // shared with the other sale form, so the two can't drift from each other or
+  // from the API (enforceDiscountLimit / enforceSingleDiscount). It also
+  // clears a field the moment it becomes locked.
+  const {
+    hasCatalogueDiscount,
+    hasSellerItemDiscount,
+    discountLocked,
+    lessTakaLocked,
+    lineDiscountLocked,
+    discountAmount,
+    effectiveDiscountPercent,
+    isDiscountLimitExceeded,
+    discountCeiling,
+    lessTakaCeiling,
+    lineDiscountCeiling,
+  } = useSaleDiscount({
+    rows: tableProducts,
+    discount,
+    lessTaka,
+    allowedDiscount,
+    setDiscount,
+    setLessTaka,
+  });
 
-  // Total discount given, as a % of the gross line value, combining item-level
-  // allowedDiscount caps. 0 gross or 0 limit => no cap.
-  // Only what the seller adds on top counts — the invoice discount% and
-  // less-taka. A product's own discount comes from the catalogue, not the
-  // seller, so it never counts against their limit (matching the backend).
-  const totalDiscountAmt = discountAmt + (parseFloat(lessTaka) || 0);
-  // Measured against gross: the limit caps total discount as a share of the
-  // undiscounted line value, so dividing by the already-discounted subTotal
-  // would overstate the percentage.
-  const effectiveDiscountPercent =
-    grossTotal > 0 ? (totalDiscountAmt / grossTotal) * 100 : 0;
-  const isDiscountLimitExceeded =
-    allowedDiscount > 0 &&
-    Math.round(effectiveDiscountPercent * 100) / 100 > allowedDiscount;
+  // Each input is capped while typing so the three seller discounts together
+  // stay within the limit; isDiscountLimitExceeded still catches what the
+  // caps can't (e.g. a quantity raised after the discount was typed).
+  const handleDiscountChange = (raw: string) => {
+    const v = clampTyped(raw, discountCeiling);
+    if (v !== null) setDiscount(v);
+  };
+  const handleLessTakaChange = (raw: string) => {
+    const v = clampTyped(raw, lessTakaCeiling);
+    if (v !== null) setLessTaka(v);
+  };
 
   // Debounced so a barcode scanner's rapid keystrokes (or fast typing) don't
   // fire an API request per character — only once input pauses.
@@ -856,6 +831,15 @@ export default function CreateRetailSalesForm({
     if (isWalkingUnderpaid) {
       toast.error(
         `A walking customer must pay in full — ৳${presDues.toFixed(2)} still due on a ৳${payable.toFixed(2)} bill.`,
+      );
+      return;
+    }
+
+    // The seller's discount limit; the inputs are capped while typing, so this
+    // only catches a quantity raised after the discount was given.
+    if (isDiscountLimitExceeded) {
+      toast.error(
+        `Discount limit exceeded — ${allowedDiscount}% allowed, ${effectiveDiscountPercent.toFixed(2)}% applied.`,
       );
       return;
     }
@@ -1336,10 +1320,13 @@ export default function CreateRetailSalesForm({
           </div>
 
           {/* Table */}
-          <div className="@container flex-1 min-h-[55vh] lg:min-h-0 overflow-auto bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm">
+          <div className="@container flex-1 min-h-[200px] md:min-h-[55vh] lg:min-h-0 overflow-auto bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm">
             <table className={`w-full min-w-[900px] lg:min-w-0 border-collapse text-xs bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white ${tableProducts.length === 0 ? "h-full" : ""}`}>
               <thead className="sticky top-0 z-20 bg-accent-600">
                 <tr className="bg-accent-600 text-white">
+                  <th className="px-2 py-2.5 text-center font-bold tracking-wide whitespace-nowrap w-10">
+                    SL
+                  </th>
                   <th className="px-2 py-2.5 text-center font-bold tracking-wide whitespace-nowrap">
                     BARCODE
                   </th>
@@ -1399,6 +1386,9 @@ export default function CreateRetailSalesForm({
                       key={p.id}
                       className={`border-b border-gray-100 dark:border-gray-700 hover:bg-accent-50 dark:hover:bg-accent-500/10 transition-colors ${i % 2 === 0 ? "bg-white dark:bg-gray-800 dark:bg-gray-200 dark:text-white" : "bg-gray-50 dark:bg-gray-700/70 dark:bg-gray-700/70"} ${p.id === newRowId ? "animate-row-in" : ""}`}
                     >
+                      <td className="px-1 py-1 w-10 text-center font-semibold text-gray-500 dark:text-gray-400">
+                        {i + 1}
+                      </td>
                       <td className="px-1 py-1">
                         <input
                           value={p.barcode}
@@ -1489,15 +1479,30 @@ export default function CreateRetailSalesForm({
                             <input
                               type="number"
                               value={p.dis}
+                              min={0}
                               readOnly={p.isDiscountReadOnly}
+                              disabled={!p.isDiscountReadOnly && lineDiscountLocked}
+                              title={
+                                !p.isDiscountReadOnly && lineDiscountLocked
+                                  ? "A discount % is set — clear it to give an item discount instead."
+                                  : undefined
+                              }
                               onChange={(e) =>
                                 updateRow(
                                   p.id,
                                   "dis",
-                                  parseFloat(e.target.value) || 0,
+                                  Math.max(
+                                    0,
+                                    Math.min(
+                                      parseFloat(e.target.value) || 0,
+                                      lineDiscountCeiling(p),
+                                    ),
+                                  ),
                                 )
                               }
-                              className={`${p.isDiscountReadOnly ? readonlyInputCls : inputCls} w-12 text-right pr-4`}
+                              className={`${p.isDiscountReadOnly ? readonlyInputCls : inputCls} w-12 text-right pr-4 ${
+                                !p.isDiscountReadOnly && lineDiscountLocked ? "opacity-50 cursor-not-allowed" : ""
+                              }`}
                             />
                             <span className="absolute right-2 text-[11px] font-bold text-gray-500 dark:text-gray-400 pointer-events-none">
                               {isAmountDis ? "৳" : "%"}
@@ -1544,7 +1549,7 @@ export default function CreateRetailSalesForm({
                 })}
                 {tableProducts.length === 0 && (
                   <tr>
-                    <td colSpan={10} className="h-full p-0">
+                    <td colSpan={11} className="h-full p-0">
                       <SalesEmptyState />
                     </td>
                   </tr>
@@ -1656,15 +1661,15 @@ export default function CreateRetailSalesForm({
             <input
               type="number"
               min={0}
-              max={allowedDiscount > 0 ? allowedDiscount : undefined}
+              max={allowedDiscount > 0 ? discountCeiling : undefined}
               value={discount}
               onChange={(e) => handleDiscountChange(e.target.value)}
               disabled={discountLocked}
               title={
-                hasItemDiscount
+                hasCatalogueDiscount
                   ? "An item already has a product discount — extra invoice discount is disabled to prevent double discount."
-                  : (parseFloat(lessTaka) || 0) > 0
-                    ? "Less-taka is set — clear it to give a discount % instead."
+                  : hasSellerItemDiscount
+                    ? "An item has a discount — clear it to give a discount % instead."
                     : allowedDiscount > 0
                       ? `Max ${allowedDiscount}% allowed`
                       : undefined
@@ -1674,6 +1679,16 @@ export default function CreateRetailSalesForm({
               } ${isDiscountLimitExceeded ? "!border-red-500 !text-red-600" : ""}`}
             />
           </div>
+
+          {/* Everything the bill takes off: line discounts (product and
+              seller), the discount % and less-taka. Display only. */}
+          <RightRow label="DISCOUNT AMOUNT">
+            <input
+              value={discountAmount.toFixed(2)}
+              readOnly
+              className={`${readonlyInputCls} flex-1 text-right`}
+            />
+          </RightRow>
 
           {isDiscountLimitExceeded && (
             <p className="text-[11px] font-bold text-red-600 dark:text-red-400 mb-1.5 text-right">
@@ -1713,14 +1728,13 @@ export default function CreateRetailSalesForm({
             <input
               type="number"
               value={lessTaka}
-              onChange={(e) => setLessTaka(e.target.value)}
+              min={0}
+              onChange={(e) => handleLessTakaChange(e.target.value)}
               disabled={lessTakaLocked}
               title={
-                hasItemDiscount
+                hasCatalogueDiscount
                   ? "An item already has a product discount — less-taka is disabled to prevent double discount."
-                  : (parseFloat(discount) || 0) > 0
-                    ? "A discount % is set — clear it to give less-taka instead."
-                    : undefined
+                  : undefined
               }
               className={`${inputCls} flex-1 text-right ${
                 lessTakaLocked ? "opacity-50 cursor-not-allowed" : ""
@@ -1813,7 +1827,7 @@ export default function CreateRetailSalesForm({
           <div className="flex gap-2 mt-2.5">
             <button
               onClick={() => setPaymentType("single")}
-              className={`flex-1 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
+              className={`flex-1 min-h-10 lg:min-h-0 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
                 paymentType === "single"
                   ? "bg-accent-700 text-white shadow-sm"
                   : "bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 hover:bg-gray-200"
@@ -1827,7 +1841,7 @@ export default function CreateRetailSalesForm({
                 setTempMultiplePayments(multiplePayments);
                 setShowMultiplePayModal(true);
               }}
-              className={`flex-1 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
+              className={`flex-1 min-h-10 lg:min-h-0 text-xs font-bold py-2 rounded-md border-none cursor-pointer transition-colors ${
                 paymentType === "multiple"
                   ? "bg-accent-700 text-white shadow-sm"
                   : "bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 hover:bg-gray-200"
@@ -1876,7 +1890,7 @@ export default function CreateRetailSalesForm({
                   setTempMultiplePayments(multiplePayments);
                   setShowMultiplePayModal(true);
                 }}
-                  className="w-full text-xs font-bold py-2 rounded-md shine text-accent-600 bg-accent-50 hover:bg-accent-100 dark:bg-accent-500/15 dark:text-accent-400 transition-colors cursor-pointer"
+                  className="w-full min-h-10 lg:min-h-0 text-xs font-bold py-2 rounded-md shine text-accent-600 bg-accent-50 hover:bg-accent-100 dark:bg-accent-500/15 dark:text-accent-400 transition-colors cursor-pointer"
               >
                 {multiplePayments.length} Payment(s) — Click to Edit
               </button>
@@ -1888,17 +1902,19 @@ export default function CreateRetailSalesForm({
           <div className="flex gap-2 mt-3">
             <button
               onClick={() => handleSave(false)}
-              disabled={isDueLimitExceeded || isWalkingUnderpaid || isSaving}
+              disabled={isDueLimitExceeded || isWalkingUnderpaid || isDiscountLimitExceeded || isSaving}
               title={
                 isDueLimitExceeded
                   ? "Due limit exceeded"
-                  : isWalkingUnderpaid
-                    ? "Walking customer must pay in full"
-                    : isSaving
-                      ? "Saving..."
-                      : undefined
+                  : isDiscountLimitExceeded
+                    ? "Discount limit exceeded"
+                    : isWalkingUnderpaid
+                      ? "Walking customer must pay in full"
+                      : isSaving
+                        ? "Saving..."
+                        : undefined
               }
-                className="shine flex-1 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
+                className="shine flex-1 min-h-10 lg:min-h-0 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               {isSaving
                 ? isEdit
@@ -1910,17 +1926,19 @@ export default function CreateRetailSalesForm({
             </button>
             <button
               onClick={() => handleSave(true)}
-              disabled={isDueLimitExceeded || isWalkingUnderpaid || isSaving}
+              disabled={isDueLimitExceeded || isWalkingUnderpaid || isDiscountLimitExceeded || isSaving}
               title={
                 isDueLimitExceeded
                   ? "Due limit exceeded"
-                  : isWalkingUnderpaid
-                    ? "Walking customer must pay in full"
-                    : isSaving
-                      ? "Saving..."
-                      : undefined
+                  : isDiscountLimitExceeded
+                    ? "Discount limit exceeded"
+                    : isWalkingUnderpaid
+                      ? "Walking customer must pay in full"
+                      : isSaving
+                        ? "Saving..."
+                        : undefined
               }
-                className="shine flex-1 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
+                className="shine flex-1 min-h-10 lg:min-h-0 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2.5 rounded-md cursor-pointer transition-all shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               {isSaving
                 ? isEdit
@@ -2056,7 +2074,7 @@ export default function CreateRetailSalesForm({
               { amount: "", paymentTo: "", remark: "" },
             ])
           }
-            className="w-full mt-3 text-xs font-bold py-2 rounded-md shine text-accent-600 bg-accent-50 hover:bg-accent-100 dark:bg-accent-500/15 dark:text-accent-400 transition-colors cursor-pointer"
+            className="w-full min-h-10 lg:min-h-0 mt-3 text-xs font-bold py-2 rounded-md shine text-accent-600 bg-accent-50 hover:bg-accent-100 dark:bg-accent-500/15 dark:text-accent-400 transition-colors cursor-pointer"
         >
           + Add More Payment
         </button>
@@ -2104,7 +2122,7 @@ export default function CreateRetailSalesForm({
               setMultiplePayments(tempMultiplePayments);
               setShowMultiplePayModal(false);
             }}
-              className="shine flex-1 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2 rounded-md transition-all cursor-pointer"
+              className="shine flex-1 min-h-10 lg:min-h-0 bg-accent-500 hover:bg-accent-600 active:scale-[0.98] text-white text-xs font-bold py-2 rounded-md transition-all cursor-pointer"
           >
             Confirm
           </button>
@@ -2113,7 +2131,7 @@ export default function CreateRetailSalesForm({
               setShowMultiplePayModal(false);
               setMultiPayError("");
             }}
-              className="shine flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-bold py-2 rounded-md transition-all cursor-pointer"
+              className="shine flex-1 min-h-10 lg:min-h-0 bg-gray-100 hover:bg-gray-200 text-gray-700 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10 active:scale-[0.98] text-xs font-bold py-2 rounded-md transition-all cursor-pointer"
           >
             Cancel
           </button>

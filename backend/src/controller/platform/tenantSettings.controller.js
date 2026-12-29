@@ -29,6 +29,7 @@ exports.updateSection = (sectionKey) =>
     const tenant = await findTenant(req.params.tenantId);
     const result = await settings.updateSection(tenant._id, sectionKey, req.body, {
       updatedBy: req.platformUser._id,
+      uniqueKey: true,
     });
 
     if (result.changes.length) {
@@ -53,6 +54,6 @@ exports.testSection = (sectionKey) =>
   asynchandeler(async (req, res) => {
     const tenant = await findTenant(req.params.tenantId);
     const values = (await settings.getSettings(tenant._id))[sectionKey];
-    const result = await runSettingsTest(sectionKey, values);
+    const result = await runSettingsTest(sectionKey, values, { tenantId: tenant._id });
     return apiResponse.sendSuccess(res, statusCodes.OK, result.ok ? "Connection OK" : "Connection failed", result);
   });

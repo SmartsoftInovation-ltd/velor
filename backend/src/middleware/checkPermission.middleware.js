@@ -57,6 +57,11 @@ const hasOption = (user, option) =>
   (user?.Options || []).includes(option) ||
   (user?.roles || []).some((role) => role?.isActive !== false && (role?.Options || []).includes(option));
 
+// The same rule as authorize(), as a boolean, for a controller that needs a second
+// permission on part of a request (a COD override needs courier-delivery:edit).
+const hasPermission = (user, moduleName, action) =>
+  isSuperAdminUser(user) || actionsForModule(user, moduleName).has(action);
+
 const authorize = (moduleName, action) =>
   asynchandeler(async (req, res, next) => {
     if (!req.user || !req.user._id) {
@@ -100,4 +105,4 @@ const authorizeAny = (...pairs) =>
     );
   });
 
-module.exports = { authorize, authorizeAny, hasOption, PERMISSION_OPTIONS };
+module.exports = { authorize, authorizeAny, hasOption, hasPermission, PERMISSION_OPTIONS };

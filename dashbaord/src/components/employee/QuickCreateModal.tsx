@@ -71,7 +71,7 @@ const QuickCreateModal = ({ type, isOpen, onClose, onCreated }: QuickCreateModal
     <div className="fixed inset-0 z-[100020] flex items-center justify-center">
       <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm" onClick={onClose} />
       <div
-        className="relative w-full max-w-sm mx-4 rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-xl"
+        className="relative w-full max-w-sm mx-4 max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

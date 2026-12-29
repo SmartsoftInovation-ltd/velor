@@ -147,10 +147,10 @@ export function PrintPage({ docTitle, docMeta, printLabel, loading, error, backT
           </Button>
         </div>
 
-        <article id="print-sheet" className="bg-white px-[14mm] py-[12mm] shadow-sm ring-1 ring-gray-200 print:p-0 print:shadow-none print:ring-0">
+        <article id="print-sheet" className="bg-white px-4 py-6 sm:px-[14mm] sm:py-[12mm] shadow-sm ring-1 ring-gray-200 print:p-0 print:shadow-none print:ring-0">
           {/* Letterhead */}
-          <header className="flex items-start justify-between gap-6 border-b-[3px] border-accent-500 pb-5">
-            <div className="flex items-center gap-3.5">
+          <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b-[3px] border-accent-500 pb-5">
+            <div className="flex min-w-0 items-center gap-3.5">
               {storeInfo?.image?.url && (
                 <img src={storeInfo.image.url} alt="" crossOrigin="anonymous" className="size-12 rounded-full object-contain ring-1 ring-gray-200" />
               )}

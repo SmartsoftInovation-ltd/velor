@@ -133,7 +133,7 @@ const BrandUpdate = () => {
       <div className="space-y-6">
         <ComponentCard
           title={
-            <div className="flex justify-between items-center w-full">
+            <div className="flex flex-wrap justify-between items-center gap-3 w-full">
               <div className="flex items-center gap-3">
                 <Tooltip text="Go Back">
                   <Button
@@ -159,7 +159,7 @@ const BrandUpdate = () => {
             </div>
           }
         >
-          <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-gray-100 dark:border-gray-800 w-full">
+          <div className="bg-white dark:bg-gray-900 p-4 sm:p-6 rounded-2xl border border-gray-100 dark:border-gray-800 w-full">
             <div className="space-y-6">
               <div>
                 <Label htmlFor="name" className="text-gray-700 dark:text-gray-300 font-semibold mb-1.5 block">

@@ -371,7 +371,7 @@ export default function SizeChartTable({
           className="no-scrollbar max-w-full overflow-auto max-h-162.5"
           style={{ minHeight: "500px" }}
         >
-          <Table className="w-full min-w-275">
+          <Table className="min-w-full w-full min-w-275">
             <TableHeader className="sticky top-0 z-30 bg-gray-50/95 dark:bg-gray-800/95 border-b border-gray-200 dark:border-white/5 backdrop-blur-md">
               <TableRow className="grid" style={{ gridTemplateColumns }}>
                 <TableCell

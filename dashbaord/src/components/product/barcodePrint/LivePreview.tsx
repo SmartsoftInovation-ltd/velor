@@ -27,7 +27,7 @@ const LivePreview = forwardRef<HTMLDivElement, LivePreviewProps>(
 
     return (
       <div className="rounded-md border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 h-full flex flex-col">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <div>
             <h3 className="text-sm font-semibold text-gray-800 dark:text-white">
               Preview
@@ -60,7 +60,7 @@ const LivePreview = forwardRef<HTMLDivElement, LivePreviewProps>(
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto p-6">
+        <div className="flex-1 overflow-auto p-4 sm:p-6">
           {labels.length === 0 ? (
             <div className="h-full flex items-center justify-center text-sm text-gray-400 font-medium min-h-[300px]">
               Select items to see the barcode preview here.

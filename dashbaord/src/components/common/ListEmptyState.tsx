@@ -49,7 +49,7 @@ export default function ListEmptyState({
         <button
           type="button"
           onClick={onClearSearch}
-          className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+          className="inline-flex items-center rounded-full bg-gray-100 px-3 py-1.5 max-md:min-h-10 max-md:px-4 text-xs font-semibold text-gray-600 transition hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
         >
           Clear search
         </button>
@@ -57,7 +57,7 @@ export default function ListEmptyState({
       {!searching && createTo && (
         <Link
           to={createTo}
-          className="rounded-full bg-accent-500 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-600"
+          className="inline-flex items-center rounded-full bg-accent-500 px-4 py-1.5 max-md:min-h-10 text-xs font-semibold text-white transition hover:bg-accent-600"
         >
           {createLabel}
         </Link>

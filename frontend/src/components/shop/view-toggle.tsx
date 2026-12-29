@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ShopLink } from "@/components/shop/shop-link";
 import { GridViewIcon, ListViewIcon } from "@/components/ui/icons-section";
 import { buildShopHref } from "@/lib/catalog/query-params";
 import type { ShopQuery, ViewMode } from "@/lib/catalog/types";
@@ -21,7 +21,7 @@ export function ViewToggle({ query }: { query: ShopQuery }) {
       {VIEWS.map(({ value, label, Icon }) => {
         const active = current === value;
         return (
-          <Link
+          <ShopLink
             key={value}
             href={buildShopHref(query, { view: value })}
             aria-label={label}
@@ -34,7 +34,7 @@ export function ViewToggle({ query }: { query: ShopQuery }) {
             )}
           >
             <Icon className="size-[18px]" />
-          </Link>
+          </ShopLink>
         );
       })}
     </div>

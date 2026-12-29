@@ -1,0 +1,13 @@
+{
+  "source": "S4",
+  "body": {
+    "notification_type": "delivery_status",
+    "consignment_id": 12345,
+    "invoice": "SL-1A2B3C4D",
+    "cod_amount": 1060,
+    "status": "delivered",
+    "delivery_charge": 100,
+    "tracking_message": "Parcel delivered to the customer.",
+    "updated_at": "2025-03-02 12:45:30"
+  }
+}

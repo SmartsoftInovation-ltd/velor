@@ -571,7 +571,7 @@ const CreateEmployeeForm = () => {
                 Designation <span className="text-red-500">*</span>
               </Label>
               <div className="flex gap-2">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <SearchableSelect
                     options={designationList}
                     value={form.designation}
@@ -604,7 +604,7 @@ const CreateEmployeeForm = () => {
                 Department <span className="text-red-500">*</span>
               </Label>
               <div className="flex gap-2">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <SearchableSelect
                     options={departmentList}
                     value={form.department}
@@ -635,7 +635,7 @@ const CreateEmployeeForm = () => {
             <div className="flex flex-col">
               <Label>Section</Label>
               <div className="flex gap-2">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <SearchableSelect
                     options={sectionList}
                     value={form.section}

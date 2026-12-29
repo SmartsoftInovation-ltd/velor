@@ -175,6 +175,16 @@ const orderSchema = new mongoose.Schema(
         type: String,
         default: "pending",
       },
+      // Steadfast summary, kept in step with the Shipment document
+      shipmentId: { type: mongoose.Schema.Types.ObjectId, ref: "Shipment", default: null },
+      consignmentId: { type: String, default: null },
+      updatedAt: { type: Date, default: null },
+      // The last order status the courier sync set; a different status now means staff changed it
+      lastAutoStatus: { type: String, default: null },
+      // Pathao booking claim (BUG-076 follow-up): set while one request is calling Pathao for
+      // this order, so a concurrent request cannot book a second parcel. Expires after 120 s.
+      pathaoClaimAt: { type: Date },
+      pathaoClaimId: { type: String },
     },
     orderType: {
       type: String,
@@ -247,6 +257,10 @@ const orderSchema = new mongoose.Schema(
 
 // The bell's query: this store's unseen web orders, newest first
 orderSchema.index({ staffSeen: 1, createdAt: -1 }, { partialFilterExpression: { staffSeen: false } });
+
+// Lookups by invoice (webhook, legacy, reconcile) and by tracking id; the partial filter skips unbooked orders
+orderSchema.index({ invoiceId: 1 });
+orderSchema.index({ "courier.trackingId": 1 }, { partialFilterExpression: { "courier.trackingId": { $type: "string" } } });
 
 orderSchema.plugin(tenantPlugin);
 module.exports = mongoose.models.Order || mongoose.model("Order", orderSchema);

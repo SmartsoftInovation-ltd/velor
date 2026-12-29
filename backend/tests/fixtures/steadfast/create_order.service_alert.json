@@ -1,0 +1,26 @@
+{
+  "source": "inferred",
+  "httpStatus": 200,
+  "body": {
+    "status": 200,
+    "message": "Consignment has been created successfully.",
+    "consignment": {
+      "consignment_id": 1424107,
+      "invoice": "SL-1A2B3C4D",
+      "tracking_code": "15BAEB8A",
+      "tracking_link": "https://steadfast.com.bd/tl/a1b2c3d4",
+      "recipient_name": "Rahim Uddin",
+      "recipient_phone": "01712345678",
+      "recipient_address": "House 12, Road 5, Dhanmondi, Dhaka-1209",
+      "cod_amount": 1060,
+      "status": "in_review",
+      "note": "Call before delivery",
+      "created_at": "2026-12-22T07:05:31.000000Z",
+      "updated_at": "2026-12-22T07:05:31.000000Z"
+    },
+    "service_alert": {
+      "code": "DELAYED_DELIVERY",
+      "message": "Deliveries may be delayed in your area."
+    }
+  }
+}

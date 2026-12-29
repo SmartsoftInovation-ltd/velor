@@ -1,6 +1,8 @@
 const Tenant = require("../models/platform/tenant.model");
 const { getTenantId, isPlatform } = require("../tenancy/context");
 const settings = require("../settings/settings.service");
+const { customError } = require("../lib/CustomError");
+const { pathaoBaseUrl } = require("../service/couriers/providers/pathao/pathaoClient");
 
 // Resolves third-party configuration for the current request.
 //
@@ -128,7 +130,7 @@ const getCourierConfig = async (provider) => {
       serviceProvider: "pathao",
       merchantID: s.clientId,
       merchantSecret: s.clientSecret,
-      baseURL: s.baseUrl,
+      baseURL: pathaoBaseUrl(s.environment),
       store_id: s.storeId,
       username: s.username,
       password: s.password,
@@ -151,6 +153,58 @@ const getCourierConfig = async (provider) => {
   throw new Error(`Unknown courier provider: ${provider}`);
 };
 
+// Native courier context (CourierProvider ctx + booking options), built from a store's
+// settings values. Pure: no I/O, so callers that already hold the values (jobs, tests)
+// get the same shape as getCourierContext.
+const COURIER_CONTEXT_BUILDERS = {
+  steadfast: (tenantId, s) => ({
+    tenantId,
+    provider: "steadfast",
+    baseUrl: s.baseUrl,
+    credentials: { apiKey: s.apiKey, secretKey: s.secretKey },
+    options: {
+      courierV2: s.courierV2 === true,
+      bookingEnabled: s.bookingEnabled !== false,
+      defaultNote: s.defaultNote || null,
+      defaultDeliveryType: s.defaultDeliveryType,
+      bookableFrom: s.bookableFrom,
+      autoUpdateOrderStatus: s.autoUpdateOrderStatus === true,
+    },
+  }),
+  // PTH-012: the host comes from the environment, never from a stored URL
+  pathao: (tenantId, s) => ({
+    tenantId,
+    provider: "pathao",
+    environment: s.environment,
+    baseUrl: pathaoBaseUrl(s.environment),
+    credentials: { clientId: s.clientId, clientSecret: s.clientSecret, username: s.username, password: s.password },
+    storeId: s.storeId || null,
+    options: {
+      defaultWeightKg: s.defaultWeightKg,
+      defaultItemType: s.defaultItemType,
+      defaultDeliverySpeed: s.defaultDeliverySpeed,
+      bulkMode: s.bulkMode,
+    },
+  }),
+};
+
+const unknownCourier = (provider) =>
+  new customError(`Unknown courier provider: ${provider}`, 422, "COURIER_UNKNOWN_PROVIDER");
+
+const courierContextFrom = (provider, tenantId, values) => {
+  if (!Object.hasOwn(COURIER_CONTEXT_BUILDERS, provider)) throw unknownCourier(provider);
+  return COURIER_CONTEXT_BUILDERS[provider](tenantId, values[provider] || {});
+};
+
+// Unlike getCourierConfig it has no null fallback: booking always needs a store, so a
+// missing tenant is a TenancyError.
+const getCourierContext = async (provider) => {
+  const tenant = await requireTenant("Courier");
+  if (!Object.hasOwn(COURIER_CONTEXT_BUILDERS, provider)) throw unknownCourier(provider);
+  await requireConfigured(tenant.tenantId, `couriers.${provider}`, "COURIER_NOT_CONFIGURED", `${provider} courier`);
+  return courierContextFrom(provider, tenant.tenantId, tenant.values);
+};
+
 const getCloudinaryConfig = async () => {
   const tenant = await requireTenant("Image storage (Cloudinary)");
   await requireConfigured(tenant.tenantId, "cloudinary", "CLOUDINARY_NOT_CONFIGURED", "Image storage (Cloudinary)");
@@ -165,5 +219,7 @@ module.exports = {
   getMailConfig,
   getSslCommerzConfig,
   getCourierConfig,
+  getCourierContext,
+  courierContextFrom,
   getCloudinaryConfig,
 };

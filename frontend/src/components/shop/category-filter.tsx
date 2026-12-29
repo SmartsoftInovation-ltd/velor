@@ -1,5 +1,5 @@
 import { GridIcon } from "@/components/ui/icons-nav";
-import Link from "next/link";
+import { ShopLink } from "@/components/shop/shop-link";
 import type { ReactNode } from "react";
 import { buildShopHref } from "@/lib/catalog/query-params";
 import type { Category, ShopQuery } from "@/lib/catalog/types";
@@ -19,21 +19,21 @@ export function CategoryFilter({
     <FilterSection title="Category" icon={<GridIcon />}>
       <ul className="space-y-1">
         <li>
-          <Link
+          <ShopLink
             href={buildShopHref(query, { category: undefined, subcategory: undefined })}
             className={rowClass(!query.category)}
           >
             <Radio active={!query.category} />
             <span className="flex-1">All products</span>
             <Count value={counts.all ?? 0} />
-          </Link>
+          </ShopLink>
         </li>
 
         {categories.map((category) => {
           const active = query.category === category.id;
           return (
             <li key={category.id}>
-              <Link
+              <ShopLink
                 href={buildShopHref(query, {
                   category: category.id,
                   subcategory: undefined,
@@ -43,7 +43,7 @@ export function CategoryFilter({
                 <Radio active={active} />
                 <span className="flex-1">{category.name}</span>
                 <Count value={counts[category.id] ?? 0} />
-              </Link>
+              </ShopLink>
 
               {/* Subcategories only unfold for the open category — showing all
                   of them at once turns a five-item list into twenty. */}
@@ -53,7 +53,7 @@ export function CategoryFilter({
                     const subActive = query.subcategory === sub.id;
                     return (
                       <li key={sub.id}>
-                        <Link
+                        <ShopLink
                           href={buildShopHref(query, {
                             category: category.id,
                             subcategory: subActive ? undefined : sub.id,
@@ -63,7 +63,7 @@ export function CategoryFilter({
                           <Radio active={subActive} />
                           <span className="flex-1">{sub.name}</span>
                           <Count value={counts[`${category.id}/${sub.id}`] ?? 0} />
-                        </Link>
+                        </ShopLink>
                       </li>
                     );
                   })}

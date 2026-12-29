@@ -352,7 +352,7 @@ const CustomerEdit = () => {
                                 type="button"
                                 onClick={(e) => handleDeleteType(e, type.slug)}
                                 aria-label="Delete customer type"
-                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
+                          className="opacity-0 max-md:opacity-100 group-hover:opacity-100 focus:opacity-100 p-1 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
                               >
                                 <FaTrash className="text-xs" />
                               </button>

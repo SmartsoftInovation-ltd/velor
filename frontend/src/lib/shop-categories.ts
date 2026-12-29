@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { apiFetch } from "@/lib/store-api";
+import { apiFetchShared } from "@/lib/store-api";
 
 export type ShopCategory = {
   id: string;
@@ -35,7 +35,7 @@ const toShopCategory = (category: ApiCategory): ShopCategory => ({
 export async function getShopCategories(tenantHost: string): Promise<ShopCategory[]> {
   if (!tenantHost) return [];
   try {
-    const data = await apiFetch<{ categories: ApiCategory[] }>(tenantHost, "/categories-active");
+    const data = await apiFetchShared<{ categories: ApiCategory[] }>(tenantHost, "/categories-active");
     return data.categories.map(toShopCategory);
   } catch {
     return [];
@@ -69,8 +69,8 @@ export const getMenuCategories = cache(async (tenantHost: string): Promise<MenuC
   if (!tenantHost) return [];
   try {
     const [{ categories }, { subCategories }] = await Promise.all([
-      apiFetch<{ categories: ApiCategory[] }>(tenantHost, "/categories-active"),
-      apiFetch<{ subCategories: ApiSubcategory[] }>(tenantHost, "/subcategories-active"),
+      apiFetchShared<{ categories: ApiCategory[] }>(tenantHost, "/categories-active"),
+      apiFetchShared<{ subCategories: ApiSubcategory[] }>(tenantHost, "/subcategories-active"),
     ]);
     return categories.map((category) => {
       const base = `/shop?category=${encodeURIComponent(category.slug)}`;

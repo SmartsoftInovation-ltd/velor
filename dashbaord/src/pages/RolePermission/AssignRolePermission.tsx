@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useId } from "react";
 import PermissionOptionsCard from "../../components/rolepermission/PermissionOptionsCard";
 import ComponentCard from "../../components/common/ComponentCard";
 import PageBreadcrumb from "../../components/common/PageBreadCrumb";
@@ -20,7 +20,9 @@ import {
   type ModuleGroup,
   DASHBOARD_PARENT,
   MODULE_GROUPS,
+  ACTION_HINTS,
   actionsForModule,
+  moduleLabel,
   isDashboardWidget,
 } from "../../lib/permissionCatalog";
 
@@ -60,24 +62,31 @@ const ACTION_CONFIG: Record<Action, { icon: IconComponent; color: string; bg: st
 };
 
 // ---------- Action Toggle ----------
-interface ToggleProps { checked: boolean; onChange: () => void; action: Action }
+interface ToggleProps { checked: boolean; onChange: () => void; action: Action; hint?: string }
 
-const ActionToggle = ({ checked, onChange, action }: ToggleProps) => {
+const ActionToggle = ({ checked, onChange, action, hint }: ToggleProps) => {
   const cfg = ACTION_CONFIG[action];
   const Icon = cfg.icon;
+  const hintId = useId();
   return (
-    <button
-      type="button"
-      onClick={onChange}
-      className={`relative flex items-center gap-2 px-3 py-2 max-md:min-h-11 rounded-lg text-xs font-semibold transition-all duration-150 border select-none w-full justify-start
-        ${checked
-          ? `${cfg.selectedBg} ${cfg.selectedColor} ${cfg.selectedBorder} shadow-sm`
-          : `bg-white dark:bg-gray-800/60 ${cfg.border} ${cfg.color} hover:opacity-80 active:scale-95`
-        }`}
-    >
-      <Icon className="size-3" />
-      <span className="capitalize">{action}</span>
-    </button>
+    <div>
+      <button
+        type="button"
+        onClick={onChange}
+        data-action={action}
+        aria-pressed={checked}
+        aria-describedby={hint ? hintId : undefined}
+        className={`relative flex items-center gap-2 px-3 py-2 max-md:min-h-11 rounded-lg text-xs font-semibold transition-all duration-150 border select-none w-full justify-start
+          ${checked
+            ? `${cfg.selectedBg} ${cfg.selectedColor} ${cfg.selectedBorder} shadow-sm`
+            : `bg-white dark:bg-gray-800/60 ${cfg.border} ${cfg.color} hover:opacity-80 active:scale-95`
+          }`}
+      >
+        <Icon className="size-3" />
+        <span className="capitalize">{action}</span>
+      </button>
+      {hint && <p id={hintId} className="mt-1 px-1 text-[11px] leading-snug text-gray-500 dark:text-gray-400">{hint}</p>}
+    </div>
   );
 };
 
@@ -189,16 +198,16 @@ const ModuleCard = ({ name, permissions, onToggle, onToggleAll }: ModuleCardProp
   const someOn = moduleActions.some((a) => permissions?.[a]);
 
   return (
-    <div className="group relative rounded-2xl border transition-all duration-200 overflow-hidden h-full flex flex-col border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.02] hover:border-gray-300 dark:hover:border-white/[0.12] hover:shadow-sm">
+    <div role="group" aria-label={moduleLabel(name)} className="group relative rounded-2xl border transition-all duration-200 overflow-hidden h-full flex flex-col border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.02] hover:border-gray-300 dark:hover:border-white/[0.12] hover:shadow-sm">
       {someOn && <div className="absolute left-0 top-0 bottom-0 w-0.5 bg-gradient-to-b from-accent-400 to-accent-600 rounded-l-2xl" />}
       <div className="p-3 flex flex-col flex-1">
-        <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2.5 truncate">{name}</p>
+        <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2.5 truncate">{moduleLabel(name)}</p>
         <div className={`grid gap-1.5 mb-2 flex-1 ${moduleActions.length <= 2 ? "grid-cols-1" : "grid-cols-2"}`}>
           {moduleActions.map((action, idx) => {
             const isLastOdd = moduleActions.length > 2 && moduleActions.length % 2 === 1 && idx === moduleActions.length - 1;
             return (
               <div key={action} className={isLastOdd ? "col-span-2" : undefined}>
-                <ActionToggle action={action} checked={permissions?.[action] || false} onChange={() => onToggle(action)} />
+                <ActionToggle action={action} hint={ACTION_HINTS[name]?.[action]} checked={permissions?.[action] || false} onChange={() => onToggle(action)} />
               </div>
             );
           })}
@@ -237,7 +246,7 @@ interface GroupHeaderProps {
 const GroupHeader = ({ group, allChecked, someChecked, onToggleAll }: GroupHeaderProps) => {
   const Icon = group.icon;
   return (
-    <div className="flex items-center gap-3 mb-4">
+    <div className="flex flex-wrap items-center gap-3 mb-4">
       <div className={`size-9 rounded-xl bg-gradient-to-br ${group.color} flex items-center justify-center text-white text-sm shadow-sm shrink-0`}>
         <Icon />
       </div>
@@ -431,7 +440,7 @@ const AssignRolePermission = () => {
 
   const filteredGroups = MODULE_GROUPS.map((g) => ({
     ...g,
-    modules: g.modules.filter((m) => m.toLowerCase().includes(moduleSearch.toLowerCase())),
+    modules: g.modules.filter((m) => moduleLabel(m).toLowerCase().includes(moduleSearch.toLowerCase())),
   })).filter((g) => g.modules.length > 0);
 
   const handleSubmit = async () => {
@@ -489,7 +498,7 @@ const AssignRolePermission = () => {
         {/* ── Module Permissions ── */}
         <div className="rounded-2xl border border-gray-200 dark:border-white/[0.05] bg-white dark:bg-white/[0.02] shadow-theme-sm overflow-hidden">
           {/* Panel header */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-6 py-4 border-b border-gray-100 dark:border-white/[0.05] bg-gray-50/50 dark:bg-white/[0.01]">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 sm:px-6 py-4 border-b border-gray-100 dark:border-white/[0.05] bg-gray-50/50 dark:bg-white/[0.01]">
             <div className="flex items-center gap-2.5 flex-1">
               <div className="size-9 rounded-xl bg-gradient-to-br from-accent-400 to-accent-600 flex items-center justify-center shadow-sm shadow-accent-500/30">
                 <FaShieldAlt className="size-4 text-white" />
@@ -546,7 +555,7 @@ const AssignRolePermission = () => {
           </div>
 
           {/* Groups */}
-          <div className="p-6 space-y-8">
+          <div className="p-4 sm:p-6 space-y-8">
             {filteredGroups.length === 0 ? (
               <div className="py-16 text-center text-sm text-gray-400">No modules matching &quot;{moduleSearch}&quot;</div>
             ) : (
@@ -610,7 +619,7 @@ const AssignRolePermission = () => {
                         const idx = groupPerms.length + fi;
                         return (
                           <div key={m} className={`rounded-2xl border border-dashed border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.02] p-3 ${getColSpan(idx)}`}>
-                            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2.5">{m}</p>
+                            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2.5">{moduleLabel(m)}</p>
                             <div className="grid grid-cols-2 gap-1.5 mb-2">
                               {actionsForModule(m).map((a) => {
                                 const AIcon = ACTION_CONFIG[a].icon;

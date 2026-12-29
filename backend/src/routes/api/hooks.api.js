@@ -1,7 +1,9 @@
 const express = require("express");
 const paymentController = require("../../controller/payment.controller");
 const courierController = require("../../controller/courier.controller");
-const { resolveWebhookTenant } = require("../../middleware/webhookTenant.middleware");
+const courierHookController = require("../../controller/courierHook.controller");
+const { steadfastHookLimiter } = require("../../middleware/rateLimit.middleware");
+const { resolveWebhookTenant, resolveSteadfastWebhookTenant } = require("../../middleware/webhookTenant.middleware");
 
 // Provider callbacks, one URL set per tenant: /api/v1/hooks/<provider>/:webhookKey
 const _ = express.Router();
@@ -11,6 +13,7 @@ _.post("/sslcommerz/:webhookKey/fail", resolveWebhookTenant, paymentController.f
 _.post("/sslcommerz/:webhookKey/cancel", resolveWebhookTenant, paymentController.cancelPayment);
 _.post("/sslcommerz/:webhookKey/ipn", resolveWebhookTenant, paymentController.ipnPayment);
 _.post("/pathao/:webhookKey", resolveWebhookTenant, courierController.handlePathaoHook);
-_.post("/steadfast/:webhookKey", resolveWebhookTenant, courierController.handleSteadfastHook);
+// Keys that match no live store are limited per IP after the lookup; known stores keep their own limits
+_.post("/steadfast/:webhookKey", resolveSteadfastWebhookTenant, steadfastHookLimiter, courierHookController.handleSteadfast);
 
 module.exports = _;

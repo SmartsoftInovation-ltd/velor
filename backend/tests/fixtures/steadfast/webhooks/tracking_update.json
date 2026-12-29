@@ -1,0 +1,10 @@
+{
+  "source": "S4",
+  "body": {
+    "notification_type": "tracking_update",
+    "consignment_id": 12345,
+    "invoice": "SL-1A2B3C4D",
+    "tracking_message": "Rider is on the way to the customer.",
+    "updated_at": "2025-03-02 11:20:05"
+  }
+}

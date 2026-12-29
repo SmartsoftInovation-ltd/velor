@@ -87,4 +87,4 @@ const workspaceTenant = asynchandeler(async (req, res, next) => {
   runForTenant(tenant._id, () => next());
 });
 
-module.exports = { resolveRequestTenant, workspaceTenant };
+module.exports = { resolveRequestTenant, workspaceTenant, trustsHostHeader };

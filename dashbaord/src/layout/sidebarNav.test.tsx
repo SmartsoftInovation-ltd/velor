@@ -1,10 +1,30 @@
-import { describe, expect, it, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderHook as baseRenderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { useSidebarSections } from "./sidebarNav";
 
-vi.mock("../context/AuthContext", () => ({
-  useAuth: () => ({ isSuperAdmin: true, isOwner: true, isLoading: false, can: () => true, features: {}, tenant: "shop" }),
+const counts = vi.hoisted(() => vi.fn());
+vi.mock("../components/courier/api", () => ({ courierApi: { counts: (...a: unknown[]) => counts(...a) } }));
+
+// The Courier badge reads the shipment counts, so the hook needs a query client
+const renderHook = <T,>(fn: () => T) =>
+  baseRenderHook(fn, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
+    ),
+  });
+
+const auth = vi.hoisted(() => ({
+  value: {} as Record<string, unknown>,
 }));
+const ownerAuth = { isSuperAdmin: true, isOwner: true, isLoading: false, can: () => true, features: {}, tenant: "shop" };
+vi.mock("../context/AuthContext", () => ({ useAuth: () => auth.value }));
+beforeEach(() => {
+  auth.value = ownerAuth;
+  counts.mockReset();
+  counts.mockResolvedValue({ all: 0, byStatus: {}, attention: 0, attentionByReason: {} });
+});
 vi.mock("../platform/PlatformAuthContext", () => ({ usePlatformAuth: () => ({ operator: null }) }));
 
 const links = (group: string) => {
@@ -200,5 +220,161 @@ describe("sidebar order", () => {
     const { result } = renderHook(() => useSidebarSections());
     const names = result.current.find((s) => s.label === "Sales Purchase")?.items.map((i) => i.name);
     expect(names?.slice(0, 3)).toEqual(["Product", "Variant", "Purchase"]);
+  });
+});
+
+describe("Courier group (courierV2)", () => {
+  const websiteItems = () => {
+    const { result } = renderHook(() => useSidebarSections());
+    return result.current.find((s) => s.label === "Website Management")?.items ?? [];
+  };
+  const pages = (group: string) =>
+    websiteItems().find((i) => i.name === group)?.subItems?.map((s) => [s.name, s.path]);
+
+  const legacy = [
+    ["Create Courier Merchant", "/courier"],
+    ["Courier Merchant List", "/courier-merchant-list"],
+    ["Create Courier Delivery", "/create-courier-delivery"],
+    ["Courier Return List", "/courier-return-list"],
+  ];
+
+  it("keeps Courier & Merchant when courierV2 is false or missing", () => {
+    for (const features of [{ courierV2: false }, {}]) {
+      auth.value = { ...ownerAuth, features };
+      expect(pages("Courier & Merchant")).toEqual(legacy);
+      expect(websiteItems().map((i) => i.name)).not.toContain("Courier");
+    }
+  });
+
+  it("swaps in the Courier group for an owner on courierV2", () => {
+    auth.value = { ...ownerAuth, features: { courierV2: true } };
+    expect(websiteItems().map((i) => i.name)).toEqual(["Web Order", "Courier", "Website Settings", "Flash Sale"]);
+    expect(pages("Courier")).toEqual([
+      ["Overview", "/courier/overview"],
+      ["Ready to Ship", "/courier/ready"],
+      ["Shipments", "/courier/shipments"],
+      ["Needs Attention", "/courier/attention"],
+      ["Returns", "/courier/returns"],
+      ["Payouts & COD", "/courier/payouts"],
+      ["Integration Logs", "/courier/logs"],
+      ["Courier Settings", "/courier/settings"],
+    ]);
+    expect(pages("Courier")?.map(([name]) => name)).not.toContain("Courier Return List");
+    expect(pages("Courier & Merchant")).toBeUndefined();
+  });
+
+  it("shows Integration Logs and Courier Settings to a user with just courier-merchant:view", () => {
+    auth.value = {
+      ...ownerAuth,
+      isSuperAdmin: false,
+      isOwner: false,
+      features: { courierV2: true },
+      can: (m: string, a: string) => m === "courier-merchant" && a === "view",
+    };
+    expect(pages("Courier")).toEqual([
+      ["Integration Logs", "/courier/logs"],
+      ["Courier Settings", "/courier/settings"],
+    ]);
+  });
+
+  it("lists Overview, Ready to Ship, Shipments and Payouts & COD for courier-delivery:view", () => {
+    auth.value = {
+      ...ownerAuth,
+      isSuperAdmin: false,
+      isOwner: false,
+      features: { courierV2: true },
+      can: (m: string, a: string) => m === "courier-delivery" && a === "view",
+    };
+    expect(pages("Courier")).toEqual([
+      ["Overview", "/courier/overview"],
+      ["Ready to Ship", "/courier/ready"],
+      ["Shipments", "/courier/shipments"],
+      ["Payouts & COD", "/courier/payouts"],
+    ]);
+  });
+
+  it("shows Returns only with courier-return:view", () => {
+    auth.value = {
+      ...ownerAuth, isSuperAdmin: false, isOwner: false, features: { courierV2: true },
+      can: (m: string, a: string) => m === "courier-return" && a === "view",
+    };
+    expect(pages("Courier")).toEqual([["Returns", "/courier/returns"]]);
+  });
+
+  it("shows Needs Attention only with courier-delivery:edit", () => {
+    const asUser = (canEdit: boolean) => {
+      auth.value = {
+        ...ownerAuth,
+        isSuperAdmin: false,
+        isOwner: false,
+        features: { courierV2: true },
+        can: (m: string, a: string) => m === "courier-delivery" && (a === "view" || (canEdit && a === "edit")),
+      };
+    };
+    asUser(true);
+    expect(pages("Courier")?.map(([name]) => name)).toContain("Needs Attention");
+    asUser(false);
+    expect(pages("Courier")?.map(([name]) => name)).not.toContain("Needs Attention");
+  });
+
+  it("shows no Needs Attention link without courierV2", () => {
+    auth.value = { ...ownerAuth, features: { courierV2: false } };
+    const all = websiteItems().flatMap((i) => i.subItems ?? []).map((s) => s.path);
+    expect(all).not.toContain("/courier/attention");
+  });
+
+  it("shows no Shipments link without courierV2", () => {
+    auth.value = { ...ownerAuth, features: { courierV2: false } };
+    const all = websiteItems().flatMap((i) => i.subItems ?? []).map((s) => s.path);
+    expect(all).not.toContain("/courier/shipments");
+  });
+
+  it("hides the Courier group from a user with no courier permission", () => {
+    auth.value = {
+      ...ownerAuth,
+      isSuperAdmin: false,
+      isOwner: false,
+      features: { courierV2: true },
+      can: () => false,
+    };
+    expect(websiteItems().map((i) => i.name)).not.toContain("Courier");
+    expect(websiteItems().map((i) => i.name)).not.toContain("Courier & Merchant");
+  });
+});
+
+describe("Needs Attention badge", () => {
+  const attentionItem = () => {
+    const { result } = renderHook(() => useSidebarSections());
+    return result;
+  };
+  const badgeOf = (result: ReturnType<typeof attentionItem>) =>
+    result.current.flatMap((s) => s.items).flatMap((i) => i.subItems ?? []).find((s) => s.name === "Needs Attention")?.badgeCount;
+  const editor = (edit: boolean) => ({
+    ...ownerAuth, isSuperAdmin: false, isOwner: false, features: { courierV2: true },
+    can: (m: string, a: string) => m === "courier-delivery" && (a === "view" || (edit && a === "edit")),
+  });
+
+  it("carries the attention count when it is above zero", async () => {
+    auth.value = editor(true);
+    counts.mockResolvedValue({ all: 9, byStatus: {}, attention: 4, attentionByReason: {} });
+    const result = attentionItem();
+    await waitFor(() => expect(badgeOf(result)).toBe(4));
+    expect(counts).toHaveBeenCalledWith({});
+  });
+
+  it("is absent at zero", async () => {
+    auth.value = editor(true);
+    const result = attentionItem();
+    await waitFor(() => expect(counts).toHaveBeenCalled());
+    await waitFor(() => expect(badgeOf(result)).toBeUndefined());
+  });
+
+  it("makes no request without courier-delivery:edit, or without courierV2", async () => {
+    auth.value = editor(false);
+    attentionItem();
+    auth.value = { ...ownerAuth, features: { courierV2: false } };
+    attentionItem();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(counts).not.toHaveBeenCalled();
   });
 });

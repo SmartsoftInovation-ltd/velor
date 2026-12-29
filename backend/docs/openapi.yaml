@@ -1061,34 +1061,6 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-  "/coupon/check-validity":
-    get:
-      operationId: "get__coupon_check_validity"
-      tags: ["coupon"]
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Tenant"
-      responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-  "/coupon/create":
-    post:
-      operationId: "post__coupon_create"
-      tags: ["coupon"]
-      security: [{ staffBearer: [] }]
-      x-permission: "coupon:add"
-      parameters:
-        - $ref: "#/components/parameters/Tenant"
-      requestBody:
-        content: { application/json: { schema: { type: object } } }
-      responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "403": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
   "/contact-messages":
     get:
       operationId: "get__contact_messages"
@@ -1133,6 +1105,34 @@ paths:
         content: { application/json: { schema: { type: object, properties: { isRead: { type: boolean } } } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/coupon/check-validity":
+    get:
+      operationId: "get__coupon_check_validity"
+      tags: ["coupon"]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/coupon/create":
+    post:
+      operationId: "post__coupon_create"
+      tags: ["coupon"]
+      security: [{ staffBearer: [] }]
+      x-permission: "coupon:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
@@ -1232,10 +1232,132 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/courier-finance/cod-report":
+    get:
+      operationId: "get__courier_finance_cod_report"
+      tags: ["courier-finance"]
+      summary: "COD reconciliation for shipments created in a range: summary and rows (cursor), or a CSV download with format=csv (up to 10 000 rows; X-Truncated when capped). Only confirmed deliveries count as delivered"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: "format", in: query, required: false, schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        "200": { description: "OK", headers: { X-Truncated: { schema: { type: string }, description: "true when the CSV hit its row cap" }, X-Unreconciled: { schema: { type: string }, description: "Delivered COD left out of outstanding, 2 decimals; absent when zero" } }, content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SuccessEnvelope" }, { type: object, properties: { data: { type: object, properties: { summary: { type: object, properties: { booked: { type: number }, awaitingApproval: { type: number }, delivered: { type: number }, paidOut: { type: number }, outstanding: { type: number }, deliveryCharges: { type: number }, unreconciled: { type: number, description: "Delivered COD from before payout sync; left out of outstanding" }, counts: { type: object, properties: { booked: { type: integer }, delivered: { type: integer }, paidOut: { type: integer } } } } }, items: { type: array, items: { type: object } }, nextCursor: { type: string, nullable: true } } } } }] } }, text/csv: { schema: { type: string } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier-finance/steadfast/balance":
+    get:
+      operationId: "get__courier_finance_steadfast_balance"
+      tags: ["courier-finance"]
+      summary: "The Steadfast balance, cached per store for five minutes (a Steadfast failure is 502 COURIER_UNAVAILABLE)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  "/courier-finance/steadfast/payouts":
+    get:
+      operationId: "get__courier_finance_steadfast_payouts"
+      tags: ["courier-finance"]
+      summary: "Payouts synced from Steadfast, newest first, with the time of the last sync (cursor)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "status", in: query, required: false, schema: { type: string, enum: [ready, paid] } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier-finance/steadfast/payouts/{paymentId}":
+    get:
+      operationId: "get__courier_finance_steadfast_payouts_paymentId_"
+      tags: ["courier-finance"]
+      summary: "One payout with its parcels, each matched to our shipment by invoice (or null)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "paymentId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier-locations/{provider}/cities":
+    get:
+      operationId: "get__courier_locations_provider_cities"
+      tags: ["courierLocations"]
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "provider", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier-locations/{provider}/cities/{cityId}/zones":
+    get:
+      operationId: "get__courier_locations_provider_cities_cityId_zones"
+      tags: ["courierLocations"]
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "provider", in: path, required: true, schema: { type: string } }
+        - { name: "cityId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier-locations/{provider}/zones/{zoneId}/areas":
+    get:
+      operationId: "get__courier_locations_provider_zones_zoneId_areas"
+      tags: ["courierLocations"]
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "provider", in: path, required: true, schema: { type: string } }
+        - { name: "zoneId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/courier-return/create-courier-return":
     post:
       operationId: "post__courier_return_create_courier_return"
-      tags: ["courierReturn"]
+      tags: ["courier-return"]
+      summary: "Deprecated: replaced by POST /shipments/{id}/return-request"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-return:add"
       parameters:
@@ -1243,26 +1365,30 @@ paths:
       requestBody:
         content: { application/json: { schema: { type: object } } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "201": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/courier-return/get-all-courier-returns":
     get:
       operationId: "get__courier_return_get_all_courier_returns"
-      tags: ["courierReturn"]
+      tags: ["courier-return"]
+      summary: "Deprecated: replaced by GET /shipments/returns"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-return:view"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/courier/areas/{zoneId}":
     get:
       operationId: "get__courier_areas_zoneId_"
@@ -1341,40 +1467,164 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { description: "SHIPMENT_EXISTS: the order already has a live courier shipment, or Pathao already has it (a stored Pathao tracking id); it is not booked again with Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "422": { description: "COURIER_NOT_CONFIGURED: the store has not set up Pathao", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+  "/courier/settings/{courier}":
+    patch:
+      operationId: "patch__courier_settings_courier_"
+      tags: ["courier"]
+      summary: "Save the store's courier keys (a new key resets the health)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-merchant:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "courier", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, apiKey: { type: string }, secretKey: { type: string } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    get:
+      operationId: "get__courier_settings_courier_"
+      tags: ["courier"]
+      summary: "The store's courier connection: schema, masked values, health, capabilities"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-merchant:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "courier", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier/settings/{courier}/logs":
+    get:
+      operationId: "get__courier_settings_courier_logs"
+      tags: ["courier"]
+      summary: "Redacted Steadfast calls (type=api) or webhook deliveries (type=webhook), newest first (cursor). Webhook bodies are masked and only the owner role sees them; headers, tokens and signatures are never served"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-merchant:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "courier", in: path, required: true, schema: { type: string } }
+        - { name: "type", in: query, required: false, schema: { type: string, enum: [api, webhook], default: api } }
+        - { name: "ok", in: query, required: false, schema: { type: boolean } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "shipmentId", in: query, required: false, schema: { type: string } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier/settings/{courier}/stores":
+    get:
+      operationId: "get__courier_settings_courier_stores"
+      tags: ["courier"]
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-merchant:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "courier", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/courier/settings/{courier}/test":
+    post:
+      operationId: "post__courier_settings_courier_test"
+      tags: ["courier"]
+      summary: "Test the saved keys through the Steadfast client (a paused key is not sent)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-merchant:edit"
+      x-rate-limit: ["courierTestLimiter"]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "courier", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  "/courier/settings/{courier}/webhook-token":
+    post:
+      operationId: "post__courier_settings_courier_webhook_token"
+      tags: ["courier"]
+      summary: "Make a new webhook token and show it once; the previous token stays valid for 48 hours (courierV2 stores only)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-merchant:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "courier", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/courier/steadfast-bulk-create-orders":
     post:
       operationId: "post__courier_steadfast_bulk_create_orders"
       tags: ["courier"]
+      summary: "Deprecated: with courierV2 on, books up to 100 orders one by one through the shipment service; with it off, the legacy flow runs unchanged"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:add"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object } } }
+        content: { application/json: { schema: { type: object, required: [orderIds], properties: { orderIds: { type: array, maxItems: 100, items: { type: string } }, merchantId: {} } } } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "201": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/courier/steadfast-create-order":
     post:
       operationId: "post__courier_steadfast_create_order"
       tags: ["courier"]
+      summary: "Deprecated: with courierV2 on, books one order through the shipment service (same answer as POST /shipments); with it off, the legacy flow runs unchanged"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-delivery:add"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       requestBody:
-        content: { application/json: { schema: { type: object } } }
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, merchantId: {} } } } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "201": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/courier/zone/{cityId}":
     get:
       operationId: "get__courier_zone_cityId_"
@@ -2904,7 +3154,9 @@ paths:
     post:
       operationId: "post__hooks_steadfast_webhookKey_"
       tags: ["hooks"]
+      summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; others keep the Bearer-only handler). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key"
       security: []
+      x-rate-limit: ["steadfastHookLimiter"]
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "webhookKey", in: path, required: true, schema: { type: string } }
@@ -2912,10 +3164,12 @@ paths:
         content: { application/json: { schema: { type: object } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+        "429": { description: "Over the per-key ceiling, unauthenticated requests over the failure budget, or (a key that matches no live store) the caller IP over the unknown-key budget", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/invoice/buyreturn-invoice":
     post:
       operationId: "post__invoice_buyreturn_invoice"
@@ -3323,6 +3577,8 @@ paths:
     post:
       operationId: "post__merchant_create_merchant"
       tags: ["merchant"]
+      summary: "Deprecated: replaced by PATCH /courier/settings/{courier}"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-merchant:add"
       parameters:
@@ -3330,60 +3586,72 @@ paths:
       requestBody:
         content: { application/json: { schema: { type: object } } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "201": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/merchant/delete-merchant/{id}":
     delete:
       operationId: "delete__merchant_delete_merchant_id_"
       tags: ["merchant"]
+      summary: "Deprecated: replaced by PATCH /courier/settings/{courier}"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-merchant:delete"
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "id", in: path, required: true, schema: { type: string } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/merchant/get-all-merchants":
     get:
       operationId: "get__merchant_get_all_merchants"
       tags: ["merchant"]
+      summary: "Deprecated: replaced by GET /courier/settings/{courier}"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-merchant:view"
       parameters:
         - $ref: "#/components/parameters/Tenant"
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/merchant/get-merchant/{id}":
     get:
       operationId: "get__merchant_get_merchant_id_"
       tags: ["merchant"]
+      summary: "Deprecated: replaced by GET /courier/settings/{courier}"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-merchant:view"
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "id", in: path, required: true, schema: { type: string } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/merchant/update-merchant/{id}":
     put:
       operationId: "put__merchant_update_merchant_id_"
       tags: ["merchant"]
+      summary: "Deprecated: replaced by PATCH /courier/settings/{courier}"
+      deprecated: true
       security: [{ staffBearer: [] }]
       x-permission: "courier-merchant:edit"
       parameters:
@@ -3392,11 +3660,12 @@ paths:
       requestBody:
         content: { application/json: { schema: { type: object } } }
       responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
+        "200": { description: "OK", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } } } }
+        "400": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "401": { description: "Error", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "410": { description: "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)", headers: { Deprecation: { schema: { type: string }, description: "\"true\" on every answer, for every store" }, Link: { schema: { type: string }, description: "The route that replaces this one, rel=successor-version" } }, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/moneytransfer/all-moneytransfer":
     get:
       operationId: "get__moneytransfer_all_moneytransfer"
@@ -3469,6 +3738,35 @@ paths:
         - { name: "id", in: path, required: true, schema: { type: string } }
       requestBody:
         content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/newsletter-subscribers":
+    get:
+      operationId: "get__newsletter_subscribers"
+      tags: ["newsletterSubscriber"]
+      security: [{ staffBearer: [] }]
+      x-permission: "site-information:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/newsletter-subscribers/{id}":
+    delete:
+      operationId: "delete__newsletter_subscribers_id_"
+      tags: ["newsletterSubscriber"]
+      security: [{ staffBearer: [] }]
+      x-permission: "site-information:delete"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
@@ -3723,6 +4021,36 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: "patch__order_incomplete_orders_id_"
+      tags: ["order"]
+      security: [{ staffBearer: [] }]
+      x-permission: "incomplete-order:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    get:
+      operationId: "get__order_incomplete_orders_id_"
+      tags: ["order"]
+      security: [{ staffBearer: [] }]
+      x-permission: "incomplete-order:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/order/incomplete-orders/{id}/convert":
     post:
       operationId: "post__order_incomplete_orders_id_convert"
@@ -3732,7 +4060,10 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
       responses:
+        "200": { $ref: "#/components/responses/Success" }
         "201": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
@@ -3771,6 +4102,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { description: "ORDER_CHANGED: the order changed while it was being edited; reload and try again", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
   "/order/pos":
     post:
       operationId: "post__order_pos"
@@ -3829,6 +4161,53 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "invoiceid", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/order/web-notifications":
+    get:
+      operationId: "get__order_web_notifications"
+      tags: ["order"]
+      security: [{ staffBearer: [] }]
+      x-permission: "order:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/order/web-notifications/seen-all":
+    patch:
+      operationId: "patch__order_web_notifications_seen_all"
+      tags: ["order"]
+      security: [{ staffBearer: [] }]
+      x-permission: "order:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/order/web-notifications/{id}/seen":
+    patch:
+      operationId: "patch__order_web_notifications_id_seen"
+      tags: ["order"]
+      security: [{ staffBearer: [] }]
+      x-permission: "order:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
@@ -4074,6 +4453,22 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/platform/auth/forgot-password":
+    post:
+      operationId: "post__platform_auth_forgot_password"
+      tags: ["auth"]
+      security: []
+      x-rate-limit: ["passwordResetLimiter"]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   "/platform/auth/login":
     post:
       operationId: "post__platform_auth_login"
@@ -4146,6 +4541,22 @@ paths:
   "/platform/auth/resend-otp":
     post:
       operationId: "post__platform_auth_resend_otp"
+      tags: ["auth"]
+      security: []
+      x-rate-limit: ["platformOtpLimiter"]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  "/platform/auth/reset-password":
+    post:
+      operationId: "post__platform_auth_reset_password"
       tags: ["auth"]
       security: []
       x-rate-limit: ["platformOtpLimiter"]
@@ -4329,6 +4740,41 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "tenantId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/platform/tenants/{tenantId}/courier/health":
+    get:
+      operationId: "get__platform_tenants_tenantId_courier_health"
+      tags: ["tenant"]
+      summary: "One store's Steadfast health, webhook rejections in 24 hours and shipment counts (platform operators)"
+      security: [{ platformBearer: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "tenantId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/platform/tenants/{tenantId}/courier/logs":
+    get:
+      operationId: "get__platform_tenants_tenantId_courier_logs"
+      tags: ["tenant"]
+      summary: "One store's integration logs, same shape as the seller's; webhook bodies always masked (platform operators)"
+      security: [{ platformBearer: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "tenantId", in: path, required: true, schema: { type: string } }
+        - { name: "type", in: query, required: false, schema: { type: string, enum: [api, webhook], default: api } }
+        - { name: "ok", in: query, required: false, schema: { type: boolean } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "shipmentId", in: query, required: false, schema: { type: string } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
@@ -6349,6 +6795,417 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shipments":
+    get:
+      operationId: "get__shipments"
+      tags: ["shipments"]
+      summary: "This store's shipments, newest first (cursor; no Steadfast call)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "status", in: query, required: false, schema: { type: string, maxLength: 200, description: "Comma list of shipment statuses" } }
+        - { name: "q", in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "batch", in: query, required: false, schema: { type: string } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: "post__shipments"
+      tags: ["shipments"]
+      summary: "Book one order with Steadfast"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, overrides: { type: object } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  "/shipments/attention":
+    get:
+      operationId: "get__shipments_attention"
+      tags: ["shipments"]
+      summary: "Shipments that need staff, each with one reason (cursor)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "reason", in: query, required: false, schema: { type: string, enum: [failed, stalled, unknown, exception, provider-cancel-request, stale] } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/batches/{batchId}":
+    get:
+      operationId: "get__shipments_batches_batchId_"
+      tags: ["shipments"]
+      summary: "A bulk booking's progress, with the failed, skipped and still-checking orders"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "batchId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/batches/{batchId}/retry-failed":
+    post:
+      operationId: "post__shipments_batches_batchId_retry_failed"
+      tags: ["shipments"]
+      summary: "Re-queue only the failed orders of a finished bulk booking (202)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "batchId", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  "/shipments/bulk":
+    post:
+      operationId: "post__shipments_bulk"
+      tags: ["shipments"]
+      summary: "Start a bulk booking of up to 500 orders (202 at once; the worker books them in chunks)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [orderIds], properties: { orderIds: { type: array, minItems: 1, maxItems: 500, uniqueItems: true, items: { type: string } } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  "/shipments/by-order/{orderId}":
+    get:
+      operationId: "get__shipments_by_order_orderId_"
+      tags: ["shipments"]
+      summary: "Shipments of one order"
+      security: [{ staffBearer: [] }]
+      x-permission: "order:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "orderId", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/counts":
+    get:
+      operationId: "get__shipments_counts"
+      tags: ["shipments"]
+      summary: "Shipment counts per status and the Needs Attention total (tab badges)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "batch", in: query, required: false, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/health":
+    get:
+      operationId: "get__shipments_health"
+      tags: ["shipments"]
+      summary: "The integration health (auth status, pause, provider suspension, alerts) for the dashboard banner; readable with courier-delivery:view (no Steadfast call)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/overview":
+    get:
+      operationId: "get__shipments_overview"
+      tags: ["shipments"]
+      summary: "The store's own shipment analytics for a range of at most 366 days: status counts, success rate, average hours to deliver, COD summary (with unreconciled), a Dhaka-day series, attention total and the newest deliveries (no Steadfast call)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "from", in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        "200": { description: "OK", content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SuccessEnvelope" }, { type: object, properties: { data: { type: object, properties: { counts: { type: object }, successRate: { type: number, nullable: true }, avgHoursToDeliver: { type: number, nullable: true }, cod: { type: object, properties: { booked: { type: number }, awaitingApproval: { type: number }, delivered: { type: number }, paidOut: { type: number }, outstanding: { type: number }, deliveryCharges: { type: number }, unreconciled: { type: number } } }, daily: { type: array, items: { type: object } }, attention: {}, recentDelivered: { type: array, items: { type: object } } } } } }] } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/preview":
+    post:
+      operationId: "post__shipments_preview"
+      tags: ["shipments"]
+      summary: "Preview the Steadfast payload and validation for one order, or for the retry of its failed shipment (no Steadfast call)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, overrides: { type: object } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  "/shipments/ready":
+    get:
+      operationId: "get__shipments_ready"
+      tags: ["shipments"]
+      summary: "Orders that can be booked with Steadfast, with the reason a row can't (cursor)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: "q", in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "status", in: query, required: false, schema: { type: string, enum: [Confirmed, Packaging, CourierPending] } }
+        - { name: "payment", in: query, required: false, schema: { type: string, enum: [cod, paid] } }
+        - { name: "sort", in: query, required: false, schema: { type: string, enum: [newest, oldest], default: newest } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/returns":
+    get:
+      operationId: "get__shipments_returns"
+      tags: ["shipments"]
+      summary: "The returns list in four tabs (recalls, coming-back, to-receive, received) with the tab counts (cursor)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-return:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "tab", in: query, required: false, schema: { type: string, enum: [recalls, coming-back, to-receive, received] } }
+        - { name: "from", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "to", in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: "cursor", in: query, required: false, schema: { type: string } }
+        - { name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}":
+    get:
+      operationId: "get__shipments_id_"
+      tags: ["shipments"]
+      summary: "One shipment"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/cancel-request":
+    post:
+      operationId: "post__shipments_id_cancel_request"
+      tags: ["shipments"]
+      summary: "Record a cancel request on a booked parcel (local only; the seller cancels in the Steadfast portal)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 250 } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/check":
+    post:
+      operationId: "post__shipments_id_check"
+      tags: ["shipments"]
+      summary: "Check again: ask Steadfast now about a booking still waiting on it (once a minute per shipment)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/events":
+    get:
+      operationId: "get__shipments_id_events"
+      tags: ["shipments"]
+      summary: "Shipment timeline (stored events)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/receive":
+    post:
+      operationId: "post__shipments_id_receive"
+      tags: ["shipments"]
+      summary: "Staff confirm the returned items: the units go back to stock once, in one transaction (409 ALREADY_RECEIVED on a repeat; 422 reasons carry productId and variantId)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-return:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [lines], properties: { lines: { type: array, minItems: 1, maxItems: 100, items: { type: object, required: [productId, quantity], properties: { productId: { type: string }, variantId: { type: string, nullable: true }, quantity: { type: integer, minimum: 0, maximum: 100000 } } } }, note: { type: string, maxLength: 250 }, nothingBack: { type: boolean, default: false, description: "Nothing usable came back (lost, destroyed) or the order was deleted: closes the return and adds nothing to stock; lines are then optional" } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { description: "Not eligible. data.reasons lists the codes, among them NOTHING_RECEIVED (no unit to put back) and ORDER_DELETED (the order is gone; close with nothingBack)", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+  "/shipments/{id}/refresh":
+    post:
+      operationId: "post__shipments_id_refresh"
+      tags: ["shipments"]
+      summary: "Pull a shipment's Steadfast status and tracking now (once a minute per shipment)"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/retry":
+    post:
+      operationId: "post__shipments_id_retry"
+      tags: ["shipments"]
+      summary: "Retry a failed booking with the same invoice"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { overrides: { type: object } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/return-request":
+    post:
+      operationId: "post__shipments_id_return_request"
+      tags: ["shipments"]
+      summary: "Ask Steadfast to bring an undelivered parcel back (recall); 422 RECALL_NOT_ALLOWED carries Steadfast's reason"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-return:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 500 } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   "/shop/auth/forgot-password":
     post:
       operationId: "post__shop_auth_forgot_password"
@@ -6481,6 +7338,22 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shop/contact":
+    post:
+      operationId: "post__shop_contact"
+      tags: ["shop"]
+      security: []
+      x-rate-limit: ["contactLimiter"]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { name: { type: string }, email: { type: string }, subject: { type: string }, message: { type: string } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   "/shop/coupon/preview":
     post:
       operationId: "post__shop_coupon_preview"
@@ -6543,6 +7416,62 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: "patch__shop_me"
+      tags: ["shop"]
+      security: [{ shopperBearer: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/shop/me/password":
+    post:
+      operationId: "post__shop_me_password"
+      tags: ["shop"]
+      security: [{ shopperBearer: [] }]
+      x-rate-limit: ["loginLimiter"]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  "/shop/me/photo":
+    post:
+      operationId: "post__shop_me_photo"
+      tags: ["shop"]
+      security: [{ shopperBearer: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { multipart/form-data: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: "delete__shop_me_photo"
+      tags: ["shop"]
+      security: [{ shopperBearer: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/shop/order":
     post:
       operationId: "post__shop_order"
@@ -6570,6 +7499,7 @@ paths:
         content: { application/json: { schema: { type: object, properties: { shippingInfo: { type: object }, deliveryChargeId: { type: string } } } } }
       responses:
         "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -6599,6 +7529,17 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shop/outlets":
+    get:
+      operationId: "get__shop_outlets"
+      tags: ["shop"]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   "/shop/products":
     get:
       operationId: "get__shop_products"
@@ -6618,48 +7559,6 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "slug", in: path, required: true, schema: { type: string } }
-      responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-  "/shop/contact":
-    post:
-      operationId: "post__shop_contact"
-      tags: ["shop"]
-      security: []
-      x-rate-limit: ["contactLimiter"]
-      parameters:
-        - $ref: "#/components/parameters/Tenant"
-      requestBody:
-        content: { application/json: { schema: { type: object, properties: { name: { type: string }, email: { type: string }, subject: { type: string }, message: { type: string } } } } }
-      responses:
-        "201": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/Error" }
-  "/shop/subscribe":
-    post:
-      operationId: "post__shop_subscribe"
-      tags: ["shop"]
-      security: []
-      x-rate-limit: ["subscribeLimiter"]
-      parameters:
-        - $ref: "#/components/parameters/Tenant"
-      requestBody:
-        content: { application/json: { schema: { type: object, properties: { email: { type: string } } } } }
-      responses:
-        "200": { $ref: "#/components/responses/Success" }
-        "201": { $ref: "#/components/responses/Success" }
-        "400": { $ref: "#/components/responses/Error" }
-        "404": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/Error" }
-  "/shop/outlets":
-    get:
-      operationId: "get__shop_outlets"
-      tags: ["shop"]
-      security: []
-      parameters:
-        - $ref: "#/components/parameters/Tenant"
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
@@ -6724,6 +7623,38 @@ paths:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  "/shop/subscribe":
+    post:
+      operationId: "post__shop_subscribe"
+      tags: ["shop"]
+      security: []
+      x-rate-limit: ["subscribeLimiter"]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { email: { type: string } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  "/shop/track":
+    post:
+      operationId: "post__shop_track"
+      tags: ["shop"]
+      security: []
+      x-rate-limit: ["trackOrderLimiter"]
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   "/shop/track/{invoiceId}":
     get:
       operationId: "get__shop_track_invoiceId_"
@@ -6745,6 +7676,35 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Tenant"
         - { name: "slug", in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  "/siteinformation/announcement":
+    put:
+      operationId: "put__siteinformation_announcement"
+      tags: ["siteinformation"]
+      security: [{ staffBearer: [] }]
+      x-permission: "site-information:edit"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    get:
+      operationId: "get__siteinformation_announcement"
+      tags: ["siteinformation"]
+      security: [{ staffBearer: [] }]
+      x-permission: "site-information:view"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
       responses:
         "200": { $ref: "#/components/responses/Success" }
         "400": { $ref: "#/components/responses/Error" }

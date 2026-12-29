@@ -378,7 +378,7 @@ const TopSalesProductReport = () => {
         <div className="flex flex-wrap items-center justify-between gap-y-2 border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-950 print:hidden">
           <button
             onClick={() => navigate(-1)}
-            className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/[0.05]"
+            className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold max-md:min-h-10 text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/[0.05]"
           >
             <MdChevronLeft className="size-4" /> Back
           </button>
@@ -388,7 +388,7 @@ const TopSalesProductReport = () => {
                 <button
                   key={opt.value}
                   onClick={() => setPageFormat(opt.value)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors max-md:inline-flex max-md:min-h-10 max-md:items-center ${
                     opt.value === pageFormat
                       ? "bg-gray-900 text-white dark:bg-gray-700"
                       : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
@@ -400,26 +400,26 @@ const TopSalesProductReport = () => {
             </div>
             <button
               onClick={() => setPreviewOpen(true)}
-              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
+              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold max-md:min-h-10 text-white shadow-sm transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
             >
               <TbReceipt2 className="size-4" /> Preview
             </button>
             <button
               onClick={handleDownloadPdf}
               disabled={pdfBusy}
-              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gray-800 dark:hover:bg-gray-700"
+              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold max-md:min-h-10 text-white shadow-sm transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gray-800 dark:hover:bg-gray-700"
             >
               <LuFileDown className="size-4" /> {pdfBusy ? "Generating..." : "PDF"}
             </button>
             <button
               onClick={handlePrint}
-              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
+              className="flex items-center gap-1.5 rounded-full bg-gray-900 px-4 py-2 text-xs font-semibold max-md:min-h-10 text-white shadow-sm transition-colors hover:bg-gray-800 dark:bg-gray-800 dark:hover:bg-gray-700"
             >
               <IoIosPrint className="size-4" /> Print
             </button>
             <button
               onClick={() => setDrawerOpen((v) => !v)}
-              className="flex items-center gap-1.5 rounded-full bg-brand-500 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-600"
+              className="flex items-center gap-1.5 rounded-full bg-brand-500 px-4 py-2 text-xs font-semibold max-md:min-h-10 text-white shadow-sm transition-colors hover:bg-brand-600"
             >
               <MdOutlineFilterAlt className="size-4" />
               Filters
@@ -440,7 +440,7 @@ const TopSalesProductReport = () => {
           >
             <div className="flex items-center gap-4 border-b border-gray-200 pb-4 dark:border-gray-800 print:hidden">
               {header?.logo ? (
-                <span className="flex size-24 shrink-0 items-center justify-center rounded-full border border-gray-100 p-3 dark:border-gray-700">
+                <span className="flex size-16 shrink-0 items-center justify-center rounded-full border border-gray-100 p-2 sm:size-24 sm:p-3 dark:border-gray-700">
                   <img
                     src={header.logo}
                     alt={header.storeName}
@@ -448,7 +448,7 @@ const TopSalesProductReport = () => {
                   />
                 </span>
               ) : (
-                <span className="flex size-20 shrink-0 items-center justify-center rounded-full border border-gray-100 bg-brand-500 text-white dark:border-gray-700">
+                <span className="flex size-14 shrink-0 items-center justify-center rounded-full border border-gray-100 bg-brand-500 text-white sm:size-20 dark:border-gray-700">
                   <TbReceipt2 className="size-7" />
                 </span>
               )}
@@ -499,7 +499,7 @@ const TopSalesProductReport = () => {
                 ] as { label: string; value: number; isProfit?: boolean; isCount?: boolean }[]).map((s) => (
                   <div key={s.label} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-center dark:border-gray-700 dark:bg-gray-800">
                     <p className="text-xs text-gray-500 dark:text-gray-400">{s.label}</p>
-                    <p className={`mt-0.5 text-base font-bold ${s.isProfit ? profitTone(s.value) : "text-gray-800 dark:text-gray-100"}`}>
+                    <p className={`mt-0.5 text-base font-bold [overflow-wrap:anywhere] ${s.isProfit ? profitTone(s.value) : "text-gray-800 dark:text-gray-100"}`}>
                       {s.isCount ? s.value : `৳${money(s.value)}`}
                     </p>
                   </div>
@@ -653,17 +653,17 @@ const TopSalesProductReport = () => {
                   <button
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     disabled={pagination.page <= 1 || isFetching}
-                    className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+                    className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium max-md:min-h-10 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/[0.03]"
                   >
                     <MdChevronLeft className="size-4" /> Prev
                   </button>
-                  <span className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold tabular-nums text-white">
+                  <span className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold tabular-nums text-white max-md:inline-flex max-md:min-h-10 max-md:items-center">
                     {pagination.page}
                   </span>
                   <button
                     onClick={() => setPage((p) => (pagination.hasNextPage ? p + 1 : p))}
                     disabled={!pagination.hasNextPage || isFetching}
-                    className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/[0.03]"
+                    className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium max-md:min-h-10 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/[0.03]"
                   >
                     Next <MdChevronRight className="size-4" />
                   </button>
@@ -700,20 +700,20 @@ const TopSalesProductReport = () => {
             >
               <button
                 onClick={handlePrint}
-                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-gray-800 shadow-lg hover:bg-gray-100"
+                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold max-md:min-h-10 text-gray-800 shadow-lg hover:bg-gray-100"
               >
                 <IoIosPrint className="size-4" /> Print
               </button>
               <button
                 onClick={handleDownloadPdf}
                 disabled={pdfBusy}
-                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-gray-800 shadow-lg hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold max-md:min-h-10 text-gray-800 shadow-lg hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <LuFileDown className="size-4" /> {pdfBusy ? "Generating..." : "PDF"}
               </button>
               <button
                 onClick={() => setPreviewOpen(false)}
-                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-gray-800 shadow-lg hover:bg-gray-100"
+                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold max-md:min-h-10 text-gray-800 shadow-lg hover:bg-gray-100"
               >
                 <MdClose className="size-4" /> Close
               </button>
@@ -825,7 +825,7 @@ const TopSalesProductReport = () => {
             <MdOutlineFilterAlt className="size-4" />
             Report Settings
           </div>
-          <button onClick={() => setDrawerOpen(false)} className="text-white/70 hover:text-white">
+          <button onClick={() => setDrawerOpen(false)} aria-label="Close report settings" className="-m-2.5 p-2.5 text-white/70 hover:text-white">
             <MdClose className="size-5" />
           </button>
         </div>

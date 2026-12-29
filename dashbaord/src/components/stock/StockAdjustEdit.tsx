@@ -69,11 +69,11 @@ interface StockAdjustment {
 // ---------- Info chip (read-only context) ----------
 
 const InfoChip = ({ label, value }: { label: string; value: string }) => (
-  <div className="flex flex-col gap-0.5">
+  <div className="min-w-0 flex flex-col gap-0.5">
     <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
       {label}
     </span>
-    <span className="text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2 border border-gray-100 dark:border-white/[0.05]">
+    <span className="break-all text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-white/[0.03] rounded-lg px-3 py-2 border border-gray-100 dark:border-white/[0.05]">
       {value}
     </span>
   </div>
@@ -199,7 +199,7 @@ const StockAdjustEdit = () => {
 
       <div className="space-y-5 w-full">
         {/* Header bar */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => navigate("/stock-adjustment-list")}
             className="shine flex items-center gap-2 h-10 px-4 rounded-xl border border-accent-100 bg-accent-50 hover:bg-accent-100 text-accent-600 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400 text-sm font-semibold transition-all active:scale-95"
@@ -219,8 +219,8 @@ const StockAdjustEdit = () => {
 
         {/* Product context — read only */}
         <div className="rounded-2xl border border-gray-100 dark:border-white/[0.06] bg-white dark:bg-white/[0.02] overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-gray-100 dark:border-white/[0.05] bg-gray-50/60 dark:bg-white/[0.02] flex items-center justify-between">
-            <div className="flex items-center gap-3">
+          <div className="px-5 py-3.5 border-b border-gray-100 dark:border-white/[0.05] bg-gray-50/60 dark:bg-white/[0.02] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               {/* Thumbnail */}
               <div className="size-10 rounded-xl border border-gray-200 dark:border-white/[0.08] overflow-hidden bg-gray-100 dark:bg-white/[0.04] flex items-center justify-center shrink-0">
                 {thumbUrl ? (
@@ -236,11 +236,11 @@ const StockAdjustEdit = () => {
                   />
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
                   {isVariant ? "Variant" : "Product"} Context
                 </h3>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
+                <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 break-words">
                   {name}
                   {isVariant ? ` — ${varName}` : ""}
                 </p>

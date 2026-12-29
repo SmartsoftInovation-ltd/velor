@@ -126,7 +126,7 @@ function FilterSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`h-9 pl-3 pr-8 rounded-lg border text-base md:text-xs bg-white dark:bg-gray-800 outline-none appearance-none cursor-pointer transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 ${
+        className={`h-9 max-md:h-10 pl-3 pr-8 rounded-lg border text-base md:text-xs bg-white dark:bg-gray-800 outline-none appearance-none cursor-pointer transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 ${
           value
             ? "border-accent-500 text-gray-800 dark:text-gray-100 font-semibold"
             : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400"
@@ -570,7 +570,7 @@ const SalesHistoryTable = ({
             placeholder="Search by invoice number or mobile…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-9 pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-base md:text-xs text-gray-700 dark:text-gray-100 outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
+            className="w-full h-9 max-md:h-10 pl-8 pr-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-base md:text-xs text-gray-700 dark:text-gray-100 outline-none transition-colors focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20"
           />
         </div>
 
@@ -625,7 +625,7 @@ const SalesHistoryTable = ({
             onClick={clearFilters}
             title="Clear filters"
             aria-label="Clear filters"
-            className="size-9 flex items-center justify-center rounded-lg border border-gray-200 dark:border-gray-700 text-gray-400 hover:text-red-500 hover:border-red-300 transition-colors"
+            className="size-9 max-md:size-10 flex items-center justify-center rounded-lg border border-gray-200 dark:border-gray-700 text-gray-400 hover:text-red-500 hover:border-red-300 transition-colors"
           >
             <FaTimes className="size-3" />
           </button>

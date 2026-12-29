@@ -17,6 +17,9 @@ const logoController = require("../../controller/platform/tenantLogo.controller"
 const { singleFileUpload } = require("../../middleware/multer.middleware");
 const { domainVerifyLimiter } = require("../../middleware/rateLimit.middleware");
 
+const courierController = require("../../controller/platform/tenantCourier.controller");
+const { logsQuerySchema } = require("../../validation/courierLogs.validation");
+
 const _ = express.Router();
 const superadmin = requirePlatformRole("superadmin");
 
@@ -40,6 +43,10 @@ _.delete("/:tenantId/domains/:domainId", superadmin, domainController.removeDoma
 // The seller's logo: the image on their Store Information record
 _.get("/:tenantId/logo", logoController.forTenant, logoController.getLogo);
 _.put("/:tenantId/logo", superadmin, logoController.forTenant, singleFileUpload("image"), logoController.updateLogo);
+
+// A store's Steadfast health and integration logs (read only, any platform role)
+_.get("/:tenantId/courier/health", courierController.getCourierHealth);
+_.get("/:tenantId/courier/logs", validateQuery(logsQuerySchema), courierController.getCourierLogs);
 
 _.get("/:tenantId/audit", controller.listTenantAudit);
 _.get("/:tenantId/settings", settingsController.getSettings);

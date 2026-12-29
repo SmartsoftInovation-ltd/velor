@@ -1,0 +1,12 @@
+{
+  "source": "inferred",
+  "httpStatus": 400,
+  "body": {
+    "status": 400,
+    "errors": {
+      "invoice": [
+        "THIS_INVOICE_ALREADY_EXISTS"
+      ]
+    }
+  }
+}

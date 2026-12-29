@@ -50,13 +50,19 @@ interface Order {
     | "Delivered"
     | "Cancelled";
 }
-export default function CourierTable() {
+interface CourierTableProps {
+  // courierV2 stores book Steadfast from Courier -> Ready to ship, so this old
+  // screen offers Pathao only.
+  steadfastHidden?: boolean;
+}
+
+export default function CourierTable({ steadfastHidden = false }: CourierTableProps = {}) {
   const [orders, setOrders] = useState([]);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
-  const [selectedCourier, setSelectedCourier] = useState("");
+  const [selectedCourier, setSelectedCourier] = useState(steadfastHidden ? "pathao" : "");
   const [merchantId, setMerchantId] = useState("");
   const isMobile = useIsMobile();
   const tableData: Order[] = orders ?? [];
@@ -76,21 +82,25 @@ export default function CourierTable() {
   useEffect(() => {
     fetchOrders();
     const socket = initSocket();
-    //@ts-ignore
-    socket.on("connect", () => {
+    // Named handlers so cleanup removes only these two: a bare off("orderPlaced")
+    // would also remove the header notifications' and the order list's listeners
+    // on the shared socket.
+    const onConnect = () => {
       toast.success("Connected to server");
-    });
+    };
+    // Most emitters send only { invoiceId, finalAmount }, not the order, and only
+    // CourierPending orders belong here anyway, so reload the list instead of
+    // prepending the payload.
+    const onOrderPlaced = (data: any) => {
+      toast.success(data?.message || "New order received!");
+      fetchOrders();
+    };
+    socket.on("connect", onConnect);
+    socket.on("orderPlaced", onOrderPlaced);
 
-    // listen for new orders
-    socket.on("orderPlaced", (data: any) => {
-      toast.success(data.message || "New order received!");
-      //@ts-ignore
-      setOrders((prev) => [data.order, ...prev]);
-    });
-
-    // cleanup
     return () => {
-      socket.off("orderPlaced");
+      socket.off("connect", onConnect);
+      socket.off("orderPlaced", onOrderPlaced);
     };
   }, []);
   // console.log(orders);
@@ -136,20 +146,24 @@ export default function CourierTable() {
   const handleCourierSend = async (orderId: string) => {
     if (!orderId) return toast.error("Invalid order ID!");
     if (!selectedCourier) return toast.error("Please select a courier!");
-    if (!merchantId) return toast.error("Merchant ID is missing!");
 
     const apiUrl = `/courier/${selectedCourier.toLowerCase()}-create-order`;
 
-    const payload = { merchantId, orderId };
-
-    console.log("Sending to courier:", payload); // Debugging
+    // The server books with the store's own courier settings. A merchant id saved
+    // in this browser by the old merchant form is sent only for older servers;
+    // a missing one must not block the booking.
+    const payload = merchantId ? { merchantId, orderId } : { orderId };
 
     try {
       const { data } = await axiosSecure.post(apiUrl, payload);
       toast.success(data.message || "Order sent to courier successfully!");
       fetchOrders();
     } catch (error: any) {
-      console.error("Courier send error:", error.response?.data || error);
+      if (error?.response?.data?.code === "COURIER_NOT_CONFIGURED") {
+        const name = selectedCourier === "pathao" ? "Pathao" : "This courier";
+        toast.error(`${name} is not set up — open Courier Settings`);
+        return;
+      }
       toast.error(
         error.response?.data?.message || "Failed to send order to courier!"
       );
@@ -180,28 +194,37 @@ export default function CourierTable() {
 
           {/* Courier Dropdown */}
           <div className="w-full">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="courier-select" className="block text-sm font-medium text-gray-700 mb-1">
               Courier
             </label>
             <select
+              id="courier-select"
               value={selectedCourier}
               onChange={(e) => setSelectedCourier(e.target.value)}
               className="border-2 rounded-md px-3 py-2.5 text-base md:text-sm focus:outline-none w-full"
             >
-              <option value="">Select Courier</option>
-              <option value="steadfast">SteadFast</option>
-              <option value="pathao">Pathao</option>
-              <option value="redx">RedX</option>
-              <option value="paperfly">PaperFly</option>
-              <option value="ecourier">eCourier</option>
+              {steadfastHidden ? (
+                <option value="pathao">Pathao</option>
+              ) : (
+                <>
+                  <option value="">Select Courier</option>
+                  <option value="steadfast">SteadFast</option>
+                  <option value="pathao">Pathao</option>
+                  <option value="redx">RedX</option>
+                  <option value="paperfly">PaperFly</option>
+                  <option value="ecourier">eCourier</option>
+                </>
+              )}
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="courier-merchant-id" className="block text-sm font-medium text-gray-700 mb-1">
               Merchant ID
             </label>
             <input
+              id="courier-merchant-id"
               type="text"
+              placeholder="From store settings"
               value={merchantId}
               readOnly
               className="w-full border px-3 py-2 rounded-md bg-gray-100 text-gray-600"
@@ -256,12 +279,14 @@ export default function CourierTable() {
                   className="max-md:size-11 p-0 bg-[#D5F0E3] hover:bg-[#B8E4CF]"
                   onClick={() => handleCourierSend(order._id.toString())}
                   size="sm"
+                  aria-label={`Send ${order.invoiceId} to courier`}
                 >
                   <FcManager />
                 </Button>
                 <Button
                   onClick={() => handleDeleteModal(order._id)}
                   size="sm"
+                  aria-label={`Delete order ${order.invoiceId}`}
                   className="max-md:size-11 p-0 bg-red-500 text-white hover:bg-red-600"
                 >
                   <MdDelete />
@@ -323,7 +348,7 @@ export default function CourierTable() {
 
             <TableBody className="divide-y-2 divide-gray-200 dark:divide-white/[0.05]">
               {tableData.map((order) => (
-                <TableRow className="dark:text-gray-400 text-center hover:bg-gray-50">
+                <TableRow key={order._id} className="dark:text-gray-400 text-center hover:bg-gray-50">
                   <TableCell className="px-4 py-3 text-theme-sm">
                     <div className="space-y-1">
                       <p className="font-medium text-gray-800">
@@ -452,12 +477,14 @@ export default function CourierTable() {
                         className="bg-[#D5F0E3] hover:bg-[#B8E4CF]"
                         onClick={() => handleCourierSend(order._id.toString())}
                         size="sm"
+                        aria-label={`Send ${order.invoiceId} to courier`}
                       >
                         <FcManager />
                       </Button>
                       <Button
                         onClick={() => handleDeleteModal(order._id)}
                         size="sm"
+                        aria-label={`Delete order ${order.invoiceId}`}
                         className="bg-red-500 text-white hover:bg-red-600"
                       >
                         <MdDelete />

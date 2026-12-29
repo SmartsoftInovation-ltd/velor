@@ -90,10 +90,10 @@ const IntegrationPanel = ({
             : "animate-drawer-in h-full max-w-xl sm:m-3 sm:h-[calc(100%-1.5rem)] sm:rounded-3xl"
         }`}
       >
-        <header className="relative shrink-0 overflow-hidden border-b border-gray-100 bg-gradient-to-br from-accent-50 via-white to-white px-6 py-6 dark:border-gray-800 dark:from-accent-500/10 dark:via-gray-900 dark:to-gray-900">
+        <header className="relative shrink-0 overflow-hidden border-b border-gray-100 bg-gradient-to-br from-accent-50 via-white to-white px-6 py-6 dark:border-gray-800 dark:from-accent-500/10 dark:via-gray-900 dark:to-gray-900 max-sm:px-4 max-sm:py-5">
           <div className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full bg-accent-500/10 blur-3xl" />
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(15,157,99,0.10)_1px,transparent_1px)] [background-size:16px_16px] [mask-image:linear-gradient(to_left,black,transparent_70%)]" />
-          <div className="relative flex items-start gap-4">
+          <div className="relative flex items-start gap-3 sm:gap-4">
             <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white text-xl text-accent-600 shadow-theme-sm ring-1 ring-accent-100 dark:bg-gray-800 dark:text-accent-400 dark:ring-accent-500/20">
               {meta?.icon}
             </span>

@@ -78,7 +78,7 @@ const assertConnectedTarget = (conn) => {
   return name;
 };
 
-module.exports = { assertPerfTarget, assertConnectedTarget, parseMongoUri, PerfGuardError };
+module.exports = { assertPerfTarget, assertConnectedTarget, parseMongoUri, isLocalHost, PerfGuardError };
 
 if (require.main === module) {
   try {

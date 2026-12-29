@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { apiFetch } from "@/lib/store-api";
+import { apiFetchShared } from "@/lib/store-api";
 import type { Stock } from "@/lib/product";
 import { NO_IMAGE, toItemSnapshot, variantLabel } from "./item-snapshot";
 import type { CatalogProduct, Category, ColorOption, ProductVariant, SizeChart, Taxonomy } from "./types";
@@ -24,6 +24,8 @@ export type ApiVariant = {
   compareAtPrice: number | null;
   stock: number;
   image: string;
+  /** Rich-text HTML from the dashboard; only on the single-product response */
+  specifications?: string;
 };
 
 export type ApiProduct = {
@@ -177,7 +179,7 @@ export const bestSellingProducts = (products: ApiProduct[], count: number) =>
 export const getStoreProducts = cache(async (tenantHost: string): Promise<ApiProduct[]> => {
   if (!tenantHost) return [];
   try {
-    const data = await apiFetch<{ products: ApiProduct[] }>(tenantHost, "/shop/products");
+    const data = await apiFetchShared<{ products: ApiProduct[] }>(tenantHost, "/shop/products");
     return data.products;
   } catch {
     return [];

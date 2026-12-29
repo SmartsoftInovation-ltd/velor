@@ -1,0 +1,30 @@
+# RedX courier — platform environment variables (placeholders only; no secrets here).
+# Seller tokens are NOT environment variables: they are saved per store in
+# TenantSettings (couriers/redx) from Courier Settings.
+
+# Base URLs (defaults live in settings/definitions.js; set only to override).
+COURIER_REDX_SANDBOX_BASE_URL=https://sandbox.redx.com.bd/v1.0.0-beta
+COURIER_REDX_LIVE_BASE_URL=https://openapi.redx.com.bd/v1.0.0-beta
+
+# Unit RedX reads parcel_weight in on POST /parcel: g (default) or kg. Unverified (RU1).
+COURIER_REDX_WEIGHT_UNIT=g
+
+# Must be set to true by the owner after the sandbox weight check passes.
+# While false, live bookings are refused with REDX_WEIGHT_UNVERIFIED.
+COURIER_REDX_WEIGHT_VERIFIED=false
+
+# Outbound calls per minute per token (rate limits undocumented, RU9).
+COURIER_REDX_RPM_PER_TOKEN=30
+
+# Pause after a 429 without Retry-After, in minutes.
+COURIER_REDX_429_PAUSE_MIN=5
+
+# Days the previous webhook token stays valid after a rotation.
+COURIER_REDX_WEBHOOK_GRACE_DAYS=7
+
+# Shared courier HTTP timeouts (already used by Steadfast).
+COURIER_HTTP_READ_TIMEOUT_MS=15000
+COURIER_HTTP_WRITE_TIMEOUT_MS=30000
+
+# Public API origin used to build callback URLs (already required for payments).
+API_PUBLIC_URL=https://api.example.com

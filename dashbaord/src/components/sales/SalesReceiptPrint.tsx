@@ -419,7 +419,7 @@ const SalesReceiptPrint = () => {
       `}</style>
 
       {/* Toolbar */}
-      <div className="flex justify-center gap-2 mb-5 print:hidden">
+      <div className="flex flex-wrap justify-center gap-2 mb-5 print:hidden">
         <button
           onClick={() => navigate(-1)}
           className="flex items-center gap-2 px-4 py-2 rounded-lg bg-white hover:bg-gray-100 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-100 text-xs font-bold shadow-lg transition-colors"
@@ -459,13 +459,14 @@ const SalesReceiptPrint = () => {
         </button>
       </div>
 
-      {/* Receipt */}
-      <div className="flex justify-center">
+      {/* Receipt: keeps its roll width on a narrow phone and scrolls
+          sideways instead of squeezing (which also skewed PDF/Image). */}
+      <div className="overflow-x-auto print:overflow-visible">
         <div
           id="printable-receipt"
           ref={receiptRef}
           style={{ width }}
-          className="bg-white text-black px-4 py-5 shadow-lg font-mono"
+          className="mx-auto bg-white text-black px-4 py-5 shadow-lg font-mono"
         >
           {/* Store header */}
           <div className="text-center">
@@ -581,7 +582,7 @@ const SalesReceiptPrint = () => {
             >
               <div className="flex justify-between gap-2">
                 <span className="text-[10px] font-bold flex-1">
-                  {item.productDescription || "—"}
+                  {i + 1}. {item.productDescription || "—"}
                 </span>
                 <span className="text-[10px] w-6 text-right">
                   {item.quantity ?? 0}
@@ -745,7 +746,7 @@ const SalesReceiptPrint = () => {
       {/* Settings modal */}
       {showSettings && (
         <div
-          className="fixed inset-0 z-[100020] flex items-center justify-center bg-black/50 print:hidden"
+          className="fixed inset-0 z-[100020] flex items-center justify-center bg-black/50 p-4 print:hidden"
           onClick={() => setShowSettings(false)}
         >
           <div

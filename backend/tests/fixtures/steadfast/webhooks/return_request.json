@@ -1,0 +1,12 @@
+{
+  "source": "inferred",
+  "body": {
+    "notification_type": "return_request",
+    "return_request_id": 5,
+    "consignment_id": 12345,
+    "invoice": "SL-1A2B3C4D",
+    "status": "approved",
+    "reason": "Customer changed their mind",
+    "updated_at": "2025-03-02 09:30:00"
+  }
+}

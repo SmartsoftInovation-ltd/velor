@@ -1,0 +1,46 @@
+# CarryBee courier integration — environment variables (PROPOSAL)
+# Placeholders only. Never commit real values.
+#
+# IMPORTANT: CarryBee Client-ID / Client-Secret / Client-Context are NOT environment
+# variables. Each store connects its own CarryBee business; the values live in
+# TenantSettings (section "carrybee"), set from the dashboard. The variables below are
+# platform-wide behaviour switches. Shared courier variables (API_PUBLIC_URL, BASE_URL,
+# REDIS_URL, COURIER_HTTP_*_TIMEOUT_MS, COURIER_POLL_CRON, COURIER_WORKER_CONCURRENCY,
+# COURIER_LOG_RETENTION_DAYS) are in plan/steadfast/03-credentials/environment-variables.example.
+
+# --- Kill switch ---------------------------------------------------------------------
+# false = no CarryBee calls at all (booking returns 503 COURIER_DISABLED)
+COURIER_CARRYBEE_ENABLED=true
+
+# --- Base URLs (defaults for the platform-only settings fields) -----------------------
+CARRYBEE_LIVE_BASE_URL=https://developers.carrybee.com
+CARRYBEE_SANDBOX_BASE_URL=https://sandbox.carrybee.com
+
+# --- Outbound limits ------------------------------------------------------------------
+# Requests per minute per CarryBee credential set (CarryBee publishes no limit; conservative)
+COURIER_CARRYBEE_RPM_PER_KEY=120
+# Pause after a 429 without Retry-After (minutes)
+COURIER_CARRYBEE_429_PAUSE_MIN=10
+
+# --- Bulk (POST /api/v2/orders-bulk, results by webhook) ------------------------------
+COURIER_CARRYBEE_BULK_CHUNK_SIZE=50
+COURIER_CARRYBEE_BULK_RESULT_TIMEOUT_MIN=10
+
+# --- Webhook --------------------------------------------------------------------------
+# unknown | equals_secret | hmac_sha256_hex | hmac_sha256_base64
+# Leave "unknown" until the method is proven (plan/carrybee/04-api-guide/webhooks/signature-verification.md)
+COURIER_CARRYBEE_SIGNATURE_MODE=unknown
+COURIER_CARRYBEE_WEBHOOK_MAX_BODY_KB=64
+COURIER_CARRYBEE_WEBHOOK_RPM_PER_TENANT=600
+# Debounce for the details re-read after a webhook (seconds)
+COURIER_CARRYBEE_REREAD_DEBOUNCE_S=60
+
+# --- Location cache -------------------------------------------------------------------
+COURIER_CARRYBEE_LOCATION_TTL_HOURS=24
+COURIER_CARRYBEE_ADDRESS_CACHE_DAYS=30
+
+# --- Contract tests only (CI secret store, never .env in the repo) ---------------------
+# CARRYBEE_SANDBOX_CLIENT_ID=<sandbox client id>
+# CARRYBEE_SANDBOX_CLIENT_SECRET=<sandbox client secret>
+# CARRYBEE_SANDBOX_CLIENT_CONTEXT=<sandbox client context>
+# CARRYBEE_SANDBOX_STORE_ID=<sandbox store id>

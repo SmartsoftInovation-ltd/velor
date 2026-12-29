@@ -125,7 +125,7 @@ const getItemSku = (item: PurchaseItem): string => {
 
 // ---------- Info Card ----------
 const InfoCard = ({ label, value }: { label: string; value: React.ReactNode }) => (
-  <div className="bg-gray-50 dark:bg-gray-800/50 rounded-xl p-4 border border-gray-100 dark:border-gray-700">
+  <div className="min-w-0 break-words bg-gray-50 dark:bg-gray-800/50 rounded-xl p-4 border border-gray-100 dark:border-gray-700">
     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{label}</p>
     <p className="text-sm font-semibold text-gray-800 dark:text-white">{value || "—"}</p>
   </div>
@@ -183,7 +183,7 @@ const PurchaseView = () => {
 
       <div className="space-y-6">
         {/* Toolbar */}
-        <div className="flex items-center justify-between bg-white dark:bg-gray-900 px-6 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-gray-900 px-4 sm:px-6 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm">
           <div className="flex items-center gap-3">
             <Button
               onClick={() => navigate(-1)}
@@ -220,7 +220,7 @@ const PurchaseView = () => {
         {/* Purchase Info */}
         <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
           {/* Header */}
-          <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
             <div>
               <h2 className="text-lg font-black text-gray-800 dark:text-white tracking-tight">
                 Invoice #{purchase.invoiceNumber}

@@ -1,0 +1,33 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "request": {
+    "store_id": 130820,
+    "merchant_order_id": "ORD-TEST-0001",
+    "recipient_name": "Test Recipient",
+    "recipient_phone": "01712345678",
+    "recipient_secondary_phone": "01812345678",
+    "recipient_address": "House 1, Road 2, Dhanmondi, Dhaka",
+    "recipient_city": 1,
+    "recipient_zone": 1,
+    "recipient_area": 1,
+    "delivery_type": 48,
+    "item_type": 2,
+    "special_instruction": "Handle with care",
+    "item_quantity": 1,
+    "item_weight": 0.5,
+    "item_description": "1x Test item",
+    "amount_to_collect": 1250
+  },
+  "body": {
+    "message": "Order Created Successfully",
+    "type": "success",
+    "code": 200,
+    "data": {
+      "consignment_id": "DL0000000001",
+      "merchant_order_id": "ORD-TEST-0001",
+      "order_status": "Pending",
+      "delivery_fee": 80
+    }
+  }
+}

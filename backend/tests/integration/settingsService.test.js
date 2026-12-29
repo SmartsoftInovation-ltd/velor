@@ -5,6 +5,10 @@ const { setSettingsEnv } = require("../helpers/settings");
 const TenantSettings = require("../../src/models/platform/tenantSettings.model");
 const service = require("../../src/settings/settings.service");
 const { waitFor } = require("../helpers/waitFor");
+const { TEST_CREDS, TEST_WEBHOOK } = require("../fixtures/pathao");
+const { useLogScan } = require("../helpers/pathaoLogScan");
+
+useLogScan();
 
 const T = new mongoose.Types.ObjectId();
 const OTHER = new mongoose.Types.ObjectId();
@@ -165,6 +169,113 @@ describe("settings.service", () => {
         sslcommerz: false,
         couriers: { pathao: false, steadfast: false },
         cloudinary: true,
+        courierV2: false,
+      });
+    });
+  });
+
+  describe("pathao section v2", () => {
+    const ready = { ...TEST_CREDS, storeId: "148890" };
+
+    it("resolves the v2 defaults", async () => {
+      const { pathao } = await service.getSettings(T);
+      expect(pathao).toMatchObject({
+        enabled: false,
+        environment: "live",
+        clientId: "",
+        clientSecret: null,
+        username: "",
+        password: null,
+        storeId: "",
+        webhookSecret: null,
+        webhookIntegrationSecret: null,
+        defaultWeightKg: 0.5,
+        defaultItemType: "parcel",
+        defaultDeliverySpeed: "normal",
+        goLiveReturnEvents: false,
+        goLiveTestPressed: false,
+        bulkMode: "single",
+      });
+    });
+
+    it("marks the owner-editable and credential fields", () => {
+      const { fields } = service.SECTIONS.pathao;
+      const owner = Object.keys(fields).filter((name) => fields[name].ownerEditable).sort();
+      expect(owner).toEqual([
+        "clientId", "clientSecret", "defaultDeliverySpeed", "defaultItemType", "defaultWeightKg", "enabled", "environment",
+        "goLiveReturnEvents", "goLiveTestPressed", "password", "storeId", "username", "webhookIntegrationSecret", "webhookSecret",
+      ]);
+      const credential = Object.keys(fields).filter((name) => fields[name].credential).sort();
+      expect(credential).toEqual(["clientId", "clientSecret", "environment", "password", "username"]);
+      expect(fields).not.toHaveProperty("baseUrl");
+      expect(fields.password.hideLast4).toBe(true);
+      expect(service.SECTIONS.steadfast.fields.apiKey.credential).toBe(true);
+      expect(service.SECTIONS.steadfast.fields.secretKey.credential).toBe(true);
+    });
+
+    it("enables with every required field and no baseUrl", async () => {
+      const result = await service.updateSection(T, "pathao", { enabled: true, ...ready });
+      expect(result.changes).toContain("pathao.enabled");
+      expect((await service.getFeatures(T)).couriers.pathao).toBe(true);
+    });
+
+    it("masks password without last4 in both views while clientSecret keeps it", async () => {
+      await service.updateSection(T, "pathao", { enabled: true, ...ready });
+      const platform = (await service.getMaskedSettings(T)).pathao;
+      expect(platform.password).toEqual({ isSet: true, updatedAt: expect.any(Date) });
+      expect(platform.clientSecret).toEqual({ isSet: true, last4: TEST_CREDS.clientSecret.slice(-4), updatedAt: expect.any(Date) });
+      const owner = (await service.getMaskedSettings(T, { ownerView: true })).pathao;
+      expect(owner.password).toEqual({ isSet: true, updatedAt: expect.any(Date) });
+      expect(owner.password).not.toHaveProperty("last4");
+      const saved = await service.updateSection(T, "pathao", { password: "pw-test-1111" });
+      expect(saved.section.password).not.toHaveProperty("last4");
+      expect(JSON.stringify([platform, owner, saved])).not.toContain(TEST_CREDS.password);
+    });
+
+    it("refuses a baseUrl patch (PTH-012) and the schema no longer lists it", async () => {
+      await expect(service.updateSection(T, "pathao", { baseUrl: "https://x.example" })).rejects.toMatchObject({ statusCode: 400 });
+      const { describeSections } = require("../../src/settings/schema");
+      expect(describeSections(["pathao"])[0].fields.map((f) => f.name)).not.toContain("baseUrl");
+    });
+
+    it("keeps a raw stored baseUrl through an unrelated patch", async () => {
+      await service.updateSection(T, "pathao", { storeId: "1" });
+      await TenantSettings.updateOne({ tenantId: T }, { $set: { "data.pathao.baseUrl": "https://legacy.example" } });
+      service.invalidateSettingsCache(T);
+      await service.updateSection(T, "pathao", { storeId: "2" });
+      const raw = await TenantSettings.findOne({ tenantId: T }).lean();
+      expect(raw.data.pathao.baseUrl).toBe("https://legacy.example");
+      expect(raw.data.pathao.storeId).toBe("2");
+    });
+
+    it("accepts a 36-character integration secret and refuses 35", async () => {
+      await expect(service.updateSection(T, "pathao", { webhookIntegrationSecret: TEST_WEBHOOK.integration.slice(1) }))
+        .rejects.toMatchObject({ statusCode: 400 });
+      const saved = await service.updateSection(T, "pathao", { webhookIntegrationSecret: TEST_WEBHOOK.integration });
+      expect(saved.changes).toEqual(["pathao.webhookIntegrationSecret"]);
+      expect((await service.getSettings(T)).pathao.webhookIntegrationSecret).toBe(TEST_WEBHOOK.integration);
+    });
+
+    it.each([
+      [{ defaultWeightKg: 0.4 }],
+      [{ defaultWeightKg: 10.5 }],
+      [{ environment: "staging" }],
+      [{ storeId: "12a" }],
+      [{ username: "not-an-email" }],
+      [{ defaultItemType: "box" }],
+      [{ defaultDeliverySpeed: "express" }],
+    ])("refuses %j", async (patch) => {
+      await expect(service.updateSection(T, "pathao", patch)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    it("saves the booking defaults and checklist ticks", async () => {
+      const result = await service.updateSection(T, "pathao", {
+        environment: "sandbox", defaultWeightKg: 10, defaultItemType: "document", defaultDeliverySpeed: "on_demand",
+        goLiveReturnEvents: true, goLiveTestPressed: true, bulkMode: "endpoint",
+      });
+      expect(result.section).toMatchObject({
+        environment: "sandbox", defaultWeightKg: 10, defaultItemType: "document", defaultDeliverySpeed: "on_demand",
+        goLiveReturnEvents: true, goLiveTestPressed: true, bulkMode: "endpoint",
       });
     });
   });

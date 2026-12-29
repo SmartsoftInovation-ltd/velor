@@ -42,13 +42,13 @@ const NiceSelect = ({ options, value, onChange, placeholder = "Select..." }: Nic
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-medium transition-all duration-150 ${
+        className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 max-md:min-h-10 text-left text-xs font-medium transition-all duration-150 ${
           open
             ? "border-brand-500 bg-white ring-2 ring-brand-500/20 dark:bg-gray-900"
             : "border-gray-200 bg-white hover:border-brand-300 dark:border-gray-700 dark:bg-gray-900"
         }`}
       >
-        <span className={selected ? "text-gray-800 dark:text-gray-100" : "text-gray-400 dark:text-gray-500"}>
+        <span className={`min-w-0 break-words ${selected ? "text-gray-800 dark:text-gray-100" : "text-gray-400 dark:text-gray-500"}`}>
           {selected ? selected.label : placeholder}
         </span>
         <FaChevronDown
@@ -63,7 +63,7 @@ const NiceSelect = ({ options, value, onChange, placeholder = "Select..." }: Nic
               key={opt.value}
               type="button"
               onClick={() => handleSelect(opt.value)}
-              className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs transition-colors duration-100 ${
+              className={`flex w-full items-center justify-between px-3 py-2 max-md:py-2.5 text-left text-xs transition-colors duration-100 ${
                 opt.value === value
                   ? "bg-brand-50 font-semibold text-brand-600 dark:bg-brand-500/10 dark:text-brand-400"
                   : "text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.03]"

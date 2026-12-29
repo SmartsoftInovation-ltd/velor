@@ -7,7 +7,7 @@ import { usePermission } from "../../hooks/usePermission";
 import { getApiErrorMessage } from "../../utils/apiError";
 import { type LimitedOfferItem, variantLabel } from "./types";
 
-const iconButton = "inline-flex size-9 items-center justify-center rounded transition-all active:scale-90";
+const iconButton = "inline-flex size-10 sm:size-9 items-center justify-center rounded transition-all active:scale-90";
 
 const Row = ({ item, onChange, onRemove, busy }: {
   item: LimitedOfferItem;
@@ -22,7 +22,7 @@ const Row = ({ item, onChange, onRemove, busy }: {
   const hidden = !item.product?.isActive || item.variant?.isActive === false;
 
   return (
-    <li className={`flex items-center gap-4 py-4 first:pt-0 last:pb-0 ${item.isActive ? "" : "opacity-60"}`}>
+    <li className={`flex flex-wrap items-center gap-x-4 gap-y-3 py-4 sm:flex-nowrap first:pt-0 last:pb-0 ${item.isActive ? "" : "opacity-60"}`}>
       <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-white/5">
         {item.image ? (
           <img src={item.image} alt="" className="size-full object-cover" />
@@ -31,7 +31,7 @@ const Row = ({ item, onChange, onRemove, busy }: {
         )}
       </div>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-[calc(100%-4.5rem)] sm:basis-auto">
         <p className="truncate text-sm font-semibold text-gray-900 dark:text-white/90">
           {item.product?.name ?? "Deleted product"}
         </p>
@@ -55,7 +55,7 @@ const Row = ({ item, onChange, onRemove, busy }: {
         disabled={!canEdit}
         onChange={(e) => setPriority(e.target.value)}
         onBlur={() => Number(priority) !== item.priority && onChange({ priority: Number(priority) || 0 })}
-        className="h-9 w-16 rounded-lg border border-gray-200 bg-white px-2 text-center text-base md:text-sm tabular-nums text-gray-800 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/20 disabled:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
+        className="h-9 w-16 max-sm:ml-[4.5rem] rounded-lg border border-gray-200 bg-white px-2 text-center text-base md:text-sm tabular-nums text-gray-800 focus:border-accent-400 focus:outline-none focus:ring-3 focus:ring-accent-500/20 disabled:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
       />
 
       <button
@@ -127,7 +127,7 @@ const LimitedOfferList = ({ items, isLoading }: { items: LimitedOfferItem[]; isL
   const live = items.filter((i) => i.isActive).length;
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+    <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
       <div className="mb-5 flex items-end justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-gray-900 dark:text-white/90">On the website</h2>

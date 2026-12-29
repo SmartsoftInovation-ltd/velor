@@ -44,7 +44,6 @@ class SteadFastCourier extends BaseCourier {
           },
         }
       );
-      console.log("SteadFast create order response:", response);
 
       if (response.data.status !== 200) {
         throw new customError(
@@ -68,7 +67,8 @@ class SteadFastCourier extends BaseCourier {
       await order.save();
       return order;
     } catch (err) {
-      console.log(err);
+      // Never log the axios error itself: its config carries the Api-Key and Secret-Key headers
+      console.log("SteadFast create order failed:", err.message);
       throw new customError("Failed to create steadFast order: " + err, 500);
     }
   }
@@ -106,7 +106,7 @@ class SteadFastCourier extends BaseCourier {
       console.log("✅ Bulk Orders Created:", results);
       return results;
     } catch (err) {
-      console.error("❌ Bulk Order Error:", err);
+      console.error("❌ Bulk Order Error:", err.message);
       throw new customError(
         "Failed to bulk create Steadfast orders: " + err.message,
         500

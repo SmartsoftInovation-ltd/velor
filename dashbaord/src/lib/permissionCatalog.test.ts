@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MODULE_GROUPS, actionsForModule } from "./permissionCatalog";
+import { ACTION_HINTS, MODULE_GROUPS, MODULE_LABELS, actionsForModule, moduleLabel } from "./permissionCatalog";
 import { PERMISSIONS } from "../config/permissions";
 
 // The slug the backend gives a permission name (slugify, lower + strict)
@@ -104,7 +104,7 @@ describe("permission catalog", () => {
     const runs = MODULE_GROUPS.map((g) => g.section).filter((x, i, all) => i === 0 || all[i - 1] !== x);
     expect(runs).toEqual(sections);
     const website = MODULE_GROUPS.filter((g) => g.section === "Website Management").map((g) => g.label);
-    expect(website).toEqual(["Web Order", "Courier & Merchant", "Website Settings", "Flash Sale"]);
+    expect(website).toEqual(["Web Order", "Courier", "Website Settings", "Flash Sale"]);
   });
 
   // Report groups list their reports in the All Reports hub's order
@@ -129,5 +129,35 @@ describe("permission catalog", () => {
     expect(group("Dashboard").slice(-3)).toEqual([
       "Dashboard Accounts Balance List", "Dashboard Low Stock Alert", "Dashboard Payment Status",
     ]);
+  });
+
+  describe("courier labels and hints", () => {
+    it("shows Courier Merchant as Courier Settings and leaves other names alone", () => {
+      expect(moduleLabel("Courier Merchant")).toBe("Courier Settings");
+      expect(moduleLabel("Courier Delivery")).toBe("Courier Delivery");
+      expect(MODULE_LABELS).toEqual({ "Courier Merchant": "Courier Settings" });
+    });
+
+    it("names the group Courier and keeps the modules and their actions", () => {
+      expect(group("Courier")).toEqual(["Courier Merchant", "Courier Delivery", "Courier Return"]);
+      expect(group("Courier & Merchant")).toEqual([]);
+      for (const m of group("Courier")) expect(actionsForModule(m)).toEqual(["view", "add", "edit", "delete"]);
+    });
+
+    it("gives every hinted module a place in the group, and only actions it offers", () => {
+      for (const [mod, hints] of Object.entries(ACTION_HINTS)) {
+        expect(group("Courier")).toContain(mod);
+        for (const action of Object.keys(hints)) expect(actionsForModule(mod)).toContain(action);
+      }
+    });
+
+    it("words the hints in plain language", () => {
+      expect(ACTION_HINTS["Courier Merchant"]).toEqual({
+        view: "See courier settings, logs and the merchant list",
+        edit: "Save keys, test, webhook token; edit merchants",
+      });
+      expect(ACTION_HINTS["Courier Delivery"]?.add).toBe("Book parcels");
+      expect(ACTION_HINTS["Courier Return"]?.edit).toBe("Confirm returned items (adds stock)");
+    });
   });
 });

@@ -44,7 +44,11 @@ error code on an edge case).
 | High     | BUG-070 | ~~Changing the advance used on a sale is never applied, but deleting credits it back~~ **Fixed** | `integration/salesIntegrity.test.js`     |
 | High     | BUG-071 | ~~A signed-in shopper sees cost prices on the catalogue~~ **Fixed**                              | `integration/salesIntegrity.test.js`     |
 | High     | BUG-072 | ~~Supplier payments: not transactional, and delete keeps the due cut~~ **Fixed**                 | `integration/salesIntegrity.test.js`     |
-| High     | BUG-073 | Every Steadfast booking fails after Steadfast accepts it                                         | `integration/courier.test.js`            |
+| High     | BUG-073 | Every Steadfast booking fails after Steadfast accepts it — **fixed for courierV2 stores (Sprint 3 proxy)** (POST /shipments and the proxied legacy /courier/steadfast-* routes); other stores keep the bug until legacy removal in Sprint 6 | `integration/courier.test.js`            |
+| High     | BUG-076 | ~~Every Pathao booking fails after Pathao accepts it~~ **Fixed**                                 | `integration/pathaoBooking.test.js`      |
+| High     | BUG-077 | ~~Legacy Pathao logs the bearer token and webhook bodies~~ **Fixed**                             | `unit/pathaoLogHotfix.test.js`           |
+| High     | BUG-078 | Pathao webhooks never update an order (handler reads `order_status`, Pathao sends `event`)       | not tested yet                           |
+| High     | BUG-079 | Pathao token cache is not tied to the credentials (stale account keeps being used)               | not tested yet                           |
 | Medium   | BUG-001 | ~~Joi validation errors answer 500 instead of 400~~ **Fixed**                                    | `contract/routeMatrix.test.js`           |
 | Medium   | BUG-002 | ~~Department/section create: `customError` arguments swapped~~ **Fixed**                         | `contract/routeMatrix.test.js`           |
 | Medium   | BUG-004 | ~~Pathao city/zone/area lookups use hard-coded sandbox credentials~~ **Fixed**                   | `integration/courier.test.js`            |
@@ -71,6 +75,7 @@ error code on an edge case).
 | Medium   | BUG-061 | ~~A re-run SMS job texts recipients a second time~~ **Fixed**                                    | `worker/sms.worker.test.js`              |
 | Medium   | BUG-062 | ~~Failed emails are never retried~~ **Fixed**                                                    | `worker/email.worker.test.js`            |
 | Medium   | BUG-064 | ~~A deactivated permission still grants access~~ **Fixed**                                       | `middleware/permissions.test.js`         |
+| Medium   | BUG-080 | ~~Hard-coded Pathao sandbox login in `PathaoAuth.js`~~ **Fixed**                                | `unit/pathaoAuth.test.js`                |
 | Low      | BUG-003 | ~~Deleting an unknown merchant answers 500~~ **Fixed**                                           | `contract/routeMatrix.test.js`           |
 | Low      | BUG-005 | ~~`validate()` calls `next()` twice on invalid input~~ **Fixed**                                 | `middleware/requestPipeline.test.js`     |
 | Low      | BUG-013 | ~~Creating a sale with short stock answers 500~~ **Fixed**                                       | `integration/sales.routes.test.js`       |
@@ -961,7 +966,7 @@ error code on an edge case).
   account now leaves the due and the payment untouched); delete adds
   paid + less back to the supplier's `openingDues`.
 
-### BUG-073 — Every Steadfast booking fails after Steadfast accepts it (High)
+### BUG-073 — Every Steadfast booking fails after Steadfast accepts it (High) — fixed for courierV2 stores (Sprint 3 proxy)
 
 - **Where:** `src/service/couriers/steadFast/SteadFastCourier.js` `createOrder`
   sets `order.orderStatus = "COURIER_" + consignment.status`, a value outside
@@ -970,6 +975,9 @@ error code on an edge case).
 - **Effect:** the API answers 500, the tracking code is never stored, and a
   retry books a second consignment for the same order.
 - **Tests:** `tests/integration/courier.test.js` "[BUG-073]" (Steadfast mocked with nock).
+- **Fix (new path):** `POST /shipments` books through ShipmentService; the order save no longer writes `orderStatus`, and `tests/integration/shipments.test.js` "[BUG-073]" passes. The legacy `test.failing` in `courier.test.js` stays until the legacy route is proxied.
+- **Fix (courierV2 stores, Sprint 3):** for a store with `courierV2` on, the legacy `POST /courier/steadfast-create-order` and `/courier/steadfast-bulk-create-orders` are proxied to ShipmentService (`src/middleware/courierLegacyProxy.middleware.js`), so no dashboard path of a courierV2 store can write `orderStatus "COURIER_*"`; `tests/integration/courier.test.js` "Steadfast booking through ShipmentService (courierV2 stores)" "[BUG-073]" passes. Stores without the flag, and every store while `COURIER_LEGACY_PROXY=false` (the rollback switch), still reach `SteadFastCourier`; the legacy `test.failing` "[BUG-073]" stays expected-failing for them.
+- **Status:** fixed for courierV2 stores; open for the rest until Sprint 6 (legacy removal).
 
 ### BUG-074 — The IPN success answer swaps message and data (Low)
 
@@ -990,6 +998,75 @@ error code on an edge case).
 - **Fixed:** a non-operational error answers `{ statusCode, message }`, the
   same envelope as every other error. `ENVELOPE_DEVIATIONS` now lists only the
   two employee routes, whose empty body comes from BUG-002.
+
+### ~~BUG-076 — Every Pathao booking fails after Pathao accepts it (High)~~
+
+- **Where:** `src/service/couriers/PathaoCourier.js` `createOrder` set
+  `order.orderStatus = "COURIER_" + order_status`, a value outside the order
+  schema's enum, so `order.save()` failed after Pathao had created the parcel.
+  The catch then ran `console.log(err.response.data)`, which throws a TypeError
+  for a ValidationError (no `response`), and wrapped any other error with its
+  text (which can hold Pathao's answer).
+- **Effect:** the API answered 500, the consignment id was never stored, and a
+  retry booked a second Pathao parcel for the same order. The Steadfast twin is
+  BUG-073.
+- **Tests:** `tests/integration/pathaoBooking.test.js` "[BUG-076]" (Pathao mocked with nock).
+- **Fixed:** once Pathao accepts, `order.courier` (name, trackingId, status; no
+  raw Pathao answer) is stored with `updateOne`, which does not depend on order
+  validation; then `orderStatus` moves to "Courier" only from a status ranked
+  below it (`ORDER_RANK`), with a conditional write, and a failure of that step
+  no longer fails the booking. An order with a stored Pathao tracking id answers
+  409 `SHIPMENT_EXISTS` without calling Pathao. Errors are fixed-message
+  `customError`s and logs are fixed strings (also in `PathaoAuth` token issue
+  and refresh, `getOrderInfo` and the bulk path).
+  Concurrency guard (follow-up): just before the Pathao call, one atomic
+  `findOneAndUpdate` claims the order (`courier.pathaoClaimAt`/`pathaoClaimId`)
+  only if it has no Pathao tracking id and no claim younger than 120 s
+  (`PATHAO_CLAIM_TTL_MS`). A concurrent request answers 409 (`SHIPMENT_EXISTS`,
+  or `BOOKING_IN_PROGRESS` while a claim is live) without calling Pathao. A
+  Pathao failure releases the claim, matched on the claim id; success clears it
+  in the same write that stores the tracking id.
+
+### ~~BUG-077 — Legacy Pathao logs the bearer token and webhook bodies (High)~~
+
+- **Where:** `src/service/couriers/PathaoCourier.js`: `console.log("Access Token:", accessToken)`
+  on every order-info call, `console.log("Pathao webhook received:", req.body)`, and
+  object arguments (`err.response.data`, errors, results) on the create, bulk and webhook paths.
+- **Effect:** anyone with log access could act on the seller's Pathao account (the token
+  lives up to 5 days) and read customers' names, phones and addresses.
+- **Tests:** `tests/unit/pathaoLogHotfix.test.js` (token, recipient phone, TypeError-free
+  failures, string-only console arguments).
+- **Fixed:** with the BUG-076 changes every log line is a fixed string (`[Courier:pathao] ...`),
+  with ids only where useful. The test file guards against a regression.
+
+### BUG-078 — Pathao webhooks never update an order (High)
+
+- **Where:** `PathaoCourier.js` `processWebhook` reads `body.order_status`; Pathao's
+  webhook carries the status in `event` (audit D2).
+- **Effect:** the courier status, delivery fee and COD collected sent by Pathao are dropped;
+  orders never leave the booked state.
+- **How to fix:** map the `event` value to a status; the new Pathao provider is meant to do
+  this. Add a test with a real-shaped Pathao payload.
+
+### BUG-079 — Pathao token cache is not tied to the credentials (High)
+
+- **Where:** `src/service/couriers/pathaoTokenStore.js` keys the token per tenant only
+  (audit D4).
+- **Effect:** after a seller switches Pathao account, or sandbox to live, the old account's
+  token (up to 5 days, then its refresh token) keeps being used, so parcels land in the wrong account.
+- **How to fix:** include a hash of client id, base URL and username in the cache key, or
+  drop the cached token whenever those settings change.
+
+### ~~BUG-080 — Hard-coded Pathao sandbox login in `PathaoAuth.js` (Medium)~~
+
+- **Where:** `PathaoAuth.js` `issuePayload()` fell back to a fixed sandbox email and
+  password, with a non-API `base_url` field, and in production sent no `grant_type`
+  (audit D9). BUG-004 had removed the same pattern from the city/zone code only.
+- **Effect:** a store without its own Pathao login silently authenticated as the shared sandbox account.
+- **Tests:** `tests/unit/pathaoAuth.test.js` (no login: 422 `COURIER_NOT_CONFIGURED`, no
+  request sent; no literal login left in the source).
+- **Fixed:** without a username and password `issuePayload()` throws 422
+  `COURIER_NOT_CONFIGURED`, before any call to Pathao.
 
 <!-- PHASE2:START -->
 

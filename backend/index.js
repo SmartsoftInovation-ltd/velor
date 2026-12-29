@@ -11,9 +11,19 @@ const { customError } = require("./src/lib/CustomError");
 const { scheduleTempCleanup } = require("./src/jobs/cleanTempFiles.job");
 const { scheduleAuditLogPurge } = require("./src/jobs/purgeAuditLogs.job");
 const { schedulePaymentReconcile } = require("./src/jobs/reconcilePayments.job");
+const { scheduleProviderProbe } = require("./src/jobs/courierProviderProbe.job");
+const { scheduleReconcileSweep } = require("./src/jobs/courierReconcileSweep.job");
+const { scheduleBatchSweep } = require("./src/jobs/courierBatchSweep.job");
+const { schedulePollScheduler } = require("./src/jobs/courierPollScheduler.job");
+const { scheduleCourierNightly } = require("./src/jobs/courierNightly.job");
+const { scheduleCourierHealth } = require("./src/jobs/courierHealth.job");
 const {
   startSettingsInvalidationListener,
 } = require("./src/settings/settings.service");
+const {
+  startCourierEventsBridge,
+  stopCourierEventsBridge,
+} = require("./src/service/couriers/courierEvents");
 const { onShutdown } = require("./src/lib/gracefulShutdown");
 
 // Before anything listens: a weak or missing token secret makes every tenant
@@ -25,8 +35,18 @@ dbConnect()
     scheduleTempCleanup();
     scheduleAuditLogPurge();
     schedulePaymentReconcile();
+    scheduleProviderProbe();
+    scheduleReconcileSweep();
+    scheduleBatchSweep();
+    schedulePollScheduler();
+    scheduleCourierNightly();
+    scheduleCourierHealth();
     startSettingsInvalidationListener().catch((err) =>
       console.error("Settings invalidation listener failed:", err.message),
+    );
+    // Fixed text only: a Redis error message can carry the host or credentials
+    startCourierEventsBridge().catch(() =>
+      console.error("[Courier:events] bridge failed to start"),
     );
     const PORT = process.env.PORT || 3000;
     server.listen(PORT, () => {
@@ -35,10 +55,12 @@ dbConnect()
     });
     // io.close() disconnects every socket and then closes the HTTP server, which
     // stops new requests and waits for the ones in flight
-    onShutdown(
-      "api",
-      () => new Promise((resolve) => io.close(() => resolve())),
-    );
+    // The courier events subscriber stops first; onShutdown runs one handler per
+    // process, so it cannot have a handler of its own.
+    onShutdown("api", async () => {
+      await stopCourierEventsBridge().catch(() => {});
+      await new Promise((resolve) => io.close(() => resolve()));
+    });
   })
   .catch((err) => {
     throw new customError("Startup error: " + err, 500);

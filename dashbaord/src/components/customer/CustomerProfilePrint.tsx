@@ -131,7 +131,7 @@ const CustomerProfilePrint = () => {
           className="w-full bg-white dark:bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden print:shadow-none print:border-0 print:rounded-none"
         >
           {/* Header */}
-          <div className="flex items-start justify-between px-8 py-6 border-b border-gray-200 bg-gray-50">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between print:flex-row print:items-start print:justify-between px-4 sm:px-8 print:px-8 py-6 border-b border-gray-200 bg-gray-50">
             <div className="flex items-center gap-4">
               {storeInfo?.image?.url && (
                 <img
@@ -152,7 +152,7 @@ const CustomerProfilePrint = () => {
                 </p>
               </div>
             </div>
-            <div className="text-right">
+            <div className="sm:text-right print:text-right">
               <h2 className="text-base font-bold text-gray-800 tracking-wide">CUSTOMER PROFILE</h2>
               <p className="text-xs text-gray-500 mt-1">
                 Customer ID: <span className="font-bold text-gray-700">{customer.customSerialId || customer.customerId}</span>
@@ -167,9 +167,9 @@ const CustomerProfilePrint = () => {
             </div>
           </div>
 
-          <div className="px-8 py-6">
+          <div className="px-4 sm:px-8 print:px-8 py-6">
             {/* Customer / Contact */}
-            <div className="grid grid-cols-2 gap-4 mb-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 mb-6">
               <div className="border border-gray-200 rounded-xl p-4 bg-gray-50">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1">Customer</p>
                 <p className="text-sm font-bold text-gray-800">{customer.fullName}</p>
@@ -202,7 +202,7 @@ const CustomerProfilePrint = () => {
               <div className="px-4 py-3 border-b border-gray-100">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Balance Summary</p>
               </div>
-              <div className="grid grid-cols-3 gap-3 p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3 p-4">
                 <div className="px-4 py-4 rounded-xl bg-gray-50">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-1">Initial Due</p>
                   <p className="text-sm font-bold text-gray-800">{taka(customer.initialDue)}</p>

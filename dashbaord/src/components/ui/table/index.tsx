@@ -36,9 +36,15 @@ interface TableCellProps extends React.TdHTMLAttributes<HTMLTableCellElement> {
   style?: CSSProperties;
 }
 
+// A caller's own unprefixed min-w-* (e.g. "min-w-[900px] lg:min-w-0") replaces
+// the default min-w-full; two base min-w utilities would clash. Prefixed ones
+// (md:min-w-…) layer over the default as before.
+const OWN_MIN_WIDTH = /(^|\s)!?min-w-\S+/;
+
 // Table Component
 const Table: React.FC<TableProps> = ({ children, className, style }) => {
-  return <table className={`min-w-full ${className}`} style={style}>{children}</table>;
+  const base = className && OWN_MIN_WIDTH.test(className) ? "" : "min-w-full ";
+  return <table className={`${base}${className}`} style={style}>{children}</table>;
 };
 
 // TableHeader Component

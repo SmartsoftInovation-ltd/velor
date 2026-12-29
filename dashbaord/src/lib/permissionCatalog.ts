@@ -143,6 +143,19 @@ export const actionsForModule = (name: string): Action[] => {
   return ALL_ACTIONS;
 };
 
+// The name a module shows on the Role screens. The stored permission name (and
+// its slug, courier-merchant) stays; only the label changes, because that module
+// now guards the whole Courier Settings area.
+export const MODULE_LABELS: Record<string, string> = { "Courier Merchant": "Courier Settings" };
+export const moduleLabel = (name: string): string => MODULE_LABELS[name] ?? name;
+
+// What each action lets a person do, in plain words, shown beside the toggle.
+export const ACTION_HINTS: Record<string, Partial<Record<Action, string>>> = {
+  "Courier Delivery": { view: "See shipments, overview and payouts", add: "Book parcels", edit: "Retry, cancel request, refresh, change COD" },
+  "Courier Return": { view: "See returns", add: "Recall a parcel", edit: "Confirm returned items (adds stock)" },
+  "Courier Merchant": { view: "See courier settings, logs and the merchant list", edit: "Save keys, test, webhook token; edit merchants" },
+};
+
 // ---------- Module groups ----------
 // The same sections, menus and order as the sidebar (layout/AppSidebar.tsx):
 // each group is one sidebar menu, and `section` is the sidebar heading it sits
@@ -180,7 +193,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
 
   // Website Management
   { section: "Website Management", label: "Web Order", icon: TbBrandBootstrap, color: "from-green-500 to-emerald-600", modules: ["Order", "Incomplete Order", "Chat"] },
-  { section: "Website Management", label: "Courier & Merchant", icon: TbBrandBootstrap, color: "from-indigo-500 to-blue-700", modules: ["Courier Merchant", "Courier Delivery", "Courier Return"] },
+  { section: "Website Management", label: "Courier", icon: TbBrandBootstrap, color: "from-indigo-500 to-blue-700", modules: ["Courier Merchant", "Courier Delivery", "Courier Return"] },
   {
     section: "Website Management", label: "Website Settings", icon: TbSettings, color: "from-teal-400 to-cyan-600",
     // Limited Offer is a link inside Website Settings on the sidebar

@@ -119,7 +119,8 @@ async function logAudit({
     if (action === "UPDATE" || action === "STATUS_CHANGE") {
       payload.changes = computeDiff(cleanBefore, cleanAfter);
       if (!payload.changes.length) return; // no-op update → no noise
-    } else if (action === "CREATE") {
+    } else if (action === "CREATE" || action === "STOCK_ADJUST") {
+      // A stock adjustment is a record of its own, like a create: keep what was adjusted
       payload.after = cleanAfter;
     } else if (action === "DELETE") {
       payload.before = cleanBefore;

@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import moment from "moment";
 import toast from "react-hot-toast";
 import { MdDelete, MdEdit } from "react-icons/md";
 import { IoIosPrint } from "react-icons/io";
-import { TbChevronDown, TbShieldSearch, TbSticker2 } from "react-icons/tb";
+import { TbChevronDown, TbShieldSearch, TbSticker2, TbTruckDelivery } from "react-icons/tb";
 import { FaEye, FaSearch, FaSync, FaTimes } from "react-icons/fa";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "../../ui/table";
 import Button from "../../ui/button/Button";
@@ -13,12 +13,17 @@ import { Modal } from "../../ui/modal";
 import axiosSecure from "../../../hooks/useAxiosSecure";
 import { usePermission } from "../../../hooks/usePermission";
 import useIsMobile from "../../../hooks/useIsMobile";
+import { useFeature } from "../../routes/FeatureGate";
+import BookOrderModal from "../../courier/booking/BookOrderModal";
+import { BOOKABLE_STATUSES, courierStatusOf, shipmentStatusMeta } from "../../courier/shipmentMeta";
 import { initSocket } from "../../../socket/socket";
 import { showApiError, getApiErrorMessage } from "../../../utils/apiError";
 import MobileCardList from "../../common/MobileCardList";
 import OrdersEmptyState from "./OrdersEmptyState";
 import { OptionsMenu, OptionsMenuItem, OptionsMenuSeparator } from "../../common/OptionsMenu";
 import FraudCheckModal from "./FraudCheckModal";
+import { inDateRange, NO_DATES, type DateRange } from "./orderDates";
+import OrderDateFilter from "./OrderDateFilter";
 import OrderStatusModal from "./OrderStatusModal";
 import OrderStickerModal from "./OrderStickerModal";
 import EditShippingInfoModal from "./EditShippingInfoModal";
@@ -45,12 +50,13 @@ interface Order {
   paymentMethod?: string;
   paymentStatus?: string;
   orderStatus: OrderStatusType;
+  courier?: { name?: string; trackingId?: string | null; shipmentId?: string | null; status?: string | null } | null;
 }
 
 type Segment = "all" | string;
 
 // Every column gets the same width, so rows line up into an even grid
-const COLUMNS = ["Serial ID", "Invoice", "Customer", "Items", "Amount", "Payment", "Source", "Status", "Actions"] as const;
+const COLUMNS = ["Serial ID", "Invoice", "Customer", "Items", "Amount", "Payment", "Source", "Status", "Courier", "Actions"] as const;
 // Fixed widths sized to each column's content (longest pill, serial, amount);
 // Customer and Items have none, so they share whatever space is left.
 const COLUMN_WIDTHS: Record<(typeof COLUMNS)[number], number | undefined> = {
@@ -62,6 +68,7 @@ const COLUMN_WIDTHS: Record<(typeof COLUMNS)[number], number | undefined> = {
   Payment: 160,
   Source: 100,
   Status: 150,
+  Courier: 140,
   Actions: 130,
 };
 const CELL = "px-4 py-3.5 align-middle overflow-hidden";
@@ -157,8 +164,43 @@ const StatusPill = ({ order, onStatus }: { order: Order; onStatus?: (order: Orde
   );
 };
 
-const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit }: { order: Order; canDelete: boolean; onDelete: (id: string) => void; onSticker: (id: string) => void; onFraud: (order: Order) => void; onEdit?: (order: Order) => void }) => {
+// The shipment's status as the Shipments page shows it; an order without a shipment keeps its old courier text
+const CourierCell = ({ order }: { order: Order }) => {
+  const courier = order.courier;
+  if (courier?.shipmentId) {
+    // A migrated order may still hold Steadfast's own word until its first poll (final I5)
+    const meta = shipmentStatusMeta(courierStatusOf(courier.status));
+    return (
+      <span className={meta.pill}>
+        <span className={`size-1.5 rounded-full ${meta.dot}`} aria-hidden="true" />
+        {meta.label}
+      </span>
+    );
+  }
+  if (!courier?.name && !courier?.trackingId) {
+    return <span className="text-gray-400 dark:text-gray-500"><span aria-hidden="true">&mdash;</span><span className="sr-only">No courier</span></span>;
+  }
+  return (
+    <div className="min-w-0 space-y-0.5">
+      {courier.name ? <p className="truncate text-sm capitalize text-gray-700 dark:text-gray-300">{courier.name}</p> : null}
+      {courier.trackingId ? <p className="truncate font-mono text-xs text-gray-500 dark:text-gray-400">{courier.trackingId}</p> : null}
+    </div>
+  );
+};
+
+// Shipment states that leave the order free to book (or retry) again
+const FREE_SHIPMENT_STATUSES = ["failed", "cancelled"];
+
+const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit, onBook, courierV2 }: { order: Order; canDelete: boolean; onDelete: (id: string) => void; onSticker: (id: string) => void; onFraud: (order: Order) => void; onEdit?: (order: Order) => void; onBook?: (order: Order) => void; courierV2?: boolean }) => {
   const navigate = useNavigate();
+  // Booking only from a bookable status, before a tracking code exists, and while the order
+  // holds no live shipment (one adopted without a tracking code yet still blocks a booking;
+  // a failed one is retried from the modal, a cancelled one frees the order)
+  const shipmentStatus = order.courier?.shipmentId ? courierStatusOf(order.courier.status) : null;
+  const hasLiveShipment = Boolean(order.courier?.shipmentId) && !FREE_SHIPMENT_STATUSES.includes(shipmentStatus ?? "");
+  const canBookRow = Boolean(onBook) && (BOOKABLE_STATUSES as readonly string[]).includes(order.orderStatus)
+    && !order.courier?.trackingId && !hasLiveShipment;
+  const canViewShipment = Boolean(courierV2 && order.courier?.shipmentId);
   return (
     <div className="flex items-center justify-end gap-1.5">
       <OptionsMenu label={order.invoiceId ? `Actions for order ${order.invoiceId}` : "Actions"}>
@@ -182,6 +224,17 @@ const Actions = ({ order, canDelete, onDelete, onSticker, onFraud, onEdit }: { o
             <OptionsMenuItem icon={<IoIosPrint className="size-3.5" />} onClick={run(() => navigate(`/invoice/${order._id}`))}>
               Print Invoice
             </OptionsMenuItem>
+            {(canBookRow || canViewShipment) && <OptionsMenuSeparator />}
+            {canBookRow && (
+              <OptionsMenuItem icon={<TbTruckDelivery className="size-4" />} onClick={run(() => onBook?.(order))}>
+                Book with Steadfast
+              </OptionsMenuItem>
+            )}
+            {canViewShipment && (
+              <OptionsMenuItem icon={<TbTruckDelivery className="size-4" />} onClick={run(() => navigate(`/orderdetails/${order._id}`))}>
+                View shipment
+              </OptionsMenuItem>
+            )}
             {canDelete && (
               <>
                 <OptionsMenuSeparator />
@@ -205,12 +258,21 @@ const TableSkeleton = () => (
   </div>
 );
 
-export default function OrderTable({ statusFilter, onDataChanged }: {
+export default function OrderTable({ statusFilter, dates = NO_DATES, onDatesChange, onDataChanged }: {
   statusFilter: string | null;
+  /** Orders placed in this range; the page's date filter, shared with the tiles */
+  dates?: DateRange;
+  onDatesChange?: (dates: DateRange) => void;
   onDataChanged?: () => void;
 }) {
   const canDelete = usePermission("order", "delete");
   const canEdit = usePermission("order", "edit");
+  const courierV2 = useFeature("courierV2");
+  const canBook = usePermission("courier-delivery", "add") && courierV2;
+  // The Courier column belongs to the shipment service; other stores keep their table as it was
+  const columns = useMemo(() => COLUMNS.filter((c) => c !== "Courier" || courierV2), [courierV2]);
+  const queryClient = useQueryClient();
+  const [bookingOrder, setBookingOrder] = useState<Order | null>(null);
   const isMobile = useIsMobile();
   const [search, setSearch] = useState("");
   const [channel, setChannel] = useState<Segment>("all");
@@ -251,13 +313,14 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
       .filter((order) => !statusFilter || order.orderStatus === statusFilter)
       .filter((order) => channel === "all" || (order.channel ?? "pos") === channel)
       .filter((order) => payment === "all" || (order.paymentMethod ?? "cod") === payment)
+      .filter((order) => inDateRange(order.createdAt, dates))
       .filter((order) => {
         if (!needle) return true;
         const info = order.shippingInfo ?? {};
         return [order.invoiceId, info.fullName, info.phone, info.address]
           .some((value) => String(value ?? "").toLowerCase().includes(needle));
       });
-  }, [data, search, statusFilter, channel, payment]);
+  }, [data, search, statusFilter, channel, payment, dates]);
 
   const toggle = (id: string) =>
     setExpanded((current) => {
@@ -289,9 +352,10 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
 
   const emptyState = (
     <OrdersEmptyState
-      filtered={Boolean(search) || channel !== "all" || payment !== "all"}
+      filtered={Boolean(search) || channel !== "all" || payment !== "all" || Boolean(dates.from || dates.to)}
       onClear={() => {
         setSearch("");
+        onDatesChange?.(NO_DATES);
         setChannel("all");
         setPayment("all");
       }}
@@ -318,6 +382,7 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onDatesChange ? <OrderDateFilter value={dates} onChange={onDatesChange} /> : null}
           <SegmentControl label="Channel" value={channel} onChange={setChannel}
             options={[{ value: "all", label: "All" }, { value: "web", label: "Web" }, { value: "pos", label: "POS" }]} />
           <SegmentControl label="Payment" value={payment} onChange={setPayment}
@@ -327,7 +392,7 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
             size="sm"
             variant="outline"
             aria-label="Refresh orders"
-            className="size-9 p-0 rounded-md !border-accent-100 !bg-accent-50 hover:!bg-accent-100 !text-accent-600 dark:!border-accent-500/20 dark:!bg-accent-500/15 dark:!text-accent-400 transition-all active:scale-90"
+            className="size-9 max-md:size-10 p-0 rounded-md !border-accent-100 !bg-accent-50 hover:!bg-accent-100 !text-accent-600 dark:!border-accent-500/20 dark:!bg-accent-500/15 dark:!text-accent-400 transition-all active:scale-90"
           >
             <FaSync className={`size-3.5 ${isFetching ? "animate-spin" : ""}`} />
           </Button>
@@ -366,8 +431,14 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
                 <PaymentPill method={order.paymentMethod} status={order.paymentStatus} />
                 <ChannelTag channel={order.channel} source={order.orderFrom} />
               </div>
+              {courierV2 ? (
+                <div className="flex items-center justify-between gap-3 text-xs text-gray-500 dark:text-gray-400">
+                  <span>Courier</span>
+                  <CourierCell order={order} />
+                </div>
+              ) : null}
               <div className="border-t border-gray-100 pt-3 dark:border-white/[0.05]">
-                <Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} onEdit={canEdit ? setEditOrder : undefined} />
+                <Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} onEdit={canEdit ? setEditOrder : undefined} onBook={canBook ? setBookingOrder : undefined} courierV2={courierV2} />
               </div>
             </div>
           )}
@@ -375,15 +446,15 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
       ) : (
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/[0.05] dark:bg-white/[0.03]">
           <div className="max-w-full overflow-x-auto">
-            <Table className="w-full min-w-[1320px] table-fixed">
+            <Table className={`min-w-full w-full table-fixed ${courierV2 ? "min-w-[1460px]" : "min-w-[1320px]"}`}>
               <colgroup>
-                {COLUMNS.map((column) => (
+                {columns.map((column) => (
                   <col key={column} style={COLUMN_WIDTHS[column] ? { width: COLUMN_WIDTHS[column] } : undefined} />
                 ))}
               </colgroup>
               <TableHeader className="border-b border-gray-200 bg-gray-50 dark:border-white/[0.05] dark:bg-white/[0.02]">
                 <TableRow>
-                  {COLUMNS.map((column) => (
+                  {columns.map((column) => (
                     <TableCell
                       key={column}
                       isHeader
@@ -397,7 +468,7 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
               <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
                 {rows.length === 0 ? (
                   <TableRow>
-                    <TableCell className="px-0 py-0" colSpan={COLUMNS.length}>
+                    <TableCell className="px-0 py-0" colSpan={columns.length}>
                       {emptyState}
                     </TableCell>
                   </TableRow>
@@ -415,11 +486,12 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
                         <TableCell className={CELL}><PaymentPill method={order.paymentMethod} status={order.paymentStatus} /></TableCell>
                         <TableCell className={CELL}><ChannelTag channel={order.channel} source={order.orderFrom} /></TableCell>
                         <TableCell className={CELL}><StatusPill order={order} onStatus={canEdit ? setStatusOrder : undefined} /></TableCell>
-                        <TableCell className={`${CELL} ${STICKY_ACTIONS} !overflow-visible`}><Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} onEdit={canEdit ? setEditOrder : undefined} /></TableCell>
+                        {courierV2 ? <TableCell className={CELL}><CourierCell order={order} /></TableCell> : null}
+                        <TableCell className={`${CELL} ${STICKY_ACTIONS} !overflow-visible`}><Actions order={order} canDelete={canDelete} onDelete={setDeleteId} onSticker={setStickerId} onFraud={setFraudOrder} onEdit={canEdit ? setEditOrder : undefined} onBook={canBook ? setBookingOrder : undefined} courierV2={courierV2} /></TableCell>
                       </TableRow>
                       {expanded.has(order._id) ? (
                         <TableRow className="bg-gray-50/70 dark:bg-white/[0.02]">
-                          <TableCell className="px-4 pb-4 pt-0" colSpan={COLUMNS.length}>
+                          <TableCell className="px-4 pb-4 pt-0" colSpan={columns.length}>
                             <OrderItemDetails items={order.items} />
                           </TableCell>
                         </TableRow>
@@ -434,6 +506,19 @@ export default function OrderTable({ statusFilter, onDataChanged }: {
       )}
 
       <OrderStickerModal orderId={stickerId} onClose={() => setStickerId(null)} />
+      {bookingOrder && (
+        <BookOrderModal
+          orderId={bookingOrder._id}
+          invoiceId={bookingOrder.invoiceId}
+          onClose={() => setBookingOrder(null)}
+          onBooked={() => {
+            // the sticker reads the order again, so it carries the new tracking code
+            queryClient.invalidateQueries({ queryKey: ["order"] });
+            changed();
+          }}
+          onPrintSticker={() => setStickerId(bookingOrder._id)}
+        />
+      )}
       {statusOrder && <OrderStatusModal order={statusOrder} onClose={() => setStatusOrder(null)} onChanged={changed} />}
       {fraudOrder && <FraudCheckModal order={fraudOrder} onClose={() => setFraudOrder(null)} />}
       <EditShippingInfoModal

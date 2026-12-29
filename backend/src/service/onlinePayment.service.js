@@ -8,6 +8,7 @@ const {
   queryTransaction,
 } = require("../integrations/sslcommerz");
 const { claimCouponUse, releaseCouponUse } = require("../utils/coupon.util");
+const { netOfReceived } = require("./returnedStock.service");
 const { bumpNsVersion } = require("../utils/cache.util");
 const { enqueueOrderNotifications } = require("./orderNotification.service");
 
@@ -71,12 +72,13 @@ const refreshCatalogue = async () => {
   await bumpNsVersion("variant");
 };
 
-const restoreStock = async (items = []) => {
+// With a session the caller owns the transaction, so the catalogue cache is refreshed after it commits
+const restoreStock = async (items = [], { session } = {}) => {
   for (const item of items) {
     const { model, id, field } = stockOf(item);
-    await model.updateOne({ _id: id }, { $inc: { [field]: item.quantity, totalSales: -item.quantity } });
+    await model.updateOne({ _id: id }, { $inc: { [field]: item.quantity, totalSales: -item.quantity } }, session ? { session } : undefined);
   }
-  if (items.length) await refreshCatalogue();
+  if (items.length && !session) await refreshCatalogue();
 };
 
 // Takes the order's stock again; all or nothing. False when a line is short.
@@ -193,7 +195,7 @@ const settlePayment = async (valId) => {
   // is no longer possible the money is still recorded, and staff decide.
   const releasedByPayment = ["failed", "cancelled"].includes(before.paymentStatus);
   if (releasedByPayment || before.orderStatus === "Cancelled") {
-    if (!(await retakeStock(before.items))) orderStatus = "Hold";
+    if (!(await retakeStock(await netOfReceived(before)))) orderStatus = "Hold";
     if (releasedByPayment && before.coupon) await claimCouponUse(before.coupon).catch(() => {});
   }
 
@@ -218,7 +220,7 @@ const releasePayment = async (order, status, record) => {
   if (!before) return false;
 
   // A staff cancel already put the stock back (but not the coupon use)
-  if (before.orderStatus !== "Cancelled") await restoreStock(before.items);
+  if (before.orderStatus !== "Cancelled") await restoreStock(await netOfReceived(before));
   if (before.coupon) await releaseCouponUse(before.coupon);
   return true;
 };
@@ -272,6 +274,7 @@ const reconcilePayment = async (order, unpaidAs = "failed") => {
 module.exports = {
   restoreStock,
   retakeStock,
+  stockOf,
   refreshCatalogue,
   startPayment,
   settlePayment,

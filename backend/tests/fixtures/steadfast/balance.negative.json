@@ -1,0 +1,8 @@
+{
+  "source": "inferred",
+  "httpStatus": 200,
+  "body": {
+    "status": 200,
+    "current_balance": -150
+  }
+}

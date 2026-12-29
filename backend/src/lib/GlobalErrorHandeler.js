@@ -1,4 +1,6 @@
 const { isDevelopment } = require("./../config/nodeEnv");
+
+const isPlainObject = (v) => v !== null && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype;
 // this error show when you are working on production mode error size are more consize
 const productionError = (error, res) => {
   console.log("from production error funtion ", error);
@@ -7,6 +9,10 @@ const productionError = (error, res) => {
       statusCode: error.statusCode,
       message: error.message,
       ...(typeof error.code === "string" ? { code: error.code } : {}),
+      // Courier errors carry what the client acts on (shipmentId, reasons, fields,
+      // retryAt) in `data`. Only coded errors with a plain object qualify, so a
+      // stray value set elsewhere never leaks.
+      ...(typeof error.code === "string" && isPlainObject(error.data) ? { data: error.data } : {}),
     });
   } else {
     // The same error envelope as every other error ({ statusCode, message }),

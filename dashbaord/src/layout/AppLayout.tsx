@@ -3,6 +3,7 @@ import { Outlet } from "react-router";
 import AppHeader from "./AppHeader";
 import Backdrop from "./Backdrop";
 import AppSidebar from "./AppSidebar";
+import { CourierSocketBridge } from "../components/courier/hooks/useCourierSocket";
 import IntegrationNotice from "../components/common/IntegrationNotice";
 
 const LayoutContent: React.FC = () => {
@@ -10,6 +11,7 @@ const LayoutContent: React.FC = () => {
 
   return (
     <div className="min-h-screen xl:flex">
+      <CourierSocketBridge />
       <div>
         <AppSidebar />
         <Backdrop />

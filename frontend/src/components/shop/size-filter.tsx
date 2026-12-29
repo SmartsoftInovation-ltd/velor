@@ -1,5 +1,5 @@
 import { RulerIcon } from "@/components/ui/icons-filter";
-import Link from "next/link";
+import { ShopLink } from "@/components/shop/shop-link";
 import { buildShopHref, toggleValue } from "@/lib/catalog/query-params";
 import type { ShopQuery } from "@/lib/catalog/types";
 import { cn } from "@/lib/cn";
@@ -15,7 +15,7 @@ export function SizeFilter({ query, sizes }: { query: ShopQuery; sizes: string[]
           const checked = selected.includes(size);
           return (
             <li key={size}>
-              <Link
+              <ShopLink
                 href={buildShopHref(query, { sizes: toggleValue(query.sizes, size) })}
                 aria-pressed={checked}
                 className={cn(
@@ -26,7 +26,7 @@ export function SizeFilter({ query, sizes }: { query: ShopQuery; sizes: string[]
                 )}
               >
                 {size}
-              </Link>
+              </ShopLink>
             </li>
           );
         })}

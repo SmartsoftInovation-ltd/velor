@@ -1,0 +1,26 @@
+{
+  "source": "assumed",
+  "httpStatus": 200,
+  "body": {
+    "status": 200,
+    "data": [
+      {
+        "id": 1,
+        "consignment_id": 1424107,
+        "invoice": "SL-1A2B3C4D",
+        "status": "pending",
+        "reason": "Customer changed their mind",
+        "created_at": "2026-09-20 23:11:45",
+        "updated_at": "2026-09-21 09:00:00"
+      },
+      {
+        "id": 2,
+        "consignment_id": 1424108,
+        "invoice": "SL-5E6F7A8B",
+        "status": "approved",
+        "reason": null,
+        "updated_at": "2026-09-22T03:00:00.000000Z"
+      }
+    ]
+  }
+}

@@ -382,7 +382,7 @@ const PurchaseReturnUpdate = () => {
       <div className="space-y-6">
         <ComponentCard
           title={
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-3">
               <h2 className="text-md font-medium">Update Purchase Return</h2>
               <Link to="/purchase-return-list">
                 <Button className="!bg-accent-500 hover:!bg-accent-600 !text-white font-semibold px-4 py-2 rounded">

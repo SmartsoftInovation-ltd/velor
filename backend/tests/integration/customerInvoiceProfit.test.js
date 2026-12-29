@@ -82,6 +82,21 @@ describe("customer invoice profit report", () => {
     expect(totals).toMatchObject({ count: 1, totalBuyPrice: 2500, totalSales: 5000, totalDiscount: 500, totalProfit: 2000 });
   });
 
+  it("takes a seller's item discount and less taka off together", async () => {
+    // 4 × 1000 = 4000; 10% on the line = 400, less 300 → 3300 net; cost 4 × 250 = 1000
+    await sale({
+      invoiceNumber: "INV-ITEM-LESS",
+      total: 3300,
+      lessTaka: 300,
+      searchItem: [
+        { productId, quantity: 4, salesRate: 1000, discount: 10, discountType: "percent", discountSource: "seller", salesStatus: "sale" },
+      ],
+    });
+
+    const { rows } = await runReport();
+    expect(rows[0]).toMatchObject({ buyPrice: 1000, salesTotal: 4000, discount: 700, profit: 2300 });
+  });
+
   it("prefers the variant's purchase price and skips returned lines", async () => {
     // variant line: 3 × 400 = 1200 (not the product's 999); the return line costs nothing
     await sale({

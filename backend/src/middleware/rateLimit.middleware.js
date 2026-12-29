@@ -1,6 +1,11 @@
+const crypto = require("crypto");
 const rateLimit = require("express-rate-limit");
-const { MemoryStore } = rateLimit;
+const { MemoryStore, ipKeyGenerator } = rateLimit;
 const { statusCodes } = require("../constant/constant");
+const { getTenantId } = require("../tenancy/context");
+const { trustsHostHeader } = require("./requestTenant.middleware");
+const { normalizeHost } = require("../models/platform/tenantDomain.model");
+const { RedisRateStore, withTimeout, isReady } = require("./redisRateStore");
 
 // Brute-force protection for the authentication endpoints.
 //
@@ -193,6 +198,76 @@ const dashboardLimiter = rateLimit({
   handler: tooMany("Too many dashboard requests. Please wait a moment and try again."),
 });
 
+// Courier connection tests call the courier with the store's keys. Steadfast
+// locks a key for 60 minutes after 10 failures in 5 minutes, so a seller
+// clicking "Test connection" over and over must be stopped well before that.
+// Keyed per store and courier: one store's tests never block another's.
+const courierTestLimiter = rateLimit({
+  store: newStore(),
+  windowMs: 10 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: statusCodes.TOO_MANY_REQUESTS,
+  keyGenerator: (req) => `courier-test:${getTenantId() || clientIp(req)}:${req.path}`,
+  handler: tooMany("Too many connection tests. Please wait 10 minutes and try again."),
+});
+
+// The store a storefront call is made for. The storefront calls from its own
+// server, so every shopper of every store shares that one IP; the host is only
+// believed when the proxy sets it (see requestTenant.middleware).
+//
+// When STOREFRONT_API_KEY is set, the call must also carry it in
+// `x-storefront-key`: the storefront reaches the API through the public proxy,
+// so anyone can send x-tenant-host, and a made-up host per request would
+// otherwise get a fresh bucket each time. Unset, the host alone is believed, as
+// before, so a deploy that has not set the key on both services keeps working.
+const hasStorefrontKey = (req) => {
+  const expected = process.env.STOREFRONT_API_KEY?.trim();
+  if (!expected) return true;
+  const given = req.headers["x-storefront-key"];
+  if (typeof given !== "string") return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+const storefrontHost = (req) => {
+  if (!trustsHostHeader() || !hasStorefrontKey(req)) return "";
+  const host = normalizeHost(req.headers["x-tenant-host"]);
+  return typeof host === "string" ? host : "";
+};
+
+/**
+ * The app-wide limiter, in front of every route. Callers are counted per IP,
+ * except storefront calls: counted per IP, the shop's server spent the budget
+ * for all its shoppers at once, and one busy crawler took every store offline.
+ * Those get a budget per store instead. Limits are read per request, so a
+ * changed env applies without rebuilding the app.
+ *
+ * Steadfast sends every store's webhooks from a few IPs, so a per-IP count would
+ * let one busy store's deliveries block the rest; that hook has its own
+ * per-store ceiling on Redis. Only it: the payment callbacks and the Pathao hook
+ * have no other limiter and keep this one (F11).
+ */
+const createApiLimiter = (base = process.env.BASE_URL || "/api/v1") =>
+  rateLimit({
+    store: newStore(),
+    windowMs: 15 * 60 * 1000,
+    limit: (req) =>
+      storefrontHost(req)
+        ? Number(process.env.STOREFRONT_RATE_LIMIT_MAX) || 20000
+        : Number(process.env.RATE_LIMIT_MAX) || 1000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const host = storefrontHost(req);
+      return host ? `storefront:${host}` : ipKeyGenerator(clientIp(req));
+    },
+    message: "Too many requests from this IP, please try again later.",
+    skip: (req) => req.path.startsWith(`${base}/hooks/steadfast/`),
+  });
+
 // Test hook: forget every counter so one suite's attempts cannot spill into the next
 /**
  * Domain verification performs a live DNS lookup, so an operator clicking
@@ -209,6 +284,102 @@ const domainVerifyLimiter = rateLimit({
   statusCode: statusCodes.TOO_MANY_REQUESTS,
   keyGenerator: (req) => `domain-verify:${req.params?.domainId || clientIp(req)}`,
   handler: tooMany("Too many verification attempts. DNS changes take a few minutes to propagate."),
+});
+
+// Steadfast's webhook, per store key: a ceiling far above any real delivery rate, on Redis so it
+// holds across replicas. Only accepted requests stay counted: a request answered 4xx/5xx (a failed
+// token or signature check, the failure budget's 429, the ceiling's own 429) is taken back off
+// (skipFailedRequests), so a flood of bad requests to a known URL cannot use up the ceiling and
+// crowd out Steadfast's signed deliveries. Unauthenticated requests have their own, lower budget
+// (hookFailureBudget). Not in `stores`: the test harness resets it with its Redis flush.
+const steadfastHookLimiter = rateLimit({
+  store: new RedisRateStore({ prefix: "p:rl:steadfast-hook:" }),
+  windowMs: 60 * 1000,
+  // Read per request, so an operator's change (and a test's override) applies without a reload
+  limit: () => Number(process.env.COURIER_WEBHOOK_CEILING_PER_MIN) || 1200,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: statusCodes.TOO_MANY_REQUESTS,
+  keyGenerator: (req) => req.params.webhookKey,
+  skipFailedRequests: true,
+  // A Redis outage answers totalHits 0 (fail open), which this check would report as a bug
+  validate: { positiveHits: false },
+  handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
+});
+
+const HOOK_FAIL_TTL_SECONDS = 120;
+let hookBudgetWarnAt = -Infinity;
+// INCR and the expiry in one step (fix M1): a key never stays without a TTL
+const HOOK_FAIL_INCREMENT = `
+local n = redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) < 0 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return n
+`;
+
+/**
+ * The unauthenticated budget of one store's Steadfast webhook: counts requests that failed the
+ * token or signature check, per webhook key and clock minute. Resolves true while the count is
+ * within COURIER_WEBHOOK_RATE_PER_MIN (120). Never throws: Redis trouble answers true (fail open),
+ * without waiting on a Redis that is not ready.
+ */
+const hookFailureBudget = async (webhookKey, { now = Date.now(), client } = {}) => {
+  try {
+    const redis = client || require("../config/redis.config").cache;
+    if (!isReady(redis)) throw new Error("not ready");
+    const key = `p:courier:hook-fail:${webhookKey}:${Math.floor(now / 60000)}`;
+    const count = Number(await withTimeout(redis.eval(HOOK_FAIL_INCREMENT, 1, key, HOOK_FAIL_TTL_SECONDS)));
+    return count <= (Number(process.env.COURIER_WEBHOOK_RATE_PER_MIN) || 120);
+  } catch {
+    if (Date.now() - hookBudgetWarnAt >= 60000) {
+      hookBudgetWarnAt = Date.now();
+      console.warn("[Courier:webhook] failure budget unavailable");
+    }
+    return true;
+  }
+};
+
+const UNKNOWN_KEY_WINDOW_MS = 15 * 60 * 1000;
+let unknownBudgetWarnAt = -Infinity;
+
+/**
+ * The per-IP budget for Steadfast webhook keys that match no live store (final re-review N1).
+ * Called only after the store lookup found no tenant, or a cancelled one, so a key that resolves
+ * to a live store never touches this counter: Steadfast sends every store's webhooks from a few
+ * shared IPs, and a counter in front of the lookup let unknown keys block valid stores.
+ * Counts per client IP and 15-minute window; resolves true while the count is within
+ * COURIER_WEBHOOK_UNKNOWN_PER_IP (300). Never throws: Redis trouble answers true (fail open),
+ * without waiting on a Redis that is not ready.
+ */
+const unknownKeyBudget = async (ip, { now = Date.now(), client } = {}) => {
+  try {
+    const redis = client || require("../config/redis.config").cache;
+    if (!isReady(redis)) throw new Error("not ready");
+    const key = `p:courier:hook-unknown:${ip}:${Math.floor(now / UNKNOWN_KEY_WINDOW_MS)}`;
+    const count = Number(await withTimeout(redis.eval(HOOK_FAIL_INCREMENT, 1, key, UNKNOWN_KEY_WINDOW_MS / 1000)));
+    return count <= (Number(process.env.COURIER_WEBHOOK_UNKNOWN_PER_IP) || 300);
+  } catch {
+    if (Date.now() - unknownBudgetWarnAt >= 60000) {
+      unknownBudgetWarnAt = Date.now();
+      console.warn("[Courier:webhook] unknown-key budget unavailable");
+    }
+    return true;
+  }
+};
+
+// The legacy (courierV2 off) Steadfast hook: the global per-IP limiter skips /hooks/steadfast/
+// for every store (it runs before the store is known), so the Bearer-only legacy handler gets the
+// same per-IP limit back here, at the global numbers (fix M2)
+const legacySteadfastHookLimiter = rateLimit({
+  store: newStore(),
+  windowMs: 15 * 60 * 1000,
+  limit: () => Number(process.env.RATE_LIMIT_MAX) || 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: statusCodes.TOO_MANY_REQUESTS,
+  keyGenerator: (req) => `legacy-steadfast-hook:${clientIp(req)}`,
+  handler: (req, res, next, options) => res.status(options.statusCode).json({ status: "error", message: "Too many requests" }),
 });
 
 const resetRateLimitCounters = () => stores.forEach((store) => store.resetAll());
@@ -336,6 +507,7 @@ const subscribeLimiter = [
 ];
 
 module.exports = {
+  createApiLimiter,
   contactLimiter,
   incompleteLimiter,
   subscribeLimiter,
@@ -344,6 +516,12 @@ module.exports = {
   searchLimiter,
   reportLimiter,
   dashboardLimiter,
+  courierTestLimiter,
+  steadfastHookLimiter,
+  hookFailureBudget,
+  unknownKeyBudget,
+  clientIp,
+  legacySteadfastHookLimiter,
   domainVerifyLimiter,
   platformLoginLimiter,
   platformOtpLimiter,

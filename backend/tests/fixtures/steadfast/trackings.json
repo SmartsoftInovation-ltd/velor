@@ -1,0 +1,15 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "body": {
+    "status": 200,
+    "tracking": [
+      {
+        "consignment_id": 1424107,
+        "tracking_type": 1,
+        "text": "Consignment created by Sender(API).",
+        "created_at": "2026-09-20T07:05:31.000000Z"
+      }
+    ]
+  }
+}

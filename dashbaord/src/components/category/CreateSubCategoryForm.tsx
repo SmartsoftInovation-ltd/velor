@@ -95,7 +95,7 @@ const CreateSubCategoryForm = () => {
   };
 
   return (
-    <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm w-full">
+    <div className="bg-white dark:bg-gray-900 p-4 sm:p-6 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm w-full">
       <div className="space-y-6">
         {/* Category Select */}
         <div>

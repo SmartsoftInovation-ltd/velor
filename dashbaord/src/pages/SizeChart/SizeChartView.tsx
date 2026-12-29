@@ -186,7 +186,7 @@ const SizeChartView = () => {
               <h2 className="text-lg font-bold text-gray-800 dark:text-white/90 tracking-tight">
                 Size Chart Information
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Tooltip text="Go back">
                   <Button
                     onClick={() => navigate(-1)}

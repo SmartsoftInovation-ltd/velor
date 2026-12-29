@@ -1,0 +1,16 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "body": {
+    "status": 200,
+    "message": "Processed bulk order entries.",
+    "data": [
+      {
+        "invoice": "SL-0001",
+        "status": "error",
+        "error": ["THIS_INVOICE_ALREADY_EXISTS"],
+        "consignment_id": null
+      }
+    ]
+  }
+}

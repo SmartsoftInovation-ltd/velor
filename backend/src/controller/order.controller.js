@@ -1,5 +1,7 @@
 // required modules
 const Order = require("../models/order.model");
+const Shipment = require("../models/shipment.model");
+const { dateRangeMatch } = require("../utils/dateRange.util");
 const DeliveryCharge = require("../models/delivery.model");
 const Product = require("../models/product.model");
 const Coupon = require("../models/coupon.model");
@@ -10,7 +12,9 @@ const { apiResponse } = require("../utils/apiResponse");
 const { asynchandeler } = require("../lib/asyncHandeler");
 const { customError } = require("../lib/CustomError");
 const { v4: uuidv4 } = require("uuid");
-const { startPayment, restoreStock, retakeStock } = require("../service/onlinePayment.service");
+const { startPayment, restoreStock } = require("../service/onlinePayment.service");
+const { netOfReceived } = require("../service/returnedStock.service");
+const { changeOrderStatus } = require("../service/orderStatus.service");
 const { getGeneralConfig } = require("../integrations/config");
 const cartModel = require("../models/cart.model");
 const Variant = require("../models/variant.model");
@@ -22,7 +26,7 @@ const { emitToTenant } = require("../socket/socket");
 const { getTenantId } = require("../tenancy/context");
 const { statusCodes } = require("../constant/constant");
 const { logAudit } = require("@/service/audit.service");
-const { editShipping } = require("../utils/shippingInfo.util");
+const { liveShipmentsByOrder } = require("../service/couriers/liveShipment");
 
 // applyDeliveryCharge
 const applyDeliveryCharge = async (deliveryChargeID) => {
@@ -521,38 +525,11 @@ exports.updateOrder = asynchandeler(async (req, res) => {
     throw new customError("Order not found", statusCodes.NOT_FOUND);
   }
 
-  // A cancelled order's goods go back on the shelf and stop counting as sold
-  // (totalSales); a delivered order's goods left with the customer, so its
-  // stock stays as it is. Only the move into or out of "Cancelled" touches
-  // stock, so cancelling twice gives nothing back twice, and an order brought
-  // back from "Cancelled" takes its stock again (refused if it is gone).
-  // A line takes stock from its variant when it has one, otherwise its product,
-  // the same as checkout took it.
-  const wasCancelled = singleOrder.orderStatus === "Cancelled";
-  if (orderStatus === "Cancelled" && !wasCancelled) {
-    await restoreStock(singleOrder.items);
-  } else if (orderStatus && orderStatus !== "Cancelled" && wasCancelled) {
-    if (!(await retakeStock(singleOrder.items))) {
-      throw new customError(
-        "Not enough stock left to bring this order back",
-        statusCodes.CONFLICT,
-      );
-    }
-  }
-
-  // Update order fields. Either may come alone: the status picker sends only
-  // the status, the Edit form only the shipping details.
-  const previousStatus = singleOrder.orderStatus;
-  const previousShipping = singleOrder.shippingInfo?.toObject?.() ?? singleOrder.shippingInfo ?? {};
-  if (orderStatus) singleOrder.orderStatus = orderStatus;
-  singleOrder.followUp = req.user?._id || null;
-  if (shippingInfo !== undefined) {
-    singleOrder.shippingInfo = editShipping(previousShipping, shippingInfo);
-    singleOrder.orderType = "complete";
-    singleOrder.isAutoPlaced = false;
-  }
-
-  await singleOrder.save();
+  // Stock moves, the status and the shipping edit live in orderStatus.service
+  const { previousStatus, previousShipping } = await changeOrderStatus(singleOrder, orderStatus, {
+    actorId: req.user?._id || null,
+    shippingInfo,
+  });
 
   if (orderStatus) {
     logAudit({
@@ -655,9 +632,22 @@ exports.deleteOrder = asynchandeler(async (req, res) => {
     throw new customError("Order not found", statusCodes.NOT_FOUND);
   }
 
+  // R16: a parcel still with the courier keeps its order. A delivered one is over, a failed or
+  // cancelled one never left, so those do not block.
+  // Only a courierV2 store keeps its shipments in step; elsewhere a backfilled legacy shipment is never updated
+  const v2 = (await require("../settings/settings.service").getFeatures(getTenantId())).courierV2;
+  if (v2 && (await Shipment.exists({ order: id, active: true, status: { $nin: Shipment.FINAL_STATUSES } }))) {
+    throw new customError(
+      "This order has a live Steadfast shipment. Cancel or finish it with Steadfast first.",
+      statusCodes.CONFLICT,
+      "SHIPMENT_EXISTS",
+    );
+  }
+
   // Rollback stock, unless cancelling the order already gave it back
   if (singleOrder.orderStatus !== "Cancelled") {
-    await restoreStock(singleOrder.items);
+    // Units a courier return already put back are not restored again
+    await restoreStock(await netOfReceived(singleOrder));
   }
   // Rollback coupon usage
   if (singleOrder.coupon) {
@@ -690,12 +680,16 @@ exports.deleteOrder = asynchandeler(async (req, res) => {
 
 // get all pending courier
 exports.getAllPendingOrders = asynchandeler(async (req, res) => {
-  const orders = await Order.find({ orderStatus: "CourierPending" })
+  const pending = await Order.find({ orderStatus: "CourierPending" })
     .populate("user")
     .populate("deliveryCharge")
     .populate("coupon")
     .sort({ createdAt: -1 })
     .lean();
+  // A Steadfast v2 booking leaves the order CourierPending; it is not bookable again here
+  // (the Pathao booking page reads this list, final review I4)
+  const live = await liveShipmentsByOrder(pending.map((o) => o._id));
+  const orders = live.size ? pending.filter((o) => !live.has(String(o._id))) : pending;
   apiResponse.sendSuccess(
     res,
     statusCodes.OK,
@@ -744,8 +738,13 @@ exports.getOrderStatusCount = asynchandeler(async (req, res) => {
 });
 
 // get total order amount pending order  shipped order hold order  deliverd order canclled order courier pending order
+// Order count and value per status, for the order list's tiles. `from` / `to`
+// narrow it to orders placed in that range; without them it covers every order.
 exports.getOrderCountAndAmount = asynchandeler(async (req, res) => {
+  const createdAt = dateRangeMatch(req.query);
+  const match = createdAt ? { createdAt } : {};
   const orderCountAndAmount = await Order.aggregate([
+    { $match: match },
     {
       $group: {
         _id: "$orderStatus",
@@ -754,13 +753,8 @@ exports.getOrderCountAndAmount = asynchandeler(async (req, res) => {
       },
     },
   ]);
-  if (!orderCountAndAmount) {
-    throw new customError("Order not found", statusCodes.NOT_FOUND);
-  }
-  const totalOrder = await Order.countDocuments();
-  if (!totalOrder) {
-    throw new customError("Order not found", statusCodes.NOT_FOUND);
-  }
+  // A range with no orders is zero, not an error
+  const totalOrder = orderCountAndAmount.reduce((sum, row) => sum + row.count, 0);
   apiResponse.sendSuccess(
     res,
     statusCodes.OK,

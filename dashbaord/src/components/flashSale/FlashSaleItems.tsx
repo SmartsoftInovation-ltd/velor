@@ -20,7 +20,7 @@ const FlashSaleItems = ({ items, onChange }: { items: SaleItem[]; onChange: (ite
     onChange(items.map((i, n) => (n === index ? { ...i, salePrice: Number(value) || 0 } : i)));
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
+    <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-6 shadow-theme-xs dark:border-gray-800 dark:bg-white/[0.03]">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-gray-900 dark:text-white/90">Sale items</h2>

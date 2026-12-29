@@ -5,7 +5,7 @@ const cors = require("cors");
 const morgan = require("morgan");
 const helmet = require("helmet");
 const cookieparser = require("cookie-parser");
-const rateLimit = require("express-rate-limit");
+const { createApiLimiter } = require("./middleware/rateLimit.middleware");
 const http = require("http");
 const mongoose = require("mongoose");
 const { corsOrigin } = require("./config/cors.config");
@@ -23,6 +23,8 @@ app.use(
   cors({
     origin: corsOrigin,
     credentials: true,
+    // The dashboard reads these on the COD CSV download
+    exposedHeaders: ["X-Truncated", "X-Unreconciled", "Content-Disposition"],
   }),
 );
 
@@ -73,21 +75,20 @@ app.get("/healthz", async (req, res) => {
 });
 
 // 5. Rate Limiter -> Prevent brute-force / abuse
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: Number(process.env.RATE_LIMIT_MAX) || 1000,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: "Too many requests from this IP, please try again later.",
-});
-app.use(limiter);
+const BASE = process.env.BASE_URL || "/api/v1";
+// Per IP, but per store for storefront calls; Steadfast's webhook path is left
+// to its own per-store limiter (see createApiLimiter)
+app.use(createApiLimiter(BASE));
 
+// Steadfast's signed webhook: the HMAC covers the exact bytes, so this path alone gets the raw
+// body (capped at 64 KB). body-parser marks the request as parsed, so express.json skips it.
+app.use(`${BASE}/hooks/steadfast`, express.raw({ type: () => true, limit: "64kb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static("public"));
 
 // routes
-app.use(process.env.BASE_URL || "/api/v1", require("../src/routes/index"));
+app.use(BASE, require("../src/routes/index"));
 
 // initialize socket
 const io = initSocket(server);

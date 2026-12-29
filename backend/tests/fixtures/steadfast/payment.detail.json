@@ -1,0 +1,12 @@
+{
+  "source": "assumed",
+  "httpStatus": 200,
+  "body": {
+    "status": 1,
+    "payment": { "payment_id": "SFC-88213", "total": 12450 },
+    "parcels": [
+      { "invoice": "SL-1A2B3C4D", "consignment_id": 1424107, "cod_amount": 1060, "delivery_charge": 100 },
+      { "invoice": "SL-5E6F7A8B", "consignment_id": 1424108, "cod_amount": 2400, "delivery_charge": 130 }
+    ]
+  }
+}

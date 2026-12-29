@@ -480,7 +480,7 @@ const SizeChartUpdate = () => {
       <div className="space-y-6">
         <ComponentCard
           title={
-            <div className="flex justify-between items-center w-full">
+            <div className="flex flex-wrap justify-between items-center gap-3 w-full">
               <div className="flex items-center gap-3">
                 <Tooltip text="Go Back">
                   <Button
@@ -513,7 +513,7 @@ const SizeChartUpdate = () => {
           <div className="space-y-6">
 
             {/* ── Section 1: Basic Info ── */}
-            <section className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm">
+            <section className="bg-white dark:bg-gray-900 p-4 sm:p-6 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm">
               <h3 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-5">
                 Basic Information
               </h3>
@@ -563,7 +563,7 @@ const SizeChartUpdate = () => {
             </section>
 
             {/* ── Section 2: Applicable Scope ── */}
-            <section className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm">
+            <section className="bg-white dark:bg-gray-900 p-4 sm:p-6 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm">
               <h3 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-5">
                 Applicable Scope
               </h3>
@@ -607,7 +607,7 @@ const SizeChartUpdate = () => {
             </section>
 
             {/* ── Section 3: Visual Size Chart Editor ── */}
-            <section className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm">
+            <section className="bg-white dark:bg-gray-900 p-4 sm:p-6 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm">
               <div className="flex items-center gap-2 mb-1">
                 <FaTable className="size-3.5 text-accent-500" />
                 <h3 className="text-xs font-bold text-gray-700 dark:text-gray-200 uppercase tracking-widest">
@@ -619,7 +619,7 @@ const SizeChartUpdate = () => {
               </p>
 
               {/* Action buttons */}
-              <div className="flex gap-3 mb-5">
+              <div className="flex flex-wrap gap-3 mb-5">
                 <button
                   onClick={addColumn}
                   disabled={columns.length >= 10}
@@ -655,7 +655,7 @@ const SizeChartUpdate = () => {
                             onClick={() => removeColumn(i)}
                             aria-label="Remove column"
                             disabled={columns.length <= 1}
-                            className="absolute top-1.5 right-1.5 size-4 flex items-center justify-center rounded-full bg-red-100 dark:bg-red-500/20 text-red-500 opacity-0 group-hover:opacity-100 disabled:hidden transition-opacity"
+                            className="absolute top-1.5 right-1.5 size-4 flex items-center justify-center rounded-full bg-red-100 dark:bg-red-500/20 text-red-500 opacity-0 max-md:opacity-100 group-hover:opacity-100 disabled:hidden transition-opacity"
                           >
                             <FaTimes className="size-2.5" />
                           </button>

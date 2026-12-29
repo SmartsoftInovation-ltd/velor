@@ -33,20 +33,37 @@ const {
   setCache,
 } = require("@/utils/cache.util");
 
-const { stampPurchasePrices } = require("@/utils/saleCost.util");
+const { stampPurchasePrices, stampDiscountSource } = require("@/utils/saleCost.util");
 
 const NS = "sales";
+
+// A sale line's own discount in taka: a percentage of the line, or taka off
+// each unit (the profit formula reads it the same way, saleProfit.util.js).
+const lineDiscountTaka = (it) => {
+  const gross = Number(it?.salesRate || 0) * Number(it?.quantity || 0);
+  const discount = Number(it?.discount || 0);
+  return it?.discountType === "percent" ? (gross * discount) / 100 : discount * Number(it?.quantity || 0);
+};
+
+// A line whose discount is the product's or variant's own. Read from the
+// server-side stamp (stampDiscountSource), never from the request.
+const isCatalogueLine = (it) => it?.discountSource === "catalogue" && Number(it?.discount || 0) > 0;
+const isSellerLine = (it) => Number(it?.discount || 0) > 0 && it?.discountSource !== "catalogue";
 
 // Server-side discount-limit enforcement. The frontend disables discount fields
 // and warns the seller, but a client can be bypassed, so the same rule is
 // re-checked here from the trusted req.user.discountLimit.
 //
-// Rule: the seller's discountLimit caps the combined discount on a sale as a
-// percentage of the gross line value. Item-level discounts (already carried
-// from the product/variant) + the invoice-level discountPercent + lessTaka are
-// all summed and expressed as one effective percentage. discountLimit === 0
-// means "no limit" (consistent with the customer dueLimit convention).
-// The cap applies to every user, including superadmins.
+// Rule: the seller's discountLimit caps what the SELLER gives, as one
+// percentage of the gross line value (salesRate × quantity of the sale lines,
+// catalogue-discounted lines included):
+//   (seller's line discounts + invoice discountPercent + lessTaka) / gross.
+// A product's own (catalogue) discount is set by the store, not the seller,
+// so it is left out: otherwise a heavily-discounted product would make the
+// sale unsaveable even though the seller added nothing. The items must be
+// stamped (stampDiscountSource) before this runs. discountLimit === 0 means
+// "no limit" (consistent with the customer dueLimit convention). The cap
+// applies to every user, including superadmins.
 //
 // A listed customer's regularDiscountPercent is set by the store, not the
 // seller, so it never counts against the seller's limit: the sale may carry up
@@ -58,27 +75,30 @@ const enforceDiscountLimit = (user, body, customerRegular = 0) => {
   if (sellerLimit <= 0) return;
   const limit = Math.max(sellerLimit, Number(customerRegular || 0));
 
-  const items = Array.isArray(body?.searchItem) ? body.searchItem : [];
+  // Only sale lines contribute to a discount cap; returns/exchanges don't.
+  const items = (Array.isArray(body?.searchItem) ? body.searchItem : []).filter(
+    (it) => !it?.salesStatus || it.salesStatus === "sale",
+  );
 
   let gross = 0;
+  let net = 0;
+  let sellerItemTaka = 0;
   for (const it of items) {
-    // Only sale lines contribute to a discount cap; returns/exchanges don't.
-    if (it?.salesStatus && it.salesStatus !== "sale") continue;
-    const rate = Number(it?.salesRate || 0);
-    const qty = Number(it?.quantity || 0);
-    gross += rate * qty;
+    const lineGross = Number(it?.salesRate || 0) * Number(it?.quantity || 0);
+    const own = lineDiscountTaka(it);
+    gross += lineGross;
+    net += lineGross - own;
+    if (isSellerLine(it)) sellerItemTaka += own;
   }
 
   if (gross <= 0) return;
 
-  // The cap governs what the SELLER adds on top — the invoice discount and
-  // less-taka. A product's own discount is set by the catalogue, not by the
-  // seller, so it is excluded: otherwise a heavily-discounted product would
-  // make the sale unsaveable even though the seller added nothing.
-  const invoiceDiscount = (Number(body?.discountPercent || 0) / 100) * gross;
+  // discountPercent is a share of the lines after their own discounts, as in
+  // the profit formula's netSales.
+  const invoiceDiscount = (net * Number(body?.discountPercent || 0)) / 100;
   const lessTaka = Number(body?.lessTaka || 0);
 
-  const totalDiscount = invoiceDiscount + lessTaka;
+  const totalDiscount = sellerItemTaka + invoiceDiscount + lessTaka;
   const effectivePercent = (totalDiscount / gross) * 100;
 
   // Round to 2 dp to avoid rejecting on floating-point noise at the boundary.
@@ -100,18 +120,24 @@ const customerRegularDiscount = async (customerType) => {
   return Number(customer?.regularDiscountPercent || 0);
 };
 
-// One discount per invoice (see .claude/rules/profit-calculation.md): a
-// product's or variant's own discount or one the seller types on a line, OR
-// the invoice discountPercent, OR lessTaka — never two of them together. The
-// form locks the other fields, but a client can be bypassed, so the rule is
-// re-checked here on the merged sale.
+// Discount levels on a sale (see .claude/rules/profit-calculation.md):
+// - a product's or variant's own (catalogue) discount stands alone: with one
+//   on any line, neither discountPercent nor lessTaka may be given;
+// - otherwise a discount the seller types on a line and the invoice
+//   discountPercent exclude each other, and lessTaka goes with either.
+// The form locks the fields, but a client can be bypassed, so the rule is
+// re-checked here on the merged, stamped (stampDiscountSource) sale.
 const enforceSingleDiscount = (sale) => {
   const items = Array.isArray(sale?.searchItem) ? sale.searchItem : [];
-  const levels = [
-    items.some((it) => Number(it?.discount || 0) > 0) && "an item discount",
-    Number(sale?.discountPercent || 0) > 0 && "an invoice discount",
-    Number(sale?.lessTaka || 0) > 0 && "less taka",
-  ].filter(Boolean);
+  const invoicePercent = Number(sale?.discountPercent || 0) > 0 && "an invoice discount";
+  const lessTaka = Number(sale?.lessTaka || 0) > 0 && "less taka";
+
+  let levels = [];
+  if (items.some(isCatalogueLine)) {
+    levels = ["a product's own discount", invoicePercent, lessTaka].filter(Boolean);
+  } else if (items.some(isSellerLine)) {
+    levels = ["an item discount", invoicePercent].filter(Boolean);
+  }
 
   if (levels.length > 1) {
     throw new customError(
@@ -543,11 +569,10 @@ const returnedKeys = (returns) => {
 const lineKey = (it) => String(it?.variantId || it?.productId || "");
 
 exports.createSales = asynchandeler(async (req, res) => {
-  // Enforce the seller's discount limit and stamp who is accountable for it.
-  enforceDiscountLimit(req.user, req.body, await customerRegularDiscount(req.body?.customerType));
-  enforceSingleDiscount(req.body);
+  const customerRegular = await customerRegularDiscount(req.body?.customerType);
   normalizeNetPaid(req.body);
   enforceWalkingPaidInFull(req.body);
+  // Stamp who is accountable for the discount.
   req.body.discountGivenBy = req.user?._id;
   // Who made the sale — from the session, never from the request.
   req.body.createdBy = req.user?._id;
@@ -557,6 +582,11 @@ exports.createSales = asynchandeler(async (req, res) => {
 
   try {
     await session.withTransaction(async () => {
+      // The discount checks need to know which line discounts are the
+      // catalogue's, so they run on the stamped lines.
+      req.body.searchItem = await stampDiscountSource(req.body.searchItem, session);
+      enforceDiscountLimit(req.user, req.body, customerRegular);
+      enforceSingleDiscount(req.body);
       if (req.body.customerType?.type === "listed") {
         await enforceDueLimit(session, req.body.customerType.customerId, saleDue(req.body));
       }
@@ -1249,26 +1279,27 @@ exports.updateSales = asynchandeler(async (req, res) => {
         throw new customError("Sales not found", statusCodes.NOT_FOUND);
       }
 
-      // Enforce the seller's discount limit on the effective (merged) sale —
-      // an update may only send some fields, so fall back to the stored values
-      // for anything not supplied before checking the combined discount.
-      enforceDiscountLimit(
-        req.user,
-        {
-          searchItem: req.body.searchItem ?? oldSale.searchItem,
-          discountPercent: req.body.discountPercent ?? oldSale.discountPercent,
-          lessTaka: req.body.lessTaka ?? oldSale.lessTaka,
-        },
-        await customerRegularDiscount(req.body.customerType ?? oldSale.customerType),
-      );
-      enforceSingleDiscount({
-        searchItem: req.body.searchItem ?? oldSale.searchItem,
-        discountPercent: req.body.discountPercent ?? oldSale.discountPercent,
-        lessTaka: req.body.lessTaka ?? oldSale.lessTaka,
-      });
       if (req.body.searchItem) {
         req.body.searchItem = await stampPurchasePrices(req.body.searchItem, session, oldSale.searchItem);
+        req.body.searchItem = await stampDiscountSource(req.body.searchItem, session, oldSale.searchItem);
       }
+      // Enforce the discount rules on the effective (merged) sale — an update
+      // may only send some fields, so fall back to the stored values for
+      // anything not supplied. Stored lines saved before discountSource
+      // existed are stamped from the catalogue as it is now.
+      const mergedDiscount = {
+        searchItem:
+          req.body.searchItem ??
+          (await stampDiscountSource(oldSale.searchItem, session, oldSale.searchItem)),
+        discountPercent: req.body.discountPercent ?? oldSale.discountPercent,
+        lessTaka: req.body.lessTaka ?? oldSale.lessTaka,
+      };
+      enforceDiscountLimit(
+        req.user,
+        mergedDiscount,
+        await customerRegularDiscount(req.body.customerType ?? oldSale.customerType),
+      );
+      enforceSingleDiscount(mergedDiscount);
       normalizeNetPaid(req.body, oldSale);
       // An edit must not be able to leave a walking sale with a due either.
       enforceWalkingPaidInFull(req.body, oldSale);

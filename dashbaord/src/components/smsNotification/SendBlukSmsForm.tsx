@@ -161,7 +161,7 @@ const SendBulkSmsForm = () => {
           <div className="mb-6">
             <Label>Recipient Group</Label>
             {countsError ? (
-              <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600 dark:border-red-500/30 dark:bg-red-500/10">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600 dark:border-red-500/30 dark:bg-red-500/10">
                 <span>Failed to load recipient counts.</span>
                 <button
                   onClick={() => refetchCounts()}

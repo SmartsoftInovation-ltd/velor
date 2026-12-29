@@ -78,4 +78,15 @@ describe("email worker (queue: email)", () => {
     await waitForJob(emailQueue, job.id);
     expect(sent).toHaveLength(0);
   });
+
+  it("processes a send-courier-alert job with the same processor (to, subject, html)", async () => {
+    env.track(startEmailWorker());
+    const html = "<p>Many orders in the last bulk booking failed.</p>";
+    const job = await runForTenant(tenantId, () =>
+      emailQueue.add("send-courier-alert", { to: "owner@pizza.example", subject: "Steadfast alert: Pizza Shop", html }, { jobId: `courier-alert-${tenantId}-BULK_FAILURE_RATE-20260601` }));
+    const { state, job: done } = await waitForJob(emailQueue, job.id);
+    expect(state).toBe("completed");
+    expect(done.returnvalue).toEqual({ to: "owner@pizza.example", messageId: "<1@test>" });
+    expect(sent[0].mail).toMatchObject({ to: "owner@pizza.example", subject: "Steadfast alert: Pizza Shop", html });
+  });
 });

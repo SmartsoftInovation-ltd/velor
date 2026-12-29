@@ -5,10 +5,12 @@ const { customError } = require("../lib/CustomError");
 const PathaoCourier = require("../service/couriers/PathaoCourier");
 const cityZoneService = require("../service/couriers/courierCityZone");
 const { getCourierConfig } = require("../integrations/config");
+const { liveShipmentsByOrder } = require("../service/couriers/liveShipment");
+const { shipmentExists } = require("../service/couriers/courierErrors");
 
 // Tenant settings when the store configured the courier; otherwise the store's own
 // legacy Merchant document (Merchant applies tenantPlugin, so the lookup is scoped)
-const resolveMerchant = async (provider, merchantId) => {
+const resolveMerchant = exports.resolveMerchant = async (provider, merchantId) => {
   const configured = await getCourierConfig(provider);
   if (configured) return configured;
   return Merchant.findById(merchantId);
@@ -17,6 +19,11 @@ const resolveMerchant = async (provider, merchantId) => {
 // Create single order
 exports.createPathaoOrder = asynchandeler(async (req, res) => {
   const { merchantId, orderId } = req.body;
+
+  // Never book an order a second time with another courier: PathaoCourier overwrites
+  // order.courier, which would drop the Steadfast shipment link (final review I4)
+  const live = (await liveShipmentsByOrder([orderId])).get(String(orderId));
+  if (live) throw shipmentExists(live._id, live.status);
 
   const merchant = await resolveMerchant("pathao", merchantId);
   if (!merchant)
@@ -43,7 +50,15 @@ exports.bulkPathaoOrder = asynchandeler(async (req, res) => {
   if (!merchant)
     throw new customError("Merchant not found", statusCodes.NOT_FOUND);
   const courier = new PathaoCourier(merchant);
-  const orders = await courier.bulkOrderByIds(orderIds);
+  // Orders with a live shipment get a refused row and are not sent (final review I4)
+  const live = await liveShipmentsByOrder(Array.isArray(orderIds) ? orderIds : []);
+  const refused = [...live.keys()].map((orderId) => ({
+    orderId, success: false, code: "SHIPMENT_EXISTS", error: "This order already has a shipment.",
+  }));
+  const toSend = Array.isArray(orderIds) ? orderIds.filter((id) => !live.has(String(id))) : orderIds;
+  const orders = refused.length && !toSend.length
+    ? refused
+    : [...(await courier.bulkOrderByIds(toSend)), ...refused];
 
   if (!orders)
     throw new customError(

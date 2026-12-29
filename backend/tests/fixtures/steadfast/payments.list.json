@@ -1,0 +1,24 @@
+{
+  "source": "S4",
+  "httpStatus": 200,
+  "body": {
+    "status": 1,
+    "alertClass": "success",
+    "message": "Fetched successfully!",
+    "payments": [
+      {
+        "payment_id": "SFC-88213",
+        "amount": 12450,
+        "method": "bKash",
+        "due_bills": 0,
+        "paid_bills": 3200,
+        "charges": 124,
+        "total": 12450,
+        "status_label": "Paid",
+        "created_at": "2026-09-18 11:04:22",
+        "ready_at": "2026-09-18 12:00:00",
+        "paid_at": "2026-09-19 10:31:07"
+      }
+    ]
+  }
+}

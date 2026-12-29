@@ -513,7 +513,7 @@ const EmployeeEdit = () => {
             <div className="flex flex-col">
               <Label>Designation <span className="text-red-500">*</span></Label>
               <div className="flex gap-2">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <SearchableSelect options={designationList} value={form.designation} hasError={!!tab1Errors.designation}
                     placeholder="Select Designation" searchPlaceholder="Search designations..."
                     onChange={(val) => { handleChange("designation", val); setTab1Errors((p) => ({ ...p, designation: undefined })); }}
@@ -530,7 +530,7 @@ const EmployeeEdit = () => {
             <div className="flex flex-col">
               <Label>Department <span className="text-red-500">*</span></Label>
               <div className="flex gap-2">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <SearchableSelect options={departmentList} value={form.department} hasError={!!tab1Errors.department}
                     placeholder="Select Department" searchPlaceholder="Search departments..."
                     onChange={(val) => { handleChange("department", val); setTab1Errors((p) => ({ ...p, department: undefined })); }}
@@ -547,7 +547,7 @@ const EmployeeEdit = () => {
             <div className="flex flex-col">
               <Label>Section</Label>
               <div className="flex gap-2">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <SearchableSelect options={sectionList} value={form.section}
                     placeholder="Select Section" searchPlaceholder="Search sections..."
                     onChange={(val) => handleChange("section", val)} />

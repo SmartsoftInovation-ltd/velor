@@ -57,6 +57,8 @@ const toVariant = (v) => ({
   image: url(v.thumbnail) || urls(v.image)[0] || "",
   // Read by withSale to price it, never sent to the shop
   discount: v.discount ?? null,
+  // Rich-text HTML, selected only for the product page (see findProducts)
+  ...(v.specifications !== undefined && { specifications: v.specifications || "" }),
 });
 
 /**
@@ -113,11 +115,13 @@ const PRODUCT_FIELDS =
 const VARIANT_FIELDS =
   "slug variantName sku size color stockVariant retailPrice thumbnail image isActive sizeChart posSold totalSales discount";
 
-const findProducts = (filter) =>
+// `detail` adds each variant's specifications: only the product page shows
+// them, and the whole-catalogue list would carry every variant's HTML for nothing
+const findProducts = (filter, { detail = false } = {}) =>
   Product.find({ ...filter, isActive: { $ne: false } })
     .select(PRODUCT_FIELDS)
     .populate("brand category subcategory", "name slug sizeChart")
-    .populate({ path: "variant", select: VARIANT_FIELDS })
+    .populate({ path: "variant", select: detail ? `${VARIANT_FIELDS} specifications` : VARIANT_FIELDS })
     .sort({ createdAt: -1 })
     .lean();
 
@@ -220,11 +224,11 @@ exports.product = asynchandeler(async (req, res) => {
   const slug = String(req.params.slug || "").toLowerCase();
   // A size chart edit bumps its own namespace, not the product one
   const chartVersion = await getNsVersion("sizechart");
-  const cacheKey = await buildCacheKey(NS, `storefront:slug:${slug}:chart${chartVersion}`);
+  const cacheKey = await buildCacheKey(NS, `storefront:detail:${slug}:chart${chartVersion}`);
   let product = await getCache(cacheKey);
 
   if (!product) {
-    const [found] = await findProducts({ slug }).limit(1);
+    const [found] = await findProducts({ slug }, { detail: true }).limit(1);
     if (!found) throw new customError("Product not found", statusCodes.NOT_FOUND);
     product = { ...toStorefront(found), sizeChart: await resolveSizeChart(found) };
     await setCache(cacheKey, product, CACHE_TTL);

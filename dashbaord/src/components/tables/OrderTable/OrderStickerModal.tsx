@@ -6,6 +6,7 @@ import axiosSecure from "../../../hooks/useAxiosSecure";
 import { getApiErrorMessage, showApiError } from "../../../utils/apiError";
 import { renderBarcodeToSvg } from "../../../utils/barcodeRender";
 import { printElement } from "../../../utils/printElement";
+import { useFeature } from "../../routes/FeatureGate";
 import { useStoreInfo } from "../../print/printUtils";
 import { Modal } from "../../ui/modal";
 
@@ -29,6 +30,8 @@ const takaWhole = (n: number) => `৳${Number(n || 0).toLocaleString("en-IN")}`;
 const OrderStickerModal = ({ orderId, onClose }: { orderId: string | null; onClose: () => void }) => {
   const stickerRef = useRef<HTMLDivElement>(null);
   const barcodeRef = useRef<SVGSVGElement>(null);
+  const trackingRef = useRef<SVGSVGElement>(null);
+  const courierV2 = useFeature("courierV2");
   const [isDownloading, setIsDownloading] = useState(false);
   const { data: store } = useStoreInfo();
   const { data: order, isLoading, error } = useQuery({
@@ -43,6 +46,15 @@ const OrderStickerModal = ({ orderId, onClose }: { orderId: string | null; onClo
       renderBarcodeToSvg(barcodeRef.current, String(order.invoiceId), { height: 56, displayValue: true });
     }
   }, [order]);
+
+  const courier = order?.courier;
+  const trackingId: string | undefined =
+    courierV2 && courier?.name === "steadfast" && courier?.trackingId ? String(courier.trackingId) : undefined;
+  useEffect(() => {
+    if (trackingId && trackingRef.current) {
+      renderBarcodeToSvg(trackingRef.current, trackingId, { height: 48, displayValue: true });
+    }
+  }, [trackingId]);
 
   const download = async () => {
     if (isDownloading || !stickerRef.current) return;
@@ -125,6 +137,21 @@ const OrderStickerModal = ({ orderId, onClose }: { orderId: string | null; onClo
                 <p className="text-xs font-semibold">{units}</p>
               </div>
             </div>
+
+            {trackingId && (
+              <div aria-label="Steadfast tracking" role="group" className="border-b border-gray-300 px-4 py-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-gray-500">Steadfast</p>
+                <p className="mt-1 text-sm font-semibold">
+                  Tracking <span className="font-mono font-bold">{trackingId}</span>
+                </p>
+                {courier?.consignmentId && (
+                  <p className="text-xs">
+                    Consignment <span className="font-mono font-semibold">{courier.consignmentId}</span>
+                  </p>
+                )}
+                <svg ref={trackingRef} role="img" aria-label={`Barcode ${trackingId}`} className="mx-auto mt-2 h-14 max-w-full" />
+              </div>
+            )}
 
             {money && (
               <div className="flex items-center justify-between gap-3 bg-gray-900 px-4 py-3 text-white">

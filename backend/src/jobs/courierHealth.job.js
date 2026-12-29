@@ -1,0 +1,119 @@
+"use strict";
+
+const cron = require("node-cron");
+const TenantSettings = require("../models/platform/tenantSettings.model");
+const Shipment = require("../models/shipment.model");
+const ShipmentEvent = require("../models/shipmentEvent.model");
+const CourierWebhookEvent = require("../models/courierWebhookEvent.model");
+const { runAsPlatform, runForTenant } = require("../tenancy/context");
+const settings = require("../settings/settings.service");
+const { getState, setAlert, clearAlert, publishHealth } = require("../service/couriers/courierIntegrationState.service");
+const { reenqueueUnprocessed } = require("../service/couriers/courierWebhook.service");
+const { mailAlert } = require("../service/couriers/courierAlertMail");
+const { acquireCronLock } = require("./cronLock");
+const { pollEligibleTenants } = require("./courierPollScheduler.job");
+
+// Every 15 minutes one replica (the lock) checks each v2 store and raises or clears its health
+// alerts (FR-OP-5), then re-queues webhook events that were stored but never started.
+const LOCK_KEY = "p:courier:cron:health";
+const LOCK_SECONDS = 600;
+const PROVIDER = "steadfast";
+const HOUR = 3600000;
+// One or two failed signatures are a typo or a stray request; three in a day is a wrong token
+const UNSIGNED_THRESHOLD = 3;
+const OPEN_STATUSES = ["booked", "in_transit", "on_hold", "awaiting_approval"];
+
+async function checkTenant(tenantId, now) {
+  const tally = { raised: 0, cleared: 0, reenqueued: 0 };
+  const apply = async (code, on) => {
+    if (on ? await setAlert(PROVIDER, code, { now }) : await clearAlert(PROVIDER, code)) {
+      tally[on ? "raised" : "cleared"] += 1;
+      // Only a new raise tells the owner; mailAlert never throws
+      if (on) await mailAlert(code, { tenantId, now });
+    }
+  };
+  const state = await getState(PROVIDER);
+  const since = new Date(now.getTime() - 24 * HOUR);
+
+  const open = await Shipment.exists({ active: true, status: { $in: OPEN_STATUSES } });
+  const quiet = !state.lastSuccessAt || new Date(state.lastSuccessAt).getTime() < now.getTime() - 2 * HOUR;
+  await apply("NO_SUCCESS_2H", Boolean(open) && quiet);
+
+  const unsigned = await CourierWebhookEvent.countDocuments({
+    receivedAt: { $gte: since },
+    signatureOk: false,
+    $or: [{ authOk: true }, { result: "unauthorized" }],
+  });
+  await apply("WEBHOOK_UNSIGNED", unsigned >= UNSIGNED_THRESHOLD);
+
+  const { steadfast } = await settings.getSettings(tenantId);
+  const unheard = !state.lastSignedWebhookAt || new Date(state.lastSignedWebhookAt).getTime() < now.getTime() - 24 * HOUR;
+  let silent = false;
+  if (steadfast?.webhookToken && unheard) {
+    silent = Boolean(await ShipmentEvent.exists({ source: "poll", type: "status", occurredAt: { $gte: since } }));
+  }
+  await apply("WEBHOOK_SILENT", silent);
+
+  tally.reenqueued = await reenqueueUnprocessed({ now });
+  return tally;
+}
+
+async function runCourierHealth({ now = new Date(), redis } = {}) {
+  if (!(await acquireCronLock(LOCK_KEY, LOCK_SECONDS, redis ? { redis } : undefined))) {
+    return { result: "locked", tenants: 0, raised: 0, cleared: 0, reenqueued: 0 };
+  }
+  const out = { result: "done", tenants: 0, raised: 0, cleared: 0, reenqueued: 0 };
+  let ids = [];
+  try {
+    ids = await pollEligibleTenants();
+  } catch {
+    console.warn("[Courier:health] failed");
+  }
+  for (const tenantId of ids) {
+    try {
+      const t = await runForTenant(tenantId, () => checkTenant(tenantId, now));
+      out.tenants += 1;
+      out.raised += t.raised;
+      out.cleared += t.cleared;
+      out.reenqueued += t.reenqueued;
+    } catch {
+      // Fixed text only: the error could echo a connection string.
+      console.warn("[Courier:health] tenant failed");
+    }
+  }
+  return out;
+}
+
+/**
+ * After the provider-wide suspension ends, pushes the new health to every store that has
+ * Steadfast on. Best effort: one failing store never stops the rest.
+ */
+async function fanOutHealth() {
+  let rows = [];
+  try {
+    rows = await runAsPlatform(() => TenantSettings.find({ "data.steadfast.enabled": true }).select("tenantId").lean());
+  } catch {
+    console.warn("[Courier:health] fan-out failed");
+    return 0;
+  }
+  let sent = 0;
+  for (const { tenantId } of rows) {
+    try {
+      // force: the suspension ended, so every store hears it even if its own numbers did not move
+      await runForTenant(tenantId, () => publishHealth(PROVIDER, { force: true }));
+      sent += 1;
+    } catch {
+      console.warn("[Courier:health] fan-out tenant failed");
+    }
+  }
+  return sent;
+}
+
+function scheduleCourierHealth() {
+  const expr = process.env.COURIER_HEALTH_CRON || "*/15 * * * *";
+  if (expr === "off") return;
+  cron.schedule(expr, () => runCourierHealth(), { timezone: "Asia/Dhaka" });
+  console.log(`[Courier:health] Scheduler registered — cron "${expr}"`);
+}
+
+module.exports = { LOCK_KEY, LOCK_SECONDS, runCourierHealth, fanOutHealth, scheduleCourierHealth };

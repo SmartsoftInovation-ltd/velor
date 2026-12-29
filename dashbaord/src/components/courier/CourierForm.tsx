@@ -12,7 +12,9 @@ import { useFormDraft, draftValue, clearDraft } from "../../hooks/useFormDraft";
 // (sessionStorage, per store); cleared once the form is submitted.
 const DRAFT_KEY = "courier";
 
-const couriers = ["Pathao", "SteadFast", "RedX", "PaperFly", "eCourier"];
+// Steadfast is connected from its own card (SteadfastSettings), saved in the
+// store's settings rather than as a Merchant document
+const couriers = ["Pathao", "RedX", "PaperFly", "eCourier"];
 
 interface CourierFormData {
   merchantID: string;

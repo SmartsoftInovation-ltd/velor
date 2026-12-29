@@ -18,7 +18,7 @@ const describeSection = (key) => ({
   key,
   path: SECTIONS[key].path,
   testable: hasTester(key),
-  fields: Object.entries(SECTIONS[key].fields).map(([name, field]) => describeField(name, field)),
+  fields: Object.entries(SECTIONS[key].fields).filter(([, field]) => !field.internal).map(([name, field]) => describeField(name, field)),
 });
 
 // Third-party accounts a store connects (everything except general store options)

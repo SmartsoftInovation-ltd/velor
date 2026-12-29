@@ -1,0 +1,8 @@
+{
+  "source": "inferred",
+  "httpStatus": 403,
+  "body": {
+    "status": 403,
+    "message": "Your account is inactive or your KYC needs to be resubmitted."
+  }
+}

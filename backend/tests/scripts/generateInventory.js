@@ -29,33 +29,9 @@ require(path.join(ROOT, "node_modules/module-alias"))(ROOT);
 const { routeInventory } = require("../helpers/routeInventory");
 
 // ------------------------------------------------------------------ handler scan
-const controllerSource = {};
-const handlerBody = (handlerExpr) => {
-  const m = handlerExpr.match(/^(\w+)\.(\w+)$/);
-  if (!m) return null;
-  const [, , fn] = m;
-  for (const file of fs.readdirSync(path.join(ROOT, "src/controller"))) {
-    if (!file.endsWith(".js")) continue;
-    controllerSource[file] = controllerSource[file] || fs.readFileSync(path.join(ROOT, "src/controller", file), "utf8");
-    const src = controllerSource[file];
-    const start = src.search(new RegExp(`(exports\\.${fn}\\s*=|\\b${fn}\\s*=\\s*asynchandeler|^const ${fn}\\s*=)`, "m"));
-    if (start === -1) continue;
-    const rest = src.slice(start + 1);
-    const next = rest.search(/\n(exports\.\w+\s*=|  \w+\s*=\s*asynchandeler)/);
-    return { file, body: src.slice(start, next === -1 ? undefined : start + 1 + next) };
-  }
-  return null;
-};
-
+// Lives in tests/helpers/handlerScan.js so a unit test can build a row without running this script
+const { handlerBody, scan } = require("../helpers/handlerScan");
 const uniq = (a) => [...new Set(a)].sort();
-const scan = (body = "") => ({
-  bumps: uniq([...body.matchAll(/bumpNsVersion\(\s*"([^"]+)"/g)].map((m) => m[1]).concat(/bumpNsVersion\(\s*NS\w*\s*\)/.test(body) ? ["<module NS>"] : [])),
-  reads: /buildCacheKey|getCache\(/.test(body),
-  jobs: uniq([...body.matchAll(/(\w+Queue)\.(add|addBulk)\(\s*"?([\w-]*)"?/g)].map((m) => `${m[1]}${m[3] ? `:${m[3]}` : ""}`)),
-  audit: /logAudit\(/.test(body),
-  models: uniq([...body.matchAll(/\b([A-Z]\w*|\w+Model)\.(find\w*|create|update\w*|delete\w*|aggregate|bulkWrite|countDocuments|exists|insertMany)\(/g)].map((m) => m[1]).filter((n) => !["Promise", "Object", "Array", "JSON", "Math", "Number", "String", "Date"].includes(n))),
-  transaction: /withTransaction|startTransaction/.test(body),
-});
 
 // ------------------------------------------------------------------ models
 const loadModels = () => {
@@ -102,7 +78,7 @@ const loadModels = () => {
 const routes = routeInventory();
 const rows = routes.map((r) => {
   const handler = r.chain[r.chain.length - 1];
-  const found = handlerBody(handler);
+  const found = handlerBody(handler, r.file);
   return { ...r, handler, controller: found?.file, effects: scan(found?.body) };
 });
 
@@ -188,6 +164,148 @@ y.push("  responses:");
 y.push("    Success: { description: OK, content: { application/json: { schema: { $ref: \"#/components/schemas/SuccessEnvelope\" } } } }");
 y.push("    Error: { description: Error, content: { application/json: { schema: { $ref: \"#/components/schemas/ErrorEnvelope\" } } } }");
 y.push("paths:");
+// Curated detail the code scan cannot infer, keyed "METHOD /path". Edit this
+// table (not docs/openapi.yaml) so a regeneration keeps it.
+// tag: replaces the file-derived tag; summary; query: extra query params (raw
+// flow-mapping text); body: JSON-schema text for the request body;
+// deprecated: true marks the operation deprecated; extraResponses: extra status codes documented as Error; successResponses: extra
+// 2xx codes documented as Success (e.g. 202 for a booking still being checked).
+// responseHeaders: { "<code>": { Name: "<description>" } } headers an answer carries; responseSchemas:
+// { "200": "<schema text>" } types the envelope's `data`; responseDescriptions: { "<code>": text } replaces
+// the default description of that answer (such an answer is written inline, not as a shared $ref).
+const SHIPMENT_BOOK_BODY = "{ type: object, required: [orderId], properties: { orderId: { type: string }, overrides: { type: object } } }";
+// Legacy courier routes (Sprint 6): deprecated, every answer names the successor, and a store switched
+// to COURIER_LEGACY_RETIRED gets 410 LEGACY_RETIRED. The headers come from legacyCourier.middleware.js.
+const LEGACY_HEADERS = { Deprecation: "\"true\" on every answer, for every store", Link: "The route that replaces this one, rel=successor-version" };
+const LEGACY = (extra = {}) => ({
+  deprecated: true,
+  responseHeaders: { "200": LEGACY_HEADERS, "201": LEGACY_HEADERS, "400": LEGACY_HEADERS, "401": LEGACY_HEADERS, "410": LEGACY_HEADERS },
+  extraResponses: ["410"],
+  responseDescriptions: { "410": "LEGACY_RETIRED: the store runs on Steadfast shipping and this route is switched off (COURIER_LEGACY_RETIRED=true)" },
+  ...extra,
+});
+const NUM = "{ type: number }";
+const COD_SUMMARY = `{ type: object, properties: { booked: ${NUM}, awaitingApproval: ${NUM}, delivered: ${NUM}, paidOut: ${NUM}, outstanding: ${NUM}, deliveryCharges: ${NUM}, unreconciled: { type: number, description: "Delivered COD from before payout sync; left out of outstanding" }, counts: { type: object, properties: { booked: { type: integer }, delivered: { type: integer }, paidOut: { type: integer } } } } }`;
+const COD_REPORT_200 = `{ type: object, properties: { summary: ${COD_SUMMARY}, items: { type: array, items: { type: object } }, nextCursor: { type: string, nullable: true } } }`;
+const COD_OVERVIEW = `{ type: object, properties: { counts: { type: object }, successRate: { type: number, nullable: true }, avgHoursToDeliver: { type: number, nullable: true }, cod: { type: object, properties: { booked: ${NUM}, awaitingApproval: ${NUM}, delivered: ${NUM}, paidOut: ${NUM}, outstanding: ${NUM}, deliveryCharges: ${NUM}, unreconciled: ${NUM} } }, daily: { type: array, items: { type: object } }, attention: {}, recentDelivered: { type: array, items: { type: object } } } }`;
+const OVERRIDES = {
+  "GET /contact-messages": { tag: "contact-messages", query: [
+    '{ name: "page", in: query, required: false, schema: { type: integer } }',
+    '{ name: "status", in: query, required: false, schema: { type: string, enum: ["unread", "read"] } }'] },
+  "DELETE /contact-messages/{id}": { tag: "contact-messages" },
+  "PATCH /contact-messages/{id}/read": { tag: "contact-messages", body: "{ type: object, properties: { isRead: { type: boolean } } }" },
+  "POST /order/incomplete-orders/{id}/convert": { extraResponses: ["409"] },
+  "GET /shop/cart/status": { summary: "When staff last placed this shopper's incomplete order, so the storefront can drop those cart lines" },
+  "POST /shop/order/incomplete": { body: "{ type: object, properties: { shippingInfo: { type: object }, deliveryChargeId: { type: string } } }" },
+  "POST /shop/contact": { body: "{ type: object, properties: { name: { type: string }, email: { type: string }, subject: { type: string }, message: { type: string } } }" },
+  "POST /shop/subscribe": { body: "{ type: object, properties: { email: { type: string } } }" },
+  "POST /shop/products/{slug}/reviews": { body: "{ type: object, properties: { rating: { type: integer }, title: { type: string }, comment: { type: string } } }" },
+  // Courier settings: S1 grows health, capabilities and the editable list; S3 reports a lock-out as a normal answer
+  "GET /courier/settings/{courier}": { tag: "courier", summary: "The store's courier connection: schema, masked values, health, capabilities" },
+  "PATCH /courier/settings/{courier}": { tag: "courier", summary: "Save the store's courier keys (a new key resets the health)", body: "{ type: object, properties: { enabled: { type: boolean }, apiKey: { type: string }, secretKey: { type: string } } }" },
+  "POST /courier/settings/{courier}/test": { tag: "courier", summary: "Test the saved keys through the Steadfast client (a paused key is not sent)" },
+  "POST /courier/settings/{courier}/webhook-token": { tag: "courier", summary: "Make a new webhook token and show it once; the previous token stays valid for 48 hours (courierV2 stores only)" },
+  "POST /hooks/steadfast/{webhookKey}": { tag: "hooks", summary: "Steadfast's signed webhook: the Bearer token and the X-Signature HMAC-SHA256 over the raw body are both checked (a courierV2 store; others keep the Bearer-only handler). Answers 200 once the event is stored, 401 for bad auth, 503 only when it could not be stored; deduped on Idempotency-Key", successResponses: [], omitResponses: ["201"], extraResponses: ["413", "503"], responseDescriptions: { "429": "Over the per-key ceiling, unauthenticated requests over the failure budget, or (a key that matches no live store) the caller IP over the unknown-key budget" } },
+  "POST /shipments/{id}/cancel-request": { tag: "shipments", summary: "Record a cancel request on a booked parcel (local only; the seller cancels in the Steadfast portal)", body: "{ type: object, properties: { reason: { type: string, maxLength: 250 } } }", omitResponses: ["201"], extraResponses: ["422"] },
+  "POST /shipments/{id}/return-request": { tag: "shipments", summary: "Ask Steadfast to bring an undelivered parcel back (recall); 422 RECALL_NOT_ALLOWED carries Steadfast's reason", body: "{ type: object, properties: { reason: { type: string, maxLength: 500 } } }", omitResponses: ["201"], extraResponses: ["422", "502", "503"] },
+  // Sprint 5 Task 12: S5 integration logs, P1 / P2 platform courier health and logs
+  "GET /courier/settings/{courier}/logs": { tag: "courier", summary: "Redacted Steadfast calls (type=api) or webhook deliveries (type=webhook), newest first (cursor). Webhook bodies are masked and only the owner role sees them; headers, tokens and signatures are never served", query: [
+    '{ name: "type", in: query, required: false, schema: { type: string, enum: [api, webhook], default: api } }',
+    '{ name: "ok", in: query, required: false, schema: { type: boolean } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "shipmentId", in: query, required: false, schema: { type: string } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  "GET /platform/tenants/{tenantId}/courier/health": { tag: "tenant", summary: "One store's Steadfast health, webhook rejections in 24 hours and shipment counts (platform operators)" },
+  "GET /platform/tenants/{tenantId}/courier/logs": { tag: "tenant", summary: "One store's integration logs, same shape as the seller's; webhook bodies always masked (platform operators)", query: [
+    '{ name: "type", in: query, required: false, schema: { type: string, enum: [api, webhook], default: api } }',
+    '{ name: "ok", in: query, required: false, schema: { type: boolean } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "shipmentId", in: query, required: false, schema: { type: string } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  // Courier (Sprint 2): booking and read routes, behind the courierV2 rollout flag
+  "GET /shipments/ready": { tag: "shipments", summary: "Orders that can be booked with Steadfast, with the reason a row can't (cursor)", query: [
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }',
+    '{ name: "q", in: query, required: false, schema: { type: string, maxLength: 100 } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "status", in: query, required: false, schema: { type: string, enum: [Confirmed, Packaging, CourierPending] } }',
+    '{ name: "payment", in: query, required: false, schema: { type: string, enum: [cod, paid] } }',
+    '{ name: "sort", in: query, required: false, schema: { type: string, enum: [newest, oldest], default: newest } }'] },
+  "GET /shipments": { tag: "shipments", summary: "This store's shipments, newest first (cursor; no Steadfast call)", query: [
+    '{ name: "status", in: query, required: false, schema: { type: string, maxLength: 200, description: "Comma list of shipment statuses" } }',
+    '{ name: "q", in: query, required: false, schema: { type: string, maxLength: 100 } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "batch", in: query, required: false, schema: { type: string } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  "GET /shipments/counts": { tag: "shipments", summary: "Shipment counts per status and the Needs Attention total (tab badges)", query: [
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "batch", in: query, required: false, schema: { type: string } }'] },
+  "GET /shipments/attention": { tag: "shipments", summary: "Shipments that need staff, each with one reason (cursor)", query: [
+    '{ name: "reason", in: query, required: false, schema: { type: string, enum: [failed, stalled, unknown, exception, provider-cancel-request, stale] } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  "GET /shipments/returns": { tag: "shipments", summary: "The returns list in four tabs (recalls, coming-back, to-receive, received) with the tab counts (cursor)", query: [
+    '{ name: "tab", in: query, required: false, schema: { type: string, enum: [recalls, coming-back, to-receive, received] } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  // Sprint 5 Task 11: the H19 overview and the health read for booking staff
+  "GET /shipments/overview": { tag: "shipments", summary: "The store's own shipment analytics for a range of at most 366 days: status counts, success rate, average hours to deliver, COD summary (with unreconciled), a Dhaka-day series, attention total and the newest deliveries (no Steadfast call)", responseSchemas: { "200": COD_OVERVIEW }, query: [
+    '{ name: "from", in: query, required: true, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: true, schema: { type: string, format: date-time } }'] },
+  "GET /shipments/health": { tag: "shipments", summary: "The integration health (auth status, pause, provider suspension, alerts) for the dashboard banner; readable with courier-delivery:view (no Steadfast call)" },
+  // Courier finance (Sprint 5 Task 9): balance, payouts, payout detail and the COD report
+  "GET /courier-finance/steadfast/balance": { tag: "courier-finance", summary: "The Steadfast balance, cached per store for five minutes (a Steadfast failure is 502 COURIER_UNAVAILABLE)", extraResponses: ["502", "503"] },
+  "GET /courier-finance/steadfast/payouts": { tag: "courier-finance", summary: "Payouts synced from Steadfast, newest first, with the time of the last sync (cursor)", query: [
+    '{ name: "status", in: query, required: false, schema: { type: string, enum: [ready, paid] } }',
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }'] },
+  "GET /courier-finance/steadfast/payouts/{paymentId}": { tag: "courier-finance", summary: "One payout with its parcels, each matched to our shipment by invoice (or null)" },
+  "GET /courier-finance/cod-report": { tag: "courier-finance", csvResponse: true, responseSchemas: { "200": COD_REPORT_200 }, csvHeaders: { "X-Truncated": "true when the CSV hit its row cap", "X-Unreconciled": "Delivered COD left out of outstanding, 2 decimals; absent when zero" }, summary: "COD reconciliation for shipments created in a range: summary and rows (cursor), or a CSV download with format=csv (up to 10 000 rows; X-Truncated when capped). Only confirmed deliveries count as delivered", query: [
+    '{ name: "from", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "to", in: query, required: false, schema: { type: string, format: date-time } }',
+    '{ name: "cursor", in: query, required: false, schema: { type: string } }',
+    '{ name: "limit", in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }',
+    '{ name: "format", in: query, required: false, schema: { type: string, enum: [json, csv], default: json } }'] },
+  "POST /shipments/{id}/receive": { tag: "shipments", summary: "Staff confirm the returned items: the units go back to stock once, in one transaction (409 ALREADY_RECEIVED on a repeat; 422 reasons carry productId and variantId)", body: "{ type: object, required: [lines], properties: { lines: { type: array, minItems: 1, maxItems: 100, items: { type: object, required: [productId, quantity], properties: { productId: { type: string }, variantId: { type: string, nullable: true }, quantity: { type: integer, minimum: 0, maximum: 100000 } } } }, note: { type: string, maxLength: 250 }, nothingBack: { type: boolean, default: false, description: \"Nothing usable came back (lost, destroyed) or the order was deleted: closes the return and adds nothing to stock; lines are then optional\" } } }", omitResponses: ["201"], extraResponses: ["409", "422"], responseDescriptions: { "422": "Not eligible. data.reasons lists the codes, among them NOTHING_RECEIVED (no unit to put back) and ORDER_DELETED (the order is gone; close with nothingBack)" } },
+  "POST /shipments/{id}/check": { tag: "shipments", summary: "Check again: ask Steadfast now about a booking still waiting on it (once a minute per shipment)", successResponses: ["202"], omitResponses: ["201"], extraResponses: ["422", "429", "503"] },
+  "POST /shipments/preview": { tag: "shipments", summary: "Preview the Steadfast payload and validation for one order, or for the retry of its failed shipment (no Steadfast call)", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, shipmentId: { type: string }, overrides: { type: object } } }", extraResponses: ["422"] },
+  // Final review I4: an order with a live Steadfast shipment is refused
+  "POST /courier/pathao-create-order": { extraResponses: ["409", "422"], responseDescriptions: { "409": "SHIPMENT_EXISTS: the order already has a live courier shipment, or Pathao already has it (a stored Pathao tracking id); it is not booked again with Pathao", "422": "COURIER_NOT_CONFIGURED: the store has not set up Pathao" } },
+  "POST /shipments": { tag: "shipments", summary: "Book one order with Steadfast", body: SHIPMENT_BOOK_BODY, successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
+  "POST /courier/steadfast-create-order": { tag: "courier", summary: "Deprecated: with courierV2 on, books one order through the shipment service (same answer as POST /shipments); with it off, the legacy flow runs unchanged", body: "{ type: object, required: [orderId], properties: { orderId: { type: string }, merchantId: {} } }", ...LEGACY({ successResponses: ["202"], extraResponses: ["409", "422", "502", "503", "410"] }) },
+  "POST /courier/steadfast-bulk-create-orders": { tag: "courier", summary: "Deprecated: with courierV2 on, books up to 100 orders one by one through the shipment service; with it off, the legacy flow runs unchanged", body: "{ type: object, required: [orderIds], properties: { orderIds: { type: array, maxItems: 100, items: { type: string } }, merchantId: {} } }", ...LEGACY() },
+  // Sprint 6: the five /merchant routes and the two /courier-return routes are replaced by Courier Settings and Shipments
+  "POST /merchant/create-merchant": { tag: "merchant", summary: "Deprecated: replaced by PATCH /courier/settings/{courier}", ...LEGACY() },
+  "GET /merchant/get-all-merchants": { tag: "merchant", summary: "Deprecated: replaced by GET /courier/settings/{courier}", ...LEGACY() },
+  "GET /merchant/get-merchant/{id}": { tag: "merchant", summary: "Deprecated: replaced by GET /courier/settings/{courier}", ...LEGACY() },
+  "PUT /merchant/update-merchant/{id}": { tag: "merchant", summary: "Deprecated: replaced by PATCH /courier/settings/{courier}", ...LEGACY() },
+  "DELETE /merchant/delete-merchant/{id}": { tag: "merchant", summary: "Deprecated: replaced by PATCH /courier/settings/{courier}", ...LEGACY() },
+  "POST /courier-return/create-courier-return": { tag: "courier-return", summary: "Deprecated: replaced by POST /shipments/{id}/return-request", ...LEGACY() },
+  "GET /courier-return/get-all-courier-returns": { tag: "courier-return", summary: "Deprecated: replaced by GET /shipments/returns", ...LEGACY() },
+  // The order status change: 409 when the order changed under the editor (orderStatus.service.js)
+  "PUT /order/order-update/{id}": { extraResponses: ["409"], responseDescriptions: { "409": "ORDER_CHANGED: the order changed while it was being edited; reload and try again" } },
+  // Courier (Sprint 4): bulk booking
+  "POST /shipments/bulk": { tag: "shipments", summary: "Start a bulk booking of up to 500 orders (202 at once; the worker books them in chunks)", body: "{ type: object, required: [orderIds], properties: { orderIds: { type: array, minItems: 1, maxItems: 500, uniqueItems: true, items: { type: string } } } }", successResponses: ["202"], extraResponses: ["422", "502", "503"] },
+  "GET /shipments/batches/{batchId}": { tag: "shipments", summary: "A bulk booking's progress, with the failed, skipped and still-checking orders" },
+  "POST /shipments/batches/{batchId}/retry-failed": { tag: "shipments", summary: "Re-queue only the failed orders of a finished bulk booking (202)", successResponses: ["202"], extraResponses: ["422", "502"] },
+  "GET /shipments/by-order/{orderId}": { tag: "shipments", summary: "Shipments of one order" },
+  "GET /shipments/{id}": { tag: "shipments", summary: "One shipment" },
+  "GET /shipments/{id}/events": { tag: "shipments", summary: "Shipment timeline (stored events)" },
+  "POST /shipments/{id}/refresh": { tag: "shipments", summary: "Pull a shipment's Steadfast status and tracking now (once a minute per shipment)", extraResponses: ["422", "429", "502", "503"] },
+  "POST /shipments/{id}/retry": { tag: "shipments", summary: "Retry a failed booking with the same invoice", body: "{ type: object, properties: { overrides: { type: object } } }", successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
+};
 const byPath = {};
 for (const r of rows) {
   const p = (r.fullPath.replace(/^\/api\/v1/, "") || "/").replace(/:(\w+)/g, "{$1}").replace(/\*/g, "{wildcard}");
@@ -198,7 +316,10 @@ for (const p of Object.keys(byPath).sort()) {
   for (const r of byPath[p]) {
     y.push(`    ${r.method.toLowerCase()}:`);
     y.push(`      operationId: ${q(`${r.method.toLowerCase()}_${p.replace(/[^\w]+/g, "_")}`)}`);
-    y.push(`      tags: [${q(r.file.replace(/^src\/routes\/(api|platform)\//, "").replace(/\.api\.js$|\.js$/, ""))}]`);
+    const ov = OVERRIDES[`${r.method} ${p}`] || {};
+    y.push(`      tags: [${q(ov.tag || r.file.replace(/^src\/routes\/(api|platform)\//, "").replace(/\.api\.js$|\.js$/, ""))}]`);
+    if (ov.summary) y.push(`      summary: ${q(ov.summary)}`);
+    if (ov.deprecated) y.push("      deprecated: true");
     const sec = { staff: "staffBearer", shopper: "shopperBearer", platform: "platformBearer" }[r.auth];
     y.push(sec ? `      security: [{ ${sec}: [] }]` : "      security: []");
     if (r.permission) y.push(`      x-permission: ${q(`${r.permission[0]}:${r.permission[1]}`)}`);
@@ -207,18 +328,36 @@ for (const p of Object.keys(byPath).sort()) {
     y.push("      parameters:");
     y.push("        - $ref: \"#/components/parameters/Tenant\"");
     for (const name of params) y.push(`        - { name: ${q(name)}, in: path, required: true, schema: { type: string } }`);
+    for (const line of ov.query || []) y.push(`        - ${line}`);
     if (["POST", "PUT", "PATCH"].includes(r.method)) {
       y.push("      requestBody:");
-      y.push(`        content: { ${r.upload ? "multipart/form-data" : "application/json"}: { schema: { type: object } } }`);
+      y.push(`        content: { ${r.upload ? "multipart/form-data" : "application/json"}: { schema: ${ov.body && !r.upload ? ov.body : "{ type: object }"} } }`);
     }
     y.push("      responses:");
-    y.push("        \"200\": { $ref: \"#/components/responses/Success\" }");
-    if (r.method === "POST") y.push("        \"201\": { $ref: \"#/components/responses/Success\" }");
-    y.push("        \"400\": { $ref: \"#/components/responses/Error\" }");
-    if (r.auth !== "public") y.push("        \"401\": { $ref: \"#/components/responses/Error\" }");
-    if (r.permissionGuarded) y.push("        \"403\": { $ref: \"#/components/responses/Error\" }");
-    y.push("        \"404\": { $ref: \"#/components/responses/Error\" }");
-    if (r.rateLimited.length) y.push("        \"429\": { $ref: \"#/components/responses/Error\" }");
+    // One answer: a shared $ref unless it carries a typed schema, headers or its own description
+    const hdr = (code) => ({ ...(ov.responseHeaders || {})[code], ...(code === "200" ? ov.csvHeaders || {} : {}) });
+    const emit = (code, kind, extra = {}) => {
+      const desc = (ov.responseDescriptions || {})[code];
+      const headers = hdr(code);
+      const schema = (ov.responseSchemas || {})[code];
+      const isOk = kind === "Success";
+      if (!desc && !Object.keys(headers).length && !schema && !extra.csv) return y.push(`        "${code}": { $ref: "#/components/responses/${kind}" }`);
+      const hs = Object.entries(headers).map(([n, d]) => `${n}: { schema: { type: string }, description: ${q(d)} }`);
+      const env = `{ $ref: "#/components/schemas/${isOk ? "Success" : "Error"}Envelope" }`;
+      const json = schema ? `{ allOf: [${env}, { type: object, properties: { data: ${schema} } }] }` : env;
+      const content = `application/json: { schema: ${json} }${extra.csv ? ", text/csv: { schema: { type: string } }" : ""}`;
+      return y.push(`        "${code}": { description: ${q(desc || (isOk ? "OK" : "Error"))}${hs.length ? `, headers: { ${hs.join(", ")} }` : ""}, content: { ${content} } }`);
+    };
+    emit("200", "Success", { csv: ov.csvResponse });
+    if (r.method === "POST" && !(ov.omitResponses || []).includes("201")) emit("201", "Success");
+    for (const code of ov.successResponses || []) emit(code, "Success");
+    emit("400", "Error");
+    if (r.auth !== "public") emit("401", "Error");
+    if (r.permissionGuarded) emit("403", "Error");
+    emit("404", "Error");
+    const seen = new Set();
+    for (const code of ov.extraResponses || []) if (!seen.has(code)) { seen.add(code); emit(code, "Error"); }
+    if (r.rateLimited.length && !seen.has("429")) emit("429", "Error");
   }
 }
 fs.mkdirSync(path.join(ROOT, "docs"), { recursive: true });

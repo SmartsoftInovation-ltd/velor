@@ -111,7 +111,7 @@ const OrderStatusReportView = () => {
       <PageBreadcrumb pageTitle="Order Status Report" />
       <ComponentCard
         title={
-          <div className="flex justify-between items-center">
+          <div className="flex flex-wrap justify-between items-center gap-3">
             <div>
               <h2 className="text-sm font-semibold">Order Status Report</h2>
               <p className="text-xs text-gray-500 mt-0.5">{totalOrderCount} total orders · ৳{(totalAmount ?? 0).toLocaleString()}</p>
@@ -224,7 +224,7 @@ const OrderStatusReportView = () => {
             </button>
           </div>
           <div className="no-scrollbar min-h-0 w-full flex-1 overflow-y-auto px-4" onClick={(e) => e.stopPropagation()}>
-            <div className="mx-auto w-full max-w-[210mm] bg-white p-[12mm] text-black shadow-lg" ref={previewElRef} />
+            <div className="mx-auto w-full max-w-[210mm] bg-white p-4 sm:p-[12mm] text-black shadow-lg" ref={previewElRef} />
           </div>
         </div>
       )}

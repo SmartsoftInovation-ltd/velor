@@ -20,7 +20,11 @@ import {
 } from "react-icons/tb";
 import { FiUsers } from "react-icons/fi";
 import { LuClipboardList, LuWallet } from "react-icons/lu";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
+import { courierApi } from "../components/courier/api";
+import { ck } from "../components/courier/queryKeys";
+import { isFeatureEnabled } from "../components/routes/FeatureGate";
 import { usePlatformAuth } from "../platform/PlatformAuthContext";
 import {
   canSeePlatformConsole,
@@ -37,7 +41,7 @@ import {
 // ---------- TYPES ----------
 // `action` defaults to "view". Set to "add" for "Create/Add X" links so they
 // only show when the user has add permission (not just view).
-export type ItemAction = "view" | "add";
+export type ItemAction = "view" | "add" | "edit";
 
 export type SubSubItem = {
   name: string;
@@ -61,6 +65,8 @@ export type SubItem = {
   action?: ItemAction;
   pro?: boolean;
   new?: boolean;
+  // A live count shown beside the name (Courier > Needs Attention); nothing shows at 0 or unset
+  badgeCount?: number;
   subSubItems?: SubSubItem[];
 };
 
@@ -852,6 +858,24 @@ const discountManagementItems = navItems.filter(
   (item) => item.name === "Discount & Coupon",
 );
 const stockManagementItems = navItems.filter((item) => item.name === "Stock");
+// Stores on the shipment service get one Courier group in place of "Courier & Merchant"
+const courierV2Item = (attention = 0): NavItem => ({
+  name: "Courier",
+  icon: <MdOutlineLocalShipping />,
+  subItems: [
+    { name: "Overview", path: "/courier/overview", module: PERMISSIONS.COURIER_DELIVERY, pro: false },
+    { name: "Ready to Ship", path: "/courier/ready", module: PERMISSIONS.COURIER_DELIVERY, pro: false },
+    { name: "Shipments", path: "/courier/shipments", module: PERMISSIONS.COURIER_DELIVERY, pro: false },
+    {
+      name: "Needs Attention", path: "/courier/attention", module: PERMISSIONS.COURIER_DELIVERY, action: "edit", pro: false,
+      ...(attention > 0 ? { badgeCount: attention } : {}),
+    },
+    { name: "Returns", path: "/courier/returns", module: PERMISSIONS.COURIER_RETURN, pro: false },
+    { name: "Payouts & COD", path: "/courier/payouts", module: PERMISSIONS.COURIER_DELIVERY, pro: false },
+    { name: "Integration Logs", path: "/courier/logs", module: PERMISSIONS.COURIER_MERCHANT, pro: false },
+    { name: "Courier Settings", path: "/courier/settings", module: PERMISSIONS.COURIER_MERCHANT, pro: false },
+  ],
+});
 const websiteManagementItems: NavItem[] = navItems.filter(
   (item) =>
     item.name === "Web Order" ||
@@ -927,7 +951,17 @@ export type SidebarSection = {
 // What the signed-in person may open. The sidebar renders it, and the header
 // search looks through it, so neither can offer a page the other hides.
 export const useSidebarSections = (): SidebarSection[] => {
-  const { can, isSuperAdmin, isOwner, isLoading } = useAuth();
+  const { can, isSuperAdmin, isOwner, isLoading, features } = useAuth();
+  const courierV2 = isFeatureEnabled(features, "courierV2");
+  // The Needs Attention badge: only for people who can act on it. The socket invalidates it.
+  const canSeeAttention = courierV2 && !isLoading && (isSuperAdmin || can(PERMISSIONS.COURIER_DELIVERY, "edit"));
+  const { data: shipmentCounts } = useQuery({
+    queryKey: ck.counts({}),
+    queryFn: () => courierApi.counts({}),
+    staleTime: 60000,
+    enabled: canSeeAttention,
+  });
+  const attention = canSeeAttention ? shipmentCounts?.attention ?? 0 : 0;
   const { operator } = usePlatformAuth();
   // An operator signed into the console sees it whatever store session sits
   // behind them — including none at all, which is how a platform-only sign-in
@@ -1012,7 +1046,11 @@ export const useSidebarSections = (): SidebarSection[] => {
     discountManagementItems,
   );
   const visibleStockManagementItems = filterNavItems(stockManagementItems);
-  const visibleWebsiteManagementItems = filterNavItems(websiteManagementItems);
+  const visibleWebsiteManagementItems = filterNavItems(
+    courierV2
+      ? websiteManagementItems.map((item) => (item.name === "Courier & Merchant" ? courierV2Item(attention) : item))
+      : websiteManagementItems,
+  );
   const visibleProfileItems = filterNavItems(profileItems);
   const visibleAccountManagementItems = filterNavItems(accountManagementItems);
   // "All Reports" has no single module — it is a hub. Show it only when the user
