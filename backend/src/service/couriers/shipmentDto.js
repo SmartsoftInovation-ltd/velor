@@ -34,6 +34,10 @@ const isReceivable = (s) =>
   !s.importedFinal &&
   (["cancelled", "partially_delivered"].includes(s.status) || s.returnRequest?.status === "completed");
 
+// H14's cancel request is a Steadfast record only (courierReturn.service refuses other couriers):
+// offered for no other courier (review L5)
+const CANCEL_REQUEST_PROVIDERS = ["steadfast"];
+
 // Server-side action rules; the dashboard only shows what these allow.
 const actionsOf = (s, provider, can) => {
   const caps = provider.capabilities();
@@ -41,7 +45,8 @@ const actionsOf = (s, provider, can) => {
     // A webhook courier's refresh arrives in Sprint 4
     canRefresh: isRefreshable(s) && caps.statusSource === "poll" && Boolean(can("courier-delivery", "edit")),
     canRetry: s.status === "failed" && Boolean(can("courier-delivery", "add")),
-    canCancelRequest: s.status === "booked" && !s.cancelRequest && Boolean(can("courier-delivery", "edit")),
+    canCancelRequest: CANCEL_REQUEST_PROVIDERS.includes(provider.name) && s.status === "booked" && !s.cancelRequest
+      && Boolean(can("courier-delivery", "edit")),
     canRecall: Boolean(caps.returnRequest === "recall" && isRecallable(s) && can("courier-return", "add")),
     canReceive: isReceivable(s) && Boolean(can("courier-return", "edit")),
     // "Check again" asks the courier by invoice; without that lookup staff resolve it (Task 11)

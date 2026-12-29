@@ -300,6 +300,9 @@ describe("H7 / H8 / H18 and Check again", () => {
 
       // An exception created 46 days ago is an exception, not stale
       const oldException = await make(inA, "exception", { ago: 46 * DAY });
+      // Review L5: an old booked Pathao parcel is not stale before its status sync exists (Sprint 4)
+      const oldPathao = await make(inA, "booked", { ago: 46 * DAY, provider: "pathao" });
+      expect(idsOf((await attention("?limit=100")).items)).not.toContain(String(oldPathao._id));
       const stale = await attention("?reason=stale");
       expect(idsOf(stale.items)).toEqual([String(rows.bookedOld._id)]);
       expect(idsOf((await attention("?reason=exception")).items)).toContain(String(oldException._id));

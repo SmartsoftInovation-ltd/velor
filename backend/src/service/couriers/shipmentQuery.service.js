@@ -14,6 +14,13 @@ const UNKNOWN_AFTER_MS = 30 * 60000;
 const STALE_AFTER_MS = 45 * 24 * 3600000;
 const FINAL = Shipment.FINAL_STATUSES;
 const { ATTENTION_REASONS } = require("./attentionReasons");
+const { listProviders, getProvider } = require("./providers");
+
+// "Stale" means our status sync has not moved a parcel for 45 days. A courier with no status sync
+// yet (Pathao's webhook sync arrives in Sprint 4) would make every one of its parcels stale, so
+// only couriers we poll are judged (review L5).
+const unsyncedProviders = () =>
+  listProviders().filter((name) => getProvider(name).capabilities().statusSource !== "poll");
 // A request Steadfast approved or rejected, or one that left its list ("closed"), needs no one
 const DONE_CANCEL_VERIFY = ["approved", "rejected", "closed"];
 
@@ -95,7 +102,12 @@ const attentionArms = (now) => ({
     "providerCancelRequest.externalId": { $type: "string" },
     "providerCancelRequest.verifyStatus": { $nin: DONE_CANCEL_VERIFY },
   },
-  stale: { active: true, status: { $nin: FINAL }, createdAt: { $lt: before(now, STALE_AFTER_MS) } },
+  stale: {
+    active: true,
+    status: { $nin: FINAL },
+    createdAt: { $lt: before(now, STALE_AFTER_MS) },
+    provider: { $nin: unsyncedProviders() },
+  },
 });
 
 // Any shipment that needs attention: the H18 list without a reason, and the H8 attention count
@@ -124,7 +136,8 @@ const attentionReasonOf = (s, now = new Date()) => {
       && (!s.awaitingWebhookUntil || new Date(s.awaitingWebhookUntil) <= now),
     exception: () => s.status === "exception",
     "provider-cancel-request": () => typeof pcr?.externalId === "string" && !DONE_CANCEL_VERIFY.includes(pcr.verifyStatus),
-    stale: () => s.active === true && !FINAL.includes(s.status) && olderThan(STALE_AFTER_MS),
+    stale: () => s.active === true && !FINAL.includes(s.status) && olderThan(STALE_AFTER_MS)
+      && !unsyncedProviders().includes(s.provider ?? "steadfast"),
   };
   return ATTENTION_REASONS.find((r) => tests[r]()) ?? null;
 };

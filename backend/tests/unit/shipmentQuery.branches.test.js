@@ -36,6 +36,9 @@ describe("attentionReasonOf", () => {
     expect(query.attentionReasonOf({ status: "exception" }, NOW)).toBe("exception");
     expect(query.attentionReasonOf({ status: "in_transit", active: true, createdAt: ago(46 * DAY) }, NOW)).toBe("stale");
     expect(query.attentionReasonOf({ status: "delivered", active: true, createdAt: ago(46 * DAY) }, NOW)).toBeNull();
+    // Review L5: a courier whose status sync does not exist yet (Pathao, Sprint 4) is never stale
+    expect(query.attentionReasonOf({ provider: "pathao", status: "booked", active: true, createdAt: ago(46 * DAY) }, NOW)).toBeNull();
+    expect(query.attentionReasonOf({ provider: "steadfast", status: "booked", active: true, createdAt: ago(46 * DAY) }, NOW)).toBe("stale");
   });
 
   it("lists a provider cancel request until staff has verified it", () => {

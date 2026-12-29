@@ -121,6 +121,16 @@ describe("toShipmentDto", () => {
     expect(booked.actions.canRefresh).toBe(false);
   });
 
+  // Review L5: an action a courier does not support is never offered for it
+  it("8d. a booked Pathao parcel offers no cancel request, refresh or recall, even with every permission", () => {
+    const { pathaoProvider } = require("../../src/service/couriers/providers/pathao/pathaoProvider");
+    const booked = toShipmentDto(shipment({ provider: "pathao", providerStatus: "Pending" }), { provider: pathaoProvider, can: () => true });
+    expect(booked.actions).toMatchObject({ canCancelRequest: false, canRefresh: false, canRecall: false });
+    // Steadfast keeps them
+    expect(toShipmentDto(shipment(), { provider: steadfastProvider, can: () => true }).actions)
+      .toMatchObject({ canCancelRequest: true, canRefresh: true, canRecall: true });
+  });
+
   it("9. awaiting approval maps through the provider; internals never leak", () => {
     const dto = toShipmentDto(
       shipment({
