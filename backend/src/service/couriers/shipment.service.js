@@ -17,7 +17,7 @@ const { createCallRecorder } = require("./courierApiLog.service");
 const { createPauseStore } = require("./courierPauseStore");
 const courierEvents = require("./courierEvents");
 const {
-  INTERNAL_ERROR_CODES, shipmentExists, notEligible, validationFailed, courierDisabled, withShipment,
+  INTERNAL_ERROR_CODES, shipmentExists, notEligible, validationFailed, courierDisabled, withShipment, withData,
 } = require("./courierErrors");
 const {
   bookableStatuses, eligibilityReasons, buildBookingInput, invoiceFor, inputFromSnapshot,
@@ -384,6 +384,8 @@ const finalizeBooked = async (shipment, result, { actor = null, source = "dashbo
           serviceAlert: result.serviceAlert ? { ...result.serviceAlert, at } : null,
           error: null,
           bookedAt: at,
+          // A booking found (by its webhook, a reconcile or staff) waits for nothing any more
+          awaitingWebhookUntil: null,
           "sync.nextPollAt": polled ? new Date(at.getTime() + 30 * 60000) : null,
           ...(result.deliveryFee != null ? { deliveryCharge: result.deliveryFee } : {}),
         },
@@ -1008,6 +1010,137 @@ const retry = async (shipmentId, { overrides = {}, actor = null, canOverrideCod 
   return settled;
 };
 
+const notUnknown = () => new customError("Only a booking the courier did not confirm can be resolved.", 409, "SHIPMENT_NOT_UNKNOWN");
+const resolveMismatch = (message) => new customError(message, 422, "RESOLVE_MISMATCH");
+
+// A bulk shipment settled by staff moves its batch item out of "checking". Required lazily:
+// bulkBooking requires this module. recordReconciled never throws.
+const recordBatchItem = async (shipment) => {
+  if (!shipment?.batch) return;
+  await require("./bulkBooking.service").recordReconciled(shipment);
+};
+
+// "Found it": staff give the consignment id they found in the courier's portal. The courier is
+// asked about that consignment (a read, never create_order) and it must carry this invoice.
+const resolveFound = async (shipment, consignmentId, { actor, now }) => {
+  const { ctx, provider } = await loadContext(shipment.provider);
+  await integrationState.assertCanCall(provider.name);
+  const taken = await Shipment.exists({ provider: provider.name, consignmentId, _id: { $ne: shipment._id } });
+  if (taken) throw new customError("Another shipment already has this consignment id.", 409, "CONSIGNMENT_TAKEN");
+
+  let status;
+  try {
+    status = await provider.getStatus(providerCtx(ctx, shipment._id), { consignmentId });
+  } catch (err) {
+    if (err instanceof customError && err.code === "COURIER_NOT_FOUND") {
+      throw resolveMismatch(`${provider.label} does not know this consignment.`);
+    }
+    throw err;
+  }
+  if (status.merchantOrderId !== shipment.invoice) {
+    throw resolveMismatch(
+      `That consignment belongs to merchant order id ${status.merchantOrderId ?? "unknown"}, not ${shipment.invoice}.`,
+    );
+  }
+  await recordProviderSuccess(provider.name);
+
+  const opts = { actor, source: "dashboard", now };
+  let booked;
+  try {
+    booked = await finalizeBooked(shipment, {
+      outcome: "booked",
+      consignmentId: status.consignmentId ?? consignmentId,
+      trackingCode: status.consignmentId ?? consignmentId,
+      providerStatus: status.providerStatus,
+    }, opts);
+  } catch (err) {
+    // The unique consignment index: another shipment took it since the check above
+    if (err && err.code === 11000) throw new customError("Another shipment already has this consignment id.", 409, "CONSIGNMENT_TAKEN");
+    throw err;
+  }
+  // Settled by another path meanwhile (its webhook): that path wrote the booking
+  if (!booked || booked.consignmentId !== (status.consignmentId ?? consignmentId)) throw notUnknown();
+  await ShipmentEvent.create(eventsFor(booked, [{
+    type: "note", status: booked.status, text: `Found in ${provider.label} by staff`, dedupeKey: `resolve:found:${randomUUID()}`,
+  }], opts));
+  return { shipment: booked, outcome: "booked" };
+};
+
+// "Not in <courier> — book again" (D5): the same document and stored invoice, sent once, and only
+// after the webhook window (D6). The flip to booking takes the lease, so two tabs send once.
+const resolveNotFound = async (shipment, { actor, now }) => {
+  const at = now();
+  if (shipment.awaitingWebhookUntil && new Date(shipment.awaitingWebhookUntil) > at) {
+    const label = labelOf(shipment.provider);
+    throw withData(
+      new customError(`${label} may still confirm this booking. You can book it again later.`, 409, "RESOLVE_TOO_EARLY"),
+      { retryAt: new Date(shipment.awaitingWebhookUntil).toISOString() },
+    );
+  }
+  const { ctx } = await loadContext(shipment.provider);
+  await assertCanBook(ctx);
+
+  const lease = new Date(at.getTime() + leaseMs());
+  const flipped = await Shipment.findOneAndUpdate(
+    { _id: shipment._id, status: "unknown_booking", ...leaseFree(at) },
+    {
+      $set: {
+        status: "booking",
+        active: true,
+        error: null,
+        awaitingWebhookUntil: null,
+        "reconcile.lastResult": null,
+        "reconcile.leaseUntil": lease,
+        "reconcile.nextAt": lease,
+      },
+    },
+    { new: true },
+  ).lean();
+  if (!flipped) throw notUnknown();
+
+  const opts = { actor, source: "dashboard", now };
+  let settled;
+  try {
+    await ShipmentEvent.create(eventsFor(flipped, [{
+      type: "note",
+      status: "booking",
+      text: `Not in ${labelOf(flipped.provider)} — booking again (staff)`,
+      dedupeKey: `resolve:rebook:${randomUUID()}`,
+    }], opts));
+    await notify(flipped);
+    settled = await sendAndSettle(flipped, inputFromSnapshot(flipped), ctx, opts);
+  } finally {
+    await releaseLease(flipped._id, lease);
+  }
+  if (settled.outcome === "unknown") await followUpUnknown(settled.shipment, { now });
+  return settled;
+};
+
+/**
+ * PH2 (PFR-SH6): staff settle an unknown_booking of a courier that cannot look an invoice up.
+ * found: true with the consignment id they found, or false to send it again. Returns
+ * { shipment, outcome: "booked" | "unknown" }; a refusal of the re-send throws like a retry.
+ */
+const resolveUnknown = async (shipmentId, { found, consignmentId = null, actor = null, now = () => new Date() } = {}) => {
+  const shipment = await Shipment.findById(shipmentId).lean();
+  if (!shipment) throw new customError("Shipment not found", 404);
+  if (shipment.status !== "unknown_booking") throw notUnknown();
+  if (!awaitsWebhook(shipment.provider)) {
+    throw new customError("Use Check again for this booking.", 422, "ACTION_NOT_SUPPORTED");
+  }
+  try {
+    const out = found
+      ? await resolveFound(shipment, consignmentId, { actor, now })
+      : await resolveNotFound(shipment, { actor, now });
+    await recordBatchItem(out.shipment);
+    return out;
+  } catch (err) {
+    // A refused re-send failed the shipment before throwing: its batch item follows it
+    if (!found) await recordBatchItem(await Shipment.findById(shipment._id).lean());
+    throw err;
+  }
+};
+
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
@@ -1136,6 +1269,6 @@ module.exports = {
   notify, loadContext, findBookingState, ordersWithReturns, prepareBooking, previewBooking, providerCtx, recordProviderSuccess,
   bookOne, sendAndSettle, finalizeBooked, markFailed, markUnknown,
   leaseMs, lockNew, prepareRetry, lockRetry, settleResult, releaseLease, scheduleSafely, followUpUnknown, assertCanBook, SETTLEABLE,
-  reconcileMaxTries, reconcile, retry, STALLED_MESSAGE, AWAIT_WEBHOOK_MS, expireAwaitWebhook,
+  reconcileMaxTries, reconcile, retry, resolveUnknown, STALLED_MESSAGE, AWAIT_WEBHOOK_MS, expireAwaitWebhook,
   listReady, getShipment, listEvents, listByOrder,
 };

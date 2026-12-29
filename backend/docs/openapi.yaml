@@ -7195,6 +7195,30 @@ paths:
         "429": { $ref: "#/components/responses/Error" }
         "502": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  "/shipments/{id}/resolve":
+    post:
+      operationId: "post__shipments_id_resolve"
+      tags: ["shipments"]
+      summary: "PH2: staff resolve a booking the courier did not confirm (Pathao unknown_booking). found:true + consignmentId: the consignment is read from the courier and must carry this invoice (200 booked; 422 RESOLVE_MISMATCH, 409 CONSIGNMENT_TAKEN). found:false: sent again once with the stored invoice after the 30-minute webhook window (201 booked, 202 unknown; 409 RESOLVE_TOO_EARLY with data.retryAt). 409 SHIPMENT_NOT_UNKNOWN, 422 ACTION_NOT_SUPPORTED for a courier with an invoice lookup"
+      security: [{ staffBearer: [] }]
+      x-permission: "courier-delivery:add"
+      parameters:
+        - $ref: "#/components/parameters/Tenant"
+        - { name: "id", in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [found], properties: { found: { type: boolean }, consignmentId: { type: string, pattern: '^[\w-]{4,40}$' } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "201": { $ref: "#/components/responses/Success" }
+        "202": { $ref: "#/components/responses/Success" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   "/shipments/{id}/retry":
     post:
       operationId: "post__shipments_id_retry"

@@ -311,6 +311,7 @@ const OVERRIDES = {
   "GET /shipments/{id}": { tag: "shipments", summary: "One shipment" },
   "GET /shipments/{id}/events": { tag: "shipments", summary: "Shipment timeline (stored events)" },
   "POST /shipments/{id}/refresh": { tag: "shipments", summary: "Pull a shipment's Steadfast status and tracking now (once a minute per shipment)", extraResponses: ["422", "429", "502", "503"] },
+  "POST /shipments/{id}/resolve": { tag: "shipments", summary: "PH2: staff resolve a booking the courier did not confirm (Pathao unknown_booking). found:true + consignmentId: the consignment is read from the courier and must carry this invoice (200 booked; 422 RESOLVE_MISMATCH, 409 CONSIGNMENT_TAKEN). found:false: sent again once with the stored invoice after the 30-minute webhook window (201 booked, 202 unknown; 409 RESOLVE_TOO_EARLY with data.retryAt). 409 SHIPMENT_NOT_UNKNOWN, 422 ACTION_NOT_SUPPORTED for a courier with an invoice lookup", body: "{ type: object, required: [found], properties: { found: { type: boolean }, consignmentId: { type: string, pattern: '^[\\w-]{4,40}$' } } }", successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
   "POST /shipments/{id}/retry": { tag: "shipments", summary: "Retry a failed booking with the same invoice", body: "{ type: object, properties: { overrides: { type: object } } }", successResponses: ["202"], extraResponses: ["409", "422", "502", "503"] },
 };
 const byPath = {};

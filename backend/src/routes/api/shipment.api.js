@@ -6,7 +6,7 @@ const { authorize } = require("../../middleware/checkPermission.middleware");
 const validate = require("../../middleware/validate");
 const { requireCourierV2 } = require("../../middleware/courierV2.middleware");
 const {
-  bookOneSchema, previewSchema, retrySchema, idParamSchema, providerParamSchema, orderIdParamSchema, readyQuerySchema,
+  bookOneSchema, previewSchema, retrySchema, resolveSchema, idParamSchema, providerParamSchema, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, listQuerySchema, countsQuerySchema, attentionQuerySchema,
   cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema, overviewQuerySchema,
 } = require("../../validation/shipment.validation");
@@ -185,6 +185,16 @@ _.route("/:id/retry").post(
   validate(retrySchema),
   requireCourierV2,
   shipmentController.retry,
+);
+
+// PH2: staff resolve a booking the courier did not confirm (found it / book again)
+_.route("/:id/resolve").post(
+  authGuard,
+  authorize("courier-delivery", "add"),
+  validate(idParamSchema, "params"),
+  validate(resolveSchema),
+  requireCourierV2,
+  shipmentController.resolve,
 );
 
 // H14: record a cancel request (local only: Steadfast has no cancel API)

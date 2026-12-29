@@ -246,6 +246,7 @@ const routeSpecs = (S) => {
     "POST /api/v1/shipments/:id/refresh": { body: {} },
     "POST /api/v1/shipments/:id/check": { body: {} },
     "POST /api/v1/shipments/:id/retry": { body: {} },
+    "POST /api/v1/shipments/:id/resolve": { body: { found: false } },
     "POST /api/v1/shipments/:id/cancel-request": { body: { reason: "Customer called" } },
     "POST /api/v1/shipments/:id/return-request": { body: { reason: "Customer refused" } },
     "POST /api/v1/shipments/:id/receive": { params: { id: String(S.returnShipment._id) }, body: { lines, note: "All good" } },

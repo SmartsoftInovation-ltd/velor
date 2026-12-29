@@ -66,6 +66,7 @@ const EXPECTED = {
   "POST /api/v1/shipments/:id/refresh": [D, "edit"],
   "POST /api/v1/shipments/:id/check": [D, "edit"],
   "POST /api/v1/shipments/:id/retry": [D, "add"],
+  "POST /api/v1/shipments/:id/resolve": [D, "add"],
   "POST /api/v1/shipments/:id/cancel-request": [D, "edit"],
   "POST /api/v1/shipments/:id/return-request": [R, "add"],
   "POST /api/v1/shipments/:id/receive": [R, "edit"],

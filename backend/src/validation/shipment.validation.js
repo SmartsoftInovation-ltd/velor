@@ -46,6 +46,13 @@ const bookOneSchema = joi.object({ orderId: objectId.required(), provider: provi
 // shipmentId: preview the retry of that failed shipment (same invoice, same inputs as H13)
 const previewSchema = bookOneSchema.keys({ shipmentId: objectId });
 const retrySchema = joi.object({ overrides: overridesSchema });
+// PH2: "found it" carries the consignment id staff found in the courier's portal; "book again" none
+const resolveSchema = joi.object({
+  found: joi.boolean().required(),
+  consignmentId: joi.string().trim().pattern(/^[\w-]{4,40}$/)
+    .when("found", { is: true, then: joi.required(), otherwise: joi.forbidden() })
+    .messages({ "string.pattern.base": "Consignment id must be 4 to 40 letters, digits, underscores or dashes" }),
+});
 // H14 (local note) and H15 (Steadfast's own limit is 500 characters)
 const cancelRequestSchema = joi.object({ reason: joi.string().trim().max(250).allow("").default("") });
 const returnSchema = joi.object({ reason: joi.string().trim().max(500).allow("").default("") });
@@ -137,7 +144,7 @@ const legacyBulkSchema = joi.object({
 });
 
 module.exports = {
-  bookOneSchema, previewSchema, retrySchema, idParamSchema, providerParamSchema, providerName, orderIdParamSchema, readyQuerySchema,
+  bookOneSchema, previewSchema, retrySchema, resolveSchema, idParamSchema, providerParamSchema, providerName, orderIdParamSchema, readyQuerySchema,
   bulkSchema, batchIdParamSchema, legacyCreateSchema, legacyBulkSchema, listQuerySchema, countsQuerySchema,
   overviewQuerySchema, attentionQuerySchema, cancelRequestSchema, returnSchema, returnsQuerySchema, receiveSchema,
 };

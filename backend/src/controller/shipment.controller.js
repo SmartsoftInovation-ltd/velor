@@ -159,6 +159,31 @@ exports.retry = asynchandeler(async (req, res) => {
   return apiResponse.sendSuccess(res, settledStatus(outcome, statusCodes.OK), settledMessage(outcome, shipment), await settledDto(req, shipment));
 });
 
+// @desc  PH2: settle a booking the courier did not confirm. found:true with the consignment id
+//        staff found (200 booked); found:false sends it again once (201 booked, 202 unknown)
+exports.resolve = asynchandeler(async (req, res) => {
+  const { found, consignmentId } = req.body;
+  const { shipment, outcome } = await shipmentService.resolveUnknown(req.params.id, {
+    found,
+    consignmentId: found ? consignmentId : null,
+    actor: actorOf(req),
+  });
+
+  logAudit({
+    req,
+    action: "UPDATE",
+    entityType: "shipment",
+    entityId: shipment._id,
+    entityLabel: shipment.invoice,
+    before: { status: "unknown_booking" },
+    after: { status: shipment.status, resolved: found, consignmentId: shipment.consignmentId ?? null },
+  });
+
+  const okStatus = found ? statusCodes.OK : statusCodes.CREATED;
+  const message = found && outcome === "booked" ? "Booking found" : settledMessage(outcome, shipment);
+  return apiResponse.sendSuccess(res, settledStatus(outcome, okStatus), message, await settledDto(req, shipment));
+});
+
 // @desc  H9: one shipment
 exports.getOne = asynchandeler(async (req, res) => {
   const shipment = await shipmentService.getShipment(req.params.id);
