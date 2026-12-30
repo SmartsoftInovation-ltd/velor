@@ -1091,7 +1091,7 @@ export default function CreateWholeSalesForm({
 
     return (
         <>
-            <div className="flex flex-col lg:flex-row gap-3 lg:gap-0 h-auto lg:h-full min-h-0 flex-1 text-gray-800 dark:text-gray-100 bg-transparent lg:bg-gray-100 dark:bg-transparent dark:lg:bg-gray-900 rounded-xl overflow-visible lg:overflow-hidden lg:border lg:border-gray-200 dark:lg:border-gray-700">
+            <div className="flex flex-col lg:flex-row gap-3 lg:gap-0 flex-1 text-gray-800 dark:text-gray-100 bg-transparent lg:bg-gray-100 dark:bg-transparent dark:lg:bg-gray-900 rounded-xl overflow-visible lg:overflow-hidden lg:border lg:border-gray-200 dark:lg:border-gray-700">
 
                 {/* ── Main Left Area ── */}
                 <div className="flex flex-col flex-1 gap-3 lg:gap-2 min-w-0 min-h-0 bg-transparent lg:bg-gray-100 dark:lg:bg-gray-900">

@@ -12,7 +12,7 @@ import { PRICE_TYPES, SegmentedPicker } from "../form/SegmentedPicker";
 import axiosSecure from "../../hooks/useAxiosSecure";
 import useRemoteLookup from "../../hooks/useRemoteLookup";
 import toast from "react-hot-toast";
-import { FaTrashAlt, FaCloudUploadAlt, FaGlobe, FaRulerCombined, FaBarcode, FaSync, FaTimesCircle, FaInfoCircle, FaCubes, FaImages, FaUndoAlt } from "react-icons/fa";
+import { FaTrashAlt, FaCloudUploadAlt, FaGlobe, FaRulerCombined, FaBarcode, FaSync, FaTimesCircle, FaInfoCircle, FaCubes, FaImages, FaUndoAlt, FaPlus } from "react-icons/fa";
 import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
 import { MdDelete, MdOutlineQrCodeScanner } from "react-icons/md";
@@ -57,11 +57,13 @@ const removeOldDraft = () => {
   if (typeof indexedDB !== "undefined") indexedDB.deleteDatabase("VariantDraftDB");
 };
 
+const SECTION_TITLE = "text-sm font-semibold normal-case tracking-normal text-gray-800 dark:text-white/90";
+
 const SectionCard = ({ icon, title, children, className = "" }: any) => (
-  <div className={`bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-theme-sm overflow-hidden ${className}`}>
+  <div className={`bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden ${className}`}>
     <div className="flex items-center gap-3 px-4 sm:px-6 py-4 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
       <div className="flex items-center justify-center size-8 rounded-xl bg-accent-50 dark:bg-accent-500/10 text-accent-500">{icon}</div>
-      <h3 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-wider">{title}</h3>
+      <h3 className={SECTION_TITLE}>{title}</h3>
     </div>
     <div className="p-4 sm:p-6">{children}</div>
   </div>
@@ -82,8 +84,8 @@ const MultiImageZone = ({ images, onDrop, onRemove, label }: any) => {
         <input {...getInputProps()} />
         <div className="text-center">
           <div className="size-14 mx-auto mb-3 bg-accent-50 dark:bg-accent-500/10 rounded-2xl flex items-center justify-center text-accent-500"><FaCloudUploadAlt className="text-2xl" /></div>
-          <p className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest">{label}</p>
-          <p className="text-[10px] text-gray-400 mt-2 uppercase tracking-tight">Up to 10 images. Max 5MB each.</p>
+          <p className="text-sm font-medium text-gray-700 dark:text-gray-300">{label}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Up to 10 images, 5 MB each</p>
         </div>
       </div>
       
@@ -118,8 +120,8 @@ const DropZone = ({ onDrop, multiple = false, preview, onRemove, label, height =
       ) : (
         <div className="text-center">
           <div className="size-14 mx-auto mb-3 bg-accent-50 dark:bg-accent-500/10 rounded-2xl flex items-center justify-center text-accent-500"><FaCloudUploadAlt className="text-2xl" /></div>
-          <p className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest">{label}</p>
-          <p className="text-[10px] text-gray-400 mt-2 uppercase tracking-tight">PNG, JPG or WebP (Max 5MB)</p>
+          <p className="text-sm font-medium text-gray-700 dark:text-gray-300">{label}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">PNG, JPG or WebP, up to 5 MB</p>
         </div>
       )}
     </div>
@@ -132,8 +134,8 @@ const GalleryDropZone = ({ onDrop, galleryCount }: any) => {
     <div {...getRootProps()} className={`border-2 border-dashed rounded-2xl py-5 px-4 text-center cursor-pointer transition-all duration-300 ${isDragActive ? "border-accent-500 bg-accent-50" : "border-gray-200 dark:border-gray-700 hover:border-accent-400 bg-gray-50/50 dark:bg-gray-800/30"}`}>
       <input {...getInputProps()} />
       <FaCloudUploadAlt className="mx-auto text-3xl text-gray-300 dark:text-gray-600 mb-2" />
-      <p className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">Add Gallery Images</p>
-      <p className="text-[10px] text-gray-400 mt-1 uppercase tracking-tight">{galleryCount}/10 Uploaded</p>
+      <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Add gallery images</p>
+      <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{galleryCount} of 10 added</p>
     </div>
   );
 };
@@ -150,7 +152,10 @@ const CreateVariantForm = ({
   // focus, so clicking the scanner icon on a row focuses that row's field.
   const barcodeInputRefs = useRef<Map<number, HTMLInputElement>>(new Map());
   const focusBarcodeInput = (formIndex: number) => {
-    barcodeInputRefs.current.get(formIndex)?.focus();
+    const input = barcodeInputRefs.current.get(formIndex);
+    input?.focus();
+    // Selected, so a scan replaces the barcode already there instead of adding to it
+    input?.select();
   };
 
   // Edit-mode "Stock Variant" input — deliberately kept OUTSIDE the
@@ -445,9 +450,12 @@ const CreateVariantForm = ({
 
     // Keep track of the current URLs for the next update
     prevUrlsRef.current = currentUrls;
+  }, [variantForms, galleryPreviews]);
 
-    // Cleanup function: revoke all URLs when the component unmounts
-    return () => {
+  // Revoke what is left on unmount only. Doing it on every change would break the
+  // previews a new box copies from the main one.
+  useEffect(
+    () => () => {
       prevUrlsRef.current.forEach((url) => {
         try {
           URL.revokeObjectURL(url);
@@ -455,8 +463,9 @@ const CreateVariantForm = ({
           console.error("Failed to revoke object URL during cleanup", e);
         }
       });
-    };
-  }, [variantForms, galleryPreviews]);
+    },
+    [],
+  );
 
   // Centralized Autocalculation Effect
   useEffect(() => {
@@ -628,11 +637,11 @@ const CreateVariantForm = ({
     return newErrors;
   };
 
-  // The new block starts as a copy of the last one; the seller scans its barcode
-  // and changes what differs. Nothing is saved until Create Variants.
+  // The new block starts as a full copy of the main one; the seller scans its
+  // barcode and changes what differs. Nothing is saved until Create Variants.
   const addNewRow = () => {
     const newIndex = variantForms.length;
-    setVariantForms((prev) => [...prev, buildDuplicateVariant(prev[prev.length - 1])]);
+    setVariantForms((prev) => [...prev, buildDuplicateVariant(prev[0])]);
     window.setTimeout(() => focusBarcodeInput(newIndex), 60);
   };
 
@@ -655,7 +664,7 @@ const CreateVariantForm = ({
     return () => window.clearTimeout(t);
   }, [submitAttempt]);
 
-  // Clears the first block only; the added variants keep what was typed
+  // Clears the main block only; the added variants keep what was typed
   const performReset = () => {
     setShowResetConfirm(false);
     setVariantForms(resetFirstVariant);
@@ -671,7 +680,8 @@ const CreateVariantForm = ({
   };
 
   const removeRow = (formIndex: number) => {
-    if (variantForms.length > 1) {
+    // The main box is never removed; Reset empties it instead
+    if (formIndex > 0) {
       setVariantForms((prev) => prev.filter((_, index) => index !== formIndex));
     }
   };
@@ -876,7 +886,14 @@ const CreateVariantForm = ({
       ? "Update Variant"
       : formIndex === 0
         ? "Create New Variant"
-        : `Variant #${formIndex + 1}`;
+        : `Variant #${formIndex}`;
+    // Copied boxes look alike, so each header says what is in it
+    const summary =
+      isUpdate || variantForms.length < 2
+        ? ""
+        : formIndex === 0
+          ? "Main variant. Each new box starts as a copy of this one."
+          : [formData.formData.variantName, formData.formData.color, formData.formData.size].filter(Boolean).join(" · ");
     const hasImages = Boolean(formData.thumbnailPreview || existingGallery.length > 0);
 
     return (
@@ -885,20 +902,23 @@ const CreateVariantForm = ({
       className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4 border-b border-gray-100 dark:border-gray-800">
-        <h2 className="min-w-0 truncate text-base font-semibold text-gray-800 dark:text-white/90">{blockTitle}</h2>
-        {!isUpdate && variantForms.length > 1 && (
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-semibold text-gray-800 dark:text-white/90">{blockTitle}</h2>
+          {summary && <p className="mt-0.5 truncate text-sm text-gray-500 dark:text-gray-400">{summary}</p>}
+        </div>
+        {!isUpdate && formIndex > 0 && (
           <Button
             onClick={() => removeRow(formIndex)}
-            aria-label={`Remove variant ${formIndex + 1}`}
-            className="size-11 shrink-0 !p-0 !rounded border-none transition-all active:scale-90 !bg-error-50 !text-error-600 hover:!bg-error-100 dark:!bg-error-500/15 dark:!text-error-400 dark:hover:!bg-error-500/25"
+            aria-label={`Remove variant ${formIndex}`}
+            className="size-10 max-md:size-11 shrink-0 !p-0 !rounded border-none transition-all active:scale-90 !bg-error-50 !text-error-600 hover:!bg-error-100 dark:!bg-error-500/15 dark:!text-error-400 dark:hover:!bg-error-500/25"
           >
-            <MdDelete className="size-7 shrink-0" />
+            <MdDelete className="size-5 shrink-0" />
           </Button>
         )}
       </div>
 
       <div className="space-y-6 p-4 sm:p-6">
-          <SectionCard icon={<FaInfoCircle />} title="Core Identity">
+          <SectionCard icon={<FaInfoCircle />} title="Core identity">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_minmax(0,1fr)] gap-5 items-start">
               <div className="flex flex-col min-w-0">
                 <Label>
@@ -974,10 +994,10 @@ const CreateVariantForm = ({
                     }}
                     title="Generate a barcode"
                     aria-label="Generate barcode"
-                    className="shine h-11 rounded-xl bg-orange-500 hover:bg-orange-600 transition-colors px-3.5 flex items-center justify-center gap-2 shadow-sm group text-white text-sm font-semibold whitespace-nowrap"
+                    className="shine h-11 rounded border border-accent-100 bg-accent-50 hover:bg-accent-100 text-accent-600 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400 transition-colors px-3.5 flex items-center justify-center gap-2 text-sm font-semibold whitespace-nowrap"
                   >
-                    <FaBarcode className="text-lg group-hover:scale-110 transition-transform" />
-                    <span className="hidden sm:inline lg:hidden xl:inline">Auto Barcode</span>
+                    <FaBarcode className="text-lg" />
+                    <span className="hidden sm:inline lg:hidden xl:inline">Auto barcode</span>
                   </button>
                 </div>
               </div>
@@ -1035,7 +1055,7 @@ const CreateVariantForm = ({
             </div>
           </SectionCard>
 
-          <SectionCard icon={<FaCubes />} title="Pricing & Inventory">
+          <SectionCard icon={<FaCubes />} title="Pricing and inventory">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
               <div className="min-w-0">
                 <Label>Purchase Price <span className="text-error-500">*</span></Label>
@@ -1143,7 +1163,7 @@ const CreateVariantForm = ({
             </div>
           </SectionCard>
 
-          <CollapsibleCard icon={<FaRulerCombined />} title="Attributes & Logistics" openSignal={signalFor("attributes")}>
+          <CollapsibleCard className="!rounded-xl !shadow-none" icon={<FaRulerCombined />} title={<span className={SECTION_TITLE}>Attributes and logistics</span>} openSignal={signalFor("attributes")}>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-start">
               <div className="min-w-0">
                 <Label>Weight</Label>
@@ -1227,8 +1247,9 @@ const CreateVariantForm = ({
           </CollapsibleCard>
 
           <CollapsibleCard
+            className="!rounded-xl !shadow-none"
             icon={<FaImages />}
-            title={<>Variant Images <span className="text-error-500">*</span></>}
+            title={<span className={SECTION_TITLE}>Variant images <span className="text-error-500">*</span></span>}
             defaultOpen={isUpdate && hasImages}
             openSignal={signalFor("images")}
           >
@@ -1251,7 +1272,7 @@ const CreateVariantForm = ({
                     prev.map((f, i) => i === formIndex ? { ...f, thumbnailPreview: null } : f)
                   );
                 }} 
-                label="Upload Thumbnail Image" 
+                label="Upload thumbnail" 
                 height="py-6"
               />
                 {errorText(formData.errors.thumbnail)}
@@ -1261,16 +1282,16 @@ const CreateVariantForm = ({
               {isUpdate ? (
                 <div>
                   <div className="flex flex-wrap justify-between items-center gap-2 w-full mb-3">
-                    <span className="text-xs font-bold text-gray-500 uppercase tracking-widest">Gallery Control</span>
+                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Saved images</span>
                     {selectedImages.length > 0 && (
                       <Button 
                         size="sm" 
-                          className="!bg-error-500 hover:!bg-error-600 !text-white text-[10px] py-1 px-3 rounded-lg flex items-center gap-1.5 shadow-lg active:scale-95"
+                          className="!bg-error-500 hover:!bg-error-600 !text-white text-xs font-semibold py-1.5 px-3 !rounded flex items-center gap-1.5"
                         onClick={handleDeleteGalleryImages}
                         disabled={isDeletingImages}
                       >
                         {isDeletingImages ? <FaSync className="animate-spin" /> : <FaTrashAlt className="size-2.5" />}
-                        Delete Selected ({selectedImages.length})
+                        Delete selected ({selectedImages.length})
                       </Button>
                     )}
                   </div>
@@ -1301,7 +1322,7 @@ const CreateVariantForm = ({
                           <button 
                             type="button"
                             onClick={(e) => { e.stopPropagation(); toggleImageSelection(img.publicId); }} 
-                            className={`p-2 rounded-full shadow-lg transform scale-75 group-hover:scale-100 transition-all duration-300 duration-300 ${
+                            className={`p-2 rounded-full shadow-lg transform scale-75 group-hover:scale-100 transition-all duration-300 ${
                               selectedImages.includes(img.publicId) ? "bg-red-500 text-white" : "bg-white text-gray-700 hover:bg-red-500 hover:text-white"
                             }`}
                           >
@@ -1310,20 +1331,20 @@ const CreateVariantForm = ({
                         </div>
                         
                         {!selectedImages.includes(img.publicId) && (
-                          <div className="absolute bottom-1 left-1 bg-accent-500/90 text-[8px] text-white px-1.5 py-0.5 rounded-md font-bold uppercase backdrop-blur-sm">Stored</div>
+                          <div className="absolute bottom-1 left-1 bg-accent-500/90 text-[11px] leading-4 text-white px-1.5 rounded font-medium">Saved</div>
                         )}
                       </div>
                     ))}
                     {galleryPreviews.map((u, i) => (
                       <div 
                         key={`new-${i}`} 
-                        className="relative aspect-square rounded-xl overflow-hidden border border-emerald-200 group shadow-sm bg-emerald-50/10 cursor-zoom-in"
+                        className="relative aspect-square rounded-xl overflow-hidden border border-accent-200 group shadow-sm cursor-zoom-in"
                       >
                         <img src={u} className="w-full h-full object-cover transition-all group-hover:scale-110" alt="new" />
                         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                           <button type="button" onClick={(e) => { e.stopPropagation(); removeNewGalleryImage(i); }} className="bg-red-500 text-white p-2 rounded-full shadow-lg transform scale-75 group-hover:scale-100 transition-all duration-300"><FaTrashAlt className="size-3" /></button>
                         </div>
-                        <div className="absolute top-1 left-1 bg-emerald-500 text-[8px] text-white px-1.5 py-0.5 rounded-full font-bold uppercase shadow-sm">New</div>
+                        <div className="absolute top-1 left-1 bg-accent-500 text-[11px] leading-4 text-white px-1.5 rounded font-medium">New</div>
                       </div>
                     ))}
                   </div>
@@ -1331,14 +1352,14 @@ const CreateVariantForm = ({
                   {gallery.length > 0 && (
                     <div className="mt-4 space-y-2">
                       <Button 
-                        className="w-full !bg-accent-500 hover:!bg-accent-600 !text-white text-xs font-black py-3 rounded-xl flex items-center justify-center gap-3 shadow-xl active:scale-95 transition-all animate-pulse"
+                        className="w-full !bg-accent-500 hover:!bg-accent-600 !text-white text-sm font-semibold py-3 !rounded flex items-center justify-center gap-2"
                         onClick={handleAddExtraImages}
                         disabled={isUploadingImages}
                       >
                         {isUploadingImages ? <FaSync className="animate-spin text-lg" /> : <FaCloudUploadAlt className="text-lg" />}
-                        UPLOAD & ADD NEW IMAGES
+                        Upload new images
                       </Button>
-                      <p className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold text-center uppercase tracking-wider">Please upload new images before updating variant</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 text-center">Upload the new images before updating the variant</p>
                     </div>
                   )}
                 </div>
@@ -1371,7 +1392,7 @@ const CreateVariantForm = ({
                       prev.map((f, i) => i === formIndex ? { ...f, imagePreview: newPreviews } : f)
                     );
                   }}
-                  label="Upload Variant Images (Max 10)"
+                  label="Upload gallery images"
                 />
               )}
               {errorText(formData.errors.image)}
@@ -1379,7 +1400,7 @@ const CreateVariantForm = ({
             </div>
           </CollapsibleCard>
 
-          <CollapsibleCard icon={<FaGlobe />} title="SEO & Metadata" openSignal={signalFor("seo")}>
+          <CollapsibleCard className="!rounded-xl !shadow-none" icon={<FaGlobe />} title={<span className={SECTION_TITLE}>SEO and metadata</span>} openSignal={signalFor("seo")}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div className="md:col-span-2"><Label>Meta Title</Label><Input placeholder="e.g. Blue Cotton Shirt - Large" value={formData.formData.seo?.metaTitle || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, metaTitle: e.target.value })} /></div>
 
@@ -1389,7 +1410,7 @@ const CreateVariantForm = ({
               <div className="md:col-span-2"><Label>Focus Keyword</Label><Input placeholder="e.g. leather boots" value={formData.formData.seo?.focusKeyword || ""} onChange={(e) => handleInputChange(formIndex, "seo", { ...formData.formData.seo, focusKeyword: e.target.value })} /></div>
 
               <div className="md:col-span-2">
-                <Label>Tags (Comma separated)</Label>
+                <Label>Tags (comma separated)</Label>
                 <div className="flex gap-2 mt-1.5">
                   <input type="text" value={formData.tagInput} onChange={(e) => setVariantForms(prev => prev.map((f, i) => i === formIndex ? { ...f, tagInput: e.target.value } : f))} className="flex-1 min-w-0 h-11 px-4 rounded-xl border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 dark:focus:border-accent-400 transition-all dark:placeholder:text-white/60" placeholder="e.g. electronics, sale" />
                   <button type="button" onClick={() => {
@@ -1399,11 +1420,11 @@ const CreateVariantForm = ({
                     const uniqueTags = Array.from(new Set([...existingTags, ...newTags]));
                     handleInputChange(formIndex, "seo", { ...formData.formData.seo, metaKeywords: uniqueTags });
                     setVariantForms(prev => prev.map((f, i) => i === formIndex ? { ...f, tagInput: "" } : f));
-                  }} className="shine bg-accent-500 text-white px-6 rounded-xl font-bold uppercase text-[10px] hover:bg-accent-600 transition-colors shadow-lg shadow-accent-500/20">Apply Tags</button>
+                  }} className="shine shrink-0 bg-accent-500 text-white px-4 rounded font-semibold text-sm hover:bg-accent-600 transition-colors">Apply tags</button>
                 </div>
                 <div className="flex flex-wrap gap-2 mt-3">
                   {formData.formData.seo?.metaKeywords?.map((tag: string, tagIdx: number) => (
-                    <span key={tagIdx} className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400`}>
+                    <span key={tagIdx} className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 border bg-accent-50 text-accent-700 border-accent-100 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400`}>
                       #{tag}
                       <button type="button" onClick={() => {
                         const updatedTags = formData.formData.seo?.metaKeywords.filter((_: any, i: number) => i !== tagIdx);
@@ -1441,7 +1462,7 @@ const CreateVariantForm = ({
                     prev.map((f, i) => i === formIndex ? { ...f, ogImagePreview: null } : f)
                   );
                 }} 
-                label="Upload Social Preview Image" 
+                label="Upload social preview image" 
                 height="py-6"
               />
               </div>
@@ -1464,15 +1485,16 @@ const CreateVariantForm = ({
           <button
             type="button"
             onClick={addNewRow}
-            className="shine border border-accent-100 bg-accent-50 hover:bg-accent-100 text-accent-600 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400 font-bold px-4 py-2 rounded w-full disabled:opacity-50 disabled:cursor-not-allowed"
+            className="shine inline-flex items-center justify-center gap-2 border border-accent-100 bg-accent-50 hover:bg-accent-100 text-accent-600 dark:border-accent-500/20 dark:bg-accent-500/15 dark:text-accent-400 text-sm font-semibold min-h-11 px-4 rounded w-full disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={isLoading}
           >
+            <FaPlus className="size-3.5" aria-hidden="true" />
             Add New Variant
           </button>
           <button
             type="button"
             onClick={requestReset}
-            className="shine inline-flex items-center justify-center gap-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] dark:text-gray-300 font-bold px-4 py-2 rounded w-full disabled:opacity-50 disabled:cursor-not-allowed"
+            className="shine inline-flex items-center justify-center gap-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-white/[0.03] dark:hover:bg-white/[0.06] dark:text-gray-300 text-sm font-semibold min-h-11 px-4 rounded w-full disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={isLoading}
           >
             <FaUndoAlt className="size-3.5" aria-hidden="true" />
@@ -1484,8 +1506,8 @@ const CreateVariantForm = ({
       {variantForms.length > 1 && (
         <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-4 dark:border-gray-800">
           <h2 className="text-base font-semibold text-gray-800 dark:text-white/90">Created Variant List</h2>
-          <span aria-live="polite" className="shrink-0 text-sm font-semibold text-accent-600 dark:text-accent-400">
-            Total Variants: {variantForms.length}
+          <span aria-live="polite" className="shrink-0 rounded-md bg-accent-50 px-2.5 py-1 text-sm font-semibold tabular-nums text-accent-700 dark:bg-accent-500/15 dark:text-accent-400">
+            Total Variants: {variantForms.length - 1}
           </span>
         </div>
       )}
@@ -1494,7 +1516,7 @@ const CreateVariantForm = ({
       <div className="flex flex-wrap gap-3">
         <Button
           onClick={handleSubmit}
-          className="px-6 py-3 rounded-xl font-semibold uppercase tracking-wider text-xs transition-all !bg-accent-500 hover:!bg-accent-600 !text-white active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
+          className="px-6 py-3 !rounded font-semibold text-sm transition-colors !bg-accent-500 hover:!bg-accent-600 !text-white disabled:opacity-50 disabled:cursor-not-allowed"
           disabled={isLoading || (isUpdate && (gallery.length > 0 || selectedImages.length > 0))}
         >
           {isLoading ? (
@@ -1513,7 +1535,7 @@ const CreateVariantForm = ({
           <Button
             onClick={handleManualRefresh}
             disabled={isRefreshing}
-              className="!border !border-accent-100 !bg-accent-50 hover:!bg-accent-100 !text-accent-600 dark:!border-accent-500/20 dark:!bg-accent-500/15 dark:!text-accent-400 px-6 py-3 rounded-xl font-bold uppercase tracking-wider text-xs shadow-lg flex items-center justify-center gap-2 active:scale-95 transition-all"
+              className="!border !border-accent-100 !bg-accent-50 hover:!bg-accent-100 !text-accent-600 dark:!border-accent-500/20 dark:!bg-accent-500/15 dark:!text-accent-400 px-6 py-3 !rounded font-semibold text-sm flex items-center justify-center gap-2"
           >
             <FaSync className={isRefreshing ? "animate-spin" : ""} />
             {isRefreshing ? "Refreshing..." : "Refresh Data"}
@@ -1522,8 +1544,8 @@ const CreateVariantForm = ({
       </div>
       </MobileActionBar>
       {isUpdate && (gallery.length > 0 || selectedImages.length > 0) && (
-        <p className="text-[10px] text-red-500 font-bold mt-2 uppercase tracking-wider">
-          Please complete uploading new images or deleting selected stored images before updating the variant details
+        <p className="text-sm text-error-500 mt-2">
+          Finish uploading the new images or deleting the selected ones before updating the variant
         </p>
       )}
 
@@ -1534,10 +1556,10 @@ const CreateVariantForm = ({
             <FaUndoAlt className="size-6 text-error-500" />
           </div>
           <h2 className="text-lg font-bold text-gray-900 dark:text-white text-center mb-2">
-            Clear the first variant?
+            Clear the main variant?
           </h2>
           <p className="text-sm text-gray-500 dark:text-gray-400 text-center leading-relaxed">
-            Everything typed and every image picked on the first variant will be removed.
+            Everything typed and every image picked on the main variant will be removed.
             {variantForms.length > 1 && " The other variants stay as they are."} This cannot be undone.
           </p>
           <div className="flex gap-3 mt-7">

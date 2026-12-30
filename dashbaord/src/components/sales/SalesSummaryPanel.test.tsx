@@ -11,33 +11,14 @@ const renderPanel = () =>
     </SalesSummaryPanel>,
   );
 
-const setHeights = (el: HTMLElement, scrollHeight: number, clientHeight: number) => {
-  Object.defineProperty(el, "scrollHeight", { configurable: true, value: scrollHeight });
-  Object.defineProperty(el, "clientHeight", { configurable: true, value: clientHeight });
-};
-
 describe("SalesSummaryPanel", () => {
-  it("scrolls with its scrollbar hidden", () => {
-    renderPanel();
-    const box = screen.getByTestId("sales-summary-scroll");
-    expect(box).toHaveClass("no-scrollbar", "lg:overflow-y-auto");
-  });
-
-  it("shows the fade only while there is more below", () => {
-    renderPanel();
-    const box = screen.getByTestId("sales-summary-scroll");
-    expect(screen.queryByTestId("sales-summary-more")).not.toBeInTheDocument();
-
-    setHeights(box, 900, 600);
-    fireEvent(window, new Event("resize"));
-    expect(screen.getByTestId("sales-summary-more")).toBeInTheDocument();
-
-    box.scrollTop = 300;
-    fireEvent.scroll(box);
+  it("shows every row and leaves the scrolling to the page", () => {
+    const { container } = renderPanel();
+    expect(container.innerHTML).not.toMatch(/overflow-y-auto|overscroll|no-scrollbar|max-h-/);
     expect(screen.queryByTestId("sales-summary-more")).not.toBeInTheDocument();
   });
 
-  it("lets go of a focused amount when the wheel scrolls the panel", () => {
+  it("lets go of a focused amount when the wheel scrolls the page", () => {
     renderPanel();
     const vat = screen.getByLabelText("vat");
     vat.focus();

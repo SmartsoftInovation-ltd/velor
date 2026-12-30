@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 // Row heights match the client's reference POS: the two money totals are 55px,
 // everything else 43px.
@@ -36,24 +36,11 @@ export function SummaryRow({ label, children, emphasis, invalid, size = "md" }: 
 }
 
 /**
- * The sales forms' right column. From lg up it scrolls on its own with the
- * scrollbar hidden; a fade at the bottom shows there is more below.
+ * The sales forms' right column. It is as tall as its rows and never scrolls on
+ * its own: the whole page does.
  */
 export function SalesSummaryPanel({ children }: { children: ReactNode }) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [hasMore, setHasMore] = useState(false);
-
-  const measure = useCallback(() => {
-    const el = scrollRef.current;
-    if (el) setHasMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
-  }, []);
-
-  // Rows come and go (limit warnings, payment type), so measure on every render too
-  useEffect(measure);
-  useEffect(() => {
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [measure]);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   // The wheel changes a focused number field; scrolling must never change an amount
   const blurNumberField = () => {
@@ -61,30 +48,19 @@ export function SalesSummaryPanel({ children }: { children: ReactNode }) {
     if (
       active instanceof HTMLInputElement &&
       active.type === "number" &&
-      scrollRef.current?.contains(active)
+      panelRef.current?.contains(active)
     ) {
       active.blur();
     }
   };
 
   return (
-    <div className="relative flex min-h-0 w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white lg:w-72 lg:rounded-none lg:border-0 lg:border-l lg:shadow-none xl:w-80">
-      <div
-        ref={scrollRef}
-        data-testid="sales-summary-scroll"
-        onScroll={measure}
-        onWheel={blurNumberField}
-        className="no-scrollbar flex min-h-0 flex-1 flex-col gap-1.5 p-3 lg:overflow-y-auto lg:overscroll-contain [&>*]:shrink-0"
-      >
-        {children}
-      </div>
-      {hasMore && (
-        <div
-          aria-hidden="true"
-          data-testid="sales-summary-more"
-          className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-10 bg-gradient-to-t from-white to-transparent dark:from-gray-800 lg:block"
-        />
-      )}
+    <div
+      ref={panelRef}
+      onWheel={blurNumberField}
+      className="flex w-full shrink-0 flex-col gap-1.5 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white lg:w-72 lg:rounded-none lg:border-0 lg:border-l lg:shadow-none xl:w-80 [&>*]:shrink-0"
+    >
+      {children}
     </div>
   );
 }

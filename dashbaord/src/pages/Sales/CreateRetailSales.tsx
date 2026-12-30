@@ -29,7 +29,7 @@ const CreateRetailSales = () => {
         title="Baig Ecommerce Admin Dashboard"
         description="This is React.js Ecommerce Dashboard page for Baig Digital"
       />
-      <div className="flex h-auto lg:h-[calc(100vh-6.5rem)] lg:min-h-[520px] flex-col">
+      <div className="flex lg:min-h-[max(520px,calc(100vh-6.5rem))] flex-col">
         <ComponentCard
           className="flex flex-1 min-h-0 flex-col"
           bodyClassName="!p-0"

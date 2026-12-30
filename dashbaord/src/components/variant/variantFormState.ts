@@ -103,16 +103,15 @@ export const emptyVariantForm = (): VariantFormState => ({
 /** After a finished save: back to a single empty block. */
 export const resetVariantForms = (): VariantFormState[] => [emptyVariantForm()];
 
-/** Reset: empties the first block and leaves the others untouched. */
+/** Reset: empties the main block and leaves the others untouched. */
 export const resetFirstVariant = (forms: VariantFormState[]): VariantFormState[] => [
   emptyVariantForm(),
   ...forms.slice(1),
 ];
 
 /**
- * The next block after Add New Variant: everything copied
- * from the given variant except what must be unique per variant (barcode, SKU, thumbnail
- * and gallery). Errors and the half-typed tag box start clean.
+ * The box Add New Variant opens: everything in the main box, copied as it is,
+ * barcode, SKU and images included. Errors and the half-typed tag box start clean.
  */
 export const buildDuplicateVariant = (form: VariantFormState): VariantFormState => {
   const src = form.formData;
@@ -124,18 +123,15 @@ export const buildDuplicateVariant = (form: VariantFormState): VariantFormState 
     ogImagePreview: form.ogImagePreview,
     formData: {
       ...src,
-      barCode: "",
-      sku: "",
-      image: [],
-      thumbnail: null,
+      image: [...(src.image || [])],
       dimensions: src.dimensions ? { ...src.dimensions } : { width: 0, height: 0, depth: 0 },
       seo: src.seo
         ? { ...src.seo, metaKeywords: [...(src.seo.metaKeywords || [])] }
         : emptyVariantForm().formData.seo,
     },
     errors: {},
-    imagePreview: [],
-    thumbnailPreview: null,
+    imagePreview: [...form.imagePreview],
+    thumbnailPreview: form.thumbnailPreview,
     tagInput: "",
     colorInput: "",
   };
@@ -150,6 +146,7 @@ const UNIQUE_FIELDS: { field: "variantName" | "barCode" | "sku"; label: string }
 /**
  * Copied blocks start with the same name, and no two variants may share a name,
  * barcode or SKU. One errors object per block, set on the later of the two.
+ * The main box has no number, so the added ones count from 1.
  */
 export const clashErrors = (forms: VariantFormState[]): VariantFormState["errors"][] => {
   const out: VariantFormState["errors"][] = forms.map(() => ({}));
@@ -160,7 +157,7 @@ export const clashErrors = (forms: VariantFormState[]): VariantFormState["errors
       if (!value) return;
       const first = firstAt.get(value);
       if (first === undefined) firstAt.set(value, i);
-      else out[i][field] = `${label} is the same as variant #${first + 1}`;
+      else out[i][field] = `${label} is the same as ${first === 0 ? "the main variant" : `variant #${first}`}`;
     });
   }
   return out;

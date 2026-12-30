@@ -76,14 +76,19 @@ describe("resetVariantForms", () => {
 });
 
 describe("buildDuplicateVariant", () => {
-  it("clears barcode, SKU, thumbnail and gallery", () => {
+  it("copies barcode, SKU, thumbnail and gallery too", () => {
+    const src = filledForm();
+    const dup = buildDuplicateVariant(src);
+    expect(dup.formData.barCode).toBe("8801234123456");
+    expect(dup.formData.sku).toBe("123456");
+    expect(dup.formData.image).toEqual(src.formData.image);
+    expect(dup.formData.thumbnail).toBe(src.formData.thumbnail);
+    expect(dup.imagePreview).toEqual(["blob:g1", "blob:g2"]);
+    expect(dup.thumbnailPreview).toBe("blob:t");
+  });
+
+  it("starts without errors or a half-typed tag", () => {
     const dup = buildDuplicateVariant(filledForm());
-    expect(dup.formData.barCode).toBe("");
-    expect(dup.formData.sku).toBe("");
-    expect(dup.formData.image).toEqual([]);
-    expect(dup.formData.thumbnail).toBeNull();
-    expect(dup.imagePreview).toEqual([]);
-    expect(dup.thumbnailPreview).toBeNull();
     expect(dup.errors).toEqual({});
     expect(dup.tagInput).toBe("");
   });
@@ -118,8 +123,12 @@ describe("buildDuplicateVariant", () => {
     const dup = buildDuplicateVariant(src);
     dup.formData.seo!.metaKeywords.push("new");
     dup.formData.dimensions!.width = 99;
+    dup.formData.image!.pop();
+    dup.imagePreview.pop();
     expect(src.formData.seo!.metaKeywords).toEqual(["shirt", "blue"]);
     expect(src.formData.dimensions!.width).toBe(10);
+    expect(src.formData.image).toHaveLength(2);
+    expect(src.imagePreview).toHaveLength(2);
   });
 });
 
@@ -158,12 +167,18 @@ describe("clashErrors", () => {
     expect(clashErrors([block("Red L", "1", "11"), block("red l ", "1", "11"), block("Red M", "3", "33")])).toEqual([
       {},
       {
-        variantName: "Name is the same as variant #1",
-        barCode: "Barcode is the same as variant #1",
-        sku: "SKU is the same as variant #1",
+        variantName: "Name is the same as the main variant",
+        barCode: "Barcode is the same as the main variant",
+        sku: "SKU is the same as the main variant",
       },
       {},
     ]);
+  });
+
+  it("numbers the added boxes from 1, the way their titles do", () => {
+    expect(clashErrors([block("A", "1", "11"), block("B", "2", "22"), block("C", "2", "33")])[2]).toEqual({
+      barCode: "Barcode is the same as variant #1",
+    });
   });
 
   it("does not treat empty fields as repeated", () => {
