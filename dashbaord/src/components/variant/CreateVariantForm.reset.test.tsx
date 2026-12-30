@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
@@ -16,9 +16,22 @@ vi.mock("react-quill-new", () => ({
   ),
 }));
 
+// jsdom has no IndexedDB: an in-memory stand-in for the picked images
+const savedFiles = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("./variantDraftFiles", () => ({
+  loadDraftFiles: async () => savedFiles.current,
+  saveDraftFiles: async (files: unknown) => {
+    savedFiles.current = files;
+  },
+  clearDraftFiles: async () => {
+    savedFiles.current = null;
+  },
+}));
+
 import axiosSecure from "../../hooks/useAxiosSecure";
 import { scopedStorageKey } from "../../lib/session";
 import CreateVariantForm from "./CreateVariantForm";
+import { emptyVariantForm } from "./variantFormState";
 
 const renderForm = () =>
   render(
@@ -32,6 +45,11 @@ const renderForm = () =>
 const nameInputs = () => screen.getAllByPlaceholderText("e.g. Blue Cotton Shirt - Large") as HTMLInputElement[];
 // The SEO meta title shares the placeholder; the variant name comes first in each block
 const variantNames = () => nameInputs().filter((_, i) => i % 2 === 0);
+
+beforeEach(() => {
+  localStorage.clear();
+  savedFiles.current = null;
+});
 
 describe("Create Variant Reset", () => {
   it("asks first, then clears only the main variant", () => {
@@ -59,7 +77,6 @@ describe("Create Variant Reset", () => {
 describe("Add New Variant", () => {
   const post = vi.mocked(axiosSecure.post);
   beforeEach(() => {
-    localStorage.clear();
     post.mockReset().mockResolvedValue({ data: {} });
     vi.spyOn(console, "log").mockImplementation(() => {});
   });
@@ -154,17 +171,75 @@ describe("Add New Variant", () => {
     expect(screen.getAllByText("Barcode is required")).toHaveLength(2);
     expect(post).not.toHaveBeenCalled();
   });
+});
 
-  it("starts empty after a reload and drops a draft an older version left", () => {
+describe("Create Variant after a reload", () => {
+  const DRAFT = () => scopedStorageKey("variant_form_draft");
+  const barcodes = () => screen.getAllByPlaceholderText("Scan or type…") as HTMLInputElement[];
+  const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+  const settle = () => act(async () => {});
+
+  it("brings back every box with what was typed", async () => {
     const first = renderForm();
     type(variantNames()[0], "Red Shirt");
-    addVariant();
+    type(barcodes()[0], "8801234567890");
+    fireEvent.click(screen.getByRole("button", { name: "Add New Variant" }));
+    type(barcodes()[1], "8809999999999");
+    await settle();
     first.unmount();
-    expect(Object.keys(localStorage).filter((k) => k.includes("variant_form_draft"))).toEqual([]);
 
-    localStorage.setItem(scopedStorageKey("variant_form_draft"), JSON.stringify([{ formData: { variantName: "Old" } }]));
     renderForm();
+    await settle();
+    expect(variantNames().map((i) => i.value)).toEqual(["Red Shirt", "Red Shirt"]);
+    expect(barcodes().map((i) => i.value)).toEqual(["8801234567890", "8809999999999"]);
+    expect(screen.getByText("Total Variants: 1")).toBeInTheDocument();
+  });
+
+  it("brings back a picked image, even when nothing was typed", async () => {
+    let n = 0;
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => `blob:${++n}`, revokeObjectURL: vi.fn() }));
+    const first = renderForm();
+    await settle();
+    const input = first.container.querySelector('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(["x"], "t.png", { type: "image/png" })] } });
+    await waitFor(() => expect(first.container.querySelector('img[src^="blob:"]')).not.toBeNull());
+    await settle();
+    first.unmount();
+
+    const second = renderForm();
+    await waitFor(() => expect(second.container.querySelector('img[src^="blob:"]')).not.toBeNull());
+    vi.unstubAllGlobals();
+  });
+
+  it("does not bring images back once sign-out has cleared the text", async () => {
+    savedFiles.current = [{ image: [], thumbnail: new File(["x"], "t.png"), ogImage: null }];
+    const { container } = renderForm();
+    await settle();
+    expect(container.querySelector('img[src^="blob:"]')).toBeNull();
+    expect(savedFiles.current).toBeNull();
+  });
+
+  it("keeps nothing once the variants are created", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.mocked(axiosSecure.post).mockReset().mockResolvedValue({ data: {} });
+    const box = emptyVariantForm();
+    Object.assign(box.formData, {
+      product: "p1", variantName: "Red Shirt", color: "Red", barCode: "8801234567890", sku: "567890",
+      purchasePrice: 600, retailPrice: 900,
+    });
+    localStorage.setItem(DRAFT(), JSON.stringify({ forms: [box], products: { p1: "Shirt" } }));
+    renderForm();
+    expect(screen.getByText("Shirt")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create Variants" }));
+    await waitFor(() => expect(variantNames().map((i) => i.value)).toEqual([""]));
+    expect(axiosSecure.post).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(DRAFT())).toBeNull();
+  });
+
+  it.each(["not json", "[]", '{"forms":[]}', '{"forms":[null]}'])("starts empty on an unreadable draft: %s", async (raw) => {
+    localStorage.setItem(DRAFT(), raw);
+    renderForm();
+    await settle();
     expect(variantNames().map((i) => i.value)).toEqual([""]);
-    expect(localStorage.getItem(scopedStorageKey("variant_form_draft"))).toBeNull();
   });
 });

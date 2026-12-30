@@ -17,7 +17,6 @@ import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
 import { MdDelete, MdOutlineQrCodeScanner } from "react-icons/md";
 import { showApiError } from "../../utils/apiError";
-import { scopedStorageKey } from "../../lib/session";
 import { Modal } from "../ui/modal";
 import {
   buildDuplicateVariant,
@@ -30,6 +29,7 @@ import {
   type VariantFormState,
   type VariantSection,
 } from "./variantFormState";
+import { loadVariantDraft, useVariantDraft } from "./useVariantDraft";
 
 interface Product {
   _id: string;
@@ -48,13 +48,6 @@ const quillModules = {
     [{ list: "ordered" }, { list: "bullet" }],
     ["link", "clean"],
   ],
-};
-
-// The form keeps nothing across a reload. Older versions saved a draft in this browser;
-// this removes what they left behind.
-const removeOldDraft = () => {
-  localStorage.removeItem(scopedStorageKey("variant_form_draft"));
-  if (typeof indexedDB !== "undefined") indexedDB.deleteDatabase("VariantDraftDB");
 };
 
 const SECTION_TITLE = "text-sm font-semibold normal-case tracking-normal text-gray-800 dark:text-white/90";
@@ -327,8 +320,13 @@ const CreateVariantForm = ({
     }
   };
 
+  // Edit mode is filled from the saved variant, so it never reads or writes a draft
+  const [draft] = useState(() => (isUpdate ? null : loadVariantDraft()));
+
   const [variantForms, setVariantForms] = useState<VariantFormState[]
   >(() => {
+    if (draft) return draft.forms;
+
     const actualData = (initialData as any)?.variant || initialData;
 
     const productVal = actualData?.product 
@@ -402,8 +400,6 @@ const CreateVariantForm = ({
       },
     ];
   });
-
-  useEffect(removeOldDraft, []);
 
   // Manage and clean up Object URLs to prevent memory leaks
   const prevUrlsRef = useRef<Set<string>>(new Set());
@@ -519,6 +515,7 @@ const CreateVariantForm = ({
   // Labels of the products already picked on any of the forms, so each stays
   // shown when a search moves past it
   const [knownProducts, setKnownProducts] = useState<Record<string, string>>(() => {
+    if (draft) return draft.products;
     const data = initialData as { variant?: { product?: unknown }; product?: unknown } | null;
     const p = (data?.variant ?? data)?.product as Partial<Product> | undefined;
     return p && typeof p === "object" && p._id && p.name ? { [p._id]: p.name } : {};
@@ -529,6 +526,8 @@ const CreateVariantForm = ({
       setKnownProducts((prev) => (prev[p._id!] === p.name ? prev : { ...prev, [p._id!]: p.name! }));
     }
   };
+  useVariantDraft(!isUpdate, variantForms, setVariantForms, knownProducts);
+
   const productOptions = useMemo(() => {
     const list = productLookup.items.map((p) => ({ value: p._id, label: p.name }));
     const listed = new Set(list.map((o) => o.value));
